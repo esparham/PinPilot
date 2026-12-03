@@ -1,0 +1,22 @@
+#!/bin/sh
+set -eu
+
+if [ "$1" = configure ]; then
+    systemd-sysusers pinpilot.conf
+
+    deb-systemd-helper unmask pinpilot.service >/dev/null
+    if deb-systemd-helper --quiet was-enabled pinpilot.service; then
+        deb-systemd-helper enable pinpilot.service >/dev/null
+    else
+        deb-systemd-helper update-state pinpilot.service >/dev/null
+    fi
+
+    if [ -d /run/systemd/system ]; then
+        systemctl daemon-reload
+        if [ -n "${2:-}" ]; then
+            deb-systemd-invoke restart pinpilot.service
+        else
+            deb-systemd-invoke start pinpilot.service
+        fi
+    fi
+fi

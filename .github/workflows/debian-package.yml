@@ -1,0 +1,92 @@
+name: Debian package
+
+on:
+  push:
+    branches: [main]
+    tags: ['v[0-9]+.[0-9]+.[0-9]+']
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04-arm
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: docker/setup-qemu-action@v4
+        with:
+          platforms: arm
+
+      - uses: docker/setup-buildx-action@v4
+
+      - name: Build and verify the ARM packages
+        env:
+          PINPILOT_REPOSITORY_URL: ${{ github.server_url }}/${{ github.repository }}
+        run: |
+          if [[ "$GITHUB_REF_TYPE" == tag ]]; then
+            version="${GITHUB_REF_NAME#v}"
+          else
+            version="0~git.${GITHUB_RUN_NUMBER}.${GITHUB_RUN_ATTEMPT}+${GITHUB_SHA:0:12}"
+          fi
+          docker buildx build --platform linux/arm64,linux/arm/v7 \
+            --file deploy/deb.Dockerfile --output type=local,dest=packages,platform-split=false \
+            --build-arg "VERSION=$version" --build-arg PINPILOT_REPOSITORY_URL .
+          test -s "packages/pinpilot_${version}_arm64.deb"
+          test -s "packages/pinpilot_${version}_armhf.deb"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: pinpilot-debs
+          path: packages/*.deb
+          if-no-files-found: error
+          compression-level: 0
+          overwrite: ${{ github.ref_type == 'branch' }}
+
+  release:
+    if: github.ref_type == 'tag'
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: pinpilot-debs
+
+      - name: Publish the GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" pinpilot_*.deb \
+            --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes
+
+  apt-repository:
+    if: github.ref_type == 'tag' && vars.CLOUDSMITH_WORKSPACE != '' && vars.CLOUDSMITH_REPOSITORY != '' && vars.CLOUDSMITH_SERVICE_SLUG != ''
+    needs: build
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [armhf, arm64]
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: pinpilot-debs
+
+      - uses: cloudsmith-io/cloudsmith-cli-action@v3
+        with:
+          oidc-namespace: ${{ vars.CLOUDSMITH_WORKSPACE }}
+          oidc-service-slug: ${{ vars.CLOUDSMITH_SERVICE_SLUG }}
+
+      - name: Publish to the Trixie APT repository
+        env:
+          WORKSPACE: ${{ vars.CLOUDSMITH_WORKSPACE }}
+          CLOUDSMITH_REPOSITORY: ${{ vars.CLOUDSMITH_REPOSITORY }}
+          PACKAGE_ARCH: ${{ matrix.arch }}
+        run: |
+          cloudsmith push deb "$WORKSPACE/$CLOUDSMITH_REPOSITORY/debian/trixie" pinpilot_*_"$PACKAGE_ARCH".deb
