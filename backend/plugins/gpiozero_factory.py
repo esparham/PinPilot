@@ -9,6 +9,20 @@ from gpiozero import Device, AngularServo, Button, Buzzer, DistanceSensor, Digit
 from backend.plugins import gpio_identifiers as ids
 
 
+class DimmableLED(PWMLED):
+    def __init__(self, pin, *, active_high: bool, initial_value: float) -> None:
+        self._last_brightness = 1.0
+        super().__init__(pin, active_high=active_high, initial_value=initial_value)
+
+    def _write(self, value):
+        super()._write(value)
+        if value > 0:
+            self._last_brightness = value
+
+    def on(self):
+        self.value = self._last_brightness
+
+
 def factory_for(kind: str):
     def create(*, pins, options, on_event):
         return create_driver(kind, pins, options, on_event)
@@ -17,7 +31,9 @@ def factory_for(kind: str):
 
 
 def create_driver(kind: str, pins: list[int], options: dict[str, Any], on_event: Any) -> Any:
-    if kind == "led": obj = PWMLED(pins[0], initial_value=float(options.get("initial_value", 0.0)))
+    if kind == "led":
+        obj = DimmableLED(pins[0], active_high=bool(options.get("active_high", True)),
+                          initial_value=float(options.get("initial_value", 0.0)))
     elif kind == "rgb_led": obj = RGBLED(*pins[:3], pwm=True, initial_value=tuple(options.get("initial_value", [0, 0, 0])))
     elif kind == "led_board": obj = LEDBoard(*pins, pwm=bool(options.get("pwm", True)))
     elif kind == "led_bar_graph": obj = LEDBarGraph(*pins, pwm=bool(options.get("pwm", True)))

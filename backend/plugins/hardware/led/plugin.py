@@ -16,6 +16,7 @@ PLUGIN = DevicePlugin(
         description='Single channel PWM LED; use a current limiting resistor.',
         pin_roles=(PinRole.SOFTWARE_PWM,),
         options_schema=(
+            option('active_high', 'Active high', FieldType.BOOLEAN, True),
             {
                 'default': 0,
                 'label': 'Initial brightness',

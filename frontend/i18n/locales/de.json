@@ -513,6 +513,7 @@
   "pinSample": "Beispieldaten anheften",
   "pinsAreFilteredBySignalRoleAnd": "Die Pins werden nach Signalfunktion gefiltert. Wählen Sie sie in dieser Reihenfolge aus.",
   "softwarePwmUnavailable": "Der aktive GPIO-Treiber unterstützt kein Dimmen. Installieren oder aktivieren Sie lgpio auf dem Raspberry Pi und starten Sie PinPilot neu.",
+  "ledFixedPullUp": "GPIO 2 und 3 gehen nach dem Entfernen bei beiden Einstellungen von „Active high“ auf High. Bei einer LED mit Masseanschluss legen Sie die Signalleitung auf GPIO 17 (Pin 11 am Stecker) und lassen „Active high“ aktiviert. Für GPIO 2 oder 3 schließen Sie die LED von 3,3 V über einen Widerstand an GPIO an und deaktivieren „Active high“.",
   "pinStudio": "Pin-Studio",
   "pluginCategory": "Plugin-Kategorie",
   "pluginInstalled": "Plugin installiert.",
