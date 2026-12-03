@@ -921,7 +921,7 @@ async def delete_device(device_id: str) -> None:
 def apply_output(device_id, value):
     kind = next(d["kind"] for d in manager.list_devices() if d["id"] == device_id)
     if kind in {"servo", "angular_servo"}: state = manager.set_servo(device_id, float(value))
-    elif kind == "rgb_led": state = manager.set_rgb(device_id, value)
+    elif kind == "rgb_led" and not isinstance(value, bool): state = manager.set_rgb(device_id, value)
     elif kind == "led" and isinstance(value, (float, int)) and not isinstance(value, bool): state = manager.set_brightness(device_id, float(value))
     elif kind in {"motor", "robot"} and isinstance(value, str): state = manager.command_output(device_id, value)
     elif kind == "led_char_display" and isinstance(value, str): state = manager.set_display_text(device_id, value)

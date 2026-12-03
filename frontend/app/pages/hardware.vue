@@ -7,10 +7,17 @@ const store = usePinpilot()
 const route = useRoute()
 
 const deviceKinds = computed(() => store.board?.devices || [])
+const rgbPinChannels = ['red', 'green', 'blue'] as const
 function pinButtonLabel(bcm: number) {
   const index = selectedPins.value.indexOf(bcm)
+  if (kind.value === 'rgb_led') {
+    const channel = rgbPinChannels[index]
+    return channel ? `${t(channel)} · GPIO ${bcm}` : `GPIO ${bcm}`
+  }
   const role = requiredPinRoles.value[index >= 0 ? index : selectedPins.value.length]
-  return role ? `${role.replace(/^(i2c|spi)_/, '').toUpperCase()} · GPIO ${bcm}` : `GPIO ${bcm}`
+  if (!role) return `GPIO ${bcm}`
+  const label = role === 'software_pwm' ? 'PWM' : role.replace(/^(i2c|spi)_/, '').toUpperCase()
+  return `${label} · GPIO ${bcm}`
 }
 function usedBy(bcm: number | null) { return devices.value.find((device: Device) => bcm !== null && (device.pins || [device.pin]).includes(bcm)) }
 const devices = computed(() => store.devices.filter(device => !usesDataSourcesPage(device, store.board)))
@@ -28,6 +35,7 @@ const transactionRegister = ref(0)
 const transactionValue = ref(0)
 const transactionOutput = ref<Record<string, string>>({})
 const displayText = ref<Record<string, string>>({})
+const pendingRgb = ref<Record<string, string>>({})
 const busy = ref(false)
 const flash = ref('')
 const pluginFile = ref<File | null>(null)
@@ -66,6 +74,7 @@ const softwarePwmUnavailable = computed(() => requiredPinRoles.value.includes('s
 const pinSelectionHint = computed(() => {
   if (softwarePwmUnavailable.value) return t('softwarePwmUnavailable')
   if (kind.value === 'led' && selectedPins.value.some(pin => pin === 2 || pin === 3)) return t('ledFixedPullUp')
+  if (kind.value === 'rgb_led') return t('selectRgbPinsInOrder')
   return requiredPinRoles.value.length ? t('pinsAreFilteredBySignalRoleAnd') : t('chooseAvailablePins', chosenDevice.value?.pins ?? 1)
 })
 function pinAvailable(bcm: number) {
@@ -324,7 +333,28 @@ function setDisplayText(device: Device) { void run(() => store.setOutput(device,
 function simulate(device: Device, value: boolean) { void store.simulate(device, value).catch((e: any) => { flash.value = e?.data?.detail || t('simulationFailed') }) }
 function removeDevice(device: Device) { void run(() => store.deleteDevice(device.id)) }
 function transaction(device: Device, operation: string) { void run(async () => { const result = await store.transact(device, { operation, register: transactionRegister.value, value: operation === 'write' || operation === 'transfer' ? transactionValue.value : undefined }); transactionOutput.value[device.id] = JSON.stringify(result) }) }
-function setRgb(device: Device, color: string) { const rgb = color.match(/[a-f\d]{2}/gi)?.map(part => Number.parseInt(part, 16) / 255) || [0, 0, 0]; void run(() => store.setOutput(device, rgb)) }
+function setRgb(device: Device, color: string) {
+  const id = device.id
+  const sending = pendingRgb.value[id] !== undefined
+  pendingRgb.value[id] = color
+  if (sending) return
+
+  void run(async () => {
+    try {
+      let requested: string
+      do {
+        requested = pendingRgb.value[id]!
+        try {
+          await store.executeAction(device, 'set_color', { color: requested })
+        } catch (error) {
+          if (requested === pendingRgb.value[id]) throw error
+        }
+      } while (requested !== pendingRgb.value[id])
+    } finally {
+      delete pendingRgb.value[id]
+    }
+  })
+}
 </script>
 
 <template>
@@ -382,14 +412,16 @@ function setRgb(device: Device, color: string) { const rgb = color.match(/[a-f\d
 
           <div class="grid items-start gap-6 2xl:grid-cols-[minmax(0,1.4fr)_minmax(350px,.6fr)]">
             <section class="panel"><div class="section-head"><div><p class="eyebrow">{{ $t('attachedHardware') }}</p><h3 class="section-title">{{ $t('deviceLibrary') }} <span class="ml-2 text-sm font-normal text-slate-500">{{ devices.length }}</span></h3></div></div>
-              <div v-if="devices.length" class="grid gap-3 md:grid-cols-2 2xl:grid-cols-3"><article v-for="device in devices" :key="device.id" class="device-card"><div class="flex items-start justify-between gap-2"><div class="min-w-0"><p class="truncate text-sm font-semibold">{{ device.name }}</p><p class="mt-1 text-[10px] uppercase tracking-wider text-slate-500">{{ device.kind }} · {{ device.pins?.length ? `BCM ${(device.pins || [device.pin]).join(', ')}` : definitionFor(device)?.interface.toUpperCase() || $t('hardware') }}</p></div><div class="flex gap-3"><button class="text-[10px] text-emerald-200 hover:text-emerald-100" @click="openEdit(device)">{{ $t('edit') }}</button><button class="text-[10px] text-slate-500 hover:text-rose-300" @click="removeDevice(device)">{{ $t('remove') }}</button></div></div><div class="mt-5 flex items-center justify-between gap-2"><span class="truncate text-sm" :class="device.value ? 'text-emerald-200' : 'text-slate-300'">{{ statusText($t, device, store.board) }}</span><button v-if="controlFor(device) === 'toggle'" class="device-action" :class="device.value ? 'device-action-off' : 'device-action-on'" @click="toggle(device)">{{ device.value ? $t('off') : $t('on') }}</button>
+              <div v-if="devices.length" class="grid gap-3 md:grid-cols-2 2xl:grid-cols-3"><article v-for="device in devices" :key="device.id" class="device-card"><div class="flex items-start justify-between gap-2"><div class="min-w-0"><p class="truncate text-sm font-semibold">{{ device.name }}</p><p class="mt-1 text-[10px] uppercase tracking-wider text-slate-500">{{ device.kind }} · {{ device.pins?.length ? `BCM ${(device.pins || [device.pin]).join(', ')}` : definitionFor(device)?.interface.toUpperCase() || $t('hardware') }}</p></div><div class="flex gap-3"><button class="text-[10px] text-emerald-200 hover:text-emerald-100" @click="openEdit(device)">{{ $t('edit') }}</button><button class="text-[10px] text-slate-500 hover:text-rose-300" @click="removeDevice(device)">{{ $t('remove') }}</button></div></div><div class="mt-5 flex items-center justify-between gap-2"><span class="truncate text-sm" :class="device.value ? 'text-emerald-200' : 'text-slate-300'">{{ statusText($t, device, store.board) }}</span><button v-if="controlFor(device) === 'toggle'" class="device-action" :class="outputActive(device) ? 'device-action-off' : 'device-action-on'" @click="toggle(device)">{{ outputActive(device) ? $t('off') : $t('on') }}</button>
                 <input v-if="(device.definition?.protocol !== 2 || device.definition?.bundled) && hasAction(device, 'set_brightness')"
                   type="range" :value="typeof device.value === 'number' ? device.value : brightnessBounds(device).min"
                   :min="brightnessBounds(device).min" :max="brightnessBounds(device).max" :step="brightnessBounds(device).step"
                   class="w-24 accent-emerald-300" :aria-label="$t('valueBrightness', [device.name])"
                   @change="setBrightness(device, Number(($event.target as HTMLInputElement).value))">
                 <button v-else-if="controlFor(device) === 'button' && gpioMode === 'mock'" class="device-action" @mousedown="simulate(device,true)" @mouseup="simulate(device,false)" @mouseleave="simulate(device,false)" @touchstart.prevent="simulate(device,true)" @touchend="simulate(device,false)">{{ $t('test') }}</button><input v-else-if="controlFor(device) === 'range'" type="range" :min="rangeSpec(device).min" :max="rangeSpec(device).max" :step="rangeSpec(device).step" class="w-24 accent-emerald-300" @change="setRange(device, Number(($event.target as HTMLInputElement).value))">
-        <input v-else-if="controlFor(device) === 'color'" :value="rgbHex(device)" type="color" class="size-7 cursor-pointer rounded border-0 bg-transparent" @change="setRgb(device, ($event.target as HTMLInputElement).value)"></div><PluginControls v-if="device.definition?.protocol === 2 && !device.definition?.bundled" :device="device" />
+                <input v-if="(device.definition?.protocol !== 2 || device.definition?.bundled) && hasAction(device, 'set_color')"
+                  :value="pendingRgb[device.id] ?? rgbHex(device)" type="color" class="size-7 cursor-pointer rounded border-0 bg-transparent"
+                  :aria-label="$t('setRgbColor', [device.name])" @input="setRgb(device, ($event.target as HTMLInputElement).value)"></div><PluginControls v-if="device.definition?.protocol === 2 && !device.definition?.bundled" :device="device" />
                   <NuxtLink v-if="exportedDevicePorts(store.board, device).length" :to="{ path: '/sensor-history', query: { device: device.id } }" class="mt-3 inline-block text-xs text-emerald-300 hover:underline">
                     {{ $t('deviceHistory') }}
                   </NuxtLink>

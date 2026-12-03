@@ -135,8 +135,8 @@ class Runtime:
         self.gpio = getattr(definition.factory, "gpiozero", False)
         self.threshold_state = None
         self.driver = None
-        self.driver = definition.factory(pins=context.pins, options=options, on_event=self.callback)
         try:
+            self.driver = definition.factory(pins=context.pins, options=options, on_event=self.callback)
             if self.gpio and definition.kind not in HARDWARE_POLL:
                 self.poll()
         except Exception:
@@ -187,9 +187,15 @@ class Runtime:
         return result
 
     def close(self):
+        from backend.plugins.gpiozero_factory import release_gpio_pins
+
         close = getattr(self.driver, "close", None)
-        if close:
-            close()
+        try:
+            if close:
+                close()
+        finally:
+            if self.gpio and not self.context.resources:
+                release_gpio_pins(self.context.pins)
 
 
 class BundledEntrypoint:
