@@ -1,0 +1,11 @@
+#!/bin/sh
+set -eu
+
+# The old installer placed files ahead of the package's unit and CLI in lookup order.
+if [ "$1" = install ]; then
+    unit=/etc/systemd/system/pinpilot.service
+    if [ -e /usr/local/bin/pinpilot ] || { [ -e "$unit" ] && [ "$(readlink "$unit")" != /dev/null ]; }; then
+        echo 'Move the source-installed PinPilot unit and CLI before installing this package. See the README migration steps.' >&2
+        exit 1
+    fi
+fi

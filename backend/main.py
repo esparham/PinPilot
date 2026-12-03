@@ -310,7 +310,12 @@ async def lifespan(_: FastAPI):
                 await asyncio.to_thread(package.close)
 
 
-api = FastAPI(title="PinPilot", version="0.2.0", lifespan=lifespan)
+version_file = Path(__file__).with_name("VERSION")
+api = FastAPI(
+    title="PinPilot",
+    version=version_file.read_text(encoding="utf-8").strip() if version_file.is_file() else "0.2.0",
+    lifespan=lifespan,
+)
 api.include_router(diagnostics_router)
 api.include_router(credentials_router)
 api.include_router(sensor_history.router)

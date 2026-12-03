@@ -20,6 +20,7 @@ PinPilot/
 │   ├── app/assets/css/      # Tailwind CSS
 │   └── nuxt.config.ts
 ├── deploy/
+│   ├── build-deb.sh         # Build the APT-installable package on Trixie
 │   ├── install.sh           # Build and install on Debian/Ubuntu or Fedora
 │   └── pinpilot.service     # systemd service template
 └── README.md
@@ -282,16 +283,104 @@ the trigger. PinPilot ignores messages published by its own connection.
 
 ## Install as a Linux service
 
+### Install with APT on Debian 13 or Raspberry Pi OS Trixie
+
+Run `dpkg --print-architecture` on the target to choose the `armhf` (32-bit)
+or `arm64` (64-bit) package. The 32-bit build targets ARMv7 and newer hardware.
+[GitHub Releases](https://github.com/esparham/PinPilot/releases)
+
+To build it locally, use a Trixie host with the same architecture as the target,
+Node.js 22.22+ with npm, and these Debian packages:
+
+```sh
+sudo apt install python3-dev python3-venv python3-pip build-essential swig rsync
+./deploy/build-deb.sh 0.2.0
+```
+
+For a local `armhf` build, also install `cargo libffi-dev libssl-dev pkg-config`
+in case Python dependencies need to compile from source. You can pass a built
+`frontend/.output/public` directory as the second argument to reuse the static
+dashboard from another machine.
+
+Copy the package to the target, then install it with APT. The example uses
+the `arm64` build for a 64-bit Raspberry Pi. The dashboard and Python libraries
+are included, and APT starts and enables the systemd service. Install `nodejs`
+and `npm` separately if you enable Node.js scripts and need npm packages.
+
+```sh
+sudo apt install ./pinpilot_0.2.0_arm64.deb
+```
+
+Upgrade by installing a `.deb` with a higher version using the same command.
+`sudo apt remove pinpilot` stops the service and removes the packaged files.
+The database, session key, and plugins stay under `/var/lib/pinpilot` after
+removal or purge.
+
+If you previously ran `deploy/install.sh`, run these commands before installing
+the package. The package uses the existing `/var/lib/pinpilot` state and
+systemd drop-ins. If a drop-in references `/opt/pinpilot`, update it for
+`/usr/lib/pinpilot` before starting the packaged service.
+
+```sh
+sudo systemctl disable --now pinpilot.service
+sudo mv /etc/systemd/system/pinpilot.service /etc/systemd/system/pinpilot.service.source-install
+sudo mv /usr/local/bin/pinpilot /usr/local/bin/pinpilot.source-install
+```
+
+#### Package builds and releases
+
+Every push to `main`, including a merged pull request, builds `armhf` and
+`arm64` packages on GitHub-hosted runners. Download both test builds from the
+workflow run's **Artifacts** section. Their `0~git...` versions include the run
+and commit and sort below stable releases, so an APT upgrade can take a test
+installation to stable.
+
+After merging a release, tag the chosen commit with `vMAJOR.MINOR.PATCH` and
+push the tag. Use a patch bump for fixes, a minor bump for compatible features,
+and a major bump for breaking changes. The workflow uses the tag for the
+Debian package and the version shown in the dashboard. Each release gets a
+new tag and package version.
+
+```sh
+git switch main
+git pull --ff-only
+git tag -a v0.2.0 -m 'PinPilot 0.2.0'
+git push origin v0.2.0
+```
+
+Tags publish both `.deb` files to GitHub Releases. To let users install by package
+name and receive updates through APT, create a public Cloudsmith Debian
+repository. Configure GitHub OIDC with a service account that can upload to
+that repository. Restrict its trust to this GitHub repository and tag builds
+using the `repository` and `ref_type` claims. [Debian repository setup](https://docs.cloudsmith.com/formats/debian-repository) · [GitHub OIDC setup](https://docs.cloudsmith.com/authentication/setup-cloudsmith-to-authenticate-with-oidc-in-github-actions)
+
+Add the `CLOUDSMITH_WORKSPACE`, `CLOUDSMITH_REPOSITORY`, and
+`CLOUDSMITH_SERVICE_SLUG` slugs under **Settings → Secrets and variables →
+Actions → Variables**. Once configured, each release tag also uploads both
+packages to the signed `debian/trixie` repository.
+
+Users add your repository and its signing key once using the setup instructions
+Cloudsmith generates for Debian Trixie. Then they can run:
+
+```sh
+sudo apt update
+sudo apt install pinpilot
+```
+
+### Install from source
+
 From the repository checkout on a Debian/Ubuntu or Fedora host with network
 access, run:
 
 ```sh
-sudo ./deploy/install.sh
+sudo bash deploy/install.sh
 ```
 
 The installer builds the frontend, creates the `pinpilot` system user and
 systemd unit, and stores the database and session key under `/var/lib/pinpilot`.
 It restarts the service with the updated code when run again.
+
+### Set up and manage PinPilot
 
 On a new installation, create the first administrator from a terminal on the
 server, then open `http://<pi-address>:8000` and sign in.
@@ -327,5 +416,6 @@ also available under **Settings → About PinPilot**.
 
 To show a source repository link there, set `PINPILOT_REPOSITORY_URL` to the
 repository's HTTPS URL before starting the development frontend or building
-the production frontend. For a service install, pass the variable with
+the production frontend. Export it before running `deploy/build-deb.sh` or
+pass it to the source installer with
 `sudo env PINPILOT_REPOSITORY_URL=… bash deploy/install.sh`.

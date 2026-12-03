@@ -2,7 +2,12 @@
 set -euo pipefail
 
 if [[ "${EUID}" -ne 0 ]]; then
-  echo "Run with sudo: sudo ./deploy/install.sh" >&2
+  echo "Run with sudo: sudo bash deploy/install.sh" >&2
+  exit 1
+fi
+
+if [[ -f /usr/lib/systemd/system/pinpilot.service ]]; then
+  echo 'PinPilot is already installed as a package. Upgrade it with APT.' >&2
   exit 1
 fi
 

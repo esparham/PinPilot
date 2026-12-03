@@ -18,7 +18,7 @@ Environment=PINPILOT_SECRET_FILE=/var/lib/pinpilot/secret.key
 Environment=PINPILOT_GPIO_MODE=auto
 Environment=PINPILOT_COOKIE_SECURE=0
 Environment=PINPILOT_WEB_SETUP=0
-ExecStart=/opt/pinpilot/.venv/bin/uvicorn backend.main:app --app-dir /opt/pinpilot --host 0.0.0.0 --port 8000
+ExecStart=/opt/pinpilot/.venv/bin/python -m uvicorn backend.main:app --app-dir /opt/pinpilot --host 0.0.0.0 --port 8000
 Restart=on-failure
 RestartSec=3
 NoNewPrivileges=true
