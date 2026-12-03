@@ -1,0 +1,98 @@
+{
+  "protocol": 2,
+  "plugin_id": "pinpilot-gpio-v2",
+  "name": "GPIO reference",
+  "version": "2.0.0",
+  "entry": "plugin.py",
+  "devices": [
+    {
+      "kind": "button_v2",
+      "category": "hardware",
+      "direction": "input",
+      "name": "Button (v2)",
+      "pin_roles": [
+        "digital_in"
+      ],
+      "options": [
+        {
+          "name": "pull_up",
+          "type": "boolean",
+          "label": "Pull up",
+          "default": true
+        }
+      ],
+      "outputs": [
+        {
+          "name": "pressed",
+          "type": "boolean",
+          "label": "Pressed"
+        }
+      ],
+      "events": [
+        {
+          "name": "pressed",
+          "label": "Pressed"
+        },
+        {
+          "name": "released",
+          "label": "Released"
+        }
+      ],
+      "actions": [
+        {
+          "name": "simulate",
+          "label": "Simulate (mock GPIO)",
+          "parameters": [
+            {
+              "name": "enabled",
+              "type": "boolean",
+              "label": "Enabled",
+              "required": true,
+              "default": false
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "kind": "led_v2",
+      "category": "hardware",
+      "direction": "output",
+      "name": "LED (v2)",
+      "pin_roles": [
+        "digital_out"
+      ],
+      "options": [
+        {
+          "name": "initial",
+          "type": "boolean",
+          "label": "Initial",
+          "default": false
+        }
+      ],
+      "outputs": [
+        {
+          "name": "enabled",
+          "type": "boolean",
+          "label": "Enabled",
+          "required": true
+        }
+      ],
+      "actions": [
+        {
+          "name": "set_enabled",
+          "label": "Set LED",
+          "parameters": [
+            {
+              "name": "enabled",
+              "type": "boolean",
+              "label": "Enabled",
+              "required": true,
+              "default": false
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,38 @@
+<script setup lang="ts">
+const { t } = useI18n()
+const method = defineModel<string>('method')
+const auth = defineModel<string>('auth')
+
+const methods = ['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE'].map(value => ({ value, label: value }))
+const authOptions = computed(() => [
+  { value: 'none', label: t('noAuthentication') },
+  { value: 'bearer', label: t('bearerToken') },
+  { value: 'basic', label: t('usernameAndPassword') },
+  { value: 'api_key', label: t('apiKeyHeader') },
+])
+</script>
+
+<template>
+  <div class="space-y-4">
+    <div class="grid gap-3 sm:grid-cols-2">
+      <slot name="source" />
+      <div class="grid gap-1.5">
+        <span class="field-label">{{ $t('method') }}</span>
+        <AppSelect :label="$t('method')" :model-value="method || 'GET'" :options="methods" @change="method = $event" />
+      </div>
+    </div>
+
+    <slot name="url" />
+
+    <div class="grid gap-3 sm:grid-cols-2">
+      <div class="grid gap-1.5">
+        <span class="field-label">{{ $t('authentication') }}</span>
+        <AppSelect :label="$t('authentication')" :model-value="auth || 'none'" :options="authOptions" @change="auth = $event" />
+      </div>
+      <slot name="request-setting" />
+    </div>
+
+    <slot name="credentials" />
+    <slot name="advanced" />
+  </div>
+</template>

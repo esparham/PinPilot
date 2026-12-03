@@ -1,0 +1,261 @@
+"""Regression tests for workflow controls and manual runs."""
+
+import tempfile
+import unittest
+from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import AsyncMock, Mock, patch
+
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
+
+from backend.auth import require_user
+from backend.db import connect, initialize_database
+from backend.workflows import Draft, Workflows
+
+
+class WorkflowControlsTests(unittest.TestCase):
+    def test_trigger_replacement_preserves_connections_and_checks_manual_fields(self):
+        definition = SimpleNamespace(events=[{"name": "pressed"}, {"name": "released"}])
+        workflows = Workflows(lambda _: definition, None, None)
+        draft = Draft(name="Trigger replacement", steps=[
+            {"id": "start", "kind": "trigger", "device_id": "button", "capability": "pressed"},
+            {"id": "fields", "kind": "fields", "name": "Copy state", "after": "start",
+             "inputs": {"state": {"$ref": {"step": "start", "path": ["payload", "value"]}}}},
+        ])
+        draft.steps[0].capability = "released"
+        trigger, steps = workflows.validate(draft)
+        self.assertEqual(steps["fields"].after, trigger.id)
+        trigger.device_id, trigger.capability = None, "manual"
+        with self.assertRaisesRegex(ValueError, "Copy state.*Manual"):
+            workflows.validate(draft)
+        steps["fields"].inputs["state"]["$ref"]["path"] = ["payload"]
+        workflows.validate(draft)
+
+    def test_transform_switch_rules_and_loop_compose(self):
+        def ref(step, *path):
+            return {"$ref": {"step": step, "path": ["result", *path]}}
+
+        definition = SimpleNamespace(actions=[{"name": "use", "parameters": [{"name": "value", "type": "integer"}]}])
+        invoke = AsyncMock(side_effect=lambda _, _action, params, *_rest: {"result": {"used": params["value"]}})
+        workflows = Workflows(lambda _: definition, invoke, Mock())
+        app = FastAPI()
+        app.include_router(workflows.router)
+        app.dependency_overrides[require_user] = lambda: None
+        gate = {"id": "gate", "kind": "if", "after": "transform", "condition_mode": "all",
+                "rules": [{"id": "rule_1", "comparison": "eq"}, {"id": "rule_2", "comparison": "gt"}],
+                "inputs": {"rule_1_left": ref("transform", "value", "status"), "rule_1_right": 200,
+                           "rule_2_left": ref("transform", "value", "items", 0), "rule_2_right": 0}}
+        draft = {"name": "Process items", "steps": [
+            {"id": "trigger", "kind": "trigger", "capability": "manual"},
+            {"id": "transform", "kind": "transform", "after": "trigger", "inputs": {"data": [0, 4, 9]},
+             "condition_js": "function transform(data) { return { status: 200, items: data.filter(x => x > 0) }; }"},
+            gate,
+            {"id": "switch", "kind": "switch", "after": "gate", "route": "true",
+             "cases": [{"id": "case_1", "name": "OK"}, {"id": "case_2", "name": "Duplicate"}],
+             "inputs": {"value": ref("transform", "value", "status"), "case_1": 200, "case_2": 200}},
+            {"id": "loop", "kind": "foreach", "after": "switch", "route": "case_1",
+             "inputs": {"items": ref("transform", "value", "items")}},
+            {"id": "each", "kind": "action", "after": "loop", "route": "each", "device_id": "device",
+             "capability": "use", "inputs": {"value": ref("loop", "item")}},
+            {"id": "done", "kind": "fields", "after": "loop", "inputs": {"count": ref("loop", "count")}},
+            {"id": "duplicate", "kind": "fields", "after": "switch", "route": "case_2", "inputs": {"ok": False}},
+            {"id": "fallback", "kind": "fields", "after": "switch", "route": "default", "inputs": {"ok": False}},
+        ]}
+        with tempfile.TemporaryDirectory() as directory, patch.dict(
+            "os.environ", {"PINPILOT_DB_PATH": str(Path(directory) / "test.db")},
+        ), TestClient(app) as client:
+            initialize_database()
+            workflow = client.post("/api/workflows", json=draft).json()
+            path = f"/api/workflows/{workflow['id']}"
+            self.assertEqual(client.post(f"{path}/publish", json={"revision": 1}).status_code, 200)
+            result = client.post(f"{path}/run").json()
+            self.assertEqual(result["status"], "succeeded", result)
+            steps = result["steps"]
+            self.assertEqual(steps["switch"]["output"]["result"]["case"], "OK")
+            self.assertEqual(steps["duplicate"]["status"], "skipped")
+            self.assertEqual(steps["fallback"]["status"], "skipped")
+            self.assertEqual(steps["done"]["output"]["result"], {"count": 2})
+            iterations = steps["loop"]["output"]["result"]["iterations"]
+            self.assertEqual([entry["steps"]["each"]["output"]["result"]["used"] for entry in iterations], [4, 9])
+            self.assertEqual([call.args[2]["value"] for call in invoke.await_args_list], [4, 9])
+
+            draft["steps"][3]["inputs"]["value"] = 404
+            tested = client.post("/api/workflows/test", json={"draft": draft, "mode": "workflow"}).json()["steps"]
+            self.assertEqual(tested["fallback"]["status"], "succeeded")
+            self.assertEqual(tested["loop"]["status"], "skipped")
+            draft["steps"][3]["inputs"]["value"] = 200
+            gate["condition_mode"] = "any"
+            gate["inputs"]["rule_1_right"] = 201
+            tested = client.post("/api/workflows/test", json={"draft": draft, "mode": "through", "step_id": "done"}).json()["steps"]
+            self.assertEqual(tested["gate"]["output"]["result"], {"matched": True})
+            self.assertEqual(len(tested["loop"]["output"]["result"]["iterations"]), 2)
+            self.assertEqual(tested["done"]["status"], "succeeded")
+
+            invoke.reset_mock()
+            draft["steps"][4]["inputs"]["items"] = []
+            tested = client.post("/api/workflows/test", json={"draft": draft, "mode": "through", "step_id": "done"}).json()["steps"]
+            self.assertEqual(tested["done"]["output"]["result"], {"count": 0})
+            invoke.assert_not_awaited()
+            draft["steps"][4]["inputs"]["items"] = ref("transform", "value", "items")
+
+            invoke.reset_mock()
+            invoke.side_effect = ValueError("Could not process item")
+            result = client.post("/api/workflows/test", json={"draft": draft, "mode": "through", "step_id": "loop"}).json()
+            self.assertEqual(result["status"], "failed")
+            self.assertEqual(result["steps"]["loop"]["error"], "For each stopped on item 1")
+            invoke.assert_awaited_once()
+
+    def test_javascript_condition_routes_bound_data_and_requires_a_boolean(self):
+        workflows = Workflows(lambda _: None, None, Mock())
+        app = FastAPI()
+        app.include_router(workflows.router)
+        app.dependency_overrides[require_user] = lambda: None
+        condition = {
+            "id": "check", "kind": "if", "after": "http", "condition_mode": "javascript",
+            "condition_js": "function condition(data) { return data.items.some(item => item.active && item.total > 100); }",
+            "inputs": {"data": {"$ref": {"step": "http", "path": ["result"]}}, "left": 10, "right": 10},
+        }
+        draft = {"name": "Check response", "steps": [
+            {"id": "trigger", "kind": "trigger", "capability": "manual"},
+            {"id": "http", "kind": "fields", "after": "trigger", "inputs": {"items": [{"active": True, "total": 150}]}},
+            condition,
+            {"id": "matched", "kind": "fields", "after": "check", "route": "true", "inputs": {"route": "matched"}},
+            {"id": "unmatched", "kind": "fields", "after": "check", "route": "false", "inputs": {"route": "unmatched"}},
+        ]}
+
+        with tempfile.TemporaryDirectory() as directory, patch.dict(
+            "os.environ", {"PINPILOT_DB_PATH": str(Path(directory) / "test.db")},
+        ), TestClient(app) as client:
+            initialize_database()
+            workflow = client.post("/api/workflows", json=draft).json()
+            path = f"/api/workflows/{workflow['id']}"
+            self.assertEqual(client.post(f"{path}/publish", json={"revision": 1}).status_code, 200)
+            steps = client.post(f"{path}/run").json()["steps"]
+            self.assertEqual(steps["check"]["output"], {"result": {"matched": True}})
+            self.assertEqual((steps["matched"]["status"], steps["unmatched"]["status"]), ("succeeded", "skipped"))
+
+            draft["steps"][1]["inputs"]["items"][0]["total"] = 20
+            steps = client.post("/api/workflows/test", json={"draft": draft, "mode": "workflow"}).json()["steps"]
+            self.assertEqual(steps["check"]["output"], {"result": {"matched": False}})
+            self.assertEqual((steps["matched"]["status"], steps["unmatched"]["status"]), ("skipped", "succeeded"))
+
+            condition["condition_js"] = "function condition(data) { return data.items.length; }"
+            steps = client.post("/api/workflows/test", json={"draft": draft, "mode": "workflow"}).json()["steps"]
+            self.assertIn("must return true or false", steps["check"]["error"])
+            self.assertEqual((steps["matched"]["status"], steps["unmatched"]["status"]), ("skipped", "skipped"))
+
+            condition["condition_mode"] = "comparison"
+            steps = client.post("/api/workflows/test", json={"draft": draft, "mode": "workflow"}).json()["steps"]
+            self.assertEqual(steps["check"]["output"], {"result": {"matched": True}})
+
+    def test_show_result_preserves_the_response_in_history_without_invoking_another_action(self):
+        definition = SimpleNamespace(actions=[{"name": "request", "parameters": []}])
+        response = {"body": "x" * 129_000, "token": "private"}
+        invoke = AsyncMock(return_value={"result": response})
+        workflows = Workflows(lambda _: definition, invoke, Mock())
+        app = FastAPI()
+        app.include_router(workflows.router)
+        app.dependency_overrides[require_user] = lambda: None
+        draft = {"name": "Inspect response", "steps": [
+            {"id": "trigger", "kind": "trigger", "capability": "manual"},
+            {"id": "http", "kind": "action", "after": "trigger", "device_id": "source", "capability": "request"},
+            {"id": "display", "kind": "show", "after": "http",
+             "inputs": {"value": {"$ref": {"step": "http", "path": ["result"]}}}},
+            {"id": "display-token", "kind": "show", "after": "http",
+             "inputs": {"value": {"$ref": {"step": "http", "path": ["result", "token"]}}}},
+        ]}
+
+        with tempfile.TemporaryDirectory() as directory, patch.dict(
+            "os.environ", {"PINPILOT_DB_PATH": str(Path(directory) / "test.db")},
+        ), TestClient(app) as client:
+            initialize_database()
+            created = client.post("/api/workflows", json=draft).json()
+            path = f"/api/workflows/{created['id']}"
+            self.assertEqual(client.post(f"{path}/publish", json={"revision": 1}).status_code, 200)
+            self.assertEqual(client.post(f"{path}/run").status_code, 200)
+            invoke.assert_awaited_once()
+            steps = client.get(f"{path}/runs").json()[0]["steps"]
+            self.assertEqual(steps["display"]["output"], {"result": {**response, "token": "[redacted]"}})
+            self.assertEqual(steps["display-token"]["output"], {"result": "[redacted]"})
+            self.assertEqual(client.delete(path).status_code, 200)
+            self.assertEqual(client.get("/api/workflows").json(), [])
+            with connect() as db:
+                self.assertEqual(db.execute("SELECT COUNT(*) FROM workflow_runs").fetchone()[0], 0)
+
+    def test_restart_uses_the_published_revision(self):
+        definitions = {
+            "source": SimpleNamespace(events=[{"name": "tick"}]),
+            "target": SimpleNamespace(actions=[{"name": "write"}]),
+        }
+        workflows = Workflows(definitions.__getitem__, None, None)
+        app = FastAPI()
+        app.include_router(workflows.router)
+        app.dependency_overrides[require_user] = lambda: None
+        draft = {"name": "Logger", "steps": [
+            {"id": "trigger", "kind": "trigger", "device_id": "source", "capability": "tick"},
+            {"id": "action", "kind": "action", "after": "trigger", "device_id": "target", "capability": "write"},
+        ]}
+
+        with tempfile.TemporaryDirectory() as directory, patch.dict(
+            "os.environ", {"PINPILOT_DB_PATH": str(Path(directory) / "test.db")},
+        ), TestClient(app) as client:
+            initialize_database()
+            created = client.post("/api/workflows", json=draft)
+            self.assertEqual(created.status_code, 200)
+            path = f"/api/workflows/{created.json()['id']}"
+            self.assertEqual(client.post(f"{path}/resume").status_code, 409)
+            self.assertTrue(client.post(f"{path}/publish", json={"revision": 1}).json()["enabled"])
+            self.assertEqual(client.post(f"{path}/run").status_code, 409)
+            self.assertFalse(client.post(f"{path}/pause").json()["enabled"])
+            with connect() as db:
+                self.assertEqual(workflows.triggered(db, "source", "tick"), [])
+
+            saved = client.put(path, json={"name": "Unfinished draft", "steps": [], "revision": 1})
+            self.assertEqual(saved.json()["revision"], 2)
+            restarted = client.post(f"{path}/resume")
+            self.assertEqual(restarted.status_code, 200)
+            self.assertTrue(restarted.json()["enabled"])
+            self.assertEqual(restarted.json()["published_revision"], 1)
+            self.assertEqual(restarted.json()["draft"]["name"], "Unfinished draft")
+            with connect() as db:
+                self.assertEqual(len(workflows.triggered(db, "source", "tick")), 1)
+
+    def test_manual_run_executes_the_published_revision_and_records_history(self):
+        definition = SimpleNamespace(actions=[{"name": "write", "parameters": [{"name": "message", "type": "text"}]}])
+        invoke = AsyncMock(return_value={"result": {}})
+        workflows = Workflows(lambda _: definition, invoke, Mock())
+        app = FastAPI()
+        app.include_router(workflows.router)
+        app.dependency_overrides[require_user] = lambda: None
+        draft = {"name": "Logger", "steps": [
+            {"id": "trigger", "kind": "trigger", "capability": "manual"},
+            {"id": "action", "kind": "action", "after": "trigger", "device_id": "target",
+             "capability": "write", "inputs": {"message": "published"}},
+        ]}
+
+        with tempfile.TemporaryDirectory() as directory, patch.dict(
+            "os.environ", {"PINPILOT_DB_PATH": str(Path(directory) / "test.db")},
+        ), TestClient(app) as client:
+            initialize_database()
+            created = client.post("/api/workflows", json=draft).json()
+            path = f"/api/workflows/{created['id']}"
+            self.assertEqual(client.post(f"{path}/run").status_code, 409)
+            published = client.post(f"{path}/publish", json={"revision": 1})
+            self.assertTrue(published.json()["manual_trigger"])
+            invoke.assert_not_awaited()
+
+            draft["steps"][0].update(device_id="source", capability="tick")
+            draft["steps"][1]["inputs"]["message"] = "draft"
+            self.assertTrue(client.put(path, json={**draft, "revision": 1}).json()["manual_trigger"])
+            response = client.post(f"{path}/run")
+            self.assertEqual(response.status_code, 200)
+            result = response.json()
+            self.assertEqual((result["status"], result["revision"]), ("succeeded", 1))
+            self.assertEqual(invoke.await_args.args[:3], ("target", "write", {"message": "published"}))
+            self.assertFalse(invoke.await_args.args[-1])
+            self.assertEqual(client.get(f"{path}/runs").json(), [result])
+
+            client.post(f"{path}/pause")
+            self.assertEqual(client.post(f"{path}/run").status_code, 409)
+            self.assertEqual(invoke.await_count, 1)

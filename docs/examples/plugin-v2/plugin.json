@@ -1,0 +1,19 @@
+{
+  "protocol": 2,
+  "plugin_id": "example-message",
+  "name": "Example message",
+  "version": "1.0.0",
+  "entry": "plugin.py",
+  "devices": [{
+    "kind": "example_message",
+    "name": "Message",
+    "category": "source",
+    "options": [{ "name": "message", "label": "Message", "type": "text", "default": "Hello" }],
+    "outputs": [{ "name": "message", "type": "text" }],
+    "actions": [{
+      "name": "read",
+      "label": "Read message",
+      "result": [{ "name": "message", "type": "text", "required": true }]
+    }]
+  }]
+}

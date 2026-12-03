@@ -1,0 +1,258 @@
+@theme static {
+  --color-canvas: var(--theme-canvas);
+  --color-sidebar: var(--theme-sidebar);
+  --color-panel: var(--theme-panel);
+  --color-control: var(--theme-control);
+  --color-card: #0e151e;
+  --color-tile: #182331;
+  --color-raised: #152131;
+  --color-dialog: #111923;
+  --color-popover: #111a26;
+  --color-input: #0b111a;
+  --color-well: #0c131b;
+  --color-code: #0a121b;
+  --color-inset: #000;
+  --color-scrim: #060a12;
+  --color-danger-ink: var(--color-slate-950);
+  --color-slate-50: oklch(98.4% 0.003 247.858);
+}
+
+:root {
+  color-scheme: dark;
+  --theme-control: #0b1119;
+  --theme-panel: #101722;
+  --theme-sidebar: #0d131d;
+  --theme-canvas: #090d14;
+  --page-ink: var(--theme-page-ink);
+  --theme-page-ink: #edf3fb;
+  --page-glow: #18304a;
+  --hero-start: #101a22;
+  --hero-mid: #10151e;
+  --hero-end: #10201d;
+  --metric-top: #141d29;
+  --select-menu: #121b27;
+  --flow-canvas: #0a1017;
+  --overlay-rgb: 255 255 255;
+  --brand-rgb: 71 214 163;
+  --accent-rgb: 110 231 183;
+  --accent-deep-rgb: 16 185 129;
+  --accent-pulse-rgb: 52 211 153;
+  --brand: rgb(var(--brand-rgb));
+  --brand-glow: rgb(var(--brand-rgb) / .2);
+  --primary-ink: #071812;
+  --selection-ink: #07130f;
+  --active-ink: #86efc1;
+  --empty-ink: #8ce7be;
+  --label-ink: #8491a2;
+  --fine-ink: #738094;
+  --icon-ink: #8e9aad;
+  --action-ink: #c3cfdb;
+  --node-ink: #c5cfda;
+  --box-ink: #d4dce5;
+  --workflow-muted: #68778a;
+  --pill-ink: #8290a1;
+  --field-label: #aab5c3;
+  --field-ink: #eef4fa;
+  --placeholder-ink: #566172;
+  --type-ink: #7c8795;
+  --column-ink: #4b5563;
+  --syntax-string: #86efac;
+  --syntax-number: #93c5fd;
+  --syntax-comment: #52606f;
+}
+
+:root[data-theme="daylight"] {
+  color-scheme: light;
+  --theme-canvas: #edf2f7;
+  --theme-sidebar: #f9fbfc;
+  --theme-panel: #fff;
+  --color-card: #fafcfe;
+  --color-tile: #fff;
+  --color-raised: #fff;
+  --color-dialog: #fcfdff;
+  --color-popover: #f5f8fb;
+  --color-input: #fff;
+  --theme-control: #fff;
+  --color-well: #e9eff5;
+  --color-code: #f0f4f8;
+  --color-inset: #91a4b8;
+  --color-white: #18273b;
+  --color-slate-50: #102035;
+  --color-slate-100: #17263a;
+  --color-slate-200: #203149;
+  --color-slate-300: #30435a;
+  --color-slate-400: #41566d;
+  --color-slate-500: #4b5e73;
+  --color-slate-600: #4e6379;
+  --color-slate-700: #7b8c9f;
+  --color-slate-950: #fff;
+  --color-emerald-100: #104836;
+  --color-emerald-200: #005b46;
+  --color-emerald-300: #006b51;
+  --color-emerald-400: #057b60;
+  --color-amber-100: #391c03;
+  --color-amber-200: #713703;
+  --color-amber-300: #805007;
+  --color-rose-100: #662031;
+  --color-rose-200: #8e233f;
+  --color-rose-300: #9c2745;
+  --color-rose-400: #ad2b4a;
+  --color-sky-200: #135a80;
+  --color-sky-300: #135e88;
+  --color-violet-50: #40236e;
+  --color-violet-100: #493078;
+  --color-violet-200: #593787;
+  --color-violet-300: #67449b;
+  --color-fuchsia-300: #84268a;
+  --theme-page-ink: #17263a;
+  --page-glow: #d4e5f1;
+  --hero-start: #f7fcfd;
+  --hero-mid: #ecf6fb;
+  --hero-end: #dfefe9;
+  --metric-top: #fff;
+  --select-menu: #fff;
+  --flow-canvas: #e9eff5;
+  --overlay-rgb: 24 39 59;
+  --brand-rgb: 0 107 81;
+  --accent-rgb: 0 107 81;
+  --accent-deep-rgb: 0 115 87;
+  --accent-pulse-rgb: 0 115 87;
+  --primary-ink: #fff;
+  --selection-ink: #fff;
+  --active-ink: var(--color-emerald-200);
+  --empty-ink: var(--color-emerald-200);
+  --label-ink: var(--color-slate-500);
+  --fine-ink: var(--color-slate-500);
+  --icon-ink: var(--color-slate-500);
+  --action-ink: var(--color-slate-300);
+  --node-ink: var(--color-slate-300);
+  --box-ink: var(--color-slate-300);
+  --workflow-muted: var(--color-slate-500);
+  --pill-ink: var(--color-slate-500);
+  --field-label: var(--color-slate-400);
+  --field-ink: var(--page-ink);
+  --placeholder-ink: var(--color-slate-500);
+  --type-ink: var(--color-slate-500);
+  --column-ink: var(--color-slate-500);
+  --syntax-string: #006045;
+  --syntax-number: #214d9b;
+  --syntax-comment: var(--color-slate-500);
+}
+
+:root[data-theme="ocean"] {
+  --theme-canvas: #071624;
+  --theme-sidebar: #0b2133;
+  --theme-panel: #102b40;
+  --color-card: #102a3e;
+  --color-tile: #173a51;
+  --color-raised: #17364c;
+  --color-dialog: #102c42;
+  --color-popover: #123148;
+  --color-input: #0a2031;
+  --theme-control: #0a2031;
+  --color-well: #081c2d;
+  --color-code: #091e30;
+  --color-emerald-100: #d1fbff;
+  --color-emerald-200: #a4f2fd;
+  --color-emerald-300: #68dce9;
+  --color-emerald-400: #36c5d7;
+  --color-slate-400: #9cb5c8;
+  --color-slate-500: #7f9db4;
+  --color-slate-600: #728ca4;
+  --theme-page-ink: #edf8ff;
+  --page-glow: #164a6d;
+  --hero-start: #102c43;
+  --hero-mid: #10263b;
+  --hero-end: #124252;
+  --metric-top: #15344e;
+  --select-menu: #133149;
+  --flow-canvas: #0a2031;
+  --brand-rgb: 65 205 225;
+  --accent-rgb: 104 220 233;
+  --accent-deep-rgb: 31 160 182;
+  --accent-pulse-rgb: 72 202 220;
+  --active-ink: #90edf5;
+  --empty-ink: #90edf5;
+}
+
+:root[data-theme="dusk"] {
+  --theme-canvas: #1b1321;
+  --theme-sidebar: #25192e;
+  --theme-panel: #2f2038;
+  --color-card: #302038;
+  --color-tile: #42294b;
+  --color-raised: #3b2847;
+  --color-dialog: #302039;
+  --color-popover: #382541;
+  --color-input: #211629;
+  --theme-control: #211629;
+  --color-well: #22162b;
+  --color-code: #24192d;
+  --color-emerald-100: #ffede2;
+  --color-emerald-200: #ffd3bd;
+  --color-emerald-300: #f7ad92;
+  --color-emerald-400: #f18e73;
+  --color-slate-300: #e6d5e9;
+  --color-slate-400: #c3adc9;
+  --color-slate-500: #ad96b5;
+  --color-slate-600: #a18aa9;
+  --theme-page-ink: #f9edf9;
+  --page-glow: #492d57;
+  --hero-start: #32223c;
+  --hero-mid: #2c1d38;
+  --hero-end: #482a3a;
+  --metric-top: #3b2846;
+  --select-menu: #36243f;
+  --flow-canvas: #211629;
+  --brand-rgb: 239 150 124;
+  --accent-rgb: 247 173 146;
+  --accent-deep-rgb: 222 112 86;
+  --accent-pulse-rgb: 239 150 124;
+  --active-ink: #ffd0b9;
+  --empty-ink: #ffd0b9;
+}
+
+/* The existing emerald utilities act as accent tokens across themes. */
+:root[data-accent] {
+  --brand-rgb: var(--chosen-accent-rgb);
+  --accent-rgb: var(--chosen-accent-rgb);
+  --accent-deep-rgb: var(--chosen-accent-rgb);
+  --accent-pulse-rgb: var(--chosen-accent-rgb);
+  --color-emerald-100: color-mix(in srgb, rgb(var(--chosen-accent-rgb)) 50%, white);
+  --color-emerald-200: color-mix(in srgb, rgb(var(--chosen-accent-rgb)) 75%, white);
+  --color-emerald-300: rgb(var(--chosen-accent-rgb));
+  --color-emerald-400: color-mix(in srgb, rgb(var(--chosen-accent-rgb)) 88%, black);
+  --active-ink: var(--color-emerald-200);
+  --empty-ink: var(--active-ink);
+}
+
+:root[data-theme="daylight"][data-accent] {
+  --color-emerald-100: color-mix(in srgb, rgb(var(--chosen-accent-rgb)) 65%, black);
+  --color-emerald-200: color-mix(in srgb, rgb(var(--chosen-accent-rgb)) 82%, black);
+  --color-emerald-400: color-mix(in srgb, rgb(var(--chosen-accent-rgb)) 94%, white);
+}
+
+:root[data-contrast="lower"] {
+  --color-canvas: color-mix(in srgb, var(--theme-canvas) 95%, var(--theme-page-ink));
+  --color-sidebar: color-mix(in srgb, var(--theme-sidebar) 95%, var(--theme-page-ink));
+  --color-panel: color-mix(in srgb, var(--theme-panel) 95%, var(--theme-page-ink));
+  --color-control: color-mix(in srgb, var(--theme-control) 95%, var(--theme-page-ink));
+  --page-ink: color-mix(in srgb, var(--theme-page-ink) 88%, var(--theme-canvas));
+}
+
+:root[data-contrast="higher"] {
+  --contrast-surface: black;
+  --contrast-ink: white;
+  --color-canvas: color-mix(in srgb, var(--theme-canvas) 60%, var(--contrast-surface));
+  --color-sidebar: color-mix(in srgb, var(--theme-sidebar) 70%, var(--contrast-surface));
+  --color-panel: color-mix(in srgb, var(--theme-panel) 75%, var(--contrast-surface));
+  --color-control: color-mix(in srgb, var(--theme-control) 70%, var(--contrast-surface));
+  --page-ink: var(--contrast-ink);
+  --color-slate-400: color-mix(in srgb, var(--theme-page-ink) 85%, var(--theme-canvas));
+  --color-slate-500: color-mix(in srgb, var(--theme-page-ink) 72%, var(--theme-canvas));
+}
+
+:root[data-theme="daylight"][data-contrast="higher"] {
+  --contrast-surface: white;
+  --contrast-ink: black;
+}

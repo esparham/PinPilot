@@ -1,0 +1,614 @@
+"""Package installation, typed device contracts and supervised plugin workers."""
+
+from __future__ import annotations
+
+import io
+from collections.abc import Sequence
+from contextvars import ContextVar
+import json
+import math
+import os
+from pathlib import Path, PurePosixPath
+import queue
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+from concurrent.futures import ThreadPoolExecutor, TimeoutError as FutureTimeout
+from uuid import uuid4
+import zipfile
+
+from backend.plugins.base import VALUE_CHANGED, DeviceDefinition, DeviceDirection, DeviceInterface, DevicePlugin, FieldSpec, FieldType, FieldValueSpec
+from backend.plugins.sdk import ResolveOverrides, ResourceClaim, script_output
+
+ID = re.compile(r"[a-z][a-z0-9_.-]{0,79}\Z")
+FIELD = re.compile(r"[a-zA-Z_][a-zA-Z0-9_]{0,79}\Z")
+TYPES = {
+    FieldType.BOOLEAN, FieldType.INTEGER, FieldType.NUMBER, FieldType.TEXT,
+    FieldType.STRING, FieldType.ARRAY, FieldType.OBJECT, FieldType.JSON, FieldType.SECRET,
+}
+LIMIT = 2_000_000
+ACTION_TRACE = ContextVar("plugin_action_trace", default=(None, ()))
+DRAFT_ACTION = ContextVar("plugin_draft_action", default=False)
+PROJECT = Path(__file__).resolve().parents[2]
+
+
+def visible(field: FieldValueSpec, values):
+    condition = field.get("show_if")
+    return condition is None or values.get(condition["field"]) == condition["equals"]
+
+
+def fields(spec: Sequence[FieldSpec], values, *, partial=False):
+    if not isinstance(values, dict):
+        raise ValueError("Expected a JSON object")
+    declared = {field["name"]: field for field in spec}
+    if values.keys() - declared.keys():
+        raise ValueError("Unexpected field: " + ", ".join(sorted(values.keys() - declared.keys())))
+    candidate = {**{name: f["default"] for name, f in declared.items() if "default" in f}, **values}
+    result = {}
+    for name, field in declared.items():
+        if not visible(field, candidate):
+            continue
+        if name not in candidate:
+            if not partial and field.get("required", False):
+                raise ValueError(f"{field.get('label', name)} is required")
+            continue
+        if field.get("required") and field["type"] in {"text", "string", "secret"} and candidate[name] == "":
+            raise ValueError(f"{field.get('label', name)} is required")
+        result[name] = field_value(field, candidate[name])
+    return result
+
+
+def field_value(field: FieldValueSpec, value):
+    if value is None and field.get("nullable"):
+        return value
+    kind = field["type"]
+    valid = {
+        "boolean": lambda: type(value) is bool,
+        "integer": lambda: type(value) is int,
+        "number": lambda: type(value) in (int, float) and math.isfinite(value),
+        "text": lambda: isinstance(value, str),
+        "string": lambda: isinstance(value, str),
+        "secret": lambda: isinstance(value, str),
+        "array": lambda: isinstance(value, list),
+        "object": lambda: isinstance(value, dict),
+        "json": lambda: True,
+    }
+    if not valid[kind]():
+        raise ValueError(f"{field.get('label', field.get('name', 'Value'))} must be {kind}")
+    if kind in {"number", "integer"} and not field.get("min", -math.inf) <= value <= field.get("max", math.inf):
+        raise ValueError(f"{field.get('name')} is outside its allowed range")
+    if field.get("options") and value not in [item["value"] for item in field["options"]]:
+        raise ValueError(f"{field.get('name')} is outside its allowed choices")
+    if kind == "object" and "fields" in field:
+        return fields(field["fields"], value)
+    if kind == "array" and "items" in field:
+        return [field_value(field["items"], item) for item in value]
+    return value
+
+
+def public_options(schema, values):
+    result = dict(values)
+    for field in schema:
+        name = field["name"]
+        if name in result:
+            if field["type"] == "secret":
+                del result[name]
+            else:
+                result[name] = _public_value(field, result[name])
+    return result
+
+
+def _public_value(field, value):
+    if field["type"] == "secret":
+        return None
+    if isinstance(value, dict) and "fields" in field:
+        return public_options(field["fields"], value)
+    if isinstance(value, list) and "items" in field:
+        return [_public_value(field["items"], item) for item in value]
+    return value
+
+
+def merge_options(schema, saved, draft):
+    result = dict(draft)
+    for field in schema:
+        name = field["name"]
+        if name not in saved:
+            continue
+        if field["type"] == "secret" and name not in result:
+            result[name] = saved[name]
+        elif "fields" in field and isinstance(saved[name], dict) and isinstance(result.get(name), dict):
+            result[name] = merge_options(field["fields"], saved[name], result[name])
+    return result
+
+
+def configuration_options(kind, options):
+    # Older script sources stored a sample input in their device configuration.
+    if kind == "script_source" and isinstance(options, dict) and "input" in options:
+        return {key: value for key, value in options.items() if key != "input"}
+    return options
+
+
+def _named(items, schemas=()):
+    if not isinstance(items, list):
+        raise ValueError("Expected a list of declarations")
+    seen = set()
+    for entry in items:
+        name = entry["name"]
+        if not FIELD.fullmatch(name) or name in seen:
+            raise ValueError(f"Invalid or duplicate declaration: {name}")
+        seen.add(name)
+        for key in schemas:
+            _field_specs(entry.get(key, []))
+    return items
+
+
+def _field_specs(items):
+    for field in _named(items):
+        _field_spec(field)
+    return items
+
+
+def _field_spec(field):
+    if field["type"] not in TYPES:
+        raise ValueError(f"Unknown field type: {field['type']}")
+    if "fields" in field:
+        _field_specs(field["fields"])
+    if "items" in field:
+        _field_spec(field["items"])
+    if "default" in field:
+        if field["type"] == "secret":
+            raise ValueError("Secret fields cannot declare defaults")
+        field_value(field, field["default"])
+
+
+def _path(root, name):
+    path = PurePosixPath(name)
+    if path.is_absolute() or ".." in path.parts or "\\" in name or not path.parts:
+        raise ValueError(f"Invalid package path: {name}")
+    return root.joinpath(*path.parts)
+
+
+class Package:
+    def __init__(self, root):
+        self.root = root
+        self.builtin = False
+        self.metadata = json.loads((root / "plugin.json").read_text())
+        meta = self.metadata
+        self.id = meta["plugin_id"]
+        if meta["protocol"] != 2 or not ID.fullmatch(self.id):
+            raise ValueError("Expected protocol 2 and a valid plugin ID")
+        if not _path(root, meta["entry"]).is_file() or not meta["entry"].endswith(".py"):
+            raise ValueError("Python entry point does not exist")
+        self.devices = {}
+        self.worker = None
+        self.lock = threading.RLock()
+        for spec in meta["devices"]:
+            kind = spec["kind"]
+            if not FIELD.fullmatch(kind) or kind.lower() != kind or kind in self.devices:
+                raise ValueError(f"Invalid or duplicate device kind: {kind}")
+            if spec["category"] not in {"hardware", "source"}:
+                raise ValueError("Category must be hardware or source")
+            _field_specs(spec.get("options", []))
+            for panel, asset in spec.get("panels", {}).items():
+                if panel not in {"setup", "live"} or not asset.endswith(".html") or not _path(root / "web", asset).is_file():
+                    raise ValueError(f"Invalid panel: {asset}")
+            self.contract(kind, spec=spec)
+            self.devices[kind] = spec
+        if not self.devices:
+            raise ValueError("A package must declare a device")
+
+    def contract(self, kind, *, spec=None, overrides=None):
+        spec = spec if spec is not None else self.devices[kind]
+        resolved = {**spec, **(overrides or {})}
+        interval = resolved.get("poll_interval_ms", 0)
+        if type(interval) is not int or not (interval == 0 or 100 <= interval <= 3_600_000):
+            raise ValueError("Invalid polling interval")
+        outputs = _field_specs(resolved.get("outputs", []))
+        actions = _named(resolved.get("actions", []), ("parameters", "result"))
+        events = list(_named(resolved.get("events", []), ("payload",)))
+        if outputs:
+            events.append({"name": VALUE_CHANGED, "label": "Value changed", "payload": outputs})
+        for action in actions:
+            if "result" in action:
+                events.append({"name": f"completed_{action['name']}", "label": f"{action['label']} completed", "payload": [field for field in action["result"] if not field.get("workflow_only")]})
+        _named(events, ("payload",))
+        pins = spec.get("pin_roles", [])
+        raw_direction = spec.get("direction", DeviceDirection.BIDIRECTIONAL)
+        try:
+            direction = DeviceDirection.SOURCE if spec["category"] == "source" else DeviceDirection(raw_direction)
+        except ValueError:
+            raise ValueError(f"Invalid device direction for {kind}: {raw_direction!r}") from None
+        return DeviceDefinition(
+            kind=kind, name=spec["name"], direction=direction,
+            interface=spec.get("interface", DeviceInterface.GPIO if pins else DeviceInterface.VIRTUAL),
+            pins=len(pins), pin_roles=tuple(pins),
+            description=spec.get("description", ""), options_schema=tuple(spec.get("options", [])),
+            events=tuple(events), actions=tuple(actions), outputs=tuple(outputs), poll_interval_ms=interval,
+            protocol=2, preview=spec.get("preview", False), panels={name: f"/api/plugin-assets/{self.id}/{asset}" for name, asset in spec.get("panels", {}).items()},
+        )
+
+    def declaration(self):
+        return DevicePlugin(self.id, self.metadata["name"], self.metadata["version"],
+                            tuple(self.contract(kind) for kind in self.devices))
+
+    def make_worker(self):
+        return Worker(self.root)
+
+    def public_schema(self, kind):
+        return self.devices[kind].get("options", [])
+
+    def call(self, method, **args):
+        with self.lock:
+            if self.worker is None or self.worker.process.poll() is not None:
+                self.worker = self.make_worker()
+            worker = self.worker
+        return worker.call(method, **args)
+
+    def resolve(self, kind, raw, worker=None):
+        schema = self.devices[kind].get("options", [])
+        options = fields(schema, configuration_options(kind, raw))
+        try:
+            call = worker.call if worker else self.call
+            overrides: ResolveOverrides = call("resolve", kind=kind, options=options) or {}
+        except (RuntimeError, ValueError) as exc:
+            raise type(exc)(redact(schema, options, str(exc))) from None
+        if overrides.keys() - {"outputs", "actions", "events", "resources", "poll_interval_ms"}:
+            raise ValueError("Invalid instance definition override")
+        contract = self.contract(kind, overrides=overrides)
+        return options, contract, overrides.get("resources", self.devices[kind].get("resources", []))
+
+    def operation_timeout(self, kind, options):
+        return 15
+
+    def preview(self, kind, raw, **preview_args):
+        worker = self.make_worker()
+        try:
+            options, definition, _ = self.resolve(kind, raw, worker)
+            preview = worker.call("preview", kind=kind, options=options,
+                                  response_timeout=self.operation_timeout(kind, options), **preview_args)
+            return {"definition": definition.public_dict(), "preview": redact(definition.options_schema, options, preview)}
+        finally:
+            worker.close()
+
+    def close(self):
+        with self.lock:
+            if self.worker:
+                self.worker.close()
+                self.worker = None
+
+
+class Worker:
+    def __init__(self, root, module=None, *, gpio=False):
+        interpreter = root / ".venv" / "bin" / "python"
+        env = {**os.environ, "PYTHONUNBUFFERED": "1", "PINPILOT_PLUGIN_WORKER": "1"}
+        self.gpio_dir = None
+        if gpio and sys.platform == "linux":
+            # lgpio creates a named pipe on import. Each process needs its own writable location.
+            self.gpio_dir = tempfile.TemporaryDirectory(prefix="pinpilot-gpio-")
+            env["LG_WD"] = self.gpio_dir.name
+        self.process = subprocess.Popen(
+            [str(interpreter) if interpreter.exists() else sys.executable, "-m", "backend.plugins.worker", str(root), *([module] if module else [])],
+            cwd=PROJECT, stdin=subprocess.PIPE, stdout=subprocess.PIPE, env=env,
+        )
+        self.writer = ThreadPoolExecutor(max_workers=1, thread_name_prefix="plugin-write")
+        self.pending = {}
+        self.listeners = {}
+        self.lock = threading.Lock()
+        self.closed = False
+        self.reader = threading.Thread(target=self.read, daemon=True)
+        self.reader.start()
+
+    def read(self):
+        try:
+            while line := self.process.stdout.readline(LIMIT + 1):
+                if len(line) > LIMIT:
+                    break
+                message = json.loads(line)
+                if message["protocol"] != 2:
+                    break
+                with self.lock:
+                    response = self.pending.get(message.get("id"))
+                    listener = self.listeners.get(message.get("instance"))
+                if response:
+                    response.put_nowait(message)
+                elif listener:
+                    listener(message)
+        except (ValueError, OSError, KeyError, queue.Full):
+            pass
+        finally:
+            self.close()
+
+    def write(self, frame):
+        self.process.stdin.write(frame + b"\n")
+        self.process.stdin.flush()
+
+    def call(self, method, *, response_timeout=15, **args):
+        ident = uuid4().hex
+        response = queue.Queue(maxsize=1)
+        frame = json.dumps({"protocol": 2, "id": ident, "method": method, "args": args}, allow_nan=False).encode()
+        if len(frame) >= LIMIT:
+            raise ValueError("Plugin request exceeds 2 MB")
+        try:
+            with self.lock:
+                if self.closed:
+                    raise RuntimeError("Plugin worker stopped")
+                self.pending[ident] = response
+                write = self.writer.submit(self.write, frame)
+            write.result(timeout=15)
+            message = response.get(timeout=response_timeout)
+            if (diagnostics := script_output.get()) is not None:
+                diagnostics.extend(str(item)[:5000] for item in message.get("diagnostics", [])[:1])
+            if "error" in message:
+                raise ValueError(message["error"])
+            return message.get("result")
+        except (queue.Empty, OSError, FutureTimeout) as exc:
+            self.close()
+            raise RuntimeError(f"Plugin worker interrupted {method}") from exc
+        finally:
+            with self.lock:
+                self.pending.pop(ident, None)
+
+    def close(self):
+        with self.lock:
+            if self.closed:
+                return
+            self.closed = True
+            if self.process.poll() is None:
+                self.process.kill()
+            if self.gpio_dir:
+                self.process.wait()
+                self.gpio_dir.cleanup()
+            self.writer.shutdown(wait=False, cancel_futures=True)
+            listeners = list(self.listeners.values())
+            self.listeners.clear()
+            for response in self.pending.values():
+                if response.empty():
+                    response.put_nowait({"error": "Plugin worker stopped"})
+        for listener in listeners:
+            listener({"worker_stopped": True})
+        self.process.wait()
+        self.process.stdin.close()
+        if threading.current_thread() is not self.reader:
+            self.reader.join(timeout=1)
+        self.process.stdout.close()
+
+
+PACKAGES = {}
+KINDS = {}
+
+
+def register(package):
+    previous = PACKAGES.get(package.id)
+    if previous:
+        for kind in previous.devices:
+            KINDS.pop(kind, None)
+        previous.close()
+    PACKAGES[package.id] = package
+    KINDS.update(dict.fromkeys(package.devices, package))
+
+
+def stage(root, archive):
+    if len(archive) > 10_000_000:
+        raise ValueError("Package exceeds 10 MB")
+    with zipfile.ZipFile(io.BytesIO(archive)) as bundle:
+        entries = bundle.infolist()
+        if len(entries) > 512 or sum(entry.file_size for entry in entries) > 25_000_000:
+            raise ValueError("Expanded package exceeds its limits")
+        for entry in entries:
+            target = _path(root, entry.filename)
+            if ".venv" in PurePosixPath(entry.filename).parts:
+                raise ValueError("Packages cannot include a virtual environment")
+            if not entry.is_dir():
+                target.parent.mkdir(parents=True, exist_ok=True)
+                with target.open("xb") as file:
+                    file.write(bundle.read(entry))
+    return Package(root)
+
+
+def prepare(package):
+    subprocess.run([sys.executable, "-m", "venv", str(package.root / ".venv")], check=True, timeout=120)
+    requirements = package.root / "requirements.txt"
+    if requirements.exists():
+        result = subprocess.run([str(package.root / ".venv/bin/python"), "-m", "pip", "install", "-r", str(requirements)],
+                                cwd=package.root, capture_output=True, text=True, timeout=300)
+        if result.returncode:
+            raise ValueError(result.stderr[-3000:] or "Dependency installation failed")
+    try:
+        package.call("ping")
+    finally:
+        package.close()
+
+
+def install(root, archive, check, activate=None):
+    root.mkdir(parents=True, exist_ok=True)
+    location = Path(tempfile.mkdtemp(prefix="package-", dir=root))
+    try:
+        package = stage(location, archive)
+        check(package)
+        prepare(package)
+        pointer = root / f"{package.id}.active"
+        temporary = location / ".activation"
+        temporary.write_text(location.name)
+        if activate:
+            activate(package, lambda: temporary.replace(pointer))
+        else:
+            temporary.replace(pointer)
+        return package
+    except Exception:
+        if "package" in locals():
+            package.close()
+        shutil.rmtree(location)
+        raise
+
+
+class Instance:
+    def __init__(self, package, definition, ident, options, pins, resources: list[ResourceClaim], mock, callback):
+        self.package = package
+        self.definition = definition
+        self.args = dict(id=ident, kind=definition.kind, options=options, pins=pins, resources=resources, mock=mock)
+        self.callback = callback
+        self.state = None
+        self.state_at = None
+        self.status = {}
+        self.worker = None
+        self.worker_error = None
+        self.lock = threading.RLock()
+        self.closed = False
+        self.ensure_open()
+
+    def notification(self, message):
+        if "worker_stopped" in message:
+            self.worker_error = "Plugin worker stopped. PinPilot will reopen this instance."
+            if self.callback:
+                self.callback("__worker_stopped")()
+            return
+        try:
+            if "status" in message and self.definition.bundled:
+                self.status = redact(self.definition.options_schema, self.args["options"], message["status"])
+            elif "state" in message:
+                values = self.event_values(self.definition.outputs, message["state"])
+                previous = self.state
+                self.state = values
+                self.state_at = time.monotonic()
+                if previous is not None and previous != values:
+                    self.emit(VALUE_CHANGED, values)
+            elif not message["event"].startswith("completed_"):
+                self.emit(message["event"], message.get("payload", {}))
+        except (ValueError, KeyError, TypeError):
+            import logging
+            logging.getLogger(__name__).warning("Invalid event or state from %s", self.definition.kind)
+
+    def event_values(self, schema, payload, *, allow_extra=False):
+        clean = redact(self.definition.options_schema, self.args["options"], payload)
+        if isinstance(clean, dict) and (allow_extra or (self.definition.bundled and self.definition.setup_editor == "http")):
+            names = {field["name"] for field in schema}
+            return {**fields(schema, {key: value for key, value in clean.items() if key in names}),
+                    **{key: value for key, value in clean.items() if key not in names}}
+        return fields(schema, clean)
+
+    def emit(self, name, payload):
+        spec = next((item for item in self.definition.events if item["name"] == name), None)
+        if spec is None:
+            raise ValueError(f"Unknown event: {name}")
+        values = self.event_values(spec.get("payload", []), payload)
+        if self.callback:
+            self.callback(name)(values, _pinpilot_trace=ACTION_TRACE.get(), _pinpilot_draft=DRAFT_ACTION.get())
+
+    def ensure_open(self):
+        if self.closed:
+            raise RuntimeError("Device has been closed")
+        if self.worker and self.worker.process.poll() is None:
+            return
+        package = self.package
+        with package.lock:
+            if package.worker is None or package.worker.process.poll() is not None:
+                package.worker = package.make_worker()
+            worker = package.worker
+        ident = self.args["id"]
+        with worker.lock:
+            worker.listeners[ident] = self.notification
+        try:
+            worker.call("open", **self.args)
+        except (ValueError, RuntimeError) as exc:
+            with worker.lock:
+                worker.listeners.pop(ident, None)
+            raise type(exc)(redact(self.definition.options_schema, self.args["options"], str(exc))) from None
+        self.worker = worker
+        self.worker_error = None
+
+    def call(self, method, **args):
+        diagnostics = script_output.get()
+        start = len(diagnostics) if diagnostics is not None else 0
+        try:
+            timeout = self.package.operation_timeout(self.definition.kind, self.args["options"])
+            result = self.worker.call(method, id=self.args["id"], response_timeout=timeout, **args)
+            if method == "action":
+                for message in result["notifications"]:
+                    self.notification(message)
+                return result["value"]
+            return result
+        except (ValueError, RuntimeError) as exc:
+            raise type(exc)(redact(self.definition.options_schema, self.args["options"], str(exc))) from None
+        finally:
+            if diagnostics is not None:
+                diagnostics[start:] = redact(self.definition.options_schema, self.args["options"], diagnostics[start:])
+
+    def bundled_action(self, name, parameters):
+        with self.lock:
+            self.ensure_open()
+            return self.call("action", name=name, parameters=parameters)
+
+    def pinpilot_action(self, name, parameters):
+        with self.lock:
+            spec = next((item for item in self.definition.actions if item["name"] == name), None)
+            if spec is None:
+                raise ValueError(f"Unknown action: {name}")
+            parameters = fields([{**field, "required": field.get("required", "default" not in field)}
+                                 for field in spec.get("parameters", [])], parameters)
+            self.ensure_open()
+            result = self.call("action", name=name, parameters=parameters)
+            if "result" in spec:
+                allow_extra = spec.get("dynamic_result", False)
+                values = self.event_values(spec["result"], result, allow_extra=allow_extra)
+                if spec.get("publish_result") and not DRAFT_ACTION.get():
+                    self.state = self.event_values(self.definition.outputs, values, allow_extra=allow_extra)
+                    self.state_at = time.monotonic()
+                return values
+            return None
+
+    def pinpilot_state(self):
+        with self.lock:
+            self.ensure_open()
+            if self.definition.poll_interval_ms:
+                state = self.call("poll")
+                if state is not None:
+                    self.notification({"state": state})
+            return self.state
+
+    def close(self):
+        with self.lock:
+            self.closed = True
+            if self.worker:
+                with self.worker.lock:
+                    self.worker.listeners.pop(self.args["id"], None)
+                if self.worker.process.poll() is None:
+                    try:
+                        self.worker.call("close", id=self.args["id"])
+                    except (RuntimeError, ValueError):
+                        self.worker.close()
+
+
+def redact(schema, options, value):
+    """Remove configured secret values from diagnostic and preview data."""
+    secrets = set()
+
+    def collect(field, item):
+        if field["type"] == "secret" and isinstance(item, str) and item:
+            secrets.add(item)
+        elif isinstance(item, dict):
+            for child in field.get("fields", []):
+                if child["name"] in item:
+                    collect(child, item[child["name"]])
+        elif isinstance(item, list) and "items" in field:
+            for child in item:
+                collect(field["items"], child)
+
+    for field in schema:
+        if field["name"] in options:
+            collect(field, options[field["name"]])
+
+    def clean(item):
+        if isinstance(item, str):
+            for secret in sorted(secrets, key=len, reverse=True):
+                item = item.replace(secret, "[redacted]")
+        elif isinstance(item, dict):
+            return {clean(key): clean(value) for key, value in item.items()}
+        elif isinstance(item, list):
+            return [clean(child) for child in item]
+        return item
+
+    return clean(value)

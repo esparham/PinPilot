@@ -1,0 +1,237 @@
+<script setup lang="ts">
+import { usePinpilot } from '~/composables/usePinpilot'
+
+const { t } = useI18n()
+const { gpioModeLabel } = useGpioModeLabel()
+
+const store = usePinpilot()
+const route = useRoute()
+const ready = ref(false)
+
+const sourceCount = computed(() => store.devices.filter((device: any) => !(device.pins || []).length).length)
+const workflowCount = computed(() => store.workflows.length)
+const hardwareCount = computed(() => store.devices.filter((device: any) => (device.pins || []).length > 0).length)
+
+const nav = computed(() => [
+  { id: 'overview', label: t('overview'), icon: 'M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z', to: '/' },
+  { id: 'hardware', label: t('hardware'), icon: 'M6 6h12v12H6z M9 9h6v6H9z M9 3v3m6-3v3m-6 12v3m6-3v3M3 9h3m-3 6h3m12-6h3m-3 6h3', to: '/hardware', count: hardwareCount.value },
+  { id: 'sources', label: t('dataSources'), icon: 'M4 8h16m-4-4 4 4-4 4m4 4H4m4-4-4 4 4 4', to: '/sources', count: sourceCount.value },
+  { id: 'sensor-history', label: t('deviceHistory'), icon: 'M3 3v18h18M7 15l4-5 4 3 5-6', to: '/sensor-history' },
+  { id: 'automations', label: t('automations'), icon: 'm13 2-9 12h7l-1 8 10-12h-7z', to: '/automations', count: workflowCount.value },
+  { id: 'starter-projects', label: t('starterProjects'), icon: 'M4 7h6l2 2h8v11H4z M12 12v5m-2.5-2.5h5', to: '/starter-projects' },
+  { id: 'plugins', label: t('plugins'), icon: 'M9 4a3 3 0 0 1 6 0h5v5a3 3 0 0 0 0 6v5h-5a3 3 0 0 0-6 0H4v-5a3 3 0 0 0 0-6V4z', to: '/plugins' },
+  { id: 'settings', label: t('settings'), icon: 'M4 6h5m4 0h7M4 12h9m4 0h3M4 18h3m4 0h9M9 4v4m4 2v4m-6 2v4', to: '/settings' },
+  { id: 'diagnostics', label: t('diagnostics'), icon: 'M6 3h9l4 4v14H5V3z M14 3v5h5M8 12h8m-8 4h8', to: '/diagnostics' },
+])
+
+const activeId = computed(() => {
+  const path = route.path.split('/').filter(Boolean)[0] || 'overview'
+  return nav.value.some(item => item.id === path) ? path : 'overview'
+})
+const title = computed(() => nav.value.find(item => item.id === activeId.value)?.label || t('overview'))
+
+const paletteOpen = ref(false)
+const paletteQuery = ref('')
+const paletteIndex = ref(0)
+
+type PaletteItem = { id: string; label: string; hint: string; group: string; run: () => void }
+const paletteItems = computed<PaletteItem[]>(() => {
+  const items: PaletteItem[] = nav.value.map(item => ({
+    id: `nav-${item.id}`, label: item.label, hint: t('section'), group: t('goTo'),
+    run: () => navigateTo(item.to),
+  }))
+  for (const device of store.devices) {
+    items.push({
+      id: `device-${device.id}`,
+      label: device.name,
+      hint: (device.pins || []).length ? `BCM ${(device.pins || [device.pin]).join(', ')}` : t('dataSource'),
+      group: t('devices'),
+      run: () => navigateTo((device.pins || []).length ? '/hardware' : '/sources'),
+    })
+  }
+  for (const workflow of store.workflows) {
+    items.push({ id: `workflow-${workflow.id}`, label: workflow.draft.name,
+      hint: workflow.enabled ? t('published') : t('draftOrPaused'), group: t('automations'),
+      run: () => navigateTo({ path: '/automations', query: { workflow: workflow.id } }) })
+  }
+  return items
+})
+const filteredPalette = computed(() => {
+  const query = paletteQuery.value.trim().toLowerCase()
+  if (!query) return paletteItems.value.slice(0, 12)
+  return paletteItems.value
+    .filter(item => `${item.label} ${item.hint} ${item.group}`.toLowerCase().includes(query))
+    .slice(0, 12)
+})
+
+function openPalette() {
+  paletteOpen.value = true
+  paletteQuery.value = ''
+  paletteIndex.value = 0
+}
+function closePalette() {
+  paletteOpen.value = false
+}
+function runPaletteItem(item: PaletteItem) {
+  closePalette()
+  void item.run()
+}
+function onPaletteKey(event: KeyboardEvent) {
+  if (event.key === 'ArrowDown') {
+    event.preventDefault()
+    paletteIndex.value = Math.min(paletteIndex.value + 1, filteredPalette.value.length - 1)
+  } else if (event.key === 'ArrowUp') {
+    event.preventDefault()
+    paletteIndex.value = Math.max(paletteIndex.value - 1, 0)
+  } else if (event.key === 'Enter') {
+    event.preventDefault()
+    const item = filteredPalette.value[paletteIndex.value]
+    if (item) runPaletteItem(item)
+  } else if (event.key === 'Escape') {
+    closePalette()
+  }
+}
+watch(paletteQuery, () => { paletteIndex.value = 0 })
+
+function onGlobalKey(event: KeyboardEvent) {
+  if (document.querySelector('[data-app-modal]')) return
+  if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') {
+    event.preventDefault()
+    paletteOpen.value ? closePalette() : openPalette()
+  }
+}
+
+onMounted(async () => {
+  window.addEventListener('keydown', onGlobalKey)
+  try {
+    const session = await store.checkSession()
+    if (session.setup_required) { await navigateTo('/setup'); return }
+    if (!session.authenticated) { await navigateTo('/login'); return }
+    await store.load()
+    store.connectLive()
+    ready.value = true
+  } catch {
+    store.error = t('couldNotVerifyYourSessionWithThe')
+    ready.value = true
+  }
+})
+onBeforeUnmount(() => window.removeEventListener('keydown', onGlobalKey))
+const appMark = useAppMark()
+</script>
+
+<template>
+  <div class="flex min-h-dvh flex-col lg:grid lg:grid-cols-[252px_minmax(0,1fr)]">
+    <aside class="border-b border-white/[.08] bg-sidebar lg:fixed lg:inset-y-0 lg:left-0 lg:z-20 lg:flex lg:w-[252px] lg:flex-col lg:border-b-0 lg:border-r">
+      <div class="flex items-center gap-3 px-5 py-5 lg:px-6 lg:py-7">
+        <img :src="appMark" alt="" class="size-10 shrink-0">
+        <div>
+          <p class="text-sm font-bold tracking-wide">PinPilot</p>
+          <p class="mt-0.5 text-[10px] uppercase tracking-[.2em] text-slate-500">{{ $t('hardwareWorkspace') }}</p>
+        </div>
+      </div>
+
+      <nav class="flex gap-1 overflow-x-auto px-3 pb-3 lg:block lg:flex-1 lg:space-y-1 lg:px-3">
+        <NuxtLink
+          v-for="item in nav" :key="item.id" :to="item.to"
+          class="workspace-nav-link group flex shrink-0 items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm transition lg:w-full"
+          :class="activeId === item.id ? 'bg-emerald-300/10 font-semibold text-emerald-200 ring-1 ring-inset ring-emerald-300/10' : 'text-slate-400 hover:bg-white/[.04] hover:text-white'"
+        >
+          <svg
+            aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+            stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"
+            class="mx-0.5 size-5 shrink-0" :class="activeId === item.id ? 'text-emerald-300' : 'text-slate-500 group-hover:text-current'"
+          >
+            <path :d="item.icon" />
+          </svg>
+          {{ item.label }}
+          <span v-if="item.count" class="ml-auto min-w-5 rounded-md bg-white/[.06] px-1.5 py-0.5 text-center text-[10px] tabular-nums text-slate-400">{{ item.count }}</span>
+        </NuxtLink>
+      </nav>
+
+      <div class="hidden p-4 lg:block">
+        <button class="mb-3 flex w-full items-center justify-between rounded-xl border border-white/[.08] bg-white/[.025] px-3 py-2 text-xs text-slate-400 hover:border-white/15 hover:text-slate-200" @click="openPalette">
+          <span>{{ $t('jumpTo') }}</span>
+          <span class="rounded border border-white/10 bg-white/[.04] px-1.5 py-0.5 font-mono text-[10px]">⌘K</span>
+        </button>
+        <div class="rounded-2xl border border-white/[.08] bg-white/[.025] p-4">
+          <div class="flex items-center justify-between">
+            <span class="text-xs text-slate-400">{{ $t('gpioRuntime') }}</span>
+            <span class="flex items-center gap-1.5 text-[10px]" :class="store.connected ? 'text-emerald-300' : 'text-slate-500'">
+              <i class="size-1.5 rounded-full" :class="store.connected ? 'bg-emerald-300' : 'bg-slate-600'" />{{ store.connected ? $t('live2') : $t('offline2') }}
+            </span>
+          </div>
+          <p class="mt-3 text-sm font-semibold capitalize">{{ $t('gpioModeValue', [gpioModeLabel(store.gpioMode)]) }}</p>
+          <p class="mt-1 text-[11px] leading-relaxed text-slate-500">{{ store.board?.name || $t('boardLoading') }}</p>
+        </div>
+        <div class="mt-4 flex items-center justify-between border-t border-white/[.07] pt-4">
+          <div>
+            <p class="text-xs font-medium">{{ store.user?.username }}</p>
+            <p class="mt-0.5 text-[10px] text-slate-600">{{ $t('administrator') }}</p>
+          </div>
+          <button class="text-slate-500 hover:text-rose-300" :aria-label="$t('signOut')" :title="$t('signOut')" @click="store.logout().then(() => navigateTo('/login'))">
+            <svg aria-hidden="true" class="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M10 4H4v16h6m-2-8h12m-4-4 4 4-4 4" />
+            </svg>
+          </button>
+        </div>
+      </div>
+    </aside>
+
+    <div class="flex min-w-0 flex-1 flex-col lg:col-start-2">
+      <header class="sticky top-0 z-10 flex min-h-[72px] items-center justify-between gap-4 border-b border-white/[.08] bg-canvas/90 px-5 backdrop-blur-xl md:px-8 xl:px-10">
+        <div>
+          <div class="flex items-center gap-2 text-xs text-slate-500">
+            <span>{{ $t('workspace') }}</span><span>/</span><span class="text-slate-300">{{ title }}</span>
+          </div>
+          <h1 class="mt-1 text-lg font-semibold tracking-tight">{{ activeId === 'overview' ? $t('yourRaspberryPiAtAGlance') : title }}</h1>
+        </div>
+        <div class="flex items-center gap-2 md:gap-3">
+          <button class="flex items-center gap-2 rounded-full border border-white/[.08] bg-white/[.025] px-3 py-2 text-xs text-slate-400 hover:border-white/15 hover:text-slate-200" @click="openPalette">
+            <span class="hidden sm:inline">{{ $t('search') }}</span>
+            <span class="rounded border border-white/10 bg-white/[.04] px-1.5 py-0.5 font-mono text-[10px]">⌘K</span>
+          </button>
+          <span class="hidden items-center gap-2 rounded-full border border-white/[.08] bg-white/[.025] px-3 py-2 text-xs text-slate-400 sm:flex">
+            <i class="size-1.5 rounded-full" :class="store.connected ? 'bg-emerald-300 shadow-[0_0_9px_var(--brand)]' : 'bg-slate-600'" />
+            {{ store.connected ? $t('liveUpdates') : $t('connecting') }}
+          </span>
+        </div>
+      </header>
+
+      <main class="w-full flex-1 px-4 md:px-8 xl:px-10 2xl:px-14" :class="activeId === 'automations' ? 'py-4' : 'py-6 md:py-8'">
+        <div v-if="store.error" class="mb-5 flex items-center justify-between rounded-xl border border-rose-400/25 bg-rose-400/[.07] px-4 py-3 text-sm text-rose-200">
+          {{ store.error }}<button class="ml-3 underline" @click="store.load()">{{ $t('retry') }}</button>
+        </div>
+        <slot v-if="ready" />
+        <div v-else class="grid place-items-center py-24 text-sm text-slate-500">{{ $t('connectingToPinpilot') }}</div>
+      </main>
+      <footer class="sticky bottom-0 z-10 flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-t border-white/[.07] bg-canvas px-4 py-2.5 text-[10px] text-slate-400 md:px-8 xl:px-10 2xl:px-14">
+        <span>{{ $t('hardwareAutomationTagline') }}</span>
+        <span>{{ store.connected ? $t('realTimeChannelActive') : $t('waitingForRealTimeChannel') }}</span>
+      </footer>
+    </div>
+
+    <AppConfirmation />
+    <div v-if="paletteOpen" class="fixed inset-0 z-[90] bg-black/70 p-4 backdrop-blur-sm" @click.self="closePalette">
+      <div class="mx-auto mt-[10vh] w-full max-w-xl overflow-hidden rounded-2xl border border-white/10 bg-dialog shadow-2xl" role="dialog" aria-modal="true" :aria-label="$t('commandPalette')">
+        <input
+          v-model="paletteQuery" autofocus
+          class="w-full border-0 border-b border-white/[.08] bg-transparent px-4 py-4 text-sm text-white outline-none placeholder:text-slate-500"
+          :placeholder="$t('jumpToASectionDeviceOrAutomation')"
+          @keydown="onPaletteKey"
+        >
+        <div class="max-h-80 overflow-y-auto p-2">
+          <button
+            v-for="(item, index) in filteredPalette" :key="item.id"
+            class="flex w-full items-center justify-between gap-3 rounded-lg px-3 py-2.5 text-left text-sm"
+            :class="index === paletteIndex ? 'bg-emerald-300/10 text-emerald-100' : 'text-slate-300 hover:bg-white/[.05]'"
+            @click="runPaletteItem(item)" @mouseenter="paletteIndex = index"
+          >
+            <span class="truncate">{{ item.label }}</span>
+            <span class="shrink-0 text-[10px] uppercase tracking-wider text-slate-500">{{ item.group }} · {{ item.hint }}</span>
+          </button>
+          <p v-if="!filteredPalette.length" class="px-3 py-6 text-center text-xs text-slate-500">{{ $t('nothingMatches', [paletteQuery]) }}</p>
+        </div>
+      </div>
+    </div>
+  </div>
+</template>

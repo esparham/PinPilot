@@ -1,0 +1,81 @@
+{
+  "protocol": 2,
+  "plugin_id": "pinpilot-file-v2",
+  "name": "FILE reference",
+  "version": "2.0.0",
+  "entry": "plugin.py",
+  "devices": [
+    {
+      "kind": "file_reader_v2",
+      "category": "source",
+      "preview": true,
+      "name": "File reader",
+      "options": [
+        {
+          "name": "path",
+          "type": "text",
+          "label": "Path",
+          "required": true
+        },
+        {
+          "name": "decode",
+          "type": "text",
+          "label": "Decode",
+          "default": "json",
+          "options": [
+            {
+              "value": "json",
+              "label": "JSON"
+            },
+            {
+              "value": "text",
+              "label": "TEXT"
+            }
+          ]
+        },
+        {
+          "name": "poll_interval_ms",
+          "type": "integer",
+          "label": "Poll interval ms",
+          "default": 0,
+          "min": 0,
+          "max": 3600000
+        }
+      ],
+      "outputs": [
+        {
+          "name": "contents",
+          "type": "json",
+          "label": "Contents",
+          "required": true
+        },
+        {
+          "name": "enabled",
+          "type": "boolean",
+          "label": "Enabled",
+          "required": true
+        }
+      ],
+      "actions": [
+        {
+          "name": "read",
+          "label": "Read file",
+          "result": [
+            {
+              "name": "contents",
+              "type": "json",
+              "label": "Contents",
+              "required": true
+            },
+            {
+              "name": "enabled",
+              "type": "boolean",
+              "label": "Enabled",
+              "required": true
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

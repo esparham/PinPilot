@@ -1,0 +1,47 @@
+<script setup lang="ts">
+import type { Binding, FieldChoice } from '~/utils/workflow'
+
+defineProps<{
+  field: any
+  choices: FieldChoice[]
+  picked?: Binding | null
+  error?: string
+  required?: boolean
+  inherited?: string
+  hideState?: boolean
+  removable?: boolean
+  open: boolean
+}>()
+const emit = defineEmits<{ toggle: [event: Event]; remove: [] }>()
+const model = defineModel<any>()
+</script>
+
+<template>
+  <details class="input-row" :open="open" @toggle="emit('toggle', $event)">
+    <summary class="input-summary">
+      <span class="min-w-0 break-words">
+        {{ field.label || field.name }}
+        <span v-if="inherited && model === undefined" class="mt-0.5 block break-all text-xs text-slate-400">{{ inherited }}</span>
+      </span>
+      <span v-if="error" class="input-state text-rose-300">{{ $t('error') }}</span>
+      <span v-else-if="required" class="input-state text-amber-200">{{ $t('required') }}</span>
+      <span v-else-if="!hideState" class="input-state text-slate-400">{{ model === undefined ? (inherited === undefined ? $t('default') : $t('fromSource')) : $t('configured') }}</span>
+    </summary>
+    <div class="space-y-2 border-t border-slate-700/60 px-3 py-3">
+      <CredentialPicker v-if="field.saved_credential" v-model="model" :label="field.label" />
+      <WorkflowValue v-else v-model="model" embedded :field="field" :choices="choices" :picked="picked" :error="error" />
+      <button v-if="inherited !== undefined && model !== undefined" type="button" class="text-xs text-emerald-300" @click="model = undefined">{{ $t('useSourceSetting') }}</button>
+      <button v-if="removable" type="button" class="secondary" @click="emit('remove')">{{ $t('removeField') }}</button>
+    </div>
+  </details>
+</template>
+
+<style scoped>
+.input-row { border: 1px solid rgb(71 85 105 / .55); border-radius: .5rem; }
+.input-row[open] { background: rgb(var(--overlay-rgb) / .02); }
+.input-summary { display: flex; align-items: center; gap: .6rem; padding: .6rem .75rem; cursor: pointer; font-size: .8rem; }
+.input-summary::-webkit-details-marker { display: none; }
+.input-summary::after { content: ''; width: .38rem; height: .38rem; margin-right: .1rem; flex: none; border-right: 1px solid #94a3b8; border-bottom: 1px solid #94a3b8; transform: rotate(-45deg); }
+.input-row[open] > .input-summary::after { transform: rotate(45deg); }
+.input-state { margin-left: auto; font-size: .7rem; white-space: nowrap; }
+</style>

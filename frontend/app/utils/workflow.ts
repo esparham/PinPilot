@@ -1,0 +1,83 @@
+export type StepKind = 'trigger' | 'action' | 'fields' | 'if' | 'show' | 'switch' | 'transform' | 'foreach'
+export type Route = 'next' | 'true' | 'false' | 'each' | 'default' | `case_${number}`
+export type ConditionMode = 'comparison' | 'javascript' | 'all' | 'any'
+export interface SwitchCase { id: `case_${number}`; name: string }
+export interface ComparisonRule { id: `rule_${number}`; comparison: string }
+export type OutputPath = (string | number)[]
+export interface Binding { $ref: { step: string; path: OutputPath } }
+export interface WorkflowStep {
+  id: string; name: string; kind: StepKind; after: string | null; route: Route
+  device_id: string | null; capability: string | null; inputs: Record<string, any>; comparison: string
+  condition_mode?: ConditionMode; condition_js?: string
+  cases?: SwitchCase[]; rules?: ComparisonRule[]
+}
+export interface WorkflowDraft { name: string; steps: WorkflowStep[]; pins: Record<string, Record<string, any>> }
+export interface Workflow {
+  id: string; draft: WorkflowDraft; revision: number; published_revision: number | null
+  enabled: boolean; manual_trigger: boolean; webhook_trigger: boolean
+  next_run?: number | null; schedule_timezone?: string | null; schedule_interval_seconds?: number | null
+}
+
+export function isManualTrigger(step?: WorkflowStep) {
+  return step?.kind === 'trigger' && !step.device_id && step.capability === 'manual'
+}
+export interface StepRun {
+  status: 'succeeded' | 'failed' | 'pinned' | 'skipped'
+  inputs?: Record<string, any>; output?: Record<string, any>; error?: string; duration_ms?: number
+  name?: string; input_errors?: Record<string, string>
+  script_output?: string
+}
+export interface WorkflowRun {
+  id: string; status: string; revision: number | null; started_at: number; duration_ms: number; steps: Record<string, StepRun>
+  trigger_id?: string
+}
+export interface FieldChoice { value: string; label: string; binding: Binding }
+
+export function useWorkflowLabels() {
+  const { t, te } = useI18n()
+
+  function stepLabel(kind: StepKind) {
+    const keys: Record<StepKind, string> = {
+      trigger: 'deviceEvent', action: 'deviceAction', fields: 'editFields', if: 'if', show: 'showResult',
+      switch: 'switch', transform: 'transform', foreach: 'forEach',
+    }
+    return t(keys[kind])
+  }
+
+  function branchOptions(step?: WorkflowStep): { value: Route; label: string }[] {
+    if (step?.kind === 'if') return [{ value: 'true', label: t('whenTrue') }, { value: 'false', label: t('whenFalse') }]
+    if (step?.kind === 'switch') return [
+      ...(step.cases || []).map((item, index) => ({ value: item.id, label: item.name.trim() || t('caseValue', [index + 1]) })),
+      { value: 'default', label: t('default') },
+    ]
+    if (step?.kind === 'foreach') return [{ value: 'each', label: t('forEveryItem') }, { value: 'next', label: t('afterTheLoop') }]
+    return []
+  }
+
+  function branchLabel(parent: WorkflowStep | undefined, route: Route) {
+    return branchOptions(parent).find(option => option.value === route)?.label
+  }
+
+  function runStatusLabel(status: string) {
+    const key = `runStatus.${status}`
+    return te(key) ? t(key) : status
+  }
+
+  return { stepLabel, branchOptions, branchLabel, runStatusLabel }
+}
+
+export function bindingFor(step: string, path: OutputPath): Binding { return { $ref: { step, path } } }
+
+export function bindingKey(binding: Binding) {
+  return JSON.stringify([binding.$ref.step, ...binding.$ref.path])
+}
+
+export function pathLabel(path: OutputPath) {
+  return path.map((part, index) => typeof part === 'number' ? `[${part}]`
+    : /^[A-Za-z_]\w*$/.test(part) ? `${index ? '.' : ''}${part}` : `[${JSON.stringify(part)}]`).join('')
+}
+
+export function bindingValue(value: any): value is Binding {
+  return !!value && typeof value === 'object' && !Array.isArray(value)
+    && Object.keys(value).length === 1 && typeof value.$ref?.step === 'string' && Array.isArray(value.$ref.path)
+}

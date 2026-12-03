@@ -1,0 +1,142 @@
+<script setup lang="ts">
+import { usePinpilot } from '~/composables/usePinpilot'
+
+type ProjectDevice = { id: string; name: string; kind: string; pins: number[]; options: Record<string, unknown>; omitted_options: string[] }
+type Project = { version: number; devices: ProjectDevice[]; workflows: unknown[] }
+type Preview = { errors: string[]; missing_plugins: string[]; version_changes: { plugin: string; source: string; destination: string }[] }
+const store = usePinpilot()
+const { t } = useI18n()
+const project = ref<Project>()
+const mapping = reactive<Record<string, string>>({})
+const pins = reactive<Record<string, string>>({})
+const preview = ref<Preview>()
+const busy = ref(false)
+const error = ref('')
+const message = ref('')
+const { ask } = useAppConfirm()
+
+function explain(cause: unknown) {
+  const detail = (cause as { data?: { detail?: unknown } })?.data?.detail
+  error.value = typeof detail === 'string' ? detail : t('projectFailed')
+}
+function matching(item: ProjectDevice) {
+  return store.devices.filter(device => device.kind === item.kind && device.available !== false)
+}
+
+async function download() {
+  busy.value = true
+  error.value = ''
+  try {
+    const data = await $fetch('/api/project/export')
+    const url = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }))
+    const link = document.createElement('a')
+    link.href = url
+    link.download = 'pinpilot-project.json'
+    link.click()
+    setTimeout(() => URL.revokeObjectURL(url), 1000)
+  } catch (cause) { explain(cause) }
+  finally { busy.value = false }
+}
+
+async function readFile(event: Event) {
+  const file = (event.target as HTMLInputElement).files?.[0]
+  project.value = undefined
+  preview.value = undefined
+  error.value = message.value = ''
+  if (!file) return
+  try {
+    if (file.size > 64_000_000) throw new Error()
+    const data: Project = JSON.parse(await file.text())
+    if (data?.version !== 1 || !Array.isArray(data.devices) || !Array.isArray(data.workflows)) throw new Error()
+    for (const key of Object.keys(mapping)) delete mapping[key]
+    for (const key of Object.keys(pins)) delete pins[key]
+    for (const item of data.devices) {
+      if (typeof item.id !== 'string' || typeof item.kind !== 'string' || !Array.isArray(item.pins)) throw new Error()
+      pins[item.id] = item.pins.join(', ')
+      item.options ||= {}
+      item.omitted_options ||= []
+    }
+    project.value = data
+    await submit(false)
+  } catch { error.value = t('projectInvalidFile') }
+}
+
+async function submit(apply: boolean) {
+  if (!project.value) return
+  if (apply && !await ask({ title: t('importProject'), description: t('projectImportDescription'), action: t('importProject') })) return
+  busy.value = true
+  error.value = ''
+  preview.value = undefined
+  try {
+    const body = {
+      project: { ...project.value, devices: project.value.devices.map(item => {
+        const raw = pins[item.id]?.trim()
+        if (raw && !/^\d+(?:\s*,\s*\d+)*$/.test(raw)) throw new Error(t('projectPinsInvalid'))
+        return { ...item, pins: raw ? raw.split(',').map(Number) : [] }
+      }) },
+      mapping: Object.fromEntries(Object.entries(mapping).filter(([, value]) => value)),
+    }
+    if (apply) {
+      const result = await $fetch<{ devices: number; workflows: number }>('/api/project/import', { method: 'POST', body })
+      message.value = t('projectImported', [result.workflows, result.devices])
+      project.value = undefined
+      await store.load()
+    } else {
+      preview.value = await $fetch<Preview>('/api/project/preview', { method: 'POST', body })
+    }
+  } catch (cause) {
+    if (cause instanceof Error && cause.message === t('projectPinsInvalid')) error.value = cause.message
+    else explain(cause)
+  } finally { busy.value = false }
+}
+</script>
+
+<template>
+  <div class="space-y-6">
+    <section class="panel space-y-3">
+      <h3 class="section-title">{{ $t('projectTransfer') }}</h3>
+      <p class="text-sm text-slate-400">{{ $t('projectExportDescription') }}</p>
+      <button class="secondary" :disabled="busy" @click="download">{{ $t('exportProject') }}</button>
+    </section>
+    <section class="panel space-y-4">
+      <h3 class="section-title">{{ $t('importProject') }}</h3>
+      <label class="field-label">{{ $t('projectFile') }}<input type="file" accept=".json,application/json" class="field-control" :disabled="busy" @change="readFile"></label>
+      <p v-if="error" role="alert" class="text-sm text-rose-300">{{ error }}</p>
+      <p v-if="message" role="status" class="text-sm text-emerald-300">{{ message }}</p>
+      <template v-if="project">
+        <p class="text-sm text-slate-400">{{ $t('projectImportDescription') }}</p>
+        <fieldset v-for="item in project.devices" :key="item.id" class="space-y-2 rounded-lg border border-white/10 p-3" :disabled="busy">
+          <legend class="px-1 text-sm font-semibold">{{ item.name }} · {{ item.kind }}</legend>
+          <div class="field-label">{{ $t('projectDeviceMapping') }}
+            <AppSelect :model-value="mapping[item.id] || ''" :label="$t('projectDeviceMapping')" :disabled="busy"
+              :options="[{ value: '', label: $t('projectCreateDevice') }, ...matching(item).map(device => ({ value: device.id, label: device.name }))]"
+              @update:model-value="mapping[item.id] = $event; preview = undefined" />
+          </div>
+          <template v-if="!mapping[item.id]">
+            <label v-if="item.pins.length || store.board?.devices.some(device => device.kind === item.kind && device.pins)" class="field-label">{{ $t('projectBcmPins') }}
+              <input v-model="pins[item.id]" class="field-control" @input="preview = undefined">
+            </label>
+            <label v-for="field in item.omitted_options" :key="field" class="field-label">
+              {{ field }}<input v-model="item.options[field]" type="password" autocomplete="off" class="field-control" @input="preview = undefined">
+            </label>
+            <CredentialPicker v-if="item.kind === 'ai_source' || (item.kind === 'http_json_source' && ['bearer', 'basic', 'api_key'].includes(String(item.options.auth_type)))"
+              :model-value="String(item.options.credential_id || '')"
+              @update:model-value="item.options.credential_id = $event || ''; preview = undefined" />
+          </template>
+        </fieldset>
+        <div v-if="preview" role="status" class="space-y-1 text-sm" :class="preview.errors.length || preview.missing_plugins.length ? 'text-amber-200' : 'text-emerald-300'">
+          <p v-if="preview.missing_plugins.length">{{ $t('projectMissingPlugins', [preview.missing_plugins.join(', ')]) }}</p>
+          <p v-for="(issue, index) in preview.errors" :key="index">{{ issue }}</p>
+          <p v-for="revision in preview.version_changes" :key="revision.plugin" class="text-amber-200">
+            {{ $t('projectPluginVersion', [revision.plugin, revision.source, revision.destination]) }}
+          </p>
+          <p v-if="!preview.errors.length && !preview.missing_plugins.length">{{ $t('projectPreviewReady') }}</p>
+        </div>
+        <div class="flex flex-wrap gap-2">
+          <button class="secondary" :disabled="busy" @click="submit(false)">{{ $t('previewImport') }}</button>
+          <button class="primary" :disabled="busy || !preview || !!preview.errors.length || !!preview.missing_plugins.length" @click="submit(true)">{{ $t('importProject') }}</button>
+        </div>
+      </template>
+    </section>
+  </div>
+</template>
