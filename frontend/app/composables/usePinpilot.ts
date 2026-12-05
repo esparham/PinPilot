@@ -376,7 +376,14 @@ export function statusText(t: Translate, device: Device, board: Board | null = n
   if (device.kind === 'led') return t('brightnessValue', [Math.round(Number(device.value || 0) * 100)])
   if (['relay', 'buzzer'].includes(device.kind)) return device.value ? t('on') : t('off')
   if (device.kind === 'button') return device.value ? t('pressed') : t('released')
-  if (device.kind === 'pir') return device.value ? t('motionDetected') : t('clear')
+  if (device.kind === 'pir') {
+    const error = device.sensor_error || device.error
+    if (error) return error
+    if (device.available === false) return t('unavailableOnThisHost')
+    const motion = device.ports?.value ?? device.value
+    if (typeof motion !== 'boolean') return t('waitingForFirstReading')
+    return t(motion ? 'motionDetected' : 'noMotion')
+  }
   if (device.kind === 'light_sensor') {
     const error = device.sensor_error || device.error
     if (error) return error

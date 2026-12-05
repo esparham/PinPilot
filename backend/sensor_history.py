@@ -1,4 +1,4 @@
-"""Opt-in, bounded numeric device history."""
+"""Opt-in, bounded device history."""
 
 import json
 import time
@@ -105,9 +105,17 @@ class SensorHistory:
     def poll(self, devices, now):
         minute = int(now // 60)
         tick = time.monotonic()
-        by_id = {device["id"]: device for device in devices if not device.get("sensor_error") and device.get("available", True)
-                 and device.get("reading_at", tick) is not None
-                 and tick - device.get("reading_at", tick) <= 2.5 * (device.get("poll_interval_ms") or 1000) / 1000}
+        by_id = {}
+        for device in devices:
+            reading_at = device.get("reading_at", tick)
+            if device.get("sensor_error") or not device.get("available", True) or reading_at is None:
+                continue
+            interval = device.get("poll_interval_ms")
+            definition = device.get("definition") or {}
+            # Event-driven bundled GPIO keeps its last state until the next edge.
+            event_driven_gpio = interval == 0 and definition.get("bundled") and definition.get("interface") == "gpio"
+            if event_driven_gpio or tick - reading_at <= 2.5 * (interval or 1000) / 1000:
+                by_id[device["id"]] = device
         if not by_id and self.last_cleanup_minute == minute:
             return
         with closing(connect()) as db, db:

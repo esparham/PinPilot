@@ -195,9 +195,7 @@ Peripheral-specific displays, analog sensors, cameras, and other hardware need
 their own driver; analog sensors generally require an ADC because Raspberry Pi
 GPIO is digital.
 The official [Raspberry Pi hardware documentation](https://www.raspberrypi.com/documentation/computers/raspberry-pi.html)
-lists the board pin functions and electrical limits. GPIO is 3.3V logic: use
-appropriate resistors, level shifters, and driver boards, and never connect
-motors or relay coils directly to GPIO.
+lists the board pin functions and electrical limits.
 
 ## Generate text with AI in a workflow
 

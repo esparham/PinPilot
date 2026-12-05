@@ -32,7 +32,7 @@ const sensors = computed(() => store.devices.flatMap(device => {
     label: port.label || port.name,
     type: port.type,
   }))
-  return ports.length ? [{ id: device.id, name: device.name, ports }] : []
+  return ports.length ? [{ id: device.id, name: device.name, kind: device.kind, ports }] : []
 }))
 const selected = computed(() => sensors.value.find(sensor => sensor.id === selectedDeviceId.value))
 const portType = computed(() => selected.value?.ports.find(port => port.value === selectedPort.value)?.type)
@@ -67,6 +67,9 @@ const timestamp = computed(() => new Intl.DateTimeFormat(locale.value, {
 }))
 const date = (at: number) => timestamp.value.format(at * 1000)
 const value = (reading: unknown) => {
+  if (selected.value?.kind === 'pir' && selectedPort.value === 'value' && typeof reading === 'boolean') {
+    return t(reading ? 'motionDetected' : 'noMotion')
+  }
   if (typeof reading === 'number') return reading.toLocaleString(locale.value, { maximumSignificantDigits: 10 })
   return typeof reading === 'string' ? reading : JSON.stringify(reading)
 }

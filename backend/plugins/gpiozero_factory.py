@@ -140,7 +140,8 @@ def create_driver(kind: str, pins: list[int], options: dict[str, Any], on_event:
                                     initial_value=color, pin_factory=rgb_pin_factory())
     elif kind == "led_board": obj = LEDBoard(*pins, pwm=bool(options.get("pwm", True)))
     elif kind == "led_bar_graph": obj = LEDBarGraph(*pins, pwm=bool(options.get("pwm", True)))
-    elif kind == "led_char_display": obj = LEDCharDisplay(*pins[:7], dp=pins[7])
+    elif kind == "led_char_display":
+        obj = LEDCharDisplay(*pins[:7], dp=pins[7], active_high=bool(options.get("active_high", True)))
     elif kind == "traffic_lights": obj = TrafficLights(*pins[:3])
     elif kind == "button":
         obj = Button(pins[0], pull_up=bool(options.get("pull_up", True)), bounce_time=float(options.get("bounce_time", 0.05)))

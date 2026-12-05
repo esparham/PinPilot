@@ -188,6 +188,38 @@ class RoadmapTests(unittest.TestCase):
             self.assertTrue(result["samples"], port)
             self.assertIsInstance(result["samples"][-1]["value"], str)
 
+    def test_pir_history_records_unchanged_motion_state_at_each_interval(self):
+        manager = main.manager
+        self.enterContext(patch.object(manager, "poll_due_devices", return_value=[]))
+        device = self.request("POST", "/api/devices", {"kind": "pir", "name": "Motion", "pin": 4})
+        device_id = device["id"]
+        path = f"/api/sensors/{device_id}/value/history"
+        self.request("PUT", path, {"enabled": True, "interval_seconds": 5})
+        history = SensorHistory(manager.definition, manager.describe)
+        start = time.time() - 30
+
+        def sample(at):
+            reading = manager.describe(device_id)
+            reading.update(
+                reading_at=time.monotonic() - 10,
+                poll_interval_ms=reading["definition"]["poll_interval_ms"],
+            )
+            history.poll([reading], at)
+
+        sample(start)
+        sample(start + 5)
+        self.request("POST", f"/api/devices/{device_id}/simulate", {"value": True})
+        deadline = time.monotonic() + 3
+        while manager.describe(device_id)["value"] is False and time.monotonic() < deadline:
+            time.sleep(.025)
+        self.assertIs(manager.describe(device_id)["value"], True)
+        sample(start + 10)
+        sample(start + 15)
+        samples = self.request("GET", path)["samples"]
+        self.assertEqual(len(samples), 4)
+        for reading, active in zip(samples, (False, False, True, True)):
+            self.assertIs(reading["value"], active)
+
     def test_replay_blocks_hardware_and_rollback_preserves_draft(self):
         led = self.request("POST", "/api/devices", {"kind": "led", "name": "Fixture light", "pins": [17]})
         flow = self.workflow({"capability": "manual"}, {"device_id": led["id"], "capability": "on"})

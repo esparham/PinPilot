@@ -16,7 +16,10 @@ PLUGIN = DevicePlugin(
         description='Seven segment pins plus decimal point.',
         pin_roles=(PinRole.DIGITAL, PinRole.DIGITAL, PinRole.DIGITAL, PinRole.DIGITAL,
                    PinRole.DIGITAL, PinRole.DIGITAL, PinRole.DIGITAL, PinRole.DIGITAL),
-        options_schema=(),
+        options_schema=(
+            option('active_high', 'Active high', FieldType.BOOLEAN, True,
+                   help='Enable for common cathode. Disable for common anode.'),
+        ),
         pin_constraints={},
         actions=(action(ids.WRITE_TEXT, 'Display character', (option('text', 'Character', FieldType.TEXT, 'A'),)),),
         factory=factory_for('led_char_display'),
