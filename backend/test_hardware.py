@@ -4,7 +4,8 @@ from __future__ import annotations
 
 import json
 import unittest
-from unittest.mock import patch
+from types import SimpleNamespace
+from unittest.mock import Mock, PropertyMock, patch
 
 from gpiozero import Device
 from gpiozero.pins.mock import MockFactory, MockPWMPin
@@ -13,7 +14,7 @@ from backend.board import board_info, validate_pin_use
 from backend.hardware import HardwareManager, extract_published_ports
 from backend.plugins.base import FieldType, PinRole, option, output
 from backend.plugins.data_sources.http_json.plugin import HttpJsonSource
-from backend.plugins.gpiozero_factory import create_driver
+from backend.plugins.gpiozero_factory import LGPIOLightSensor, create_driver
 
 
 class PublishedPortsTests(unittest.TestCase):
@@ -156,6 +157,23 @@ class PinAllocationTests(unittest.TestCase):
                         self.assertEqual(pin.state, not active_high)
                     self.assertEqual(pin.function, "input")
                     self.assertEqual(pin.state, 1)
+
+
+class LightSensorTests(unittest.TestCase):
+    def test_lgpio_measures_charge_without_edge_callbacks(self) -> None:
+        for pin_states, times, expected in (
+            ([False, True], [0, 0.001, 0.002, 0.003], 0.7),
+            ([False], [0, 0.001, 0.01], 0.0),
+        ):
+            with self.subTest(expected=expected):
+                pin = Mock()
+                type(pin).state = PropertyMock(side_effect=pin_states)
+                sensor = SimpleNamespace(pin=pin, charge_time_limit=0.01)
+                with patch("backend.plugins.gpiozero_factory.sleep"), \
+                     patch("backend.plugins.gpiozero_factory.monotonic", side_effect=times):
+                    self.assertAlmostEqual(LGPIOLightSensor._read(sensor), expected)
+                pin.output_with_state.assert_called_once_with(False)
+                pin.input_with_pull.assert_called_once_with('down')
 
 
 class HttpSourceValidationTests(unittest.TestCase):

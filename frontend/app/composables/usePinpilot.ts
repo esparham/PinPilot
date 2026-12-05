@@ -377,7 +377,14 @@ export function statusText(t: Translate, device: Device, board: Board | null = n
   if (['relay', 'buzzer'].includes(device.kind)) return device.value ? t('on') : t('off')
   if (device.kind === 'button') return device.value ? t('pressed') : t('released')
   if (device.kind === 'pir') return device.value ? t('motionDetected') : t('clear')
-  if (device.kind === 'light_sensor') return `${device.light ? t('light') : t('dark')} · ${Math.round(Number(device.value || 0) * 100)}%`
+  if (device.kind === 'light_sensor') {
+    const error = device.sensor_error || device.error
+    if (error) return error
+    if (device.available === false) return t('unavailableOnThisHost')
+    const level = device.ports?.level ?? device.value
+    if (!Number.isFinite(level)) return t('waitingForFirstReading')
+    return `${device.light ? t('light') : t('dark')} · ${Math.round(level * 100)}%`
+  }
   if (device.kind === 'mcp3008') return t('channelValueValue', [device.channel, Math.round(Number(device.value || 0) * 100)])
   if (device.kind === 'rotary_encoder') return t('stepCount', Number(device.steps ?? device.value ?? 0))
   if (['servo', 'angular_servo'].includes(device.kind)) return t('positionValue', [device.value ?? '—'])

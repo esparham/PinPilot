@@ -1,6 +1,6 @@
 """Built-in PinPilot device plugin: Light sensor (LDR + RC)."""
-from backend.plugins.base import DeviceDefinition, DeviceDirection, DeviceInterface, DevicePlugin, FieldType, PinRole, action, event, option, output
-from backend.plugins.gpiozero_factory import factory_for
+from backend.plugins.base import DeviceDefinition, DeviceDirection, DeviceInterface, DevicePlugin, FieldType, PinRole, event, option, output
+from backend.plugins.gpiozero_factory import DEFAULT_LIGHT_CHARGE_TIME, factory_for
 from backend.plugins import gpio_identifiers as ids
 
 PLUGIN = DevicePlugin(
@@ -16,14 +16,8 @@ PLUGIN = DevicePlugin(
         description='GPIO Zero LightSensor; requires an LDR/capacitor RC circuit.',
         pin_roles=(PinRole.DIGITAL,),
         options_schema=(
-            {
-                'default': 0.1,
-                'label': 'Light threshold',
-                'max': 1,
-                'min': 0,
-                'name': 'threshold',
-                'type': FieldType.NUMBER
-            },
+            option('threshold', 'Light threshold', FieldType.NUMBER, 0.1, min=0, max=1),
+            option('charge_time_limit', 'Charge time limit (seconds)', FieldType.NUMBER, DEFAULT_LIGHT_CHARGE_TIME, min=0.001),
         ),
         pin_constraints={},
         events=(event(ids.DARK, 'Dark'), event(ids.LIGHT, 'Light'),),

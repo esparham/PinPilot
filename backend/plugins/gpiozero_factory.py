@@ -3,12 +3,17 @@
 import colorsys
 import re
 import sys
+from math import isfinite
+from time import monotonic, sleep
 from typing import Any
 
 from gpiozero.exc import PinInvalidState
 from gpiozero.pins.mock import MockChargingPin, MockFactory, MockTriggerPin
 from gpiozero import Device, AngularServo, Button, Buzzer, DistanceSensor, DigitalOutputDevice, LEDBarGraph, LEDBoard, LEDCharDisplay, LightSensor, MCP3008, MotionSensor, Motor, PWMLED, RGBLED, Robot, RotaryEncoder, Servo, TrafficLights
 from backend.plugins import gpio_identifiers as ids
+
+
+DEFAULT_LIGHT_CHARGE_TIME = 0.1
 
 
 class DimmableLED(PWMLED):
@@ -40,6 +45,23 @@ class ColorRememberingRGBLED(RGBLED):
 
     def on(self):
         self.value = self._last_color
+
+
+class LGPIOLightSensor(LightSensor):
+    def _read(self):
+        # LGPIO cancels edge detection when the pin switches direction.
+        pin = self.pin
+        pin.output_with_state(False)
+        sleep(0.1)
+        limit = self.charge_time_limit
+        start = monotonic()
+        # Match GPIO Zero's pull-down so an open input stays low.
+        pin.input_with_pull('down')
+        while monotonic() - start < limit:
+            if pin.state:
+                return max(0.0, 1.0 - (monotonic() - start) / limit)
+            sleep(0.0001)
+        return 0.0
 
 
 def factory_for(kind: str):
@@ -141,11 +163,20 @@ def create_driver(kind: str, pins: list[int], options: dict[str, Any], on_event:
         obj.when_motion = on_event(ids.MOTION) if on_event else None
         obj.when_no_motion = on_event(ids.MOTION_CLEARED) if on_event else None
     elif kind == "light_sensor":
-        factory = None
-        if isinstance(Device.pin_factory, MockFactory):
+        charge_time_limit = float(options.get("charge_time_limit", DEFAULT_LIGHT_CHARGE_TIME))
+        if not isfinite(charge_time_limit) or charge_time_limit <= 0:
+            raise ValueError("Light sensor charge time limit must be finite and positive")
+        Device.ensure_pin_factory()
+        factory = Device.pin_factory
+        sensor_class = LightSensor
+        backend = sys.modules.get("gpiozero.pins.lgpio")
+        if isinstance(factory, MockFactory):
             factory = MockFactory()
-            factory.pin(pins[0], pin_class=MockChargingPin)
-        obj = LightSensor(pins[0], pin_factory=factory, threshold=float(options.get("threshold", 0.1)), queue_len=int(options.get("queue_len", 5)), charge_time_limit=float(options.get("charge_time_limit", 0.01)))
+            factory.pin(pins[0], pin_class=MockChargingPin, charge_time=charge_time_limit / 4)
+        elif backend is not None and isinstance(factory, backend.LGPIOFactory):
+            sensor_class = LGPIOLightSensor
+        obj = sensor_class(pins[0], pin_factory=factory, threshold=float(options.get("threshold", 0.1)),
+                           queue_len=int(options.get("queue_len", 5)), charge_time_limit=charge_time_limit)
         obj.when_dark = on_event(ids.DARK) if on_event else None
         obj.when_light = on_event(ids.LIGHT) if on_event else None
     elif kind == "mcp3008":

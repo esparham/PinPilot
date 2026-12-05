@@ -134,6 +134,9 @@ async function addDevice() {
   })
 }
 function deviceActions(device: Device) { return definitionFor(device)?.actions || [] }
+function rgbHueActions(device: Device) {
+  return deviceActions(device).filter(action => action.name === 'hue_up' || action.name === 'hue_down')
+}
 /**
  * Which control a device gets, decided by the actions it declares.
  *
@@ -422,6 +425,10 @@ function setRgb(device: Device, color: string) {
                 <input v-if="(device.definition?.protocol !== 2 || device.definition?.bundled) && hasAction(device, 'set_color')"
                   :value="pendingRgb[device.id] ?? rgbHex(device)" type="color" class="size-7 cursor-pointer rounded border-0 bg-transparent"
                   :aria-label="$t('setRgbColor', [device.name])" @input="setRgb(device, ($event.target as HTMLInputElement).value)"></div><PluginControls v-if="device.definition?.protocol === 2 && !device.definition?.bundled" :device="device" />
+                  <div v-if="device.kind === 'rgb_led' && rgbHueActions(device).length" class="mt-3 flex flex-wrap gap-2">
+                    <button v-for="action in rgbHueActions(device)" :key="action.name" type="button" class="device-action"
+                      @click="invokeDeviceAction(device, action)">{{ action.label }}</button>
+                  </div>
                   <NuxtLink v-if="exportedDevicePorts(store.board, device).length" :to="{ path: '/sensor-history', query: { device: device.id } }" class="mt-3 inline-block text-xs text-emerald-300 hover:underline">
                     {{ $t('deviceHistory') }}
                   </NuxtLink>
