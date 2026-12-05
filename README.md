@@ -5,31 +5,22 @@ FastAPI/Socket.IO service and serves its Nuxt control panel from the same host.
 
 ## Repository layout
 
-```text
-PinPilot/
-├── backend/
-│   ├── auth.py              # Initial admin, password hashing, signed sessions
-│   ├── board.py             # Board detection, header map, pin capabilities
-│   ├── db.py                # SQLite schema and connections
-│   ├── hardware.py          # gpiozero drivers, pin allocation, custom buses
-│   ├── main.py              # REST API, workflow dispatch, webhooks, Socket.IO
-│   └── requirements.txt
-├── frontend/
-│   ├── app/pages/           # Login, first-run setup, control dashboard
-│   ├── app/stores/          # Pinia API and live state
-│   ├── app/assets/css/      # Tailwind CSS
-│   └── nuxt.config.ts
-├── deploy/
-│   ├── build-deb.sh         # Build the APT-installable package on Trixie
-│   ├── install.sh           # Build and install on Debian/Ubuntu or Fedora
-│   └── pinpilot.service     # systemd service template
-└── README.md
-```
+- `backend/` contains the FastAPI and Socket.IO service, SQLite schema, workflow
+  engine, and Python tests. `backend/plugins/` contains device and source plugins.
+- `frontend/` contains the Nuxt control panel. Shared API and live state live in
+  `app/composables/usePinpilot.ts`, and translations live in `i18n/locales/`.
+- `deploy/` contains the source installer, Debian package builder, systemd
+  service, and Pi development helper. The package workflow lives under
+  `.github/workflows/`. See [Architecture](docs/ARCHITECTURE.md) for runtime and
+  API details.
 
 ## Develop locally
 
-Use Python 3.10+ and Node.js 22.22+. Install Mosquitto for a local MQTT broker
-and install the app dependencies once.
+Use Python 3.10+ with `venv` and pip, Node.js 22.22+ with npm, and Bash.
+Install Mosquitto if you want the backend launcher to start a local broker.
+If pip needs to build native dependencies on Linux, install Python development
+headers, a C/C++ toolchain, and SWIG, as the [Linux installer](deploy/install.sh)
+does. Install the app dependencies from the repository root.
 
 ```sh
 python3 -m venv .venv
@@ -45,11 +36,18 @@ Run each launcher from the repository root in its own terminal.
 ```
 
 The backend uses simulated GPIO, reloads on code changes, and enables the
-trusted Node.js and Python script runtimes. It starts Mosquitto on
-`127.0.0.1:1883` unless a broker is already listening there. Set
-`PINPILOT_MQTT_HOST` to connect to a different broker. The frontend reloads as
-you edit it and proxies API and Socket.IO requests to the backend on port 8000.
-`NUXT_DEV_BACKEND_URL` can point it at another backend.
+trusted Node.js and Python script runtimes. The launcher reuses a local broker
+or starts Mosquitto on `127.0.0.1:1883` by default. Set `PINPILOT_MQTT_HOST`
+for an existing broker. The frontend reloads as you edit it and proxies API
+and Socket.IO requests to the backend on port 8000. `NUXT_DEV_BACKEND_URL`
+can point it at another backend.
+
+For development with MQTT disabled, use this command in place of `./dev-backend.sh`.
+The trusted script runtimes stay disabled unless you enable them explicitly.
+
+```sh
+env -u PINPILOT_MQTT_HOST PINPILOT_GPIO_MODE=mock .venv/bin/python -m uvicorn backend.main:app --host 127.0.0.1 --port 8000 --reload --reload-dir backend
+```
 
 Open `http://localhost:3000`. The first visit goes to the one-time admin setup
 page. Sessions use HttpOnly, SameSite=Lax signed cookies. Passwords are
@@ -59,10 +57,42 @@ PBKDF2-hashed. To use HTTPS behind a TLS reverse proxy, set
 Switch between English and German under Settings → Appearance. PinPilot
 remembers the choice in your browser.
 
-The SQLite file defaults to `backend/data/pinpilot.db`; set `PINPILOT_DB_PATH`
-and `PINPILOT_SECRET_FILE` to change persistence locations. GPIO mode accepts
-`auto`, `mock`, or `real`. `auto` asks gpiozero to select an installed pin
-factory and uses MockPin where real GPIO is unavailable.
+### Local configuration
+
+Local development works with the launcher defaults. To override them, copy
+[`.env.example`](.env.example) to `.env` from the repository root and uncomment
+the settings you need.
+
+```sh
+cp .env.example .env
+```
+
+Load the file from the repository root in each terminal before starting the
+backend or frontend. The launchers read your process environment, so repeat
+this step in each new terminal where you need the overrides.
+
+```sh
+set -a
+. ./.env
+set +a
+```
+
+Git ignores `.env`. Keep real keys and broker credentials there or in the
+service environment. The backend creates its SQLite database on first run and
+generates a signing key on demand. An external broker and provider credentials
+are needed only for their integrations.
+
+| Setting | Default and use |
+| --- | --- |
+| `PINPILOT_DB_PATH` | `backend/data/pinpilot.db`. Set an absolute path for independent state. |
+| `PINPILOT_SECRET_FILE`, `PINPILOT_SECRET_KEY` | `backend/data/secret.key`. Set the file path alongside a custom database to keep their backups together. A nonempty `PINPILOT_SECRET_KEY` overrides the file. |
+| `PINPILOT_PLUGIN_DIR` | `plugins/` beside the database. Holds installed plugins and plugin metadata. |
+| `PINPILOT_GPIO_MODE`, `PINPILOT_BOARD_MODEL` | The dev launcher defaults to `mock`. The service defaults to `auto`, which tries GPIO Zero's installed factory and falls back to mock GPIO if unavailable. Use `real` to require GPIO access and `PINPILOT_BOARD_MODEL` to override hardware autodetection. A saved board selection takes precedence. |
+| `PINPILOT_WEB_SETUP`, `PINPILOT_COOKIE_SECURE`, `PINPILOT_CORS_ORIGINS` | Web setup defaults to enabled in development and disabled in the installed unit. Use `PINPILOT_COOKIE_SECURE=1` behind HTTPS and set allowed origins as a comma-separated list. |
+| `PINPILOT_MQTT_HOST`, `PINPILOT_MQTT_PORT`, `PINPILOT_MQTT_TLS`, `PINPILOT_MQTT_USERNAME`, `PINPILOT_MQTT_PASSWORD` | Broker connection settings. See [Connect an MQTT broker](#connect-an-mqtt-broker). |
+| `PINPILOT_ENABLE_NODE_SCRIPTS`, `PINPILOT_ENABLE_PYTHON_SCRIPTS`, `PINPILOT_NODE_SCRIPT_DIR`, `PINPILOT_PYTHON_SCRIPT_DIR` | Opt into trusted scripts with `1`. The dev launcher enables both by default. Script working directories default to `script-node/` and `script-python/` beside the database. |
+| `PINPILOT_LOG_LEVEL` | `INFO`. Controls Python logging. |
+| `NUXT_DEV_BACKEND_URL`, `PINPILOT_REPOSITORY_URL` | Override the Nuxt dev proxy target or set the optional About-page source link at dev start or build time. |
 
 To recover a development account, run from the repository root with the same
 `PINPILOT_DB_PATH` as the backend:
@@ -71,6 +101,40 @@ To recover a development account, run from the repository root with the same
 .venv/bin/python -m backend.cli admin list
 .venv/bin/python -m backend.cli admin reset-password
 ```
+
+## Run tests and build
+
+From the root, run the backend suite in a subshell with disposable state and
+mock GPIO. Some integration fixtures bind local sockets, so allow loopback
+connections. The last two modules are standalone test scripts and must be run
+explicitly to cover manifests, script runtimes, and response mapping.
+
+```sh
+(
+  set -e
+  pinpilot_test_state=$(mktemp -d)
+  trap 'rm -rf -- "$pinpilot_test_state"' EXIT
+  export PINPILOT_GPIO_MODE=mock
+  export PINPILOT_DB_PATH="$pinpilot_test_state/pinpilot.db"
+  export PINPILOT_SECRET_FILE="$pinpilot_test_state/secret.key"
+  export PINPILOT_SECRET_KEY=test-only
+  export PINPILOT_PLUGIN_DIR="$pinpilot_test_state/plugins"
+  unset PINPILOT_MQTT_HOST
+  .venv/bin/python -m unittest discover
+  .venv/bin/python -m backend.plugins.test_manifest
+  .venv/bin/python -m backend.plugins.test_response_map
+)
+```
+
+```sh
+npm --prefix frontend run build
+```
+
+The build generates `frontend/.output/public/`. With the dev frontend stopped,
+restart the backend and open `http://127.0.0.1:8000` to exercise the generated
+UI on the same origin as the API. The frontend currently has no automated test
+suite, standalone type-check, or lint script. The backend also has no configured
+standalone linter or type checker.
 
 ## Test on a Raspberry Pi
 
@@ -122,11 +186,11 @@ driver uses the standard SPI0 MOSI/MISO/SCLK/CE0 route; unsupported pin/bus
 choices are rejected. Sensors publish live Socket.IO state. Button and PIR
 events can start workflows that drive outputs or send webhooks.
 
-Device plugins are one Python file per device. Install and remove third-party
-plugin files from **Settings → Device plugins**; each file declares its pins,
-interface, options, and GPIO Zero factory. The plugin directory defaults to the
-folder beside the database, or can be set with `PINPILOT_PLUGIN_DIR`. Plugins
-run as the PinPilot service account, so install only source you trust.
+The **Plugins** page installs third-party `.pinpilot.zip` packages and supports
+legacy single-file plugins. Packages declare device contracts in `plugin.json`
+and can include custom browser panels. The plugin directory defaults to
+`plugins/` beside the database. Plugins run with the PinPilot service account's
+permissions, so install only source you trust.
 Peripheral-specific displays, analog sensors, cameras, and other hardware need
 their own driver; analog sensors generally require an ADC because Raspberry Pi
 GPIO is digital.
@@ -236,9 +300,10 @@ corresponding step. Keep credentials out of `print()` and `console.log()`.
   occurrences during downtime and skips nonexistent local times in spring.
   It runs once for repeated local times in autumn.
 - Use **Device history** to record output values from hardware and data sources.
-  There is at most one stored sample per port per minute and seven days of
-  retention. A workflow can also record its own sample. Threshold triggers
-  evaluate live readings and support a minimum duration and a reset threshold.
+  Periodic recording defaults to 60 seconds per port and supports intervals
+  from 5 to 3,600 seconds. Samples are retained for seven days. A workflow can
+  also record a numeric sample. Threshold triggers evaluate live readings and
+  support a minimum duration and a reset threshold.
 - In **Run History**, replay a failed step with recorded inputs and fixtures
   without invoking device actions. Restore a previous published revision
   while keeping the current draft and pause state.
