@@ -59,11 +59,14 @@ export interface FieldMapping {
   unit: string
 }
 
+type Recording = { device_id: string; port: string }
+
 type PinpilotState = {
   devices: Device[]; workflows: Workflow[]; board: Board | null
   plugins: any[]; pluginErrors: any[]; activity: ActivityEntry[]; webhookReceipts: WorkflowWebhookReceipt[]
   connected: boolean; gpioMode: string; error: string
   authenticated: boolean; setupRequired: boolean
+  recordings: Recording[] | null; recordingsError: boolean
   user: { id: string; username: string } | null
   [key: string]: any
 }
@@ -75,7 +78,7 @@ export function usePinpilot() {
   const state = useState<PinpilotState>('pinpilot-state', () => ({
     devices: [], workflows: [], board: null, plugins: [], pluginErrors: [],
     activity: [], webhookReceipts: [], connected: false, gpioMode: 'unknown', error: '',
-    authenticated: false, setupRequired: false, user: null,
+    authenticated: false, setupRequired: false, user: null, recordings: null, recordingsError: false,
   }))
   const data = state.value
   let store: PinpilotState & Record<string, any>
@@ -97,7 +100,11 @@ export function usePinpilot() {
       const session = await $fetch<{ authenticated: boolean; setup_required: boolean; web_setup_enabled: boolean; user: { id: string; username: string } | null }>(
         '/api/auth/session', { credentials: 'include', cache: 'no-store' },
       )
-      if (!session.authenticated) store.webhookReceipts = []
+      if (!session.authenticated) {
+        store.webhookReceipts = []
+        store.recordings = null
+        store.recordingsError = false
+      }
       store.authenticated = session.authenticated
       store.setupRequired = session.setup_required
       store.user = session.user
@@ -117,7 +124,16 @@ export function usePinpilot() {
       await $fetch('/api/auth/logout', { method: 'POST', credentials: 'include' })
       store.authenticated = false; store.user = null
       store.webhookReceipts = []
+      store.recordings = null; store.recordingsError = false
       liveSocket?.disconnect(); liveSocket = null; store.connected = false
+    },
+    async refreshRecordings() {
+      try {
+        store.recordings = await $fetch<Recording[]>('/api/sensors/recordings', { cache: 'no-store' })
+        store.recordingsError = false
+      } catch {
+        store.recordingsError = true
+      }
     },
     async load() {
       try {
@@ -129,6 +145,7 @@ export function usePinpilot() {
           $fetch<{ plugins: any[]; errors: any[] }>('/api/plugins', { credentials: 'include' }),
           $fetch<ActivityEntry[]>('/api/activity?limit=120', { credentials: 'include' }),
           $fetch<Workflow[]>('/api/workflows', { credentials: 'include' }),
+          store.refreshRecordings(),
         ])
         const [devices, board, pluginData, activity, workflows] = results.map(
           result => result.status === 'fulfilled' ? result.value : undefined,
@@ -171,6 +188,7 @@ export function usePinpilot() {
       })
       liveSocket.on('device_removed', ({ id }: { id: string }) => {
         store.devices = store.devices.filter((device: Device) => device.id !== id)
+        if (store.recordings) store.recordings = store.recordings.filter(recording => recording.device_id !== id)
       })
       liveSocket.on('workflow_webhook_received', (receipt: WorkflowWebhookReceipt) => {
         store.webhookReceipts = [receipt, ...store.webhookReceipts.filter(item => item.workflow_id !== receipt.workflow_id)].slice(0, 30)

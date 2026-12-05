@@ -22,7 +22,7 @@ from uuid import uuid4
 import zipfile
 
 from backend.plugins.base import VALUE_CHANGED, DeviceDefinition, DeviceDirection, DeviceInterface, DevicePlugin, FieldSpec, FieldType, FieldValueSpec
-from backend.plugins.sdk import ResolveOverrides, ResourceClaim, script_output
+from backend.plugins.sdk import PUBLISHED_READING, ResolveOverrides, ResourceClaim, script_output
 
 ID = re.compile(r"[a-z][a-z0-9_.-]{0,79}\Z")
 FIELD = re.compile(r"[a-zA-Z_][a-zA-Z0-9_]{0,79}\Z")
@@ -208,6 +208,8 @@ class Package:
         if type(interval) is not int or not (interval == 0 or 100 <= interval <= 3_600_000):
             raise ValueError("Invalid polling interval")
         outputs = _field_specs(resolved.get("outputs", []))
+        if any(field.get("history_mode", "sampled") not in ("sampled", "published") for field in outputs):
+            raise ValueError("Invalid output history mode")
         actions = _named(resolved.get("actions", []), ("parameters", "result"))
         events = list(_named(resolved.get("events", []), ("payload",)))
         if outputs:
@@ -469,6 +471,16 @@ class Instance:
         try:
             if "status" in message and self.definition.bundled:
                 self.status = redact(self.definition.options_schema, self.args["options"], message["status"])
+            elif "reading" in message:
+                if self.callback and not DRAFT_ACTION.get():
+                    readings = redact(self.definition.options_schema, self.args["options"], message["reading"])
+                    if not isinstance(readings, dict):
+                        raise ValueError("Expected a JSON object")
+                    values = {field["name"]: field_value(field, readings[field["name"]])
+                              for field in self.definition.outputs
+                              if field.get("history_mode") == "published" and field["name"] in readings}
+                    if values:
+                        self.callback(PUBLISHED_READING)(values, _pinpilot_history=True)
             elif "state" in message:
                 values = self.event_values(self.definition.outputs, message["state"])
                 previous = self.state
@@ -520,7 +532,7 @@ class Instance:
         self.worker = worker
         self.worker_error = None
 
-    def call(self, method, **args):
+    def call(self, method, *, action_schema=(), **args):
         diagnostics = script_output.get()
         start = len(diagnostics) if diagnostics is not None else 0
         try:
@@ -528,7 +540,11 @@ class Instance:
             result = self.worker.call(method, id=self.args["id"], response_timeout=timeout, **args)
             if method == "action":
                 for message in result["notifications"]:
+                    if "reading" in message and action_schema:
+                        message = {**message, "reading": redact(action_schema, args["parameters"], message["reading"])}
                     self.notification(message)
+                if "error" in result:
+                    raise ValueError(result["error"])
                 return result["value"]
             return result
         except (ValueError, RuntimeError) as exc:
@@ -550,7 +566,7 @@ class Instance:
             parameters = fields([{**field, "required": field.get("required", "default" not in field)}
                                  for field in spec.get("parameters", [])], parameters)
             self.ensure_open()
-            result = self.call("action", name=name, parameters=parameters)
+            result = self.call("action", name=name, parameters=parameters, action_schema=spec.get("parameters", ()))
             if "result" in spec:
                 allow_extra = spec.get("dynamic_result", False)
                 values = self.event_values(spec["result"], result, allow_extra=allow_extra)

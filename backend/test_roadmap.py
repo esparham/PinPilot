@@ -142,29 +142,29 @@ class RoadmapTests(unittest.TestCase):
         recordings = "/api/sensors/recordings"
         self.assertEqual(self.request("GET", recordings), [])
         self.assertEqual(self.request("GET", history)["interval_seconds"], 60)
-        self.assertEqual(self.client.put(history, json={"enabled": True, "interval_seconds": 4}).status_code, 422)
-        self.request("PUT", history, {"enabled": True, "interval_seconds": 5})
+        self.assertEqual(self.client.put(history, json={"enabled": True, "interval_seconds": 0}).status_code, 422)
+        self.request("PUT", history, {"enabled": True, "interval_seconds": 1})
         self.assertEqual(self.request("GET", recordings), [{"device_id": device_id, "port": "timestamp"}])
 
         sensor_history = SensorHistory(main.manager.definition, main.manager.describe)
         reading = {"id": device_id, "ports": {"timestamp": 1}}
         start = (int(time.time() // 60) - 20) * 60
         sensor_history.poll([reading], start)
-        sensor_history.poll([reading], start + 4)
-        sensor_history.poll([reading], start + 5)
+        sensor_history.poll([reading], start + 0.5)
+        sensor_history.poll([reading], start + 1)
         result = self.request("GET", history)
         self.assertTrue(result["enabled"])
-        self.assertEqual(result["interval_seconds"], 5)
-        self.assertEqual([sample["at"] for sample in result["samples"]], [start, start + 5])
-        self.assertEqual([sample["interval_seconds"] for sample in result["samples"]], [5, 5])
+        self.assertEqual(result["interval_seconds"], 1)
+        self.assertEqual([sample["at"] for sample in result["samples"]], [start, start + 1])
+        self.assertEqual([sample["interval_seconds"] for sample in result["samples"]], [1, 1])
         self.assertAlmostEqual(result["end"] - result["start"], 24 * 3600)
         self.request("PUT", history, {"enabled": False})
         sensor_history.poll([reading], start + 10)
         self.assertEqual(self.request("GET", recordings), [])
         stopped = self.request("GET", history)
-        self.assertEqual(stopped["interval_seconds"], 5)
+        self.assertEqual(stopped["interval_seconds"], 1)
         self.assertEqual(len(stopped["samples"]), 2)
-        self.assertEqual(self.request("PUT", history, {"enabled": True})["interval_seconds"], 5)
+        self.assertEqual(self.request("PUT", history, {"enabled": True})["interval_seconds"], 1)
 
     def test_clock_history_updates_from_telemetry(self):
         device = self.request("POST", "/api/devices", {"kind": "system_clock", "name": "Clock"})
@@ -324,6 +324,8 @@ class ScheduleClockTests(unittest.TestCase):
                            revision INTEGER, published_json TEXT, published_revision INTEGER,
                            enabled INTEGER, trigger_device_id TEXT, trigger_event TEXT)""")
                 db.execute("INSERT INTO workflows VALUES('legacy','{}',3,'{}',2,1,NULL,'manual')")
+                db.execute("CREATE TABLE devices (id TEXT PRIMARY KEY, kind TEXT, config_json TEXT, state_json TEXT)")
+                db.execute("INSERT INTO devices VALUES('legacy', 'sensor', '{}', '{}')")
                 db.execute("CREATE TABLE sensor_recording (device_id TEXT, port TEXT, PRIMARY KEY(device_id, port))")
                 db.execute("INSERT INTO sensor_recording VALUES('legacy', 'sensor')")
                 db.execute("""CREATE TABLE sensor_samples (device_id TEXT, port TEXT, bucket INTEGER,

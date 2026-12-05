@@ -58,7 +58,7 @@ async function remove(item: Credential) {
 </script>
 
 <template>
-  <div class="max-w-3xl space-y-4">
+  <div class="space-y-4">
     <div class="flex flex-wrap items-center justify-between gap-3">
       <h3 class="section-title">{{ $t('credentials') }}</h3>
       <button type="button" class="rounded-lg bg-emerald-300 px-4 py-2 text-sm font-semibold text-slate-950 hover:bg-emerald-200 disabled:opacity-40"

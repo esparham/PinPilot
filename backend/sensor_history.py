@@ -23,8 +23,8 @@ def numeric_ports(definition):
     return {item["name"]: item for item in definition.outputs if item.get("type") in {"number", "integer"}}
 
 
-def store_sample(db, device_id, port, value, unit, now, interval_seconds=None):
-    bucket = int(now)
+def store_sample(db, device_id, port, value, unit, now, interval_seconds=None, *, published=False):
+    bucket = None if published else int(now)
     if numeric(value):
         number, serialized = value, None
     else:
@@ -33,7 +33,7 @@ def store_sample(db, device_id, port, value, unit, now, interval_seconds=None):
         except (TypeError, ValueError):
             return
         number = 0  # Existing databases require a non-null numeric column.
-    if interval_seconds is None:
+    if bucket is not None and interval_seconds is None:
         # Workflow actions keep one reading per minute alongside periodic samples.
         db.execute("""DELETE FROM sensor_samples WHERE device_id=? AND port=?
                       AND bucket>=? AND bucket<? AND interval_seconds IS NULL""",
@@ -48,7 +48,7 @@ def store_sample(db, device_id, port, value, unit, now, interval_seconds=None):
 
 class Recording(BaseModel):
     enabled: bool
-    interval_seconds: int | None = Field(default=None, ge=5, le=3600, strict=True)
+    interval_seconds: int | None = Field(default=None, ge=1, le=3600, strict=True)
 
 
 class SensorHistory:
@@ -79,28 +79,45 @@ class SensorHistory:
             recording = db.execute("SELECT enabled, interval_seconds FROM sensor_recording WHERE device_id=? AND port=?",
                                    (device_id, port)).fetchone()
             samples = [dict(row) for row in db.execute(
-                """SELECT at,value,unit,interval_seconds,json_value FROM sensor_samples
-                   WHERE device_id=? AND port=? AND bucket>=? AND at BETWEEN ? AND ? ORDER BY bucket""",
-                (device_id, port, int(start), start, end))]
+                """SELECT id,at,value,unit,interval_seconds,json_value,bucket IS NULL AS published
+                   FROM sensor_samples WHERE device_id=? AND port=? AND at BETWEEN ? AND ? ORDER BY at,id""",
+                (device_id, port, start, end))]
         for sample in samples:
             serialized = sample.pop("json_value")
             if serialized is not None:
                 sample["value"] = json.loads(serialized)
         return {"enabled": bool(recording and recording["enabled"]),
                 "interval_seconds": recording["interval_seconds"] if recording else DEFAULT_INTERVAL,
+                "mode": schema.get("history_mode", "sampled"),
                 "unit": schema.get("unit"), "samples": samples, "start": start, "end": end}
 
     def configure(self, device_id: str, port: str, payload: Recording):
-        self.port(device_id, port)
+        schema = self.port(device_id, port)
+        mode = schema.get("history_mode", "sampled")
+        interval = payload.interval_seconds if mode == "sampled" else None
         with closing(connect()) as db, db:
             row = db.execute("""INSERT INTO sensor_recording(device_id, port, enabled, interval_seconds)
                                 VALUES (?, ?, ?, COALESCE(?, ?))
                                 ON CONFLICT(device_id, port) DO UPDATE SET enabled=excluded.enabled,
                                 interval_seconds=COALESCE(?, sensor_recording.interval_seconds)
                                 RETURNING interval_seconds""",
-                             (device_id, port, payload.enabled, payload.interval_seconds, DEFAULT_INTERVAL,
-                              payload.interval_seconds)).fetchone()
-        return {"enabled": payload.enabled, "interval_seconds": row["interval_seconds"]}
+                             (device_id, port, payload.enabled, interval, DEFAULT_INTERVAL, interval)).fetchone()
+        return {"enabled": payload.enabled, "interval_seconds": row["interval_seconds"], "mode": mode}
+
+    def publish(self, device_id, readings, now):
+        try:
+            outputs = self.definition(device_id).outputs
+        except KeyError:
+            return
+        with closing(connect()) as db, db:
+            # Serialize with recording changes and device removal before checking enabled ports.
+            db.execute("BEGIN IMMEDIATE")
+            enabled = {row["port"] for row in db.execute(
+                "SELECT port FROM sensor_recording WHERE device_id=? AND enabled=1", (device_id,))}
+            for schema in outputs:
+                port = schema["name"]
+                if port in enabled and port in readings and schema.get("history_mode") == "published":
+                    store_sample(db, device_id, port, readings[port], schema.get("unit"), now, published=True)
 
     def poll(self, devices, now):
         minute = int(now // 60)
@@ -120,7 +137,7 @@ class SensorHistory:
             return
         with closing(connect()) as db, db:
             if self.last_cleanup_minute != minute:
-                db.execute("DELETE FROM sensor_samples WHERE bucket<?", (int(now - RETENTION),))
+                db.execute("DELETE FROM sensor_samples WHERE at<?", (now - RETENTION,))
                 self.last_cleanup_minute = minute
             for row in db.execute("""SELECT r.device_id,r.port,r.interval_seconds FROM sensor_recording r
                     WHERE r.enabled=1 AND NOT EXISTS (
@@ -132,6 +149,8 @@ class SensorHistory:
                     continue
                 value = (device.get("ports") or {}).get(row["port"])
                 schema = next((item for item in device.get("configured_outputs", []) if item["name"] == row["port"]), None)
+                if schema and schema.get("history_mode") == "published":
+                    continue
                 if value is not None and (schema is not None or numeric(value)):
                     if schema and schema.get("type") in {"number", "integer"} and not numeric(value):
                         continue

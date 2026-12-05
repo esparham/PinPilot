@@ -5,7 +5,7 @@ import threading
 
 from backend.plugins.base import VALUE_CHANGED, DeviceDirection, DevicePlugin, FieldType, action, option, output
 from backend.plugins.http_inputs import REQUEST_ACTION
-from backend.plugins.sdk import ResolveOverrides, ResourceClaim
+from backend.plugins.sdk import PUBLISHED_READING, ResolveOverrides, ResourceClaim
 from backend.plugins.v2 import Package, Worker, redact
 from backend.plugins import gpio_identifiers as ids
 
@@ -144,6 +144,9 @@ class Runtime:
             raise
 
     def callback(self, name):
+        if name == PUBLISHED_READING:
+            return self.context.publish_reading
+
         def handle(*args):
             if self.driver is not None:
                 self.context.emit(name, self.snapshot())

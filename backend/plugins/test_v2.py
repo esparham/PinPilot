@@ -28,7 +28,7 @@ from backend.plugins import v2
 
 class FixtureHTTP(BaseHTTPRequestHandler):
     def do_GET(self):
-        self.send_response(200)
+        self.send_response(503 if self.path == "/unavailable" else 200)
         self.end_headers()
         self.wfile.write(b'{"enabled":true,"other":42}')
 
@@ -273,6 +273,113 @@ async def run(input):
                 config = json.loads(db.execute("SELECT config_json FROM devices WHERE id=?", (source,)).fetchone()[0])
             self.assertEqual(config["options"]["token"], "some-secret-value")
             server.shutdown()
+
+    def test_device_history_records_http_requests_and_file_writes(self):
+        with ThreadingHTTPServer(("127.0.0.1", 0), FixtureHTTP) as server:
+            threading.Thread(target=server.serve_forever, daemon=True).start()
+            try:
+                url = f"http://127.0.0.1:{server.server_port}"
+                source = self.device("http_json_source", options={
+                    "url": url, "interval_seconds": 0,
+                    "fields": [{"name": "count", "path": "$.other", "type": "integer"}],
+                })
+                mapped = f"sensors/{source}/count/history"
+                status = f"sensors/{source}/status_code/history"
+                for path in (mapped, status):
+                    self.assertEqual(self.request("PUT", path, json={"enabled": True})["mode"], "published")
+                self.action(source, "request")
+                response = self.client.post(f"/api/devices/{source}/actions", json={
+                    "action": "request", "parameters": {"url": url + "/unavailable"},
+                })
+                self.assertEqual(response.status_code, 422)
+                self.assertEqual([sample["value"] for sample in self.request("GET", status)["samples"]], [200, 503])
+                self.assertEqual([sample["value"] for sample in self.request("GET", mapped)["samples"]], [42, 42])
+
+                polled = self.device("http_json_source", name="Polled HTTP", options={
+                    "url": url, "interval_seconds": 1,
+                })
+                polled_history = f"sensors/{polled}/status_code/history"
+                self.request("PUT", polled_history, json={"enabled": True})
+                self.wait_for(lambda: len(self.request("GET", polled_history)["samples"]) >= 2)
+            finally:
+                server.shutdown()
+
+        logger = self.device("file_logger", options={
+            "path": str(self.folder / "history.log"), "template": "{message}",
+        })
+        history = f"sensors/{logger}/last_line/history"
+        self.assertEqual(self.request("PUT", history, json={"enabled": True})["mode"], "published")
+        self.assertEqual(self.request("GET", history)["samples"], [])
+        at = time.time() - 0.1
+        record = main.record_published_reading
+        with patch.object(main, "record_published_reading", side_effect=lambda device, values, _: record(device, values, at)):
+            self.action(logger, "log", message="same line")
+            self.action(logger, "log", message="same line")
+        self.action(logger, "clear")
+        self.request("PUT", history, json={"enabled": False})
+        self.action(logger, "log", message="disabled")
+        samples = self.request("GET", history)["samples"]
+        self.assertEqual([(sample["at"], sample["value"]) for sample in samples], [(at, "same line")] * 2)
+        self.assertEqual(len({sample["id"] for sample in samples}), 2)
+
+    def test_third_party_history_resolves_and_records_each_output_independently(self):
+        archive = io.BytesIO()
+        with ZipFile(archive, "w") as bundle:
+            bundle.writestr("plugin.json", json.dumps({
+                "protocol": 2, "plugin_id": "history-test", "name": "History test", "version": "1",
+                "entry": "plugin.py", "devices": [{
+                    "kind": "history_test", "name": "History test", "category": "source",
+                    "poll_interval_ms": 200, "actions": [{"name": "push", "label": "Push"}],
+                }],
+            }))
+            bundle.writestr("plugin.py", """
+from threading import Thread
+
+def resolve(kind, options):
+    return {"outputs": [
+        {"name": "pushed", "type": "integer", "history_mode": "published"},
+        {"name": "required_sibling", "type": "integer", "history_mode": "published", "required": True},
+        {"name": "defaulted_sibling", "type": "integer", "history_mode": "published", "default": 0},
+        {"name": "sampled", "type": "integer"},
+    ]}
+
+class Device:
+    def __init__(self, context):
+        self.context = context
+
+    def poll(self):
+        return {"pushed": 2, "required_sibling": 3, "defaulted_sibling": 4, "sampled": 5}
+
+    def invoke(self, name, parameters):
+        self.context.publish_reading({"pushed": 7})
+        thread = Thread(target=self.context.publish_reading, args=({"pushed": 7, "sampled": 99},))
+        thread.start()
+        thread.join()
+
+def open_device(kind, options, context):
+    return Device(context)
+""")
+        try:
+            self.request("POST", "plugin-packages", content=archive.getvalue())
+            source = self.device("history_test")
+            paths = {port: f"sensors/{source}/{port}/history"
+                     for port in ("pushed", "required_sibling", "defaulted_sibling", "sampled")}
+            for port, path in paths.items():
+                settings = self.request("PUT", path, json={"enabled": True, "interval_seconds": 1})
+                self.assertEqual(settings["mode"], "sampled" if port == "sampled" else "published")
+            self.action(source, "push")
+            self.wait_for(lambda: len(self.request("GET", paths["pushed"])["samples"]) == 2)
+            self.wait_for(lambda: bool(self.request("GET", paths["sampled"])["samples"]))
+            self.assertEqual([sample["value"] for sample in self.request("GET", paths["pushed"])["samples"]], [7, 7])
+            self.assertEqual({sample["value"] for sample in self.request("GET", paths["sampled"])["samples"]}, {5})
+            for port in ("required_sibling", "defaulted_sibling"):
+                self.assertEqual(self.request("GET", paths[port])["samples"], [])
+        finally:
+            installed = v2.PACKAGES.pop("history-test", None)
+            if installed:
+                installed.close()
+            v2.KINDS.pop("history_test", None)
+            main.refresh_plugins()
 
     def test_retired_http_settings_work_with_workflows(self):
         led = self.device("led_v2", pins=[18])

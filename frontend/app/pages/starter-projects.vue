@@ -57,7 +57,6 @@ async function create() {
 
 <template>
   <section class="panel space-y-5">
-    <h2 class="section-title">{{ $t('starterProjects') }}</h2>
     <div class="field-label">{{ $t('starterProject') }}
       <AppSelect v-model="recipeId" :label="$t('starterProject')" :disabled="busy"
         :options="recipes.map(item => ({ value: item.id, label: $t(item.label) }))" />

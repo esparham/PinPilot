@@ -77,7 +77,8 @@ def main():
             context = Context(ident, args["pins"], args["resources"], args["mock"],
                               lambda values: notify(instance=ident, state=values),
                               lambda name, payload: notify(instance=ident, event=name, payload=payload),
-                              lambda status: notify(instance=ident, status=status))
+                              lambda status: notify(instance=ident, status=status),
+                              lambda values: notify(instance=ident, reading=values))
             instances[ident] = module.open_device(args["kind"], args["options"], context)
         elif method == "close":
             close = getattr(instances.pop(ident, None), "close", None)
@@ -88,6 +89,12 @@ def main():
             try:
                 value = instances[ident].invoke(args["name"], args["parameters"])
                 return {"value": value, "notifications": local.notifications}
+            except Exception as exc:
+                # A completed reading can precede an action error (for example an HTTP error response).
+                readings = [item for item in local.notifications if "reading" in item]
+                if not readings:
+                    raise
+                return {"error": str(exc)[:4096], "notifications": readings}
             finally:
                 del local.notifications
         elif method == "poll":

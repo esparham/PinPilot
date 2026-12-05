@@ -8,6 +8,7 @@ import json
 import hmac
 import logging
 import os
+import sqlite3
 import time
 from contextlib import asynccontextmanager, closing
 from pathlib import Path
@@ -36,7 +37,7 @@ from backend.plugins import check_package, package_directory, refresh_plugins
 from backend.plugins import v2
 from backend.plugins.base import VALUE_CHANGED, DeviceDirection
 from backend.plugins.response_map import MappingError, build_ports, run_js_transform
-from backend.plugins.sdk import script_output
+from backend.plugins.sdk import PUBLISHED_READING, script_output
 from backend.workflows import MAX_BYTES, WEBHOOK_SEND, WEBHOOK_TRIGGER, Workflows, recorded, redact as redact_workflow_data
 from backend.plugins.data_sources.http_json.request import request_sample
 from backend.credentials import router as credentials_router
@@ -137,12 +138,22 @@ def button_callback(device_id: str, event: str):
                 return
             if kwargs.pop("_pinpilot_draft", False) or v2.DRAFT_ACTION.get():
                 return
+            if event == PUBLISHED_READING and kwargs.pop("_pinpilot_history", False):
+                loop.call_soon_threadsafe(record_published_reading, device_id, args[0], time.time())
+                return
             chain, path = kwargs.pop("_pinpilot_trace", v2.ACTION_TRACE.get())
             payload: dict[str, Any] = dict(kwargs)
             if len(args) == 1 and isinstance(args[0], dict): payload.update(args[0])
             elif len(args) == 1 and isinstance(args[0], (str, int, float, bool, type(None))): payload["value"] = args[0]
             loop.call_soon_threadsafe(enqueue_event, device_id, event, payload, chain, path)
     return callback
+
+
+def record_published_reading(device_id, readings, at):
+    try:
+        sensor_history.publish(device_id, readings, at)
+    except sqlite3.Error:
+        logger.exception("Could not record published device reading for %s", device_id)
 
 
 def report_worker_stop(device_id):

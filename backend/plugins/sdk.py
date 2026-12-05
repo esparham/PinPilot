@@ -7,6 +7,7 @@ from typing import Any, Callable, Literal, TypedDict
 from backend.plugins.base import ActionSpec, EventSpec, FieldSpec
 
 script_output = ContextVar("script_output", default=None)
+PUBLISHED_READING = "__published_reading"
 
 
 class _BusPins(TypedDict, total=False):
@@ -60,3 +61,4 @@ class Context:
     publish: Callable[[dict[str, Any]], None]
     emit: Callable[[str, dict[str, Any]], None]
     publish_status: Callable[[dict[str, Any]], None] = lambda values: None
+    publish_reading: Callable[[dict[str, Any]], None] = lambda values: None

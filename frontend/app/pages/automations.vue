@@ -1214,7 +1214,7 @@ onBeforeUnmount(() => clearInterval(scheduleTimer))
 <template>
   <section class="mx-auto space-y-4" :class="draft ? 'max-w-[1500px]' : 'max-w-3xl'">
     <Teleport to="body">
-      <div v-if="!workflowDialogOpen && (busy || message)" class="fixed bottom-14 right-3 z-40 flex w-max max-w-[calc(100%-1.5rem)] items-start gap-4 rounded-xl border bg-dialog px-4 py-3 text-sm shadow-xl sm:max-w-sm"
+      <div v-if="!workflowDialogOpen && (busy || message)" class="fixed bottom-3 right-3 z-40 flex w-max max-w-[calc(100%-1.5rem)] items-start gap-4 rounded-xl border bg-dialog px-4 py-3 text-sm shadow-xl sm:max-w-sm"
         :class="error ? 'border-rose-400/35 text-rose-200' : 'border-emerald-400/25 text-slate-100'">
         <p :role="error ? 'alert' : 'status'" class="min-w-0 break-words">{{ busy ? `${busy}…` : message }}</p>
         <button v-if="!busy" type="button" :aria-label="$t('dismissNotification')" class="shrink-0 leading-5 text-slate-400 hover:text-white" @click="announce('')">×</button>

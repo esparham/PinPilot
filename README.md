@@ -297,11 +297,12 @@ corresponding step. Keep credentials out of `print()` and `console.log()`.
   schedules skip months that lack the selected day. PinPilot skips
   occurrences during downtime and skips nonexistent local times in spring.
   It runs once for repeated local times in autumn.
-- Use **Device history** to record output values from hardware and data sources.
+- Use **Output history** to record output values from hardware and data sources.
   Periodic recording defaults to 60 seconds per port and supports intervals
-  from 5 to 3,600 seconds. Samples are retained for seven days. A workflow can
-  also record a numeric sample. Threshold triggers evaluate live readings and
-  support a minimum duration and a reset threshold.
+  from 1 to 3,600 seconds. Published outputs record each new reading, such as a
+  completed HTTP response or a successful file write. Samples are retained for
+  seven days. A workflow can also record a numeric sample. Threshold triggers
+  evaluate live readings and support a minimum duration and a reset threshold.
 - In **Run History**, replay a failed step with recorded inputs and fixtures
   without invoking device actions. Restore a previous published revision
   while keeping the current draft and pause state.

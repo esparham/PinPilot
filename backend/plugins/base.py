@@ -104,6 +104,7 @@ class FieldOptions(TypedDict, total=False):
     workflow_only: bool
     multiline: bool
     saved_credential: bool
+    history_mode: Literal["sampled", "published"]
 
 
 class _FieldMetadata(FieldOptions, total=False):
