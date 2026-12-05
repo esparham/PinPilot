@@ -1,5 +1,8 @@
 <script setup lang="ts">
+import { useId } from 'vue'
+
 const { t } = useI18n()
+const fieldId = useId()
 const props = defineProps<{ schema: any[]; editorRows?: number }>()
 const model = defineModel<Record<string, any>>({ required: true })
 const errors = ref<Record<string, string>>({})
@@ -93,10 +96,15 @@ function changeInput(field: any, input: HTMLInputElement) {
         <template #actions><slot name="editor-actions" /></template>
         <template v-if="$slots['editor-feedback']" #feedback><slot name="editor-feedback" /></template>
       </JsCodeEditor>
+      <div v-else-if="field.type === 'boolean'" class="field-label">
+        <label :for="`${fieldId}-${field.name}`">{{ field.label || field.name }}</label>
+        <AppSwitch :id="`${fieldId}-${field.name}`" :label="field.label || field.name"
+          :model-value="value(field) === true" @update:model-value="set(field.name, $event)" />
+        <p v-if="field.help" class="mt-1 font-normal text-slate-400">{{ field.help }}</p>
+      </div>
       <label v-else class="field-label">
         {{ field.label || field.name }}
-        <input v-if="field.type === 'boolean'" type="checkbox" :checked="value(field) === true" @change="set(field.name, ($event.target as HTMLInputElement).checked)">
-        <textarea v-else-if="field.multiline" class="field-control font-normal leading-relaxed" rows="3"
+        <textarea v-if="field.multiline" class="field-control font-normal leading-relaxed" rows="3"
           :value="value(field) ?? ''" @input="set(field.name, ($event.target as HTMLTextAreaElement).value)" />
         <textarea v-else-if="['json', 'array', 'object'].includes(field.type)" class="field-control font-mono font-normal leading-relaxed"
           :rows="editorRows ? 8 : undefined"

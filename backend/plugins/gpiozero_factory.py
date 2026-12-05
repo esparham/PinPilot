@@ -2,11 +2,66 @@
 
 import colorsys
 import re
+import sys
+from math import isfinite
+from time import monotonic, sleep
 from typing import Any
 
+from gpiozero.exc import PinInvalidState
 from gpiozero.pins.mock import MockChargingPin, MockFactory, MockTriggerPin
 from gpiozero import Device, AngularServo, Button, Buzzer, DistanceSensor, DigitalOutputDevice, LEDBarGraph, LEDBoard, LEDCharDisplay, LightSensor, MCP3008, MotionSensor, Motor, PWMLED, RGBLED, Robot, RotaryEncoder, Servo, TrafficLights
 from backend.plugins import gpio_identifiers as ids
+
+
+DEFAULT_LIGHT_CHARGE_TIME = 0.1
+
+
+class DimmableLED(PWMLED):
+    def __init__(self, pin, *, active_high: bool, initial_value: float) -> None:
+        self._last_brightness = 1.0
+        super().__init__(pin, active_high=active_high, initial_value=initial_value)
+
+    def _write(self, value):
+        super()._write(value)
+        if value > 0:
+            self._last_brightness = value
+
+    def on(self):
+        self.value = self._last_brightness
+
+
+class ColorRememberingRGBLED(RGBLED):
+    def __init__(self, *pins, active_high, initial_value, pin_factory):
+        self._last_color = (1, 1, 1)
+        super().__init__(*pins, pwm=True, active_high=active_high, initial_value=initial_value,
+                         pin_factory=pin_factory)
+
+    @RGBLED.value.setter
+    def value(self, color):
+        color = tuple(color)
+        RGBLED.value.fset(self, color)
+        if any(color):
+            self._last_color = color
+
+    def on(self):
+        self.value = self._last_color
+
+
+class LGPIOLightSensor(LightSensor):
+    def _read(self):
+        # LGPIO cancels edge detection when the pin switches direction.
+        pin = self.pin
+        pin.output_with_state(False)
+        sleep(0.1)
+        limit = self.charge_time_limit
+        start = monotonic()
+        # Match GPIO Zero's pull-down so an open input stays low.
+        pin.input_with_pull('down')
+        while monotonic() - start < limit:
+            if pin.state:
+                return max(0.0, 1.0 - (monotonic() - start) / limit)
+            sleep(0.0001)
+        return 0.0
 
 
 def factory_for(kind: str):
@@ -16,9 +71,73 @@ def factory_for(kind: str):
     return create
 
 
+def rgb_channels(value):
+    if not isinstance(value, (list, tuple)) or len(value) != 3 or any(
+        type(channel) not in (int, float) or not 0 <= channel <= 1 for channel in value
+    ):
+        raise ValueError("RGB value must contain three numbers between 0 and 1")
+    return tuple(value)
+
+
+def hex_rgb_channels(value: str) -> tuple[float, float, float]:
+    match = re.fullmatch(r"#?([0-9a-fA-F]{3}|[0-9a-fA-F]{6})", value.strip())
+    if not match:
+        raise ValueError("Color must be a three- or six-digit hex value")
+    hex_color = match[1]
+    if len(hex_color) == 3:
+        hex_color = "".join(digit * 2 for digit in hex_color)
+    red, green, blue = bytes.fromhex(hex_color)
+    return red / 255, green / 255, blue / 255
+
+
+def rgb_pin_factory():
+    Device.ensure_pin_factory()
+    factory = Device.pin_factory
+    backend = sys.modules.get("gpiozero.pins.lgpio")
+    if backend is not None and isinstance(factory, backend.LGPIOFactory) and factory.pin_class is backend.LGPIOPin:
+        class FractionalPWMPin(backend.LGPIOPin):
+            def _set_state(self, value):
+                if self._pwm is None:
+                    return super()._set_state(value)
+                frequency, _ = self._pwm
+                duty_cycle = value * 100
+                # GPIO Zero truncates to whole percentages even though lgpio accepts fractions.
+                try:
+                    backend.lgpio.tx_pwm(self.factory._handle, self._number, frequency, duty_cycle)
+                except backend.lgpio.error as exc:
+                    raise PinInvalidState(f"Invalid state {value} for pin {self!r}") from exc
+                self._pwm = frequency, duty_cycle
+
+        factory.pin_class = FractionalPWMPin
+    return factory
+
+
+def release_gpio_pins(pins):
+    backend = sys.modules.get("gpiozero.pins.lgpio")
+    factory = Device.pin_factory
+    if backend is None or not isinstance(factory, backend.LGPIOFactory):
+        return
+    # GPIO Zero resets LGPIO pins to inputs on close but leaves their lines claimed.
+    for bcm in pins:
+        for _, info in factory.board_info.find_pin(bcm):
+            if info not in factory.pins:
+                continue
+            try:
+                backend.lgpio.gpio_free(factory._handle, bcm)
+            except backend.lgpio.error as exc:
+                if str(exc) != backend.lgpio.error_text(backend.lgpio.GPIO_NOT_ALLOCATED):
+                    raise
+            del factory.pins[info]
+
+
 def create_driver(kind: str, pins: list[int], options: dict[str, Any], on_event: Any) -> Any:
-    if kind == "led": obj = PWMLED(pins[0], initial_value=float(options.get("initial_value", 0.0)))
-    elif kind == "rgb_led": obj = RGBLED(*pins[:3], pwm=True, initial_value=tuple(options.get("initial_value", [0, 0, 0])))
+    if kind == "led":
+        obj = DimmableLED(pins[0], active_high=bool(options.get("active_high", True)),
+                          initial_value=float(options.get("initial_value", 0.0)))
+    elif kind == "rgb_led":
+        color = rgb_channels(options.get("initial_value", (0, 0, 0)))
+        obj = ColorRememberingRGBLED(*pins, active_high=bool(options.get("active_high", True)),
+                                    initial_value=color, pin_factory=rgb_pin_factory())
     elif kind == "led_board": obj = LEDBoard(*pins, pwm=bool(options.get("pwm", True)))
     elif kind == "led_bar_graph": obj = LEDBarGraph(*pins, pwm=bool(options.get("pwm", True)))
     elif kind == "led_char_display": obj = LEDCharDisplay(*pins[:7], dp=pins[7])
@@ -44,11 +163,20 @@ def create_driver(kind: str, pins: list[int], options: dict[str, Any], on_event:
         obj.when_motion = on_event(ids.MOTION) if on_event else None
         obj.when_no_motion = on_event(ids.MOTION_CLEARED) if on_event else None
     elif kind == "light_sensor":
-        factory = None
-        if isinstance(Device.pin_factory, MockFactory):
+        charge_time_limit = float(options.get("charge_time_limit", DEFAULT_LIGHT_CHARGE_TIME))
+        if not isfinite(charge_time_limit) or charge_time_limit <= 0:
+            raise ValueError("Light sensor charge time limit must be finite and positive")
+        Device.ensure_pin_factory()
+        factory = Device.pin_factory
+        sensor_class = LightSensor
+        backend = sys.modules.get("gpiozero.pins.lgpio")
+        if isinstance(factory, MockFactory):
             factory = MockFactory()
-            factory.pin(pins[0], pin_class=MockChargingPin)
-        obj = LightSensor(pins[0], pin_factory=factory, threshold=float(options.get("threshold", 0.1)), queue_len=int(options.get("queue_len", 5)), charge_time_limit=float(options.get("charge_time_limit", 0.01)))
+            factory.pin(pins[0], pin_class=MockChargingPin, charge_time=charge_time_limit / 4)
+        elif backend is not None and isinstance(factory, backend.LGPIOFactory):
+            sensor_class = LGPIOLightSensor
+        obj = sensor_class(pins[0], pin_factory=factory, threshold=float(options.get("threshold", 0.1)),
+                           queue_len=int(options.get("queue_len", 5)), charge_time_limit=charge_time_limit)
         obj.when_dark = on_event(ids.DARK) if on_event else None
         obj.when_light = on_event(ids.LIGHT) if on_event else None
     elif kind == "mcp3008":
@@ -182,13 +310,9 @@ def invoke_driver(kind, obj, options, mock, name, parameters):
         hue = (hue + (1 if name == ids.HUE_UP else -1) / 360) % 1.0
         obj.value = colorsys.hsv_to_rgb(hue, saturation or 1.0, brightness or 1.0)
     elif name == ids.SET_COLOR:
-        match = re.fullmatch(r"#?([0-9a-fA-F]{6})", parameters["color"])
-        if not match:
-            raise ValueError("Color must be a six-digit hex value")
-        hex_color = match[1]
-        obj.value = tuple(int(hex_color[i:i + 2], 16) / 255 for i in (0, 2, 4))
+        obj.value = hex_rgb_channels(parameters["color"])
     elif name == "_rgb":
-        obj.value = tuple(parameters["value"])
+        obj.value = rgb_channels(parameters["value"])
     elif name == ids.WRITE_TEXT:
         text = parameters["text"]
         if len(text) != 1:

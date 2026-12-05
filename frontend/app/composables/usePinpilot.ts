@@ -5,6 +5,7 @@ export interface Device {
   id: string; name: string; kind: string; direction?: string; pin: number | null; pins?: number[]
   value: any; ports?: Record<string, any>; mock: boolean; available?: boolean; workflow_only?: boolean
   error?: string; options?: Record<string, any>; field_errors?: Record<string, string>
+  state_at?: number
   status_code?: number | null; ok?: boolean
   sensor_error?: string | null; waiting_for_data?: boolean
   /** Ports this configured device publishes, including mapped fields. */
@@ -79,6 +80,18 @@ export function usePinpilot() {
   const data = state.value
   let store: PinpilotState & Record<string, any>
 
+  function isOlderState(incoming: Device, current?: Device) {
+    return incoming.state_at !== undefined && current?.state_at !== undefined && incoming.state_at < current.state_at
+  }
+
+  function replaceDevices(devices: Device[]) {
+    const current = new Map(store.devices.map(device => [device.id, device]))
+    store.devices = devices.map(device => {
+      const previous = current.get(device.id)
+      return isOlderState(device, previous) ? { ...device, ...previous } : device
+    })
+  }
+
   const actions = {
     async checkSession() {
       const session = await $fetch<{ authenticated: boolean; setup_required: boolean; web_setup_enabled: boolean; user: { id: string; username: string } | null }>(
@@ -121,7 +134,7 @@ export function usePinpilot() {
           result => result.status === 'fulfilled' ? result.value : undefined,
         ) as [Device[] | undefined, Board | undefined, { plugins: any[]; errors: any[] } | undefined, ActivityEntry[] | undefined, Workflow[] | undefined]
         if (workflows) store.workflows = workflows
-        if (devices) store.devices = devices
+        if (devices) replaceDevices(devices)
         if (board) { store.board = board; store.gpioMode = board.gpio_mode }
         if (pluginData) { store.plugins = pluginData.plugins; store.pluginErrors = pluginData.errors }
         if (activity) store.activity = activity
@@ -149,11 +162,12 @@ export function usePinpilot() {
       })
       liveSocket.on('connect', () => { store.connected = true })
       liveSocket.on('disconnect', () => { store.connected = false })
-      liveSocket.on('device_snapshot', ({ devices }: { devices: Device[] }) => { store.devices = devices })
+      liveSocket.on('device_snapshot', ({ devices }: { devices: Device[] }) => { replaceDevices(devices) })
       liveSocket.on('device_state', ({ device }: { device: Device }) => {
         const index = store.devices.findIndex((item: Device) => item.id === device.id)
-        if (index >= 0) store.devices[index] = { ...store.devices[index], ...device }
-        else void store.load()
+        const current = store.devices[index]
+        if (!current) void store.load()
+        else if (!isOlderState(device, current)) store.devices[index] = { ...current, ...device }
       })
       liveSocket.on('device_removed', ({ id }: { id: string }) => {
         store.devices = store.devices.filter((device: Device) => device.id !== id)
@@ -181,10 +195,11 @@ export function usePinpilot() {
       const previous = store.devices.find(item => item.id === device.id)
       const response = await $fetch<Device & { action_result?: unknown }>(`/api/devices/${device.id}/actions`, { method: 'POST', body: { action, parameters }, credentials: 'include' })
       const index = store.devices.findIndex(item => item.id === device.id)
+      const current = store.devices[index]
       // Live updates may already have delivered this result or a newer one.
-      if (index >= 0 && store.devices[index] === previous) {
+      if (current && !isOlderState(response, current) && (response.state_at !== undefined || current === previous)) {
         const { action_result, ...state } = response
-        store.devices[index] = { ...store.devices[index]!, ...state }
+        store.devices[index] = { ...current, ...state }
       }
       return response
     },
@@ -362,7 +377,14 @@ export function statusText(t: Translate, device: Device, board: Board | null = n
   if (['relay', 'buzzer'].includes(device.kind)) return device.value ? t('on') : t('off')
   if (device.kind === 'button') return device.value ? t('pressed') : t('released')
   if (device.kind === 'pir') return device.value ? t('motionDetected') : t('clear')
-  if (device.kind === 'light_sensor') return `${device.light ? t('light') : t('dark')} · ${Math.round(Number(device.value || 0) * 100)}%`
+  if (device.kind === 'light_sensor') {
+    const error = device.sensor_error || device.error
+    if (error) return error
+    if (device.available === false) return t('unavailableOnThisHost')
+    const level = device.ports?.level ?? device.value
+    if (!Number.isFinite(level)) return t('waitingForFirstReading')
+    return `${device.light ? t('light') : t('dark')} · ${Math.round(level * 100)}%`
+  }
   if (device.kind === 'mcp3008') return t('channelValueValue', [device.channel, Math.round(Number(device.value || 0) * 100)])
   if (device.kind === 'rotary_encoder') return t('stepCount', Number(device.steps ?? device.value ?? 0))
   if (['servo', 'angular_servo'].includes(device.kind)) return t('positionValue', [device.value ?? '—'])
@@ -374,12 +396,11 @@ export function statusText(t: Translate, device: Device, board: Board | null = n
 }
 
 export function rgbHex(device: Device): string {
-  const value = Array.isArray(device.value) ? device.value : [0, 0, 0]
-  const channels = value.slice(0, 3).map((component: any) => {
-    let channel = Number(component)
-    if (!Number.isFinite(channel)) channel = 0
-    if (channel <= 1) channel *= 255
-    return Math.max(0, Math.min(255, Math.round(channel))).toString(16).padStart(2, '0')
+  const value = Array.isArray(device.value) ? device.value : []
+  const channels = [0, 1, 2].map(index => {
+    const channel = Number(value[index])
+    const byte = Number.isFinite(channel) ? Math.round(Math.max(0, Math.min(1, channel)) * 255) : 0
+    return byte.toString(16).padStart(2, '0')
   })
   return `#${channels.join('')}`.toUpperCase()
 }

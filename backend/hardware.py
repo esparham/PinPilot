@@ -314,15 +314,14 @@ class HardwareManager:
             item["object"].value = text.upper()
             return self.describe(device_id)
 
-    def set_rgb(self, device_id: str, value: list[float]) -> dict[str, Any]:
-        if len(value) != 3 or any(not 0 <= component <= 1 for component in value):
-            raise ValueError("RGB value must contain three components between 0 and 1")
+    def set_rgb(self, device_id: str, value: list[float] | tuple[float, ...]) -> dict[str, Any]:
+        color = gpiozero_factory.rgb_channels(value)
         with self._lock:
             item = self._devices.get(device_id)
             if not item or item["kind"] != "rgb_led": raise KeyError("RGB LED not found")
             if item["definition"].bundled:
-                return self.bundled_command(device_id, "_rgb", {"value": value})
-            item["object"].value = tuple(value)
+                return self.bundled_command(device_id, "_rgb", {"value": color})
+            item["object"].value = color
             return self.describe(device_id)
 
     def execute_action(self, device_id: str, action: str, parameters: dict[str, Any] | None = None) -> dict[str, Any]:
@@ -351,12 +350,7 @@ class HardwareManager:
         if action == "set_brightness":
             return self.set_brightness(device_id, float(parameters["brightness"]))
         if action == "set_color":
-            import re
-            match = re.fullmatch(r"#?([0-9a-fA-F]{6})", str(parameters["color"]))
-            if not match:
-                raise ValueError("Color must be a six-digit hex value")
-            value = match.group(1)
-            return self.set_rgb(device_id, [int(value[i:i + 2], 16) / 255 for i in (0, 2, 4)])
+            return self.set_rgb(device_id, gpiozero_factory.hex_rgb_channels(str(parameters["color"])))
         if action in {"servo_min", "servo_mid", "servo_max", "set_position"}:
             value = float(parameters["position"]) if action == "set_position" else {"servo_min": -1, "servo_mid": 0, "servo_max": 1}[action]
             return self.set_servo(device_id, value)
@@ -416,12 +410,15 @@ class HardwareManager:
             "mock": self.mock,
         }
         if isinstance(obj, Instance):
+            state_at = obj.state_at
             ports = obj.state or {}
             error = item.get("plugin_state_error") or obj.worker_error
             result.update(ports=ports, value=next(iter(ports.values())) if len(ports) == 1 else ports,
                           configured_outputs=list(definition.outputs), definition=definition.public_dict(),
                           available=not error, sensor_error=error)
             result.update(obj.status)
+            if item["kind"] == "rgb_led" and state_at is not None:
+                result.update(value=ports.get("value"), state_at=state_at)
             if error:
                 result["available"] = False
             return result

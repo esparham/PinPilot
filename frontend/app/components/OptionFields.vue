@@ -160,17 +160,8 @@ const visible = computed(() => props.schema.filter(option => option.name !== 'fi
       </label>
 
       <!-- Boolean -->
-      <button
-        v-if="option.type === 'boolean'"
-        :id="`opt-${option.name}`" type="button" role="switch" :aria-checked="Boolean(values[option.name])"
-        class="flex w-full items-center justify-between rounded-xl border border-white/[.09] bg-inset/20 px-3 py-2.5 text-left text-sm transition hover:border-white/20"
-        :disabled="disabled" @click="update(option.name, !values[option.name])"
-      >
-        <span class="text-slate-300">{{ values[option.name] ? $t('enabled') : $t('disabled') }}</span>
-        <span class="relative h-5 w-9 rounded-full transition" :class="values[option.name] ? 'bg-emerald-300' : 'bg-white/15'">
-          <span class="absolute top-0.5 size-4 rounded-full bg-white transition-all" :class="values[option.name] ? 'left-[1.15rem]' : 'left-0.5'" />
-        </span>
-      </button>
+      <AppSwitch v-if="option.type === 'boolean'" :id="`opt-${option.name}`" :label="option.label || option.name"
+        :model-value="Boolean(values[option.name])" :disabled="disabled" @update:model-value="update(option.name, $event)" />
 
       <!-- Select -->
       <AppSelect

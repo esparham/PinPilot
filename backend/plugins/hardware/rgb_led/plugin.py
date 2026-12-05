@@ -1,5 +1,5 @@
 """Built-in PinPilot device plugin: RGB LED."""
-from backend.plugins.base import DeviceDefinition, DeviceDirection, DeviceInterface, DevicePlugin, FieldType, PinRole, action, event, option
+from backend.plugins.base import DeviceDefinition, DeviceDirection, DeviceInterface, DevicePlugin, FieldType, PinRole, action, option
 from backend.plugins.gpiozero_factory import factory_for
 from backend.plugins import gpio_identifiers as ids
 
@@ -14,14 +14,12 @@ PLUGIN = DevicePlugin(
         interface=DeviceInterface.GPIO,
         pins=3,
         description='Common anode or cathode RGB LED.',
-        pin_roles=(PinRole.DIGITAL, PinRole.DIGITAL, PinRole.DIGITAL),
+        pin_roles=(PinRole.SOFTWARE_PWM, PinRole.SOFTWARE_PWM, PinRole.SOFTWARE_PWM),
         options_schema=(
-            {
-                'default': [0, 0, 0],
-                'label': 'Initial RGB values',
-                'name': 'initial_value',
-                'type': FieldType.TEXT
-            },
+            option('active_high', 'Active high', FieldType.BOOLEAN, True,
+                   help='Enable for a common cathode wired to ground. Disable for a common anode wired to 3.3 V.'),
+            option('initial_value', 'Initial RGB values', FieldType.JSON, [0, 0, 0],
+                   help='Enter three numbers between 0 and 1 in red, green, blue order.'),
         ),
         pin_constraints={},
         actions=(action(ids.ON, 'Turn on'), action(ids.OFF, 'Turn off'), action(ids.TOGGLE, 'Toggle'), action(ids.HUE_UP, 'Shift hue forward'), action(ids.HUE_DOWN, 'Shift hue backward'), action(ids.SET_COLOR, 'Set color', (option('color', 'Color (hex)', FieldType.TEXT, '#ffffff'),)),),
