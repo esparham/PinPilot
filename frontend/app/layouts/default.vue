@@ -29,6 +29,7 @@ const nav = computed(() => [
   { id: 'plugins', label: t('plugins'), icon: 'M9 4a3 3 0 0 1 6 0h5v5a3 3 0 0 0 0 6v5h-5a3 3 0 0 0-6 0H4v-5a3 3 0 0 0 0-6V4z', to: '/plugins' },
   { id: 'settings', label: t('settings'), icon: 'M4 6h5m4 0h7M4 12h9m4 0h3M4 18h3m4 0h9M9 4v4m4 2v4m-6 2v4', to: '/settings' },
   { id: 'diagnostics', label: t('diagnostics'), icon: 'M6 3h9l4 4v14H5V3z M14 3v5h5M8 12h8m-8 4h8', to: '/diagnostics' },
+  { id: 'help', label: t('helpGuide.title'), icon: 'M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20zM9 9a3 3 0 1 1 4.3 2.7c-.8.4-1.3 1-1.3 2.3m0 3h.01', to: '/help' },
 ])
 
 const activeId = computed(() => {
@@ -36,6 +37,7 @@ const activeId = computed(() => {
   return nav.value.some(item => item.id === path) ? path : 'overview'
 })
 const title = computed(() => nav.value.find(item => item.id === activeId.value)?.label || t('overview'))
+const pageHelp = computed(() => `/help/${activeId.value}`)
 
 const paletteOpen = ref(false)
 const paletteQuery = ref('')
@@ -204,6 +206,9 @@ const appMark = useAppMark()
       <header class="sticky top-0 z-10 flex min-h-14 items-center justify-between gap-4 border-b border-white/[.08] bg-canvas/90 px-5 py-2 backdrop-blur-xl md:px-8 xl:px-10">
         <h1 class="text-lg font-semibold tracking-tight">{{ title }}</h1>
         <div class="flex items-center gap-2 md:gap-3">
+          <NuxtLink :to="pageHelp" class="text-sm text-slate-400 underline underline-offset-4 hover:text-slate-100">
+            {{ $t('helpGuide.page') }}
+          </NuxtLink>
           <button :aria-label="$t('search')" class="flex items-center gap-2 rounded-full border border-white/[.08] bg-white/[.025] px-3 py-2 text-xs text-slate-400 hover:border-white/15 hover:text-slate-200" @click="openPalette">
             <span class="hidden sm:inline">{{ $t('search') }}</span>
             <span class="rounded border border-white/10 bg-white/[.04] px-1.5 py-0.5 font-mono text-[10px]">⌘K</span>

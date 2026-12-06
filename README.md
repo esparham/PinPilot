@@ -3,6 +3,8 @@
 Self-hosted hardware automation for Raspberry Pi and Linux. PinPilot runs as a
 FastAPI/Socket.IO service and serves its Nuxt control panel from the same host.
 
+Open **Help** in PinPilot or read the [complete guide](frontend/app/help/en/README.md) for setup, workspace tutorials, and plugin development.
+
 ## Repository layout
 
 - `backend/` contains the FastAPI and Socket.IO service, SQLite schema, workflow
@@ -15,6 +17,8 @@ FastAPI/Socket.IO service and serves its Nuxt control panel from the same host.
   API details.
 
 ## Develop locally
+
+Before committing a user-facing change, update the affected [Help chapters](frontend/app/help/en/README.md) to match the final behavior. Refresh screenshots where the documented screens changed and include the Help updates in the same commit. See the [pre-commit Help workflow](AGENTS.md#update-help-before-committing).
 
 Use Python 3.10+ with `venv` and pip, Node.js 22.22+ with npm, and Bash.
 Install Mosquitto if you want the backend launcher to start a local broker.

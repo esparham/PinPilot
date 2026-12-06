@@ -1,0 +1,49 @@
+# Automations
+
+An automation starts with a trigger and runs the steps that follow it. The editor keeps a draft while the published revision handles live runs.
+
+![Automation canvas connecting the Pressed trigger to a Toggle action](../../../public/help-images/automations.png)
+
+*Select a card to edit the step or use the plus control to add a step.*
+
+## Build a first workflow
+
+1. Open **Automations → New workflow** and name the draft. Select the trigger card and choose **Manual**.
+2. Use **+** after the trigger to add a step. Choose a device and action, for example **Demo LED → Toggle** from [Getting started](getting-started.md). Continue to the step settings.
+3. Select **Run step** and inspect the result. Close the step panel and publish the workflow.
+4. Select **Run now** from the editor or list. Open **Run history** and confirm the run succeeded. A manual workflow is a useful starting point for testing steps before you switch to a live trigger.
+
+## Choose a trigger
+
+- **Manual** runs on demand. A device trigger runs when a selected event, such as **Pressed**, occurs.
+- **Schedule** supports fixed intervals or local calendar times with an IANA timezone. A monthly date absent from the month is skipped. Missed times during downtime and nonexistent spring clock times are skipped. A repeated autumn time runs once.
+- **Sensor threshold** watches a numeric output. Choose a condition and tune the minimum duration and reset threshold to avoid rapid retriggering near the limit.
+- **MQTT message received** uses an exact topic and exposes text and parsed JSON when available. Choose whether to receive retained messages. Configure the broker in [Diagnostics](diagnostics.md#check-mqtt).
+- **Webhook received** accepts a JSON object in an HTTP POST. Publish and start the workflow, open **Webhook connection**, and use the URL and **Show token** value. Send the token as `X-PinPilot-Token`. A successful run returns HTTP 204. You can reuse the latest request as a draft sample. Keep its token private.
+
+For device triggers, capture an event, enter sample JSON, or continue without a sample. Later steps can bind only to values declared by earlier steps or available from a sample or test.
+
+## Pass values between steps
+
+Open **Set up the step** and expand an input. Use a fixed value, select **From a step**, or drag a field from **Input data**. Use **Build object** to assemble an object from constants and prior outputs. For example, take the `temperature` result from **Send request** and bind it into the JSON body of a later action. Use **Show result** to inspect the assembled value.
+
+A webhook send or MQTT publish action can also consume prior outputs. Use **Send webhook** for HTTP POST and **Publish MQTT message** for an exact topic. A webhook response outside the 2xx range fails the step. Testing sends the request or publishes the message.
+
+## Add branches and transforms
+
+- **If** can compare values using **All rules match** or **Any rule matches**, or use `function condition(data)` with a boolean return. Bind values into **Data for JavaScript**.
+- **Switch** evaluates cases in order. **Default** handles a value that matches none of them.
+- **Transform** runs `function transform(data)` and exposes the JSON result as `result.value`.
+- **For each** accepts up to 100 items. **For every item** exposes `result.item` and the zero-based `result.index`. **After the loop** runs after successful completion and can use `result.count` and `result.iterations`. A failed item stops the loop. Use **Run to here** for tests inside it.
+
+## Test, publish, and pause
+
+**Run step** uses available draft samples. **Run to here** executes the selected path up to that step. Both can change hardware, write files, send requests, or perform other real operations. Use mock hardware and disposable destinations during development.
+
+Pin a sample to reuse an output in draft tests. Publish the draft to make its changes live. Published runs use fresh outputs. Use **Stop** to suspend live triggers and **Start** to resume the published revision. When a binding fails after editing a device, rerun the source step, inspect its current result, and select the field again.
+
+## Inspect runs and restore a revision
+
+In **Run history**, select a run to inspect its status, step inputs, results, errors, and available script output. **Replay in draft** uses recorded inputs and fixtures without invoking device actions. Replace missing or redacted values and provide any fixtures the draft needs. Replay tests the current draft.
+
+Use **Published revisions** in the run history panel to restore a previous revision. Restoration retains the current draft and the stopped or running state. Verify the active revision and test the next run.

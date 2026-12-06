@@ -31,6 +31,9 @@ const appMark = useAppMark()
         <p>{{ $t('forADevelopmentCheckoutRunFromThe') }}</p>
         <code class="block break-words rounded-xl bg-input p-3 text-xs text-slate-200">.venv/bin/python -m backend.cli admin reset-password</code>
       </details>
+      <NuxtLink to="/help/getting-started" class="mt-5 inline-block text-sm text-emerald-300 underline underline-offset-4">
+        {{ $t('helpGuide.title') }}
+      </NuxtLink>
     </section>
   </main>
 </template>

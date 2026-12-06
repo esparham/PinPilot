@@ -1,0 +1,25 @@
+# Output history
+
+Use **Output history** to record and inspect values published by hardware or a data source. Use an automation's run history to inspect a particular workflow execution.
+
+![Output history showing recorded readings and the selected device output](../../../public/help-images/history.png)
+
+*An active recording with recent demo readings.*
+
+## Start and stop recording
+
+1. Add a device or a [data source](sources.md) with an output. A clock, sensor, or HTTP response field works.
+2. Open **Output history**. Choose the device and output from **Hardware and data sources**.
+3. For a sampled output, enter a **Recording interval (seconds)** from 1 to 3,600. The default is 60 seconds. Start recording and wait for an interval to pass.
+4. For a published output, start recording, then trigger a new reading. For example, send a request from an HTTP source and wait for it to complete. Published outputs record each new reading, including repeated values when the plugin reports them.
+5. Find the recording under **Running recordings**. Stop it there or from the output's controls to end collection.
+
+## Read the results
+
+Select a time range that includes your test. Numeric values appear in the chart. Recent values let you inspect individual samples and expand structured values. Use **Fit recorded values** when the current scale makes changes hard to see. Samples are retained for seven days.
+
+A workflow can also use its **Record reading** action for a numeric output. A **Sensor threshold** trigger evaluates live readings and can use a minimum duration and reset threshold. See [Automations](automations.md#choose-a-trigger).
+
+## Recover missing readings
+
+Check that the right port is selected and the device is online. For sampled outputs, wait for the configured interval and confirm the source is publishing a value. For published outputs, trigger a fresh reading after starting the recording. If a configuration change renamed or removed the output, select an available port and start a recording for that port.
