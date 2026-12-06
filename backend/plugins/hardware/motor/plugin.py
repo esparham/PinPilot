@@ -16,12 +16,7 @@ PLUGIN = DevicePlugin(
         description='H-bridge inputs; never connect a motor directly to GPIO.',
         pin_roles=(PinRole.DIGITAL, PinRole.DIGITAL),
         options_schema=(
-            {
-                'default': True,
-                'label': 'PWM speed control',
-                'name': 'pwm',
-                'type': FieldType.BOOLEAN
-            },
+            option('pwm', 'PWM speed control', FieldType.BOOLEAN, True),
         ),
         pin_constraints={},
         actions=(action(ids.FORWARD, 'Forward'), action(ids.BACKWARD, 'Backward'), action(ids.REVERSE, 'Reverse'), action(ids.STOP, 'Stop'),),

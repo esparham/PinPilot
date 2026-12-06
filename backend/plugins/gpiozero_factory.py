@@ -1,4 +1,4 @@
-"""Driver construction and state for PinPilot's legacy GPIO Zero plugins."""
+"""Driver construction and state for PinPilot's bundled GPIO Zero drivers."""
 
 import colorsys
 import re
@@ -140,7 +140,8 @@ def create_driver(kind: str, pins: list[int], options: dict[str, Any], on_event:
                                     initial_value=color, pin_factory=rgb_pin_factory())
     elif kind == "led_board": obj = LEDBoard(*pins, pwm=bool(options.get("pwm", True)))
     elif kind == "led_bar_graph": obj = LEDBarGraph(*pins, pwm=bool(options.get("pwm", True)))
-    elif kind == "led_char_display": obj = LEDCharDisplay(*pins[:7], dp=pins[7])
+    elif kind == "led_char_display":
+        obj = LEDCharDisplay(*pins[:7], dp=pins[7], active_high=bool(options.get("active_high", True)))
     elif kind == "traffic_lights": obj = TrafficLights(*pins[:3])
     elif kind == "button":
         obj = Button(pins[0], pull_up=bool(options.get("pull_up", True)), bounce_time=float(options.get("bounce_time", 0.05)))
@@ -152,7 +153,17 @@ def create_driver(kind: str, pins: list[int], options: dict[str, Any], on_event:
             threshold_steps = [threshold_steps, threshold_steps]
         if not isinstance(threshold_steps, (list, tuple)) or len(threshold_steps) != 2:
             raise ValueError("Rotary encoder threshold_steps must be a two-value range")
-        obj = RotaryEncoder(pins[0], pins[1], wrap=bool(options.get("wrap", False)), max_steps=int(options.get("max_steps", 0)), threshold_steps=tuple(int(value) for value in threshold_steps), bounce_time=float(options.get("bounce_time", 0.0)))
+        bounce_time = float(options.get("bounce_time", 0.0))
+        obj = RotaryEncoder(pins[0], pins[1], wrap=bool(options.get("wrap", False)),
+                            max_steps=int(options.get("max_steps", 0)),
+                            threshold_steps=tuple(int(value) for value in threshold_steps))
+        if bounce_time:
+            # GPIO Zero assigns bounce_time on the pin, but pin drivers use bounce.
+            try:
+                obj.a.pin.bounce = obj.b.pin.bounce = bounce_time
+            except Exception:
+                obj.close()
+                raise
         obj.when_rotated = on_event(ids.ROTATED) if on_event else None
         obj.when_rotated_clockwise = on_event(ids.CLOCKWISE) if on_event else None
         obj.when_rotated_counter_clockwise = on_event(ids.COUNTERCLOCKWISE) if on_event else None
@@ -247,29 +258,6 @@ def read_driver(kind, obj, options):
     elif kind == "mcp3008":
         result["ports"] = {ids.LEVEL: result.get("value"), ids.CHANNEL: result.get(ids.CHANNEL)}
     return result
-
-
-def invoke_special(manager, device_id, action):
-    if action not in {ids.SERVO_UP, ids.SERVO_DOWN, ids.SERVO_MIN, ids.SERVO_MID, ids.SERVO_MAX,
-                      ids.BRIGHTNESS_UP, ids.BRIGHTNESS_DOWN, ids.HUE_UP, ids.HUE_DOWN}:
-        return None
-    before = manager.describe(device_id)
-    if action in {ids.SERVO_UP, ids.SERVO_DOWN}:
-        current = before.get("value")
-        position = float(current) if current is not None else 0.0
-        position += 0.1 if action == ids.SERVO_UP else -0.1
-        return manager.set_servo(device_id, max(-1.0, min(1.0, position)))
-    if action in {ids.SERVO_MIN, ids.SERVO_MID, ids.SERVO_MAX}:
-        return manager.set_servo(device_id, {ids.SERVO_MIN: -1.0, ids.SERVO_MID: 0.0, ids.SERVO_MAX: 1.0}[action])
-    if action in {ids.BRIGHTNESS_UP, ids.BRIGHTNESS_DOWN}:
-        current = float(before.get("brightness", 0.0) or 0.0)
-        step = 0.05 if action == ids.BRIGHTNESS_UP else -0.05
-        return manager.set_brightness(device_id, max(0.0, min(1.0, current + step)))
-    if action in {ids.HUE_UP, ids.HUE_DOWN}:
-        red, green, blue = before.get("value") or [0.0, 0.0, 0.0]
-        hue, saturation, brightness = colorsys.rgb_to_hsv(float(red), float(green), float(blue))
-        hue = (hue + (1 / 360 if action == ids.HUE_UP else -1 / 360)) % 1.0
-        return manager.set_rgb(device_id, list(colorsys.hsv_to_rgb(hue, saturation or 1.0, brightness or 1.0)))
 
 
 def invoke_driver(kind, obj, options, mock, name, parameters):

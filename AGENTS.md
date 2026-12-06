@@ -5,7 +5,7 @@ PinPilot is a self-hosted Raspberry Pi and Linux automation app. FastAPI and Soc
 ## Stack and map
 
 - `backend/` contains the Python 3.10+ API (`main.py`), SQLite setup and upgrades (`db.py`), automation engine (`workflows.py` and `timed_triggers.py`), and board and device management (`board.py` and `hardware.py`). Dependencies are in `backend/requirements.txt`.
-- `backend/plugins/` contains built-in hardware and data sources, plugin discovery, v1 manifest support, and v2 worker code. The backend uses FastAPI/Pydantic, Uvicorn, python-socketio, GPIO Zero, smbus2, Linux spidev and Adafruit DHT, HTTPX, QuickJS, Cryptography, and Paho MQTT.
+- `backend/plugins/` contains built-in hardware and data sources, v2 package discovery, and worker code. The backend uses FastAPI/Pydantic, Uvicorn, python-socketio, GPIO Zero, smbus2, Linux spidev and Adafruit DHT, HTTPX, QuickJS, Cryptography, and Paho MQTT.
 - `frontend/` contains Nuxt 4, Vue 3, TypeScript, Tailwind CSS 4, Nuxt i18n, Socket.IO Client, and Babel helpers for the JavaScript editor. Use Node.js 22.22+ and npm. See `frontend/AGENTS.md` for UI paths and conventions.
 - `deploy/` contains the source installer, Debian package builder, systemd unit, admin CLI wrapper, and Pi SSH development helper. `.github/workflows/debian-package.yml` builds and publishes release packages. Use `docs/ARCHITECTURE.md` for system contracts and `docs/` for plugin guides and examples.
 
@@ -21,14 +21,14 @@ npm --prefix frontend ci
 
 - Run `./dev-backend.sh` and `./dev-frontend.sh` in separate terminals. Open `http://localhost:3000`. The backend uses mock GPIO on loopback port 8000. Install Mosquitto, use an existing local broker, or export `PINPILOT_MQTT_HOST` for a configured broker.
 - Configure the backend through shell environment variables or systemd. Copy [`.env.example`](.env.example) to the ignored `.env` for optional local overrides and load it using the [README configuration instructions](README.md#local-configuration).
-- For backend changes, run the three commands in the [README test recipe](README.md#run-tests-and-build), which sets mock GPIO and disposable state. For frontend changes, run `npm --prefix frontend run build` and exercise the affected UI in mock mode. Run both for changes that cross the API boundary.
+- For backend changes, run the backend commands in the [README test recipe](README.md#run-tests-and-build), which sets mock GPIO and disposable state. For frontend changes, run `npm --prefix frontend run build` and exercise the affected UI in mock mode. Run both for changes that cross the API boundary.
 - Run `git diff --check` before handing off changes. Report failed or skipped checks and any hardware behavior that still needs a Pi test. There is no configured standalone lint, type-check, or frontend test command.
 
 ## Working rules
 
 - Preserve existing device kinds, action/event identifiers, workflow bindings, and persisted fields. Update the frontend types and localized labels when changing a shared contract.
 - Keep runtime state, `.env`, keys, installed plugins, `.venv/`, `node_modules/`, `.nuxt/`, `.output/`, `dist/`, Python caches, and Debian packages out of commits. Update `frontend/package-lock.json` through npm only when the dependency change requires it. Change SQLite upgrade code only for an intentional compatibility change.
-- Use mock GPIO and disposable state for routine verification. Keep secrets out of logs, fixtures, and exports. Treat legacy Python plugins, v2 workers, and trusted script runtimes as code running with the service account's access.
+- Use mock GPIO and disposable state for routine verification. Keep secrets out of logs, fixtures, and exports. Treat v2 workers and trusted script runtimes as code running with the service account's access.
 - Preserve existing worktree changes. Use short imperative commit subjects, as in the repository history. For a PR, describe behavior changes, checks run, and any deployment or hardware impact.
 
 ## GitHub branches

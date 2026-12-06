@@ -163,7 +163,7 @@ def preview_project(request, manager):
     return {"missing_plugins": sorted(missing), "errors": errors, "version_changes": versions}
 
 
-def import_project(request, manager, workflows, require_options, callback):
+def import_project(request, manager, workflows, callback):
     preview = preview_project(request, manager)
     if preview["errors"] or preview["missing_plugins"]:
         raise ValueError("; ".join(preview["errors"] + [f"Missing plugin: {kind}" for kind in preview["missing_plugins"]]))
@@ -181,7 +181,6 @@ def import_project(request, manager, workflows, require_options, callback):
             config = {"pins": item.pins, "options": options}
             if item.workflow_only:
                 config["workflow_only"] = True
-            require_options(item.kind, options)
             allocated.append((ident, item, config, {}))
             state = manager.add_device(ident, item.kind, config,
                                        lambda event, ident=ident: lambda *args, **kwargs:

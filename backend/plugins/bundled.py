@@ -5,7 +5,7 @@ import threading
 
 from backend.plugins.base import VALUE_CHANGED, DeviceDirection, DevicePlugin, FieldType, action, option, output
 from backend.plugins.http_inputs import REQUEST_ACTION
-from backend.plugins.sdk import ResolveOverrides, ResourceClaim
+from backend.plugins.sdk import PUBLISHED_READING, ResolveOverrides, ResourceClaim
 from backend.plugins.v2 import Package, Worker, redact
 from backend.plugins import gpio_identifiers as ids
 
@@ -87,7 +87,7 @@ class BundledPackage(Package):
         return DevicePlugin(self.id, self.name, self.version, tuple(self.contract(kind) for kind in self.devices))
 
     def resolve(self, kind, raw, worker=None):
-        from backend.plugins.manifest import coerce_options
+        from backend.plugins.options import coerce_options
 
         definition = self.contract(kind)
         options = coerce_options(list(self.definitions[kind].options_schema), raw)
@@ -144,6 +144,9 @@ class Runtime:
             raise
 
     def callback(self, name):
+        if name == PUBLISHED_READING:
+            return self.context.publish_reading
+
         def handle(*args):
             if self.driver is not None:
                 self.context.emit(name, self.snapshot())

@@ -9,7 +9,7 @@ const { gpioModeLabel } = useGpioModeLabel()
 const tabs = [
   { id: 'appearance', label: 'appearance' },
   { id: 'board', label: 'boardProfile' },
-  { id: 'account', label: 'accountSecurity' },
+  { id: 'account', label: 'account' },
   { id: 'credentials', label: 'credentials' },
   { id: 'project-transfer', label: 'projectTransfer' },
   { id: 'about', label: 'aboutPinPilot' },
@@ -57,7 +57,6 @@ function selectLanguage(value: string) {
 
 <template>
   <div>
-  <div class="mb-6"><p class="eyebrow">{{ $t('systemConfiguration') }}</p><h2 class="mt-1 text-2xl font-semibold">{{ $t('settings') }}</h2><p class="mt-2 text-sm text-slate-400">{{ $t('customizeYourWorkspaceChooseABoardProfile') }}</p></div>
   <div role="tablist" :aria-label="$t('settings')" class="mb-6 flex flex-wrap gap-2" @keydown="navigateTabs">
     <button
       v-for="tab in tabs"
@@ -75,8 +74,8 @@ function selectLanguage(value: string) {
     </button>
   </div>
   <section v-show="activeTab === 'appearance'" id="settings-panel-appearance" role="tabpanel" aria-labelledby="settings-tab-appearance" tabindex="0" class="panel">
-    <h3 id="appearance-heading" class="section-title">{{ $t('appearance') }}</h3>
-    <div class="mt-4 grid max-w-2xl gap-4 sm:grid-cols-2">
+    <h2 id="appearance-heading" class="section-title">{{ $t('appearance') }}</h2>
+    <div class="mt-4 grid gap-4 sm:grid-cols-2">
       <div>
         <p class="field-label">{{ $t('theme') }}</p>
         <AppSelect v-model="theme" :label="$t('theme')" :options="themes" />
@@ -99,8 +98,17 @@ function selectLanguage(value: string) {
       </div>
     </div>
   </section>
-  <section v-show="activeTab === 'board'" id="settings-panel-board" role="tabpanel" aria-labelledby="settings-tab-board" tabindex="0" class="panel"><p class="eyebrow">{{ $t('boardProfile') }}</p><h3 class="section-title mt-1">{{ store.board?.name || $t('board') }}</h3><p class="mt-2 text-sm leading-relaxed text-slate-400">{{ store.board?.detected ? $t('detectedAutomaticallyFromTheDeviceTreeValue', [store.board.detected_model]) : $t('thisHostCouldNotBeIdentifiedAutomatically') }}</p><div class="field-label mt-6">{{ $t('raspberryPiModel') }}<AppSelect v-if="store.board" :model-value="store.board.model" :options="boardModelOptions" @change="selectBoard($event)" /></div><div class="mt-5 grid grid-cols-2 gap-3"><div class="rounded-xl border border-white/[.07] bg-white/[.025] p-4"><p class="text-[10px] uppercase tracking-wider text-slate-500">{{ $t('headerSize') }}</p><p class="mt-2 text-xl font-semibold">{{ store.board?.header_size }} <span class="text-sm font-normal text-slate-500">{{ $t('pins') }}</span></p></div><div class="rounded-xl border border-white/[.07] bg-white/[.025] p-4"><p class="text-[10px] uppercase tracking-wider text-slate-500">{{ $t('gpioAccess') }}</p><p class="mt-2 text-xl font-semibold capitalize">{{ gpioModeLabel(gpioMode) }}</p></div></div><p class="mt-4 rounded-xl border border-amber-300/10 bg-amber-300/[.04] p-3 text-xs leading-relaxed text-amber-100/60">{{ $t('changingTheBoardProfileRequiresRemovingConfigured') }}</p></section>
-  <section v-show="activeTab === 'account'" id="settings-panel-account" role="tabpanel" aria-labelledby="settings-tab-account" tabindex="0" class="panel"><p class="eyebrow">{{ $t('accountSecurity') }}</p><h3 class="section-title mt-1">{{ $t('localAdministrator') }}</h3><div class="mt-5 flex items-center gap-4 rounded-xl border border-white/[.07] bg-white/[.025] p-4"><div class="grid size-11 place-items-center rounded-full bg-emerald-300/10 font-semibold text-emerald-200">{{ store.user?.username?.slice(0,1).toUpperCase() }}</div><div><p class="font-medium">{{ store.user?.username }}</p><p class="mt-1 text-xs text-slate-500">{{ $t('administratorAccountOnThisPinpilotHost') }}</p></div></div><div class="mt-4 space-y-3 text-sm"><div class="flex justify-between border-b border-white/[.06] py-3"><span class="text-slate-400">{{ $t('sessionStorage') }}</span><span class="text-slate-200">{{ $t('httponlyCookie') }}</span></div><div class="flex justify-between border-b border-white/[.06] py-3"><span class="text-slate-400">{{ $t('gpioMode') }}</span><span class="capitalize text-slate-200">{{ gpioModeLabel(gpioMode) }}</span></div></div><button class="mt-5 rounded-xl border border-white/[.1] px-4 py-2.5 text-sm text-slate-300 hover:border-rose-300/20 hover:text-rose-200" @click="store.logout().then(() => navigateTo('/login'))">{{ $t('signOut') }}</button></section>
+  <section v-show="activeTab === 'board'" id="settings-panel-board" role="tabpanel" aria-labelledby="settings-tab-board" tabindex="0" class="panel"><p class="eyebrow">{{ $t('boardProfile') }}</p><h2 class="section-title mt-1">{{ store.board?.name || $t('board') }}</h2><p class="mt-2 text-sm leading-relaxed text-slate-400">{{ store.board?.detected ? $t('detectedAutomaticallyFromTheDeviceTreeValue', [store.board.detected_model]) : $t('thisHostCouldNotBeIdentifiedAutomatically') }}</p><div class="field-label mt-6">{{ $t('raspberryPiModel') }}<AppSelect v-if="store.board" :model-value="store.board.model" :options="boardModelOptions" @change="selectBoard($event)" /></div><div class="mt-5 grid grid-cols-2 gap-3"><div class="rounded-xl border border-white/[.07] bg-white/[.025] p-4"><p class="text-[10px] uppercase tracking-wider text-slate-500">{{ $t('headerSize') }}</p><p class="mt-2 text-xl font-semibold">{{ store.board?.header_size }} <span class="text-sm font-normal text-slate-500">{{ $t('pins') }}</span></p></div><div class="rounded-xl border border-white/[.07] bg-white/[.025] p-4"><p class="text-[10px] uppercase tracking-wider text-slate-500">{{ $t('gpioAccess') }}</p><p class="mt-2 text-xl font-semibold capitalize">{{ gpioModeLabel(gpioMode) }}</p></div></div><p class="mt-4 rounded-xl border border-amber-300/10 bg-amber-300/[.04] p-3 text-xs leading-relaxed text-amber-100/60">{{ $t('changingTheBoardProfileRequiresRemovingConfigured') }}</p></section>
+  <section v-show="activeTab === 'account'" id="settings-panel-account" role="tabpanel" aria-labelledby="settings-tab-account" tabindex="0" class="panel">
+    <div class="flex flex-wrap items-center justify-between gap-4">
+      <div class="min-w-0">
+        <h2 class="section-title wrap-anywhere">{{ store.user?.username }}</h2>
+        <p class="mt-1 text-sm text-slate-400">{{ $t('administrator') }}</p>
+      </div>
+      <button type="button" class="rounded-lg bg-rose-400 px-4 py-2 text-sm font-semibold text-danger-ink hover:bg-rose-300"
+        @click="store.logout().then(() => navigateTo('/login'))">{{ $t('signOut') }}</button>
+    </div>
+  </section>
   <section v-show="activeTab === 'credentials'" id="settings-panel-credentials" role="tabpanel" aria-labelledby="settings-tab-credentials" tabindex="0" class="panel">
     <CredentialSettings v-if="activeTab === 'credentials'" />
   </section>

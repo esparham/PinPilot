@@ -86,7 +86,7 @@ are needed only for their integrations.
 | --- | --- |
 | `PINPILOT_DB_PATH` | `backend/data/pinpilot.db`. Set an absolute path for independent state. |
 | `PINPILOT_SECRET_FILE`, `PINPILOT_SECRET_KEY` | `backend/data/secret.key`. Set the file path alongside a custom database to keep their backups together. A nonempty `PINPILOT_SECRET_KEY` overrides the file. |
-| `PINPILOT_PLUGIN_DIR` | `plugins/` beside the database. Holds installed plugins and plugin metadata. |
+| `PINPILOT_PLUGIN_DIR` | `plugins/` beside the database. Holds installed v2 packages. |
 | `PINPILOT_GPIO_MODE`, `PINPILOT_BOARD_MODEL` | The dev launcher defaults to `mock`. The service defaults to `auto`, which tries GPIO Zero's installed factory and falls back to mock GPIO if unavailable. Use `real` to require GPIO access and `PINPILOT_BOARD_MODEL` to override hardware autodetection. A saved board selection takes precedence. |
 | `PINPILOT_WEB_SETUP`, `PINPILOT_COOKIE_SECURE`, `PINPILOT_CORS_ORIGINS` | Web setup defaults to enabled in development and disabled in the installed unit. Use `PINPILOT_COOKIE_SECURE=1` behind HTTPS and set allowed origins as a comma-separated list. |
 | `PINPILOT_MQTT_HOST`, `PINPILOT_MQTT_PORT`, `PINPILOT_MQTT_TLS`, `PINPILOT_MQTT_USERNAME`, `PINPILOT_MQTT_PASSWORD` | Broker connection settings. See [Connect an MQTT broker](#connect-an-mqtt-broker). |
@@ -106,8 +106,7 @@ To recover a development account, run from the repository root with the same
 
 From the root, run the backend suite in a subshell with disposable state and
 mock GPIO. Some integration fixtures bind local sockets, so allow loopback
-connections. The last two modules are standalone test scripts and must be run
-explicitly to cover manifests, script runtimes, and response mapping.
+connections. Run the standalone response-mapping checks after unittest discovery.
 
 ```sh
 (
@@ -121,7 +120,6 @@ explicitly to cover manifests, script runtimes, and response mapping.
   export PINPILOT_PLUGIN_DIR="$pinpilot_test_state/plugins"
   unset PINPILOT_MQTT_HOST
   .venv/bin/python -m unittest discover
-  .venv/bin/python -m backend.plugins.test_manifest
   .venv/bin/python -m backend.plugins.test_response_map
 )
 ```
@@ -186,18 +184,19 @@ driver uses the standard SPI0 MOSI/MISO/SCLK/CE0 route; unsupported pin/bus
 choices are rejected. Sensors publish live Socket.IO state. Button and PIR
 events can start workflows that drive outputs or send webhooks.
 
-The **Plugins** page installs third-party `.pinpilot.zip` packages and supports
-legacy single-file plugins. Packages declare device contracts in `plugin.json`
-and can include custom browser panels. The plugin directory defaults to
+The **Plugins** page installs third-party `.pinpilot.zip` packages. Select a
+plugin to see its setup options, actions, workflow triggers, and outputs.
+Select a configured device in the dialog to see its resolved capabilities.
+Configure individual devices in **Hardware** or **Data sources**.
+Packages declare device contracts in `plugin.json` and can
+include custom browser panels. The plugin directory defaults to
 `plugins/` beside the database. Plugins run with the PinPilot service account's
 permissions, so install only source you trust.
 Peripheral-specific displays, analog sensors, cameras, and other hardware need
 their own driver; analog sensors generally require an ADC because Raspberry Pi
 GPIO is digital.
 The official [Raspberry Pi hardware documentation](https://www.raspberrypi.com/documentation/computers/raspberry-pi.html)
-lists the board pin functions and electrical limits. GPIO is 3.3V logic: use
-appropriate resistors, level shifters, and driver boards, and never connect
-motors or relay coils directly to GPIO.
+lists the board pin functions and electrical limits.
 
 ## Generate text with AI in a workflow
 
@@ -299,11 +298,12 @@ corresponding step. Keep credentials out of `print()` and `console.log()`.
   schedules skip months that lack the selected day. PinPilot skips
   occurrences during downtime and skips nonexistent local times in spring.
   It runs once for repeated local times in autumn.
-- Use **Device history** to record output values from hardware and data sources.
+- Use **Output history** to record output values from hardware and data sources.
   Periodic recording defaults to 60 seconds per port and supports intervals
-  from 5 to 3,600 seconds. Samples are retained for seven days. A workflow can
-  also record a numeric sample. Threshold triggers evaluate live readings and
-  support a minimum duration and a reset threshold.
+  from 1 to 3,600 seconds. Published outputs record each new reading, such as a
+  completed HTTP response or a successful file write. Samples are retained for
+  seven days. A workflow can also record a numeric sample. Threshold triggers
+  evaluate live readings and support a minimum duration and a reset threshold.
 - In **Run History**, replay a failed step with recorded inputs and fixtures
   without invoking device actions. Restore a previous published revision
   while keeping the current draft and pause state.

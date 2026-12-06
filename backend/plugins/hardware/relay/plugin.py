@@ -16,12 +16,7 @@ PLUGIN = DevicePlugin(
         description='Relay module logic input; never drive a coil directly.',
         pin_roles=(PinRole.DIGITAL,),
         options_schema=(
-            {
-                'default': True,
-                'label': 'Active high',
-                'name': 'active_high',
-                'type': FieldType.BOOLEAN,
-            },
+            option('active_high', 'Active high', FieldType.BOOLEAN, True),
         ),
         pin_constraints={},
         actions=(action(ids.ON, 'Turn on'), action(ids.OFF, 'Turn off'), action(ids.TOGGLE, 'Toggle'),),

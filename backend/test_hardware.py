@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import unittest
+from queue import Queue
 from types import SimpleNamespace
 from unittest.mock import Mock, PropertyMock, patch
 
@@ -11,30 +12,11 @@ from gpiozero import Device
 from gpiozero.pins.mock import MockFactory, MockPWMPin
 from gpiozero.pins.native import NativeFactory
 from backend.board import board_info, validate_pin_use
-from backend.hardware import HardwareManager, extract_published_ports
+from backend.hardware import HardwareManager
+from backend.plugins import device_catalog
 from backend.plugins.base import FieldType, PinRole, option, output
 from backend.plugins.data_sources.http_json.plugin import HttpJsonSource
 from backend.plugins.gpiozero_factory import LGPIOLightSensor, create_driver
-
-
-class PublishedPortsTests(unittest.TestCase):
-    def test_declared_status_outputs_survive_nested_ports(self) -> None:
-        state = {
-            "status_code": 200,
-            "ok": True,
-            "error": None,
-            "ports": {"temperature": 21.5},
-        }
-
-        self.assertEqual(
-            extract_published_ports("http_json_source", state),
-            {
-                "status_code": 200,
-                "ok": True,
-                "error": None,
-                "temperature": 21.5,
-            },
-        )
 
 
 class PluginDeclarationTests(unittest.TestCase):
@@ -157,6 +139,36 @@ class PinAllocationTests(unittest.TestCase):
                         self.assertEqual(pin.state, not active_high)
                     self.assertEqual(pin.function, "input")
                     self.assertEqual(pin.state, 1)
+
+
+class RotaryEncoderTests(unittest.TestCase):
+    def test_driver_applies_debounce_to_both_pins(self) -> None:
+        with patch.object(Device, "pin_factory", MockFactory()):
+            with create_driver("rotary_encoder", [17, 18], {"bounce_time": 0.02}, None) as encoder:
+                self.assertEqual(encoder.a.pin.bounce, 0.02)
+                self.assertEqual(encoder.b.pin.bounce, 0.02)
+
+
+class MotionSensorTests(unittest.TestCase):
+    def test_bundled_pir_reports_motion_and_clear(self) -> None:
+        definition = next(device for device in device_catalog() if device["kind"] == "pir")
+        self.assertEqual(definition["name"], "Motion sensor (PIR)")
+        events = Queue()
+
+        def on_event(name):
+            def receive(payload, **_context):
+                if name in {"motion", "clear"}:
+                    events.put((name, payload))
+            return receive
+
+        manager = HardwareManager(mode="mock")
+        self.addCleanup(manager.close)
+        initial = manager.add_device("pir", "pir", {"pins": [4]}, on_event=on_event)
+        self.assertIs(initial["value"], False)
+        for active, event in ((True, "motion"), (False, "clear")):
+            manager.simulate_button("pir", active)
+            self.assertEqual(events.get(timeout=3), (event, {"value": active}))
+            self.assertIs(manager.describe("pir")["value"], active)
 
 
 class LightSensorTests(unittest.TestCase):

@@ -27,6 +27,7 @@ from typing import Any
 
 from backend.db import get_db_path
 from backend.plugins.base import DeviceDefinition, DeviceDirection, DeviceInterface, DevicePlugin, FieldType, action, option, output
+from backend.plugins.sdk import PUBLISHED_READING
 
 LOG = "log"
 LOG_RECORD = "log_record"
@@ -103,8 +104,9 @@ class _SafeFields(dict):
 
 
 class FileLoggerRuntime:
-    def __init__(self, options: dict[str, Any]):
+    def __init__(self, options: dict[str, Any], publish_reading=None):
         self.path = _resolve_path(options.get(PATH))
+        self.publish_reading = publish_reading
         self.template = str(options.get("template") or DEFAULT_TEMPLATE)
         # Zero is a meaningful value for both of these ("never rotate", "keep no
         # rotated files"), so they cannot use `value or default`: 0 is falsy and
@@ -193,6 +195,9 @@ class FileLoggerRuntime:
                 self.error = None
             except OSError as exc:
                 self.error = f"Could not write {self.path}: {exc}"
+                return
+            if self.publish_reading:
+                self.publish_reading(self.pinpilot_state())
 
     # ------------------------------------------------------------------- public
 
@@ -248,7 +253,7 @@ class FileLoggerRuntime:
 
 
 def create_file_logger(*, pins, options, on_event):
-    return FileLoggerRuntime(options)
+    return FileLoggerRuntime(options, on_event(PUBLISHED_READING) if on_event else None)
 
 
 PLUGIN = DevicePlugin(
@@ -286,13 +291,13 @@ PLUGIN = DevicePlugin(
             )),
             action(CLEAR, "Clear the log"),
         ),
-        outputs=(
+        outputs=tuple({**port, "history_mode": "published"} for port in (
             output(PATH, "Log file", FieldType.TEXT),
             output(LINE_COUNT, "Lines written", FieldType.INTEGER),
             output(BYTES_WRITTEN, "Bytes written", FieldType.INTEGER),
             output(LAST_LINE, "Last line", FieldType.TEXT),
             output(ERROR, "Error", FieldType.TEXT),
-        ),
+        )),
         poll_interval_ms=2000,
         factory=create_file_logger,
     ),),

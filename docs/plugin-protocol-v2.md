@@ -19,7 +19,7 @@ All shipped hardware and data source plugins run through v2 workers. Their exist
 
 The DHT22 plugin uses the Adafruit CircuitPython DHT driver on Linux. Mock mode supplies fixed readings for development. Raspberry Pi hardware behavior depends on the board and driver. [Adafruit DHT documentation](https://docs.circuitpython.org/projects/dht/en/latest/)
 
-Installed Python plugins and v1 manifests still use their original entry points. Existing devices keep their IDs and configurations. Replacing a v2 package preserves IDs and validates saved device configurations. The host validates the candidate before swapping device instances. If opening a candidate instance fails, it reopens the previous package's instances with their saved settings.
+PinPilot installs third-party plugins as v2 ZIP packages. Devices using retired single-file plugins need a v2 package that exposes the same device kind and accepts their saved options. Replacing a v2 package preserves IDs and validates saved device configurations. The host validates the candidate before swapping device instances. If opening a candidate instance fails, it reopens the previous package's instances with their saved settings.
 
 ## Descriptor
 
@@ -42,6 +42,8 @@ Installed Python plugins and v1 manifests still use their original entry points.
 
 Fields have a stable `name` and a `type` of `boolean`, `integer`, `number`, `text`, `string`, `array`, `object`, `json`, or `secret`. They can have a `label`, `help`, `default`, `required`, `nullable`, numeric `min` and `max`, choices in `options` as `{value,label}`, and `show_if` as `{field,equals}` for a sibling field. Use `fields` for an object group and `items` for an array's item schema. Saved secret options are omitted from public configuration. Leaving a secret blank in the generated edit form preserves its saved value.
 
+An output can declare `"history_mode": "published"` to record individual readings. Outputs default to `"sampled"` and keep the interval control. Set the mode on each output in the manifest or in the outputs returned by `resolve()`.
+
 ## Python hooks
 
 - `resolve(kind, options)` optionally returns overrides for `outputs`, `actions`, `events`, `resources`, or `poll_interval_ms`. PinPilot calls it during setup and restoration. Keep it independent of active device I/O.
@@ -49,6 +51,7 @@ Fields have a stable `name` and a `type` of `boolean`, `integer`, `number`, `tex
 - `invoke(name, parameters)` handles an action. Return a mapping for a declared result. PinPilot emits `completed_<action>` after every valid successful result, even if two results are identical. A result field marked `workflow_only` stays available in the action output and is omitted from the completion event.
 - An action with `"dynamic_result": true` accepts extra keys in its result object alongside the declared `result` fields. With `"publish_result": true`, a live run also publishes those keys as ports.
 - `poll()` optionally returns a new state mapping. `context.publish()` also updates state directly. PinPilot emits `value_changed` when a published snapshot changes after the initial snapshot.
+- `context.publish_reading(values)` sends new readings for opted-in published outputs to Output history after the device opens. Send only the outputs that produced a reading, even if the value matches the previous reading. Omitted outputs produce no samples. Use `publish()` for live state and `emit()` for workflow events. Calls made within a draft action are discarded. Independent background publications are recorded while recording is enabled.
 - `close()` optionally releases drivers, handles, and plugin-owned background work. `preview(kind, options)` optionally reads a sample using draft configuration. It runs separately from device instances and receives no publish or emit context.
 
 Use JSON-compatible values on the wire. Each protocol message is limited to 2 MB. A worker call has a 15-second response limit. On interruption, PinPilot reports the failure and reopens instances using their saved configuration. Actions interrupted in flight are never replayed automatically. Resolve, preview and different device instances can run concurrently within a package.

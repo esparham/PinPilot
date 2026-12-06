@@ -9,6 +9,7 @@ import json
 import sys
 import time
 
+from backend.plugins.options import coerce_options
 from backend.plugins.response_map import (
     MappingError,
     build_ports,
@@ -237,7 +238,6 @@ def test_build_ports() -> None:
     check("no errors", errors, {})
 
     from backend.plugins.data_sources.http_json.plugin import PLUGIN
-    from backend.plugins.manifest import coerce_options
 
     names = {"example": "user_names"}
     renamed_options = coerce_options(PLUGIN.devices[0].options_schema, {"js_output_names": names})
@@ -254,6 +254,54 @@ def test_build_ports() -> None:
     ports, errors = build_ports(SAMPLE, {"js_transform": "function transform(r){ throw new Error('nope'); }"})
     check("js failure recorded", "__transform__" in errors, True)
     check("js failure does not crash", ports, {})
+
+
+def test_option_coercion() -> None:
+    """Options reach the plugin as the types it declared, not as form strings."""
+    schema = [
+        {"name": "retries", "type": "integer"},
+        {"name": "scale", "type": "number"},
+        {"name": "verbose", "type": "boolean"},
+        {"name": "cities", "type": "text_list"},
+        {"name": "thresholds", "type": "number_list"},
+        {"name": "features", "type": "multiselect"},
+        {"name": "extra", "type": "json"},
+    ]
+    coerced = coerce_options(schema, {
+        "retries": "7", "scale": "2.25", "verbose": "true",
+        "cities": "Berlin", "thresholds": ["1", "2.5"],
+        "features": "wind", "extra": '{"a": 1}',
+    })
+    check("integer coerced", coerced["retries"], 7)
+    check("number coerced", coerced["scale"], 2.25)
+    check("boolean coerced", coerced["verbose"], True)
+    check("text_list wraps a single value", coerced["cities"], ["Berlin"])
+    check("number_list coerced", coerced["thresholds"], [1.0, 2.5])
+    check("multiselect wraps a single value", coerced["features"], ["wind"])
+    check("json parsed", coerced["extra"], {"a": 1})
+
+
+def test_option_coercion_errors() -> None:
+    """An unconvertible value names the field instead of failing in the plugin."""
+    for label, schema, options in [
+        ("bad integer", [{"name": "n", "type": "integer"}], {"n": "abc"}),
+        ("bad number", [{"name": "n", "type": "number"}], {"n": "abc"}),
+        ("bad boolean", [{"name": "b", "type": "boolean"}], {"b": "maybe"}),
+        ("bad json", [{"name": "j", "type": "json"}], {"j": "{oops"}),
+    ]:
+        try:
+            coerce_options(schema, options)
+        except ValueError as exc:
+            check(f"{label} names the field", "n" in str(exc) or "b" in str(exc) or "j" in str(exc), True)
+        else:
+            check(f"{label} rejected", False, True)
+
+
+def test_option_coercion_leaves_undeclared_keys() -> None:
+    """Keys the schema does not declare survive, e.g. the HTTP source's fields."""
+    coerced = coerce_options([{"name": "url", "type": "text"}],
+                             {"url": "http://x", "fields": [{"name": "a"}]})
+    check("undeclared key kept", coerced["fields"], [{"name": "a"}])
 
 
 def test_configured_outputs() -> None:
@@ -298,6 +346,9 @@ def main() -> int:
     test_js_transform()
     test_build_ports()
     test_configured_outputs()
+    test_option_coercion()
+    test_option_coercion_errors()
+    test_option_coercion_leaves_undeclared_keys()
     print(f"\n{len(PASSED)} passed, {len(FAILED)} failed")
     if FAILED:
         print("failures: " + ", ".join(FAILED))

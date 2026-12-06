@@ -122,7 +122,7 @@ async function toggle(device: Device) {
                 <i class="mt-1 size-2 shrink-0 rounded-full" :class="device.available === false ? 'bg-rose-400' : 'bg-emerald-300'" />
               </div>
               <p class="mt-5 truncate text-lg font-semibold" :class="device.error || device.sensor_error ? 'text-rose-300' : device.value ? 'text-emerald-200' : 'text-slate-200'" :title="device.error || device.sensor_error || undefined">{{ statusText($t, device, store.board) }}</p>
-              <PluginControls v-if="device.definition?.protocol === 2 && !device.definition?.bundled" :device="device" />
+              <PluginControls v-if="device.definition && !device.definition.bundled" :device="device" />
               <div v-else class="mt-4 flex justify-end">
                 <button
                   v-if="['led','relay','buzzer','led_board','led_bar_graph','led_char_display','traffic_lights','motor','robot'].includes(device.kind)"

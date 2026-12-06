@@ -16,6 +16,7 @@ from backend.plugins.base import DeviceDefinition, DeviceDirection, DeviceInterf
 from backend.plugins.data_sources.http_json.request import extract_paths, request_options, request_sample
 from backend.plugins.http_inputs import REQUEST_ACTION, REQUEST_PARAMETERS
 from backend.plugins.response_map import SELECTED_VALUE, MappingError, build_ports, fields_from_options, port_definitions
+from backend.plugins.sdk import PUBLISHED_READING
 
 STATUS_CODE = "status_code"
 OK = "ok"
@@ -25,12 +26,13 @@ STATUS = "status"
 
 
 class HttpJsonSource:
-    def __init__(self, options: dict[str, Any]):
+    def __init__(self, options: dict[str, Any], publish_reading=None):
         # Validate the complete request while the device is being saved. Waiting
         # for the first poll would accept broken JSON or credentials and leave a
         # source that can only report errors.
         request_options(options)
         self.options = options
+        self.publish_reading = publish_reading
         self.interval = float(options.get("interval_seconds", 10))
         if self.interval != 0 and not 0.1 <= self.interval <= 3600:
             raise ValueError("Polling interval must be 0 or between 0.1 and 3600 seconds")
@@ -90,6 +92,9 @@ class HttpJsonSource:
             "field_errors": field_errors,
             "sampled_at": time.monotonic(),
         }
+        if self.publish_reading:
+            status = {} if self.reference_response else {key: self.state[key] for key in (STATUS_CODE, OK, ERROR)}
+            self.publish_reading({**status, **ports})
         return self.state
 
     def pinpilot_action(self, name, parameters):
@@ -103,7 +108,7 @@ class HttpJsonSource:
 
 
 def create_http_json(*, pins, options, on_event):
-    return HttpJsonSource(options)
+    return HttpJsonSource(options, on_event(PUBLISHED_READING) if on_event else None)
 
 
 PLUGIN = DevicePlugin(
@@ -145,12 +150,12 @@ PLUGIN = DevicePlugin(
         ),
         actions=({**action(REQUEST_ACTION, "Send request", REQUEST_PARAMETERS),
                   "result": [{**output(RESPONSE_BODY, "Response body", FieldType.JSON), "workflow_only": True}]},),
-        outputs=(
+        outputs=tuple({**port, "history_mode": "published"} for port in (
             output(SELECTED_VALUE, "Selected / transformed value", FieldType.JSON),
             output(STATUS_CODE, "HTTP status code", FieldType.INTEGER),
             output(OK, "Request succeeded", FieldType.BOOLEAN),
             output(ERROR, "Error", FieldType.TEXT),
-        ),
+        )),
         poll_interval_ms=1000,
         icon="⇄",
         setup_editor="http",
@@ -168,8 +173,8 @@ def dynamic_outputs(options: dict[str, Any]) -> list[FieldSpec]:
     try:
         ports = port_definitions(fields_from_options(options))
         if options.get("_reference_response"):
-            return [output(STATUS, "HTTP status", FieldType.INTEGER), *ports]
-        return ports
+            ports.insert(0, output(STATUS, "HTTP status", FieldType.INTEGER))
+        return [{**port, "history_mode": "published"} for port in ports]
     except Exception:  # noqa: BLE001 - a half-built source should not break the catalog
         return []
 

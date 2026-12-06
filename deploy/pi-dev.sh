@@ -49,7 +49,6 @@ export PINPILOT_DB_PATH="$test_state/pinpilot.db"
 export PINPILOT_SECRET_FILE="$test_state/secret.key"
 export PINPILOT_PLUGIN_DIR="$test_state/plugins"
 .venv/bin/python -m unittest discover
-.venv/bin/python -m backend.plugins.test_manifest
 .venv/bin/python -m backend.plugins.test_response_map
 '
 else

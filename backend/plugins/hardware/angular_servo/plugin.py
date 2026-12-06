@@ -16,18 +16,8 @@ PLUGIN = DevicePlugin(
         description='Angular servo; configurable angle limits.',
         pin_roles=(PinRole.DIGITAL,),
         options_schema=(
-            {
-                'default': -90,
-                'label': 'Minimum angle',
-                'name': 'min_angle',
-                'type': FieldType.NUMBER
-            },
-            {
-                'default': 90,
-                'label': 'Maximum angle',
-                'name': 'max_angle',
-                'type': FieldType.NUMBER
-            }
+            option('min_angle', 'Minimum angle', FieldType.NUMBER, -90),
+            option('max_angle', 'Maximum angle', FieldType.NUMBER, 90),
         ),
         pin_constraints={},
         actions=(action(ids.SERVO_UP, 'Step up'), action(ids.SERVO_DOWN, 'Step down'), action(ids.SERVO_MIN, 'Move to minimum'), action(ids.SERVO_MID, 'Move to middle'), action(ids.SERVO_MAX, 'Move to maximum'), action(ids.SET_POSITION, 'Set position', (option('position', 'Position (-1 to 1)', FieldType.NUMBER, 0, min=-1, max=1),)),),

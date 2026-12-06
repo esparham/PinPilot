@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { usePinpilot } from '~/composables/usePinpilot'
+import { exportedDevicePorts, usePinpilot } from '~/composables/usePinpilot'
 
 const { t } = useI18n()
 const { gpioModeLabel } = useGpioModeLabel()
@@ -11,12 +11,19 @@ const ready = ref(false)
 const sourceCount = computed(() => store.devices.filter((device: any) => !(device.pins || []).length).length)
 const workflowCount = computed(() => store.workflows.length)
 const hardwareCount = computed(() => store.devices.filter((device: any) => (device.pins || []).length > 0).length)
+const recordingCount = computed(() => {
+  const devices = new Map(store.devices.map(device => [device.id, device]))
+  return store.recordings?.filter(recording =>
+    exportedDevicePorts(store.board, devices.get(recording.device_id)).some(port => port.name === recording.port),
+  ).length ?? 0
+})
 
 const nav = computed(() => [
   { id: 'overview', label: t('overview'), icon: 'M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z', to: '/' },
   { id: 'hardware', label: t('hardware'), icon: 'M6 6h12v12H6z M9 9h6v6H9z M9 3v3m6-3v3m-6 12v3m6-3v3M3 9h3m-3 6h3m12-6h3m-3 6h3', to: '/hardware', count: hardwareCount.value },
   { id: 'sources', label: t('dataSources'), icon: 'M4 8h16m-4-4 4 4-4 4m4 4H4m4-4-4 4 4 4', to: '/sources', count: sourceCount.value },
-  { id: 'sensor-history', label: t('deviceHistory'), icon: 'M3 3v18h18M7 15l4-5 4 3 5-6', to: '/sensor-history' },
+  { id: 'history', label: t('outputHistory'), icon: 'M3 3v18h18M7 15l4-5 4 3 5-6', to: '/history',
+    count: recordingCount.value, countLabel: t('historyRunningCount', recordingCount.value) },
   { id: 'automations', label: t('automations'), icon: 'm13 2-9 12h7l-1 8 10-12h-7z', to: '/automations', count: workflowCount.value },
   { id: 'starter-projects', label: t('starterProjects'), icon: 'M4 7h6l2 2h8v11H4z M12 12v5m-2.5-2.5h5', to: '/starter-projects' },
   { id: 'plugins', label: t('plugins'), icon: 'M9 4a3 3 0 0 1 6 0h5v5a3 3 0 0 0 0 6v5h-5a3 3 0 0 0-6 0H4v-5a3 3 0 0 0 0-6V4z', to: '/plugins' },
@@ -33,6 +40,7 @@ const title = computed(() => nav.value.find(item => item.id === activeId.value)?
 const paletteOpen = ref(false)
 const paletteQuery = ref('')
 const paletteIndex = ref(0)
+const paletteListId = useId()
 
 type PaletteItem = { id: string; label: string; hint: string; group: string; run: () => void }
 const paletteItems = computed<PaletteItem[]>(() => {
@@ -63,6 +71,12 @@ const filteredPalette = computed(() => {
     .filter(item => `${item.label} ${item.hint} ${item.group}`.toLowerCase().includes(query))
     .slice(0, 12)
 })
+const activePaletteItem = computed(() => filteredPalette.value[paletteIndex.value])
+const activePaletteId = computed(() => activePaletteItem.value ? paletteOptionId(paletteIndex.value) : undefined)
+
+function paletteOptionId(index: number) {
+  return `${paletteListId}-option-${index}`
+}
 
 function openPalette() {
   paletteOpen.value = true
@@ -77,6 +91,7 @@ function runPaletteItem(item: PaletteItem) {
   void item.run()
 }
 function onPaletteKey(event: KeyboardEvent) {
+  if (event.isComposing || !activePaletteItem.value) return
   if (event.key === 'ArrowDown') {
     event.preventDefault()
     paletteIndex.value = Math.min(paletteIndex.value + 1, filteredPalette.value.length - 1)
@@ -85,20 +100,29 @@ function onPaletteKey(event: KeyboardEvent) {
     paletteIndex.value = Math.max(paletteIndex.value - 1, 0)
   } else if (event.key === 'Enter') {
     event.preventDefault()
-    const item = filteredPalette.value[paletteIndex.value]
-    if (item) runPaletteItem(item)
-  } else if (event.key === 'Escape') {
-    closePalette()
+    runPaletteItem(activePaletteItem.value)
+    return
+  } else {
+    return
   }
+  void nextTick(() => document.getElementById(paletteOptionId(paletteIndex.value))?.scrollIntoView({ block: 'nearest' }))
 }
-watch(paletteQuery, () => { paletteIndex.value = 0 })
+watch(paletteQuery, async () => {
+  paletteIndex.value = 0
+  await nextTick()
+  const list = document.getElementById(paletteListId)
+  if (list) list.scrollTop = 0
+})
+watch(filteredPalette, items => {
+  paletteIndex.value = Math.min(paletteIndex.value, Math.max(0, items.length - 1))
+})
 
 function onGlobalKey(event: KeyboardEvent) {
-  if (document.querySelector('[data-app-modal]')) return
-  if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') {
-    event.preventDefault()
-    paletteOpen.value ? closePalette() : openPalette()
-  }
+  if (event.defaultPrevented || event.repeat || event.isComposing) return
+  if (!(event.metaKey || event.ctrlKey) || event.key.toLowerCase() !== 'k') return
+  if (!paletteOpen.value && document.querySelector('[data-app-modal]')) return
+  event.preventDefault()
+  paletteOpen.value ? closePalette() : openPalette()
 }
 
 onMounted(async () => {
@@ -144,15 +168,14 @@ const appMark = useAppMark()
             <path :d="item.icon" />
           </svg>
           {{ item.label }}
-          <span v-if="item.count" class="ml-auto min-w-5 rounded-md bg-white/[.06] px-1.5 py-0.5 text-center text-[10px] tabular-nums text-slate-400">{{ item.count }}</span>
+          <span v-if="item.count" :title="item.countLabel" class="ml-auto min-w-5 rounded-md bg-white/[.06] px-1.5 py-0.5 text-center text-[10px] tabular-nums text-slate-400">
+            <template v-if="item.countLabel"><span aria-hidden="true">{{ item.count }}</span><span class="sr-only">{{ item.countLabel }}</span></template>
+            <template v-else>{{ item.count }}</template>
+          </span>
         </NuxtLink>
       </nav>
 
       <div class="hidden p-4 lg:block">
-        <button class="mb-3 flex w-full items-center justify-between rounded-xl border border-white/[.08] bg-white/[.025] px-3 py-2 text-xs text-slate-400 hover:border-white/15 hover:text-slate-200" @click="openPalette">
-          <span>{{ $t('jumpTo') }}</span>
-          <span class="rounded border border-white/10 bg-white/[.04] px-1.5 py-0.5 font-mono text-[10px]">⌘K</span>
-        </button>
         <div class="rounded-2xl border border-white/[.08] bg-white/[.025] p-4">
           <div class="flex items-center justify-between">
             <span class="text-xs text-slate-400">{{ $t('gpioRuntime') }}</span>
@@ -178,60 +201,53 @@ const appMark = useAppMark()
     </aside>
 
     <div class="flex min-w-0 flex-1 flex-col lg:col-start-2">
-      <header class="sticky top-0 z-10 flex min-h-[72px] items-center justify-between gap-4 border-b border-white/[.08] bg-canvas/90 px-5 backdrop-blur-xl md:px-8 xl:px-10">
-        <div>
-          <div class="flex items-center gap-2 text-xs text-slate-500">
-            <span>{{ $t('workspace') }}</span><span>/</span><span class="text-slate-300">{{ title }}</span>
-          </div>
-          <h1 class="mt-1 text-lg font-semibold tracking-tight">{{ activeId === 'overview' ? $t('yourRaspberryPiAtAGlance') : title }}</h1>
-        </div>
+      <header class="sticky top-0 z-10 flex min-h-14 items-center justify-between gap-4 border-b border-white/[.08] bg-canvas/90 px-5 py-2 backdrop-blur-xl md:px-8 xl:px-10">
+        <h1 class="text-lg font-semibold tracking-tight">{{ title }}</h1>
         <div class="flex items-center gap-2 md:gap-3">
-          <button class="flex items-center gap-2 rounded-full border border-white/[.08] bg-white/[.025] px-3 py-2 text-xs text-slate-400 hover:border-white/15 hover:text-slate-200" @click="openPalette">
+          <button :aria-label="$t('search')" class="flex items-center gap-2 rounded-full border border-white/[.08] bg-white/[.025] px-3 py-2 text-xs text-slate-400 hover:border-white/15 hover:text-slate-200" @click="openPalette">
             <span class="hidden sm:inline">{{ $t('search') }}</span>
             <span class="rounded border border-white/10 bg-white/[.04] px-1.5 py-0.5 font-mono text-[10px]">⌘K</span>
           </button>
-          <span class="hidden items-center gap-2 rounded-full border border-white/[.08] bg-white/[.025] px-3 py-2 text-xs text-slate-400 sm:flex">
+          <span class="flex items-center gap-2 rounded-full border border-white/[.08] bg-white/[.025] px-3 py-2 text-xs text-slate-400 lg:hidden">
             <i class="size-1.5 rounded-full" :class="store.connected ? 'bg-emerald-300 shadow-[0_0_9px_var(--brand)]' : 'bg-slate-600'" />
-            {{ store.connected ? $t('liveUpdates') : $t('connecting') }}
+            <span class="sr-only sm:not-sr-only">{{ store.connected ? $t('liveUpdates') : $t('connecting') }}</span>
           </span>
         </div>
       </header>
 
-      <main class="w-full flex-1 px-4 md:px-8 xl:px-10 2xl:px-14" :class="activeId === 'automations' ? 'py-4' : 'py-6 md:py-8'">
+      <main class="w-full flex-1 px-4 py-4 md:px-8 xl:px-10 2xl:px-14">
         <div v-if="store.error" class="mb-5 flex items-center justify-between rounded-xl border border-rose-400/25 bg-rose-400/[.07] px-4 py-3 text-sm text-rose-200">
           {{ store.error }}<button class="ml-3 underline" @click="store.load()">{{ $t('retry') }}</button>
         </div>
         <slot v-if="ready" />
         <div v-else class="grid place-items-center py-24 text-sm text-slate-500">{{ $t('connectingToPinpilot') }}</div>
       </main>
-      <footer class="sticky bottom-0 z-10 flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-t border-white/[.07] bg-canvas px-4 py-2.5 text-[10px] text-slate-400 md:px-8 xl:px-10 2xl:px-14">
-        <span>{{ $t('hardwareAutomationTagline') }}</span>
-        <span>{{ store.connected ? $t('realTimeChannelActive') : $t('waitingForRealTimeChannel') }}</span>
-      </footer>
     </div>
 
     <AppConfirmation />
-    <div v-if="paletteOpen" class="fixed inset-0 z-[90] bg-black/70 p-4 backdrop-blur-sm" @click.self="closePalette">
-      <div class="mx-auto mt-[10vh] w-full max-w-xl overflow-hidden rounded-2xl border border-white/10 bg-dialog shadow-2xl" role="dialog" aria-modal="true" :aria-label="$t('commandPalette')">
-        <input
-          v-model="paletteQuery" autofocus
-          class="w-full border-0 border-b border-white/[.08] bg-transparent px-4 py-4 text-sm text-white outline-none placeholder:text-slate-500"
-          :placeholder="$t('jumpToASectionDeviceOrAutomation')"
-          @keydown="onPaletteKey"
+    <AppModal v-if="paletteOpen" dismiss-on-backdrop :aria-label="$t('commandPalette')"
+      class="mt-[8vh] w-full max-w-xl self-start overflow-hidden rounded-2xl border border-white/10 bg-dialog shadow-2xl"
+      @dismiss="closePalette">
+      <input
+        v-model="paletteQuery" data-modal-focus role="combobox" aria-expanded="true" aria-autocomplete="list"
+        :aria-label="$t('jumpToASectionDeviceOrAutomation')" :aria-controls="paletteListId" :aria-activedescendant="activePaletteId"
+        class="w-full border-0 border-b border-white/[.08] bg-transparent px-4 py-4 text-sm text-white outline-none placeholder:text-slate-500 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-emerald-300/50"
+        :placeholder="$t('jumpToASectionDeviceOrAutomation')"
+        @keydown="onPaletteKey"
+      >
+      <div :id="paletteListId" role="listbox" :aria-label="$t('commandPalette')" class="max-h-80 overflow-y-auto p-2">
+        <button
+          v-for="(item, index) in filteredPalette" :id="paletteOptionId(index)" :key="item.id"
+          type="button" role="option" tabindex="-1" :aria-selected="index === paletteIndex"
+          class="flex w-full items-center justify-between gap-3 rounded-lg px-3 py-2.5 text-left text-sm"
+          :class="index === paletteIndex ? 'bg-emerald-300/10 text-emerald-100' : 'text-slate-300 hover:bg-white/[.05]'"
+          @mousedown.prevent @click="runPaletteItem(item)" @mousemove="paletteIndex = index"
         >
-        <div class="max-h-80 overflow-y-auto p-2">
-          <button
-            v-for="(item, index) in filteredPalette" :key="item.id"
-            class="flex w-full items-center justify-between gap-3 rounded-lg px-3 py-2.5 text-left text-sm"
-            :class="index === paletteIndex ? 'bg-emerald-300/10 text-emerald-100' : 'text-slate-300 hover:bg-white/[.05]'"
-            @click="runPaletteItem(item)" @mouseenter="paletteIndex = index"
-          >
-            <span class="truncate">{{ item.label }}</span>
-            <span class="shrink-0 text-[10px] uppercase tracking-wider text-slate-500">{{ item.group }} · {{ item.hint }}</span>
-          </button>
-          <p v-if="!filteredPalette.length" class="px-3 py-6 text-center text-xs text-slate-500">{{ $t('nothingMatches', [paletteQuery]) }}</p>
-        </div>
+          <span class="truncate">{{ item.label }}</span>
+          <span class="shrink-0 text-[10px] uppercase tracking-wider text-slate-500">{{ item.group }} · {{ item.hint }}</span>
+        </button>
       </div>
-    </div>
+      <p v-if="!filteredPalette.length" role="status" class="px-3 pb-6 pt-2 text-center text-xs text-slate-500">{{ $t('nothingMatches', [paletteQuery]) }}</p>
+    </AppModal>
   </div>
 </template>

@@ -16,19 +16,11 @@ PLUGIN = DevicePlugin(
         description='Quadrature encoder; connect CLK and DT to GPIO inputs.',
         pin_roles=(PinRole.DIGITAL, PinRole.DIGITAL),
         options_schema=(
-            {
-                'default': False,
-                'label': 'Wrap steps',
-                'name': 'wrap',
-                'type': FieldType.BOOLEAN,
-            },
-            {
-                'default': 0,
-                'label': 'Maximum steps',
-                'min': 0,
-                'name': 'max_steps',
-                'type': FieldType.INTEGER,
-            }
+            option('wrap', 'Wrap steps', FieldType.BOOLEAN, False),
+            option('max_steps', 'Maximum steps', FieldType.INTEGER, 0, min=0),
+            option('bounce_time', 'Debounce (seconds)', FieldType.NUMBER, 0.0, min=0),
+            option('threshold_steps', 'Step thresholds', FieldType.JSON, [0, 0],
+                   help='Enter [minimum, maximum], or one integer to use it for both thresholds.'),
         ),
         pin_constraints={},
         events=(event(ids.CLOCKWISE, 'Turned clockwise'), event(ids.COUNTERCLOCKWISE, 'Turned counterclockwise'), event(ids.ROTATED, 'Rotated'),),

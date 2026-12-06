@@ -16,20 +16,8 @@ PLUGIN = DevicePlugin(
         description='Momentary switch with software pull-up or pull-down.',
         pin_roles=(PinRole.DIGITAL,),
         options_schema=(
-            {
-                'default': True,
-                'label': 'Internal pull-up',
-                'name': 'pull_up',
-                'type': FieldType.BOOLEAN
-            },
-            {
-                'default': 0.05,
-                'label': 'Debounce (seconds)',
-                'max': 1,
-                'min': 0,
-                'name': 'bounce_time',
-                'type': FieldType.NUMBER
-            }
+            option('pull_up', 'Internal pull-up', FieldType.BOOLEAN, True),
+            option('bounce_time', 'Debounce (seconds)', FieldType.NUMBER, 0.05, min=0, max=1),
         ),
         pin_constraints={},
         events=(event(ids.PRESSED, 'Pressed'), event(ids.RELEASED, 'Released'),),

@@ -16,22 +16,8 @@ PLUGIN = DevicePlugin(
         description='SPI ADC; fixed SPI0 route and channel 0–7.',
         pin_roles=(PinRole.SPI_MOSI, PinRole.SPI_MISO, PinRole.SPI_SCLK, PinRole.SPI_CE0),
         options_schema=(
-            {
-                'default': 0,
-                'label': 'ADC channel',
-                'max': 7,
-                'min': 0,
-                'name': ids.CHANNEL,
-                'type': FieldType.INTEGER
-            },
-            {
-                'default': 0.5,
-                'label': 'Automation threshold',
-                'max': 1,
-                'min': 0,
-                'name': 'threshold',
-                'type': FieldType.NUMBER
-            }
+            option(ids.CHANNEL, 'ADC channel', FieldType.INTEGER, 0, min=0, max=7),
+            option('threshold', 'Automation threshold', FieldType.NUMBER, 0.5, min=0, max=1),
         ),
         pin_constraints={'fixed_bcm': [10, 9, 11, 8]},
         events=(event(ids.ABOVE_THRESHOLD, 'Value above threshold'), event(ids.BELOW_THRESHOLD, 'Value below threshold'),),

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { deviceNameTaken, usePinpilot, statusText, rgbHex, usesDataSourcesPage, exportedDevicePorts, type Device } from '~/composables/usePinpilot'
+import { deviceNameTaken, usePinpilot, statusText, rgbHex, usesDataSourcesPage, usesPin, exportedDevicePorts, type Device } from '~/composables/usePinpilot'
 
 const { t } = useI18n()
 
@@ -19,8 +19,11 @@ function pinButtonLabel(bcm: number) {
   const label = role === 'software_pwm' ? 'PWM' : role.replace(/^(i2c|spi)_/, '').toUpperCase()
   return `${label} · GPIO ${bcm}`
 }
-function usedBy(bcm: number | null) { return devices.value.find((device: Device) => bcm !== null && (device.pins || [device.pin]).includes(bcm)) }
 const devices = computed(() => store.devices.filter(device => !usesDataSourcesPage(device, store.board)))
+function pinUsers(bcm: number | null) {
+  return bcm === null ? [] : devices.value.filter(device => usesPin(device, bcm))
+}
+function usedBy(bcm: number | null) { return pinUsers(bcm)[0] }
 const connected = toRef(store, 'connected')
 const gpioMode = toRef(store, 'gpioMode')
 const error = toRef(store, 'error')
@@ -34,32 +37,21 @@ const editingDeviceId = ref<string | null>(null)
 const transactionRegister = ref(0)
 const transactionValue = ref(0)
 const transactionOutput = ref<Record<string, string>>({})
-const displayText = ref<Record<string, string>>({})
 const pendingRgb = ref<Record<string, string>>({})
 const busy = ref(false)
 const flash = ref('')
-const pluginFile = ref<File | null>(null)
 const validPanel = ref(true)
-const pluginDrafts = ref<Record<string, { schema: string; constraints: string; events: string; actions: string; outputs: string; pollInterval: string }>>({})
 const deviceActionValues = ref<Record<string, any>>({})
-const pluginSearch = ref('')
-const filteredPlugins = computed(() => {
-  const query = pluginSearch.value.trim().toLowerCase()
-  if (!query) return store.plugins
-  return store.plugins.filter((plugin: any) => [plugin.name, plugin.plugin_id, plugin.file, plugin.version, ...(plugin.devices || []).flatMap((device: any) => [device.name, device.kind, device.description, device.interface, device.direction, ...(device.pin_roles || [])])].some(value => String(value || '').toLowerCase().includes(query)))
-})
-// Panels below the board are selected by declared actions, not by device kind,
-// so a third-party motor or display plugin gets them without a frontend edit.
 const DIRECTIONAL_ACTIONS = ['forward', 'backward', 'reverse']
 const directionalDevices = computed(() => devices.value.filter(device =>
-  (device.definition?.protocol !== 2 || device.definition?.bundled) && DIRECTIONAL_ACTIONS.every(name => (definitionFor(device)?.actions || []).some((spec: any) => spec.name === name))))
-const characterDisplays = computed(() => devices.value.filter(device =>
-  (device.definition?.protocol !== 2 || device.definition?.bundled) && (definitionFor(device)?.actions || []).some((spec: any) => spec.name === 'write_text')))
+  definitionFor(device)?.bundled && DIRECTIONAL_ACTIONS.every(name => (definitionFor(device)?.actions || []).some((spec: any) => spec.name === name))))
 function definitionFor(device: Device | undefined) { return device ? device.definition || deviceKinds.value.find((item: any) => item.kind === device.kind) : undefined }
 const directionOptions = computed(() => [{ value: 'outbound', label: t('outboundSendEvents') }, { value: 'inbound', label: t('inboundControlOutput') }])
 const boardModelOptions = computed(() => store.board?.models.map(model => ({ value: model.model, label: model.name })) || [])
 const componentTypes = computed(() => deviceKinds.value.filter(device => !usesDataSourcesPage(device)))
+const { search: deviceSearch, matches: matchingDevices } = usePluginSearch(componentTypes)
 const deviceTypeOptions = computed(() => componentTypes.value.map(device => ({ value: device.kind, label: device.name })))
+const matchingDeviceOptions = computed(() => matchingDevices.value.map(device => ({ value: device.kind, label: device.name })))
 const gpioDevices = computed(() => devices.value.filter(device => (device.pins || []).length > 0))
 const headerPins = computed(() => store.board?.pins || [])
 const wireColors = ['#ff6b6b', '#ffd166', '#06d6a0', '#4cc9f0', '#b197fc', '#f78c6b', '#a3e635', '#f472b6']
@@ -78,11 +70,12 @@ const pinSelectionHint = computed(() => {
   return requiredPinRoles.value.length ? t('pinsAreFilteredBySignalRoleAnd') : t('chooseAvailablePins', chosenDevice.value?.pins ?? 1)
 })
 function pinAvailable(bcm: number) {
-  const owners = store.devices.filter(device => device.id !== editingDeviceId.value && device.pins?.includes(bcm))
+  const owners = store.devices.filter(device => device.id !== editingDeviceId.value && usesPin(device, bcm))
   if (owners.length === 0) return true
   const selected = chosenDevice.value
   return selected?.bundled && selected.interface === 'i2c'
-    && owners.every(device => definitionFor(device)?.bundled && definitionFor(device)?.interface === 'i2c')
+    && owners.every(device => device.shared_i2c_pins?.includes(bcm)
+      || (definitionFor(device)?.bundled && definitionFor(device)?.interface === 'i2c'))
 }
 const selectablePins = computed(() => headerPins.value.filter(pin => {
   if (pin.kind !== 'gpio' || pin.reserved || pin.bcm === null) return false
@@ -93,30 +86,6 @@ const selectablePins = computed(() => headerPins.value.filter(pin => {
   if (fixed && pin.bcm !== fixed[selectedPins.value.length]) return false
   return requiredPinRoles.value.length ? Boolean(role && (role === 'digital' || pin.functions.includes(role))) : true
 }))
-
-watch(() => store.plugins, (plugins: any[]) => {
-  const next: Record<string, { schema: string; constraints: string }> = {}
-  for (const plugin of plugins || []) for (const device of plugin.devices || []) {
-    const key = `${plugin.plugin_id}:${device.kind}`
-    next[key] = pluginDrafts.value[key] || { schema: JSON.stringify(device.options_schema || [], null, 2), constraints: JSON.stringify(device.pin_constraints || {}, null, 2), events: JSON.stringify(device.events || [], null, 2), actions: JSON.stringify(device.actions || [], null, 2), outputs: JSON.stringify(device.outputs || [], null, 2), pollInterval: String(device.poll_interval_ms || 2000) }
-  }
-  pluginDrafts.value = next
-}, { immediate: true, deep: true })
-
-function pluginDraft(plugin: any, device: any) { return pluginDrafts.value[`${plugin.plugin_id}:${device.kind}`] }
-async function savePluginMetadata(plugin: any, device: any) {
-  const draft = pluginDraft(plugin, device)
-  await run(async () => {
-    let options_schema: any, pin_constraints: any, events: any, actions: any, outputs: any
-    try { options_schema = JSON.parse(draft.schema); pin_constraints = JSON.parse(draft.constraints); events = JSON.parse(draft.events); actions = JSON.parse(draft.actions); outputs = JSON.parse(draft.outputs) }
-    catch { throw new Error(t('metadataFieldsMustContainValidJson')) }
-    await store.updatePluginMetadata(plugin.plugin_id, device.kind, { options_schema, pin_constraints, events, actions, outputs, poll_interval_ms: Number(draft.pollInterval) })
-    flash.value = t('deviceMetadataSaved'); setTimeout(() => flash.value = '', 3000)
-  })
-}
-async function resetPluginMetadata(plugin: any, device: any) {
-  await run(async () => { await store.resetPluginMetadata(plugin.plugin_id, device.kind); flash.value = t('metadataRestoredToThePluginDefaults'); setTimeout(() => flash.value = '', 3000) })
-}
 
 watch(kind, () => { validPanel.value = true })
 
@@ -151,7 +120,7 @@ function hasAction(device: Device, ...names: string[]) {
   return names.some(name => declared.includes(name))
 }
 function controlFor(device: Device): 'toggle' | 'brightness' | 'color' | 'range' | 'button' | 'generic' {
-  if (device.definition?.protocol === 2 && !device.definition?.bundled) return 'generic'
+  if (!definitionFor(device)?.bundled) return 'generic'
   if (hasAction(device, 'on', 'off', 'toggle')) return 'toggle'
   if (hasAction(device, 'set_brightness')) return 'brightness'
   if (hasAction(device, 'set_color')) return 'color'
@@ -189,8 +158,11 @@ function brightnessBounds(device: Device) {
 function setBrightness(device: Device, value: number) {
   void run(() => store.executeAction(device, 'set_brightness', { brightness: value }))
 }
-/** A device whose only control is the generic form still gets its actions listed. */
-function showsGenericActions(device: Device) { return (device.definition?.protocol !== 2 || device.definition?.bundled) && controlFor(device) === 'generic' && deviceActions(device).length > 0 }
+function deviceFormActions(device: Device) {
+  if (!definitionFor(device)?.bundled) return []
+  const actions = deviceActions(device)
+  return controlFor(device) === 'generic' ? actions : actions.filter(action => action.name === 'write_text')
+}
 /** The directional commands a plugin actually declares, in declaration order. */
 function directionalCommandNames(device: Device) {
   const declared = deviceActions(device).map((spec: any) => spec.name)
@@ -201,20 +173,6 @@ function actionValueKey(device: Device, actionSpec: any, parameter: any) { retur
 function invokeDeviceAction(device: Device, actionSpec: any) {
   const parameters = Object.fromEntries((actionSpec.parameters || []).map((parameter: any) => [parameter.name, deviceActionValues.value[actionValueKey(device, actionSpec, parameter)] ?? parameter.default]))
   void run(() => store.executeAction(device, actionSpec.name, parameters))
-}
-function choosePluginFile(event: Event) {
-  pluginFile.value = (event.target as HTMLInputElement).files?.[0] || null
-}
-async function installPlugin() {
-  const selected = pluginFile.value
-  if (!selected) return
-  await run(async () => {
-    await store.installPlugin(selected.name, await selected.text())
-    pluginFile.value = null
-  })
-}
-function uninstallPlugin(plugin: any) {
-  void run(() => store.removePlugin(plugin.plugin_id))
 }
 async function run(task: () => Promise<unknown>) {
   busy.value = true; flash.value = ''
@@ -255,7 +213,7 @@ function openEdit(device: Device) {
   pluginOptions.value = defaultsFor(kind.value, details)
   optionsText.value = JSON.stringify(Object.fromEntries(Object.entries(details).filter(([key]) => !(chosenDevice.value?.options_schema || []).some(field => field.name === key))), null, 2); deviceModalOpen.value = true
 }
-function closeDeviceModal() { deviceModalOpen.value = false; editingDeviceId.value = null; name.value = ''; pinText.value = ''; optionsText.value = '{}'; pluginOptions.value = {} }
+function closeDeviceModal() { deviceModalOpen.value = false; deviceSearch.value = ''; editingDeviceId.value = null; name.value = ''; pinText.value = ''; optionsText.value = '{}'; pluginOptions.value = {} }
 function defaultsFor(deviceKind: string, current: Record<string, any> = {}) {
   const spec = deviceKinds.value.find(device => device.kind === deviceKind)
   return Object.fromEntries((spec?.options_schema || []).map((field: any) => [field.name, current[field.name] ?? field.default]))
@@ -270,7 +228,7 @@ watch([() => route.query.add, componentTypes], ([requested, types]) => {
   void navigateTo({ path: '/hardware', replace: true })
 }, { immediate: true })
 function pinTitle(pin: { physical: number; bcm: number | null; label: string; functions: string[] }) {
-  const assigned = usedBy(pin.bcm)?.name
+  const assigned = pinUsers(pin.bcm).map(device => device.name).join(', ')
   const reserved = pin.bcm === 0 || pin.bcm === 1
   return `Physical ${pin.physical} · ${pin.label}${pin.bcm !== null ? ` · BCM GPIO ${pin.bcm}` : ''}${reserved ? t('reservedForHatIdentificationEeprom') : ''}${assigned ? t('assignedToValue', [assigned]) : ''}${pin.functions.length ? ` · ${pin.functions.join(', ')}` : ''}`
 }
@@ -332,7 +290,6 @@ function outputActive(device: Device) {
 }
 function toggle(device: Device) { void run(() => store.setOutput(device, !outputActive(device))) }
 function commandOutput(device: Device, command: string) { void run(() => store.setOutput(device, command)) }
-function setDisplayText(device: Device) { void run(() => store.setOutput(device, displayText.value[device.id] || '')) }
 function simulate(device: Device, value: boolean) { void store.simulate(device, value).catch((e: any) => { flash.value = e?.data?.detail || t('simulationFailed') }) }
 function removeDevice(device: Device) { void run(() => store.deleteDevice(device.id)) }
 function transaction(device: Device, operation: string) { void run(async () => { const result = await store.transact(device, { operation, register: transactionRegister.value, value: operation === 'write' || operation === 'transfer' ? transactionValue.value : undefined }); transactionOutput.value[device.id] = JSON.stringify(result) }) }
@@ -415,39 +372,59 @@ function setRgb(device: Device, color: string) {
 
           <div class="grid items-start gap-6 2xl:grid-cols-[minmax(0,1.4fr)_minmax(350px,.6fr)]">
             <section class="panel"><div class="section-head"><div><p class="eyebrow">{{ $t('attachedHardware') }}</p><h3 class="section-title">{{ $t('deviceLibrary') }} <span class="ml-2 text-sm font-normal text-slate-500">{{ devices.length }}</span></h3></div></div>
-              <div v-if="devices.length" class="grid gap-3 md:grid-cols-2 2xl:grid-cols-3"><article v-for="device in devices" :key="device.id" class="device-card"><div class="flex items-start justify-between gap-2"><div class="min-w-0"><p class="truncate text-sm font-semibold">{{ device.name }}</p><p class="mt-1 text-[10px] uppercase tracking-wider text-slate-500">{{ device.kind }} · {{ device.pins?.length ? `BCM ${(device.pins || [device.pin]).join(', ')}` : definitionFor(device)?.interface.toUpperCase() || $t('hardware') }}</p></div><div class="flex gap-3"><button class="text-[10px] text-emerald-200 hover:text-emerald-100" @click="openEdit(device)">{{ $t('edit') }}</button><button class="text-[10px] text-slate-500 hover:text-rose-300" @click="removeDevice(device)">{{ $t('remove') }}</button></div></div><div class="mt-5 flex items-center justify-between gap-2"><span class="truncate text-sm" :class="device.value ? 'text-emerald-200' : 'text-slate-300'">{{ statusText($t, device, store.board) }}</span><button v-if="controlFor(device) === 'toggle'" class="device-action" :class="outputActive(device) ? 'device-action-off' : 'device-action-on'" @click="toggle(device)">{{ outputActive(device) ? $t('off') : $t('on') }}</button>
-                <input v-if="(device.definition?.protocol !== 2 || device.definition?.bundled) && hasAction(device, 'set_brightness')"
+              <div v-if="devices.length" class="grid gap-3 md:grid-cols-2 2xl:grid-cols-3"><article v-for="device in devices" :key="device.id" class="device-card"><div class="flex items-start justify-between gap-2"><div class="min-w-0"><p class="truncate text-sm font-semibold">{{ device.name }}</p><p class="mt-1 text-[10px] uppercase tracking-wider text-slate-500">{{ device.kind }} · {{ device.pins?.length ? `BCM ${(device.pins || [device.pin]).join(', ')}` : definitionFor(device)?.interface.toUpperCase() || $t('hardware') }}</p></div><div class="flex gap-3"><button class="text-[10px] text-emerald-200 hover:text-emerald-100" @click="openEdit(device)">{{ $t('edit') }}</button><button class="text-[10px] text-slate-500 hover:text-rose-300" @click="removeDevice(device)">{{ $t('remove') }}</button></div></div><SharedI2cPins v-if="definitionFor(device)?.interface === 'i2c' && !device.pins?.length" :device="device" class="mt-3" />
+                <div class="mt-5 flex items-center justify-between gap-2"><span class="min-w-0 text-sm" :class="[
+                  device.kind === 'pir' ? 'break-words' : 'truncate',
+                  device.error || device.sensor_error ? 'text-rose-300' : (device.ports?.value ?? device.value) ? 'text-emerald-200' : 'text-slate-300',
+                ]">{{ statusText($t, device, store.board) }}</span><button v-if="controlFor(device) === 'toggle'" class="device-action" :class="outputActive(device) ? 'device-action-off' : 'device-action-on'" @click="toggle(device)">{{ outputActive(device) ? $t('off') : $t('on') }}</button>
+                <input v-if="definitionFor(device)?.bundled && hasAction(device, 'set_brightness')"
                   type="range" :value="typeof device.value === 'number' ? device.value : brightnessBounds(device).min"
                   :min="brightnessBounds(device).min" :max="brightnessBounds(device).max" :step="brightnessBounds(device).step"
                   class="w-24 accent-emerald-300" :aria-label="$t('valueBrightness', [device.name])"
                   @change="setBrightness(device, Number(($event.target as HTMLInputElement).value))">
+                <button v-else-if="device.kind === 'pir' && controlFor(device) === 'button' && gpioMode === 'mock'"
+                  type="button" class="device-action shrink-0" @click="simulate(device, !(device.ports?.value ?? device.value))">
+                  {{ (device.ports?.value ?? device.value) ? $t('clearSimulatedMotion') : $t('simulateMotion') }}
+                </button>
                 <button v-else-if="controlFor(device) === 'button' && gpioMode === 'mock'" class="device-action" @mousedown="simulate(device,true)" @mouseup="simulate(device,false)" @mouseleave="simulate(device,false)" @touchstart.prevent="simulate(device,true)" @touchend="simulate(device,false)">{{ $t('test') }}</button><input v-else-if="controlFor(device) === 'range'" type="range" :min="rangeSpec(device).min" :max="rangeSpec(device).max" :step="rangeSpec(device).step" class="w-24 accent-emerald-300" @change="setRange(device, Number(($event.target as HTMLInputElement).value))">
-                <input v-if="(device.definition?.protocol !== 2 || device.definition?.bundled) && hasAction(device, 'set_color')"
+                <input v-if="definitionFor(device)?.bundled && hasAction(device, 'set_color')"
                   :value="pendingRgb[device.id] ?? rgbHex(device)" type="color" class="size-7 cursor-pointer rounded border-0 bg-transparent"
-                  :aria-label="$t('setRgbColor', [device.name])" @input="setRgb(device, ($event.target as HTMLInputElement).value)"></div><PluginControls v-if="device.definition?.protocol === 2 && !device.definition?.bundled" :device="device" />
+                  :aria-label="$t('setRgbColor', [device.name])" @input="setRgb(device, ($event.target as HTMLInputElement).value)"></div><PluginControls v-if="device.definition && !device.definition.bundled" :device="device" />
                   <div v-if="device.kind === 'rgb_led' && rgbHueActions(device).length" class="mt-3 flex flex-wrap gap-2">
                     <button v-for="action in rgbHueActions(device)" :key="action.name" type="button" class="device-action"
                       @click="invokeDeviceAction(device, action)">{{ action.label }}</button>
                   </div>
-                  <NuxtLink v-if="exportedDevicePorts(store.board, device).length" :to="{ path: '/sensor-history', query: { device: device.id } }" class="mt-3 inline-block text-xs text-emerald-300 hover:underline">
-                    {{ $t('deviceHistory') }}
+                  <NuxtLink v-if="exportedDevicePorts(store.board, device).length" :to="{ path: '/history', query: { device: device.id } }" class="mt-3 inline-block text-xs text-emerald-300 hover:underline">
+                    {{ $t('outputHistory') }}
                   </NuxtLink>
-                  <div v-if="showsGenericActions(device)" class="mt-3 space-y-2 border-t border-white/[.06] pt-3"><div v-for="actionSpec in deviceActions(device)" :key="actionSpec.name" class="flex flex-wrap items-end gap-2"><label v-for="parameter in (actionSpec.parameters || [])" :key="parameter.name" class="text-[10px] text-slate-500">{{ parameter.label || parameter.name }}<input v-if="parameter.type === 'boolean'" v-model="deviceActionValues[actionValueKey(device, actionSpec, parameter)]" type="checkbox" class="mt-2 accent-emerald-300"><input v-else v-model="deviceActionValues[actionValueKey(device, actionSpec, parameter)]" :type="parameter.type === 'integer' || parameter.type === 'number' ? 'number' : 'text'" :min="parameter.min" :max="parameter.max" :step="parameter.type === 'integer' ? 1 : 'any'" class="mt-1 block w-32 rounded border border-white/10 bg-input px-2 py-1 text-xs text-white" :placeholder="parameter.default"></label><button class="device-action" @click="invokeDeviceAction(device, actionSpec)">{{ actionSpec.label || actionSpec.name }}</button></div></div><div v-if="device.kind === 'dht22' && device.value && typeof device.value === 'object'" class="mt-3 flex gap-4 border-t border-white/[.06] pt-3 text-xs"><span class="text-amber-200">{{ device.value.temperature_c ?? '—' }} °C</span><span class="text-sky-200">{{ device.value.humidity_percent ?? '—' }} % RH</span></div><div v-if="(device.definition?.protocol !== 2 || device.definition?.bundled) && device.kind.endsWith('_custom')" class="mt-3 flex flex-wrap items-end gap-2 border-t border-white/[.06] pt-3"><label class="text-[10px] text-slate-500">{{ $t('register') }}<input v-model.number="transactionRegister" type="number" min="0" max="255" class="mt-1 block w-16 rounded border border-white/10 bg-input px-2 py-1 text-xs text-white"></label><label v-if="device.kind === 'spi_custom'" class="text-[10px] text-slate-500">{{ $t('value') }}<input v-model.number="transactionValue" type="number" min="0" max="255" class="mt-1 block w-16 rounded border border-white/10 bg-input px-2 py-1 text-xs text-white"></label><button class="device-action" @click="transaction(device,'read')">{{ $t('read') }}</button><button class="device-action" @click="transaction(device, device.kind === 'spi_custom' ? 'transfer' : 'write')">{{ device.kind === 'spi_custom' ? $t('transfer') : $t('write') }}</button><code v-if="transactionOutput[device.id]" class="w-full break-all text-[10px] text-emerald-200">{{ transactionOutput[device.id] }}</code></div></article></div>
+                  <div v-if="deviceFormActions(device).length" class="mt-3 space-y-2 border-t border-white/[.06] pt-3"><div v-for="actionSpec in deviceFormActions(device)" :key="actionSpec.name" class="flex flex-wrap items-end gap-2"><label v-for="parameter in (actionSpec.parameters || [])" :key="parameter.name" class="text-[10px] text-slate-500">{{ parameter.label || parameter.name }}<input v-if="parameter.type === 'boolean'" v-model="deviceActionValues[actionValueKey(device, actionSpec, parameter)]" type="checkbox" class="mt-2 accent-emerald-300"><input v-else v-model="deviceActionValues[actionValueKey(device, actionSpec, parameter)]" :type="parameter.type === 'integer' || parameter.type === 'number' ? 'number' : 'text'" :min="parameter.min" :max="parameter.max" :step="parameter.type === 'integer' ? 1 : 'any'" class="mt-1 block w-32 rounded border border-white/10 bg-input px-2 py-1 text-xs text-white" :placeholder="parameter.default"></label><button class="device-action" @click="invokeDeviceAction(device, actionSpec)">{{ actionSpec.label || actionSpec.name }}</button></div></div><div v-if="device.kind === 'dht22' && device.value && typeof device.value === 'object'" class="mt-3 flex gap-4 border-t border-white/[.06] pt-3 text-xs"><span class="text-amber-200">{{ device.value.temperature_c ?? '—' }} °C</span><span class="text-sky-200">{{ device.value.humidity_percent ?? '—' }} % RH</span></div><div v-if="definitionFor(device)?.bundled && device.kind.endsWith('_custom')" class="mt-3 flex flex-wrap items-end gap-2 border-t border-white/[.06] pt-3"><label class="text-[10px] text-slate-500">{{ $t('register') }}<input v-model.number="transactionRegister" type="number" min="0" max="255" class="mt-1 block w-16 rounded border border-white/10 bg-input px-2 py-1 text-xs text-white"></label><label v-if="device.kind === 'spi_custom'" class="text-[10px] text-slate-500">{{ $t('value') }}<input v-model.number="transactionValue" type="number" min="0" max="255" class="mt-1 block w-16 rounded border border-white/10 bg-input px-2 py-1 text-xs text-white"></label><button class="device-action" @click="transaction(device,'read')">{{ $t('read') }}</button><button class="device-action" @click="transaction(device, device.kind === 'spi_custom' ? 'transfer' : 'write')">{{ device.kind === 'spi_custom' ? $t('transfer') : $t('write') }}</button><code v-if="transactionOutput[device.id]" class="w-full break-all text-[10px] text-emerald-200">{{ transactionOutput[device.id] }}</code></div></article></div>
               <div v-else class="empty-state py-8"><p class="font-medium">{{ $t('noDevicesConfigured') }}</p><p class="mt-1 text-xs text-slate-500">{{ $t('useThePinStudioToAddYour') }}</p></div>
               <div v-if="directionalDevices.length" class="mt-5 space-y-3"><div v-for="device in directionalDevices" :key="`motion-${device.id}`" class="rounded-xl border border-white/[.06] bg-white/[.02] p-4"><p class="mb-3 text-xs font-medium text-slate-300">{{ device.name }} {{ $t('controls') }}</p><div class="flex flex-wrap gap-2"><button v-for="command in directionalCommandNames(device)" :key="command" class="device-action" @click="commandOutput(device, command)">{{ command }}</button></div></div></div>
-              <div v-if="characterDisplays.length" class="mt-5 space-y-3"><div v-for="device in characterDisplays" :key="`display-${device.id}`" class="flex gap-2"><input v-model="displayText[device.id]" maxlength="1" class="field-control" :placeholder="device.name + $t('character')"><button class="device-action" @click="setDisplayText(device)">{{ $t('display') }}</button></div></div>
             </section>
 
             <aside class="panel"><p class="eyebrow">{{ $t('pinMap') }}</p><h3 class="section-title mt-1">{{ $t('boardConnections') }}</h3><p class="mt-3 text-sm leading-relaxed text-slate-400">{{ $t('theSingleLegendAboveTheBoardExplains') }}</p><p class="mt-4 rounded-xl border border-fuchsia-300/10 bg-fuchsia-300/[.04] p-3 text-xs leading-relaxed text-slate-400">{{ $t('physicalHeaderPins27And28Are') }}</p></aside>
           </div>
   </div>
 
-        <div v-if="deviceModalOpen" class="fixed inset-0 z-[80] grid place-items-center bg-black/75 p-4 backdrop-blur-sm" @click.self="closeDeviceModal" @keydown.esc="closeDeviceModal"><section class="max-h-[92vh] w-full max-w-2xl overflow-y-auto rounded-2xl border border-white/10 bg-dialog p-5 shadow-2xl sm:p-7" role="dialog" aria-modal="true" aria-labelledby="device-dialog-title"><div class="mb-5 flex items-start justify-between"><div><p class="eyebrow">{{ editingDeviceId ? $t('editConnection') : chosenDevice?.pins === 0 ? $t('hardware') : $t('gpioSetup') }}</p><h2 id="device-dialog-title" class="mt-1 text-xl font-semibold">{{ editingDeviceId ? $t('editDevice') : $t('configureComponent') }}</h2></div><button type="button" class="rounded-lg px-3 py-1 text-xl text-slate-400 hover:bg-white/5" :aria-label="$t('closeDialog')" @click="closeDeviceModal">×</button></div><form class="space-y-4" @submit.prevent="addDevice"><div v-if="!editingDeviceId" class="field-label">{{ $t('componentType') }}<AppSelect :model-value="kind" :options="deviceTypeOptions" @change="changeDeviceKind($event)" /></div><div v-else class="rounded-xl border border-white/[.07] bg-white/[.025] px-3 py-2 text-xs uppercase tracking-wider text-slate-400">{{ chosenDevice?.name || kind }}</div><p class="-mt-2 text-xs leading-relaxed text-slate-500">{{ chosenDevice?.description }}</p><label class="field-label">{{ $t('deviceName') }}<input v-model="name" required maxlength="100" :aria-invalid="duplicateName || undefined" class="field-control" :placeholder="chosenDevice?.name || $t('myDevice')"><span v-if="duplicateName" class="text-xs text-rose-300">{{ $t('deviceNameTaken') }}</span></label><div v-if="chosenDevice?.pins !== 0" class="rounded-xl border border-white/[.07] bg-inset/20 p-4"><div class="flex items-center justify-between"><span class="text-sm font-medium text-slate-200">{{ $t('selectGpioPins') }}</span><span class="text-xs text-slate-400">{{ pinsCount }} / {{ chosenDevice?.pins ?? 1 }}</span></div><p class="mt-1 text-xs text-slate-500">{{ pinSelectionHint }}</p><div class="mt-3 grid grid-cols-3 gap-2 sm:grid-cols-4"><button v-for="pin in selectablePins" :key="pin.bcm" type="button" class="rounded-lg border px-2 py-2 text-xs transition" :class="selectedPins.includes(pin.bcm!) ? 'border-emerald-300/50 bg-emerald-300/15 text-emerald-100' : 'border-white/10 bg-white/[.025] text-slate-300 hover:border-emerald-300/30'" @click="selectPin(pin.bcm!)">{{ pinButtonLabel(pin.bcm!) }}</button></div><p v-if="!softwarePwmUnavailable && selectablePins.length === 0" class="mt-3 text-xs text-amber-200/70">{{ $t('noCompatibleFreeGpioPinsRemainFor') }}</p></div>
-<p v-if="chosenDevice?.interface === 'i2c' && chosenDevice.pins === 0" class="text-xs text-slate-400">{{ $t('sharedI2cPinSetup') }}</p>
+        <div v-if="deviceModalOpen" class="fixed inset-0 z-[80] grid place-items-center bg-black/75 p-4 backdrop-blur-sm" @click.self="closeDeviceModal" @keydown.esc="closeDeviceModal"><section class="max-h-[92vh] w-full max-w-2xl overflow-y-auto rounded-2xl border border-white/10 bg-dialog p-5 shadow-2xl sm:p-7" role="dialog" aria-modal="true" aria-labelledby="device-dialog-title"><div class="mb-5 flex items-start justify-between"><div><p class="eyebrow">{{ editingDeviceId ? $t('editConnection') : chosenDevice?.pins === 0 ? $t('hardware') : $t('gpioSetup') }}</p><h2 id="device-dialog-title" class="mt-1 text-xl font-semibold">{{ editingDeviceId ? $t('editDevice') : $t('configureComponent') }}</h2></div><button type="button" class="rounded-lg px-3 py-1 text-xl text-slate-400 hover:bg-white/5" :aria-label="$t('closeDialog')" @click="closeDeviceModal">×</button></div><form class="space-y-4" @submit.prevent="addDevice">
+          <div v-if="!editingDeviceId" class="field-label" data-select-overlay>
+            {{ $t('componentType') }}
+            <AppSelect v-model:search="deviceSearch" :model-value="kind" :options="deviceTypeOptions"
+              :search-options="matchingDeviceOptions" :label="$t('componentType')" :placeholder="$t('searchPlugins')"
+              @change="kind !== $event && changeDeviceKind($event)" />
+          </div>
+          <div v-else class="rounded-xl border border-white/[.07] bg-white/[.025] px-3 py-2 text-xs uppercase tracking-wider text-slate-400">{{ chosenDevice?.name || kind }}</div><p class="-mt-2 text-xs leading-relaxed text-slate-500">{{ chosenDevice?.description }}</p><label class="field-label">{{ $t('deviceName') }}<input v-model="name" required maxlength="100" :aria-invalid="duplicateName || undefined" class="field-control" :placeholder="chosenDevice?.name || $t('myDevice')"><span v-if="duplicateName" class="text-xs text-rose-300">{{ $t('deviceNameTaken') }}</span></label><div v-if="chosenDevice?.pins !== 0" class="rounded-xl border border-white/[.07] bg-inset/20 p-4"><div class="flex items-center justify-between"><span class="text-sm font-medium text-slate-200">{{ $t('selectGpioPins') }}</span><span class="text-xs text-slate-400">{{ pinsCount }} / {{ chosenDevice?.pins ?? 1 }}</span></div><p class="mt-1 text-xs text-slate-500">{{ pinSelectionHint }}</p><div class="mt-3 grid grid-cols-3 gap-2 sm:grid-cols-4"><button v-for="pin in selectablePins" :key="pin.bcm" type="button" class="rounded-lg border px-2 py-2 text-xs transition" :class="selectedPins.includes(pin.bcm!) ? 'border-emerald-300/50 bg-emerald-300/15 text-emerald-100' : 'border-white/10 bg-white/[.025] text-slate-300 hover:border-emerald-300/30'" @click="selectPin(pin.bcm!)">{{ pinButtonLabel(pin.bcm!) }}</button></div><p v-if="!softwarePwmUnavailable && selectablePins.length === 0" class="mt-3 text-xs text-amber-200/70">{{ $t('noCompatibleFreeGpioPinsRemainFor') }}</p></div>
+<SharedI2cPins v-if="chosenDevice?.interface === 'i2c' && chosenDevice.pins === 0" :device="editingDevice"
+  class="rounded-xl border border-white/[.08] p-3" />
 <PluginPanel v-if="chosenDevice?.panels?.setup" :key="kind + (editingDeviceId || '')" :url="chosenDevice.panels.setup"
   :kind="kind" mode="setup" :device="devices.find(device => device.id === editingDeviceId)" :options="pluginOptions"
   @draft="pluginOptions = $event" @valid="validPanel = $event" />
-<PluginFields v-else-if="chosenDevice?.protocol === 2" v-model="pluginOptions" :schema="chosenDevice.options_schema || []" />
-<div v-else-if="chosenDevice?.options_schema?.length" class="grid gap-3 rounded-xl border border-white/[.08] p-4 sm:grid-cols-2"><label v-for="field in chosenDevice.options_schema" :key="field.name" class="field-label">{{ field.label }}<input v-if="field.type !== 'boolean'" v-model="pluginOptions[field.name]" :type="field.type === 'number' || field.type === 'integer' ? 'number' : 'text'" :min="field.min" :max="field.max" :step="field.type === 'integer' ? 1 : 'any'" class="field-control"><span v-else class="flex items-center gap-2 text-sm font-normal text-slate-300"><input v-model="pluginOptions[field.name]" type="checkbox"> {{ $t('enabled') }}</span></label></div><details v-if="chosenDevice?.protocol !== 2 || chosenDevice?.bundled" class="rounded-xl border border-white/[.08] p-3"><summary class="cursor-pointer text-xs font-medium text-slate-300">{{ $t('advancedDeviceOptions') }}</summary><textarea v-model="optionsText" rows="4" spellcheck="false" class="mt-3 w-full rounded-lg border border-white/[.06] bg-canvas p-2 font-mono text-xs text-slate-200" placeholder="{}"/><p class="mt-2 text-[10px] leading-relaxed text-slate-500">{{ $t('jsonOptionsPull_upActive_highSpiChannelThreshold') }}</p></details><p class="rounded-lg border border-amber-300/10 bg-amber-300/[.04] p-3 text-[11px] leading-relaxed text-amber-100/60">{{ $t('gpioIs33vLogicUseCurrent') }}</p><div class="flex justify-end gap-3"><button type="button" class="rounded-xl border border-white/10 px-4 py-3 text-sm text-slate-300" @click="closeDeviceModal">{{ $t('cancel') }}</button><button :disabled="busy || !validPanel || duplicateName || !name.trim() || pinsCount !== (chosenDevice?.pins ?? 1)" class="rounded-xl bg-emerald-300 px-5 py-3 text-sm font-bold text-slate-950 disabled:cursor-not-allowed disabled:opacity-40">{{ editingDeviceId ? $t('saveChanges') : $t('addComponent') }}</button></div></form></section></div>
+<PluginFields v-else-if="chosenDevice" v-model="pluginOptions" :schema="chosenDevice.options_schema || []" />
+<details v-if="chosenDevice?.bundled" class="rounded-xl border border-white/[.08] p-3">
+  <summary class="cursor-pointer text-xs font-medium text-slate-300">{{ $t('advancedDeviceOptions') }}</summary>
+  <textarea v-model="optionsText" rows="4" spellcheck="false" class="mt-3 w-full rounded-lg border border-white/[.06] bg-canvas p-2 font-mono text-xs text-slate-200" placeholder="{}" />
+  <p class="mt-2 text-[10px] leading-relaxed text-slate-500">{{ $t('advancedDeviceOptionsHelp', { empty: '{}' }) }}</p>
+</details>
+<div class="flex justify-end gap-3"><button type="button" class="rounded-xl border border-white/10 px-4 py-3 text-sm text-slate-300" @click="closeDeviceModal">{{ $t('cancel') }}</button><button :disabled="busy || !validPanel || duplicateName || !name.trim() || pinsCount !== (chosenDevice?.pins ?? 1)" class="rounded-xl bg-emerald-300 px-5 py-3 text-sm font-bold text-slate-950 disabled:cursor-not-allowed disabled:opacity-40">{{ editingDeviceId ? $t('saveChanges') : $t('addComponent') }}</button></div></form></section></div>
 
 </template>

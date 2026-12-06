@@ -5,11 +5,13 @@ export interface SwitchCase { id: `case_${number}`; name: string }
 export interface ComparisonRule { id: `rule_${number}`; comparison: string }
 export type OutputPath = (string | number)[]
 export interface Binding { $ref: { step: string; path: OutputPath } }
+export interface StepPosition { x: number; y: number }
 export interface WorkflowStep {
   id: string; name: string; kind: StepKind; after: string | null; route: Route
   device_id: string | null; capability: string | null; inputs: Record<string, any>; comparison: string
   condition_mode?: ConditionMode; condition_js?: string
   cases?: SwitchCase[]; rules?: ComparisonRule[]
+  position?: StepPosition | null
 }
 export interface WorkflowDraft { name: string; steps: WorkflowStep[]; pins: Record<string, Record<string, any>> }
 export interface Workflow {

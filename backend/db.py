@@ -8,6 +8,20 @@ import sqlite3
 from pathlib import Path
 
 DEFAULT_DB_PATH = Path(__file__).resolve().parent / "data" / "pinpilot.db"
+SENSOR_SAMPLES_TABLE = """
+    CREATE TABLE IF NOT EXISTS sensor_samples (
+        id INTEGER PRIMARY KEY,
+        device_id TEXT NOT NULL REFERENCES devices(id) ON DELETE CASCADE,
+        port TEXT NOT NULL,
+        bucket INTEGER,
+        at REAL NOT NULL,
+        value REAL NOT NULL,
+        unit TEXT,
+        interval_seconds INTEGER,
+        json_value TEXT,
+        UNIQUE(device_id, port, bucket)
+    )
+"""
 
 
 def get_db_path() -> Path:
@@ -86,18 +100,6 @@ def initialize_database() -> None:
                 interval_seconds INTEGER NOT NULL DEFAULT 60,
                 PRIMARY KEY(device_id, port)
             );
-            CREATE TABLE IF NOT EXISTS sensor_samples (
-                device_id TEXT NOT NULL REFERENCES devices(id) ON DELETE CASCADE,
-                port TEXT NOT NULL,
-                bucket INTEGER NOT NULL,
-                at REAL NOT NULL,
-                value REAL NOT NULL,
-                unit TEXT,
-                interval_seconds INTEGER,
-                json_value TEXT,
-                PRIMARY KEY(device_id, port, bucket)
-            );
-            CREATE INDEX IF NOT EXISTS idx_sensor_samples_bucket ON sensor_samples(bucket);
             CREATE TABLE IF NOT EXISTS users (
                 id TEXT PRIMARY KEY,
                 username TEXT NOT NULL UNIQUE,
@@ -122,6 +124,7 @@ def initialize_database() -> None:
             """
         )
         connection.execute("BEGIN IMMEDIATE")
+        connection.execute(SENSOR_SAMPLES_TABLE)
         if "trigger_armed_at" not in {row["name"] for row in connection.execute("PRAGMA table_info(workflows)")}:
             connection.execute("ALTER TABLE workflows ADD COLUMN trigger_armed_at REAL NOT NULL DEFAULT 0")
         recording_columns = {row["name"] for row in connection.execute("PRAGMA table_info(sensor_recording)")}
@@ -137,6 +140,17 @@ def initialize_database() -> None:
             connection.execute("UPDATE sensor_samples SET bucket = CAST(at AS INTEGER), interval_seconds = 60")
         if "json_value" not in sample_columns:
             connection.execute("ALTER TABLE sensor_samples ADD COLUMN json_value TEXT")
+        if "id" not in sample_columns:
+            connection.execute("ALTER TABLE sensor_samples RENAME TO sensor_samples_old")
+            connection.execute(SENSOR_SAMPLES_TABLE)
+            connection.execute("""INSERT INTO sensor_samples
+                               (device_id, port, bucket, at, value, unit, interval_seconds, json_value)
+                               SELECT device_id, port, bucket, at, value, unit, interval_seconds, json_value
+                               FROM sensor_samples_old""")
+            connection.execute("DROP TABLE sensor_samples_old")
+        connection.execute("CREATE INDEX IF NOT EXISTS idx_sensor_samples_at ON sensor_samples(at)")
+        connection.execute("""CREATE INDEX IF NOT EXISTS idx_sensor_samples_port_at
+                           ON sensor_samples(device_id, port, at)""")
         connection.execute("""INSERT OR IGNORE INTO workflow_revisions
                             SELECT id, published_revision, 0, published_json FROM workflows
                             WHERE published_revision IS NOT NULL AND published_json IS NOT NULL

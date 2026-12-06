@@ -15,7 +15,7 @@ function syncBackground(excluded?: HTMLElement | null) {
 }
 
 function handleKey(event: KeyboardEvent) {
-  if (!overlay.value || overlay.value.inert || event.defaultPrevented) return
+  if (!overlay.value || overlay.value.inert || event.defaultPrevented || event.isComposing) return
   if (event.key === 'Escape') {
     event.preventDefault()
     emit('dismiss')
