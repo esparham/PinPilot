@@ -18,6 +18,8 @@ Open **Help** in PinPilot or read the [complete guide](frontend/app/help/en/READ
 
 ## Develop locally
 
+Before committing a user-facing change, update the affected [Help chapters](frontend/app/help/en/README.md) to match the final behavior. Refresh screenshots where the documented screens changed and include the Help updates in the same commit. See the [pre-commit Help workflow](AGENTS.md#update-help-before-committing).
+
 Use Python 3.10+ with `venv` and pip, Node.js 22.22+ with npm, and Bash.
 Install Mosquitto if you want the backend launcher to start a local broker.
 If pip needs to build native dependencies on Linux, install Python development

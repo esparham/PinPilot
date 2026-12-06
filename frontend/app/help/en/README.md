@@ -14,4 +14,6 @@ Use the **Help** link in PinPilot to browse and search these chapters in the app
 - [Diagnostics](diagnostics.md)
 - [Plugin development](plugin-development.md)
 
-When you change a screen, command, or plugin contract, update the corresponding chapter. Keep chapter filenames and existing heading anchors stable where possible. Capture screenshots in the English UI with disposable mock data and put them in `frontend/public/help-images/`.
+## Maintain the guide
+
+Review these chapters when a change is ready to commit. Update the affected steps and examples to match the final screens, commands, and plugin contracts. Keep chapter filenames and existing heading anchors stable where possible. Capture replacement screenshots in the English UI with disposable mock data and put them in `frontend/public/help-images/`. Include the Help updates in the same commit as the change.

@@ -31,6 +31,14 @@ npm --prefix frontend ci
 - Use mock GPIO and disposable state for routine verification. Keep secrets out of logs, fixtures, and exports. Treat v2 workers and trusted script runtimes as code running with the service account's access.
 - Preserve existing worktree changes. Use short imperative commit subjects, as in the repository history. For a PR, describe behavior changes, checks run, and any deployment or hardware impact.
 
+## Update Help before committing
+
+When the user asks to commit, treat the app changes included in that commit as final. Review that diff for changes to screens, UI labels, setup, commands, workflows, or plugin development. Update the affected English chapters under [PinPilot Help](frontend/app/help/en/README.md) before committing. Intermediate development edits can wait until this review.
+
+Add a chapter for a new workspace section and update the guide index so the app includes it. Refresh any screenshot that no longer matches the documented UI or steps. Capture screenshots in the English UI with disposable mock data. Internal changes that leave the documented experience accurate need no Help edits.
+
+Verify the updated instructions, links, and screenshots. Stage the Help updates with the app changes, run `git diff --cached --check`, and commit them together.
+
 ## GitHub branches
 
 - Run `git fetch origin` before creating a PR branch. Start from `origin/main`, or from the intended parent branch for a stacked PR. The historical local `main` has a different root from GitHub's `main`.
