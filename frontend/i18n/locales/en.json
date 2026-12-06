@@ -327,7 +327,6 @@
   "goToPinStudio": "Go to pin studio →",
   "gpioAccess": "GPIO access",
   "gpioControlBoard": "GPIO CONTROL BOARD",
-  "hardwareDevicesLiveIn": "{count} device lives in {hardware}. | {count} devices live in {hardware}.",
   "gpioHeaderPhysicalBcm": "GPIO HEADER · PHYSICAL / BCM",
   "gpioMode": "GPIO mode",
   "gpioModes": {
@@ -864,6 +863,7 @@
   "wholeOutput": "whole output",
   "wirePinsPullInLiveDataFrom": "Wire pins, pull in live data from anywhere, and connect the two. Everything runs on this host.",
   "workflowCanvas": "Workflow canvas",
+  "moveWorkflowStepHint": "Drag to move, or use Shift + arrow keys.",
   "workflowDeleted": "Workflow deleted.",
   "workflowFailed": "Workflow failed.",
   "workflowRequestUrlHint": "With polling off, leave this blank to supply the URL in the workflow step.",

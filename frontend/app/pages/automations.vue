@@ -1328,7 +1328,8 @@ onBeforeUnmount(() => clearInterval(scheduleTimer))
         <div class="min-w-0">
           <WorkflowCanvas :steps="draft.steps" :selected="selectedId" :results="results" :label="label" :pins="draft.pins"
             :disabled="!!busy" :trigger-ready="triggerReady" :allow-add="triggerReady && !busy && draft.steps.length < 50"
-            @select="openStep" @append="chooseAdd" @insert="id => chooseAdd(stepMap.get(id)!.after!, id)" />
+            @select="openStep" @append="chooseAdd" @insert="id => chooseAdd(stepMap.get(id)!.after!, id)"
+            @move="(id, position) => { if (stepMap.get(id)) stepMap.get(id)!.position = position }" />
           <details class="workflow-log" :open="runLogOpen" @toggle="runLogOpen = ($event.currentTarget as HTMLDetailsElement).open">
             <summary>
               {{ $t(showingLiveRun ? 'latestWorkflowRun' : 'testResults') }}

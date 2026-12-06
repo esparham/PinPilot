@@ -63,6 +63,11 @@ class Rule(BaseModel):
     comparison: Comparison = "eq"
 
 
+class StepPosition(BaseModel):
+    x: int = Field(ge=0, le=20_000)
+    y: int = Field(ge=0, le=20_000)
+
+
 class Step(BaseModel):
     id: str = Field(min_length=1, max_length=80)
     name: str = Field(default="", max_length=100)
@@ -77,6 +82,7 @@ class Step(BaseModel):
     condition_js: str = Field(default="", max_length=JS_MAX_SOURCE_CHARS)
     cases: list[Case] = Field(default_factory=list, max_length=20)
     rules: list[Rule] = Field(default_factory=list, max_length=20)
+    position: StepPosition | None = None
 
     def active_inputs(self):
         if self.kind != "if":

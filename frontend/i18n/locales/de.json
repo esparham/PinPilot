@@ -327,7 +327,6 @@
   "goToPinStudio": "Zum Pin-Studio →",
   "gpioAccess": "GPIO-Zugriff",
   "gpioControlBoard": "GPIO-STEUERPLATINE",
-  "hardwareDevicesLiveIn": "{count} Gerät finden Sie unter {hardware}. | {count} Geräte finden Sie unter {hardware}.",
   "gpioHeaderPhysicalBcm": "GPIO-STIFTLEISTE · PHYSISCH / BCM",
   "gpioMode": "GPIO-Modus",
   "gpioModes": {
@@ -864,6 +863,7 @@
   "wholeOutput": "gesamte Ausgabe",
   "wirePinsPullInLiveDataFrom": "Schließen Sie Geräte an, beziehen Sie Live-Daten und verknüpfen Sie beides. Alles läuft auf diesem Host.",
   "workflowCanvas": "Ablaufdiagramm",
+  "moveWorkflowStepHint": "Zum Verschieben ziehen oder Umschalt- und Pfeiltasten verwenden.",
   "workflowDeleted": "Ablauf gelöscht.",
   "workflowFailed": "Ablauf fehlgeschlagen.",
   "workflowRequestUrlHint": "Wenn die Abfrage deaktiviert ist, kannst du die URL im Workflow-Schritt angeben.",

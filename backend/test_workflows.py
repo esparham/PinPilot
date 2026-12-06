@@ -15,6 +15,31 @@ from backend.workflows import Draft, Workflows
 
 
 class WorkflowControlsTests(unittest.TestCase):
+    def test_saving_step_position_preserves_workflow_connections(self):
+        workflows = Workflows(None, None, None)
+        app = FastAPI()
+        app.include_router(workflows.router)
+        app.dependency_overrides[require_user] = lambda: None
+        draft = {"name": "Layout", "steps": [
+            {"id": "start", "kind": "trigger", "capability": "manual"},
+            {"id": "fields", "kind": "fields", "after": "start", "inputs": {"value": 1}},
+        ]}
+        with tempfile.TemporaryDirectory() as directory, patch.dict(
+            "os.environ", {"PINPILOT_DB_PATH": str(Path(directory) / "test.db")},
+        ), TestClient(app) as client:
+            initialize_database()
+            workflow = client.post("/api/workflows", json=draft).json()
+            path = f"/api/workflows/{workflow['id']}"
+            self.assertIsNone(workflow["draft"]["steps"][1]["position"])
+            position = {"x": 51, "y": 260}
+            draft["steps"][1]["position"] = position
+            response = client.put(path, json={**draft, "revision": workflow["revision"]})
+            self.assertEqual(response.status_code, 200, response.text)
+            saved = client.get("/api/workflows").json()[0]["draft"]["steps"][1]
+            self.assertEqual(saved["position"], position)
+            self.assertEqual(saved["after"], "start")
+            self.assertEqual(saved["inputs"], {"value": 1})
+
     def test_trigger_replacement_preserves_connections_and_checks_manual_fields(self):
         definition = SimpleNamespace(events=[{"name": "pressed"}, {"name": "released"}])
         workflows = Workflows(lambda _: definition, None, None)

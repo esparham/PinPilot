@@ -235,13 +235,6 @@ function workflowsUsing(deviceId: string) {
       </div>
     </AppModal>
 
-    <p v-if="hardware.length" class="mt-6 text-xs text-slate-500">
-      <i18n-t scope="global" keypath="hardwareDevicesLiveIn" :plural="hardware.length">
-        <template #count>{{ hardware.length }}</template>
-        <template #hardware><NuxtLink to="/hardware" class="text-emerald-300 hover:text-emerald-200">{{ $t('hardware') }}</NuxtLink></template>
-      </i18n-t>
-    </p>
-
     <SourceBuilder
       v-if="builderOpen"
       :device="editing" :kind="builderKind" :kind-name="builderKindName" :kind-description="builderKindDescription"
