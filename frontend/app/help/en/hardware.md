@@ -1,0 +1,34 @@
+# Hardware
+
+Use **Hardware** to assign devices to GPIO, configure buses, and inspect live inputs and outputs. A device's selected plugin supplies its pin roles, settings, and actions.
+
+![Pin studio board map with available and occupied GPIO sockets](../../../public/help-images/hardware.png)
+
+*Pin studio shows the pin map for the selected board profile.*
+
+## Choose the board and pins
+
+Check **Settings → Board profile** first. Match the physical board if you are wiring hardware. **BCM** is the GPIO identifier PinPilot uses, while the physical number is the position on the connector. On a 40-pin Raspberry Pi header, BCM 17 is physical pin 11. The pin map marks power, ground, reserved pins, and pins already in use.
+
+For a real Pi, power down before changing wiring. Verify the device's supply and logic voltage and connect its ground. A typical LED needs a series resistor. Use the component's wiring instructions and appropriate drivers for motors or other loads.
+
+## Add or change a device
+
+1. In **Pin studio**, select an available GPIO socket. Choose the component type in the picker.
+2. Name the device, reselect the pin if changing the component type cleared it, and fill in any remaining pin roles and options. For example, a button's pull-up option determines how the input is wired and interpreted.
+3. Select **Add component**. The assigned pins should appear occupied and the device card should show its current state.
+4. Open **Edit** to adjust the configuration. Before removing a device or changing its settings, review automations and recordings that use it.
+
+If a component requires several pins, assign each role explicitly. Selecting a used socket helps locate the device occupying it.
+
+## Test inputs and outputs
+
+Use the controls on the device card where available. Switch an LED on or off and verify the corresponding state. In mock mode, hold **Test** on a button to simulate a press or use **Simulate motion** and **Clear simulated motion** on a motion sensor. In real mode, actuate the physical input. An input may publish a state value, emit an event for Automations, or do both.
+
+For recordable device outputs, open [Output history](history.md). Device actions and events are also listed in the [Plugins](plugins.md) catalog.
+
+## Work with I2C and SPI
+
+Enable the relevant interface on the host and verify the PinPilot service user can access its Linux device node. Select the matching plugin and use the bus and address or chip select from the peripheral's documentation. I²C devices can share the standard bus at distinct addresses. SPI peripherals on a shared bus need distinct chip selects. Start with a documented, safe read before writing to a register.
+
+If a device is unavailable, check the board profile, the pin or bus claims, host permissions, and wiring. Mock mode can help verify configuration and workflow bindings. Verify actual reads, wiring, electrical behavior, and driver access on the Pi.

@@ -1,0 +1,24 @@
+# Plugins
+
+A plugin defines a device type, its settings, and what it can do. PinPilot ships hardware and data source plugins and accepts third-party Python packages in the v2 format.
+
+![Plugins catalog showing the Example message package under third-party data sources](../../../public/help-images/plugins.png)
+
+*Open a plugin to inspect its device types and capabilities.*
+
+## Inspect a plugin
+
+Open **Plugins**. Choose a card to inspect the device category, configuration and pin roles, outputs, actions, and events it declares. Configuration can change the capabilities some plugins provide. Create the corresponding device on [Hardware](hardware.md) or [Data sources](sources.md).
+
+## Install or replace a package
+
+1. Obtain a trusted `.pinpilot.zip` package. A plugin runs as the PinPilot service user and can use resources that account can access.
+2. Under **Install a plugin file**, choose the archive and select **Install plugin**. The plugin should appear in the catalog.
+3. Add a device of the new type. Verify its live values or actions before using it in a workflow.
+4. To update an installed package, upload the replacement with the same plugin ID. PinPilot validates the candidate and checks saved device configurations. If opening an instance fails during replacement, PinPilot restores the previous package's instances.
+
+Use [Plugin development](plugin-development.md) to create and validate your first ZIP. When an install fails, check the package errors on this page and [Backend logs](diagnostics.md#read-backend-logs). A missing host driver or permission may need to be fixed outside the app.
+
+## Uninstall a package
+
+Find devices using the package and review automations and recordings that depend on them. Remove the device instances, open the package's details, then choose **Uninstall plugin** and confirm. If the app refuses, check for remaining instances. Built-in plugins are shipped with PinPilot.

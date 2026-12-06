@@ -41,6 +41,9 @@ const appMark = useAppMark()
       <p v-if="error && webSetupEnabled === null" role="alert" class="text-sm text-rose-300">{{ error }}</p>
       <p v-if="webSetupEnabled" class="mb-6 text-sm leading-relaxed text-slate-400">{{ $t('createTheLocalAdministratorAccount') }}</p>
       <form v-if="webSetupEnabled" class="space-y-4" @submit.prevent="submit"><label class="block text-sm text-slate-300">{{ $t('username') }}<input v-model="username" required minlength="3" maxlength="64" autocomplete="username" class="mt-2 block w-full rounded-xl border border-white/10 bg-input px-4 py-3 text-white outline-none focus:border-emerald-300/50"></label><label class="block text-sm text-slate-300">{{ $t('password') }}<input v-model="password" required type="password" minlength="12" maxlength="256" autocomplete="new-password" class="mt-2 block w-full rounded-xl border border-white/10 bg-input px-4 py-3 text-white outline-none focus:border-emerald-300/50"><span class="mt-1 block text-xs text-slate-500">{{ $t('useAtLeast12Characters') }}</span></label><label class="block text-sm text-slate-300">{{ $t('confirmPassword') }}<input v-model="confirm" required type="password" autocomplete="new-password" class="mt-2 block w-full rounded-xl border border-white/10 bg-input px-4 py-3 text-white outline-none focus:border-emerald-300/50"></label><p v-if="error" class="text-sm text-rose-300">{{ error }}</p><button :disabled="busy" class="w-full rounded-xl bg-emerald-300 px-4 py-3 font-semibold text-slate-950 disabled:opacity-50">{{ busy ? $t('creatingAccount') : $t('createAdminAccount') }}</button></form>
+      <NuxtLink to="/help/getting-started" class="mt-5 inline-block text-sm text-emerald-300 underline underline-offset-4">
+        {{ $t('helpGuide.title') }}
+      </NuxtLink>
     </section>
   </main>
 </template>

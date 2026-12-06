@@ -1,4 +1,16 @@
 {
+  "helpGuide": {
+    "title": "Hilfe",
+    "page": "Hilfe zu dieser Seite",
+    "openApp": "PinPilot öffnen",
+    "topics": "Themen",
+    "onPage": "Auf dieser Seite",
+    "search": "Anleitung durchsuchen",
+    "placeholder": "z. B. GPIO",
+    "results": "Suchergebnisse",
+    "matches": "1 Ergebnis | {count} Ergebnisse",
+    "noMatches": "Keine Ergebnisse. Versuche andere Suchbegriffe."
+  },
   "credentials": "Zugangsdaten",
   "noSavedCredentials": "Noch keine Zugangsdaten gespeichert.",
   "savedCredential": "Gespeicherte Zugangsdaten",

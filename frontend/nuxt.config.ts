@@ -1,5 +1,9 @@
-import { readFileSync } from 'node:fs'
+import { readFileSync, readdirSync } from 'node:fs'
 import tailwindcss from '@tailwindcss/vite'
+
+const helpRoutes = readdirSync(new URL('./app/help/en/', import.meta.url))
+  .filter(file => /^[a-z-]+\.md$/.test(file))
+  .map(file => `/help/${file.slice(0, -3)}`)
 
 export default defineNuxtConfig({
   // Nuxt's dev server needs a server entry for its Vite Node runtime. The
@@ -28,7 +32,7 @@ export default defineNuxtConfig({
       '/socket.io': { target: process.env.NUXT_DEV_BACKEND_URL || 'http://localhost:8000', changeOrigin: false, ws: true },
     } },
   },
-  nitro: { prerender: { routes: ['/hardware', '/sources', '/automations', '/plugins', '/settings'] } },
+  nitro: { prerender: { routes: ['/hardware', '/sources', '/automations', '/plugins', '/settings', '/help', ...helpRoutes] } },
   app: {
     head: {
       title: 'PinPilot · Hardware Automation',

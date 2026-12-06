@@ -3,6 +3,8 @@
 Self-hosted hardware automation for Raspberry Pi and Linux. PinPilot runs as a
 FastAPI/Socket.IO service and serves its Nuxt control panel from the same host.
 
+Open **Help** in PinPilot or read the [complete guide](frontend/app/help/en/README.md) for setup, workspace tutorials, and plugin development.
+
 ## Repository layout
 
 - `backend/` contains the FastAPI and Socket.IO service, SQLite schema, workflow

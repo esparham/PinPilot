@@ -1,4 +1,16 @@
 {
+  "helpGuide": {
+    "title": "Help",
+    "page": "Page help",
+    "openApp": "Open PinPilot",
+    "topics": "Guide topics",
+    "onPage": "On this page",
+    "search": "Search the guide",
+    "placeholder": "e.g. record an output",
+    "results": "Search results",
+    "matches": "1 result | {count} results",
+    "noMatches": "No results. Try different search terms."
+  },
   "credentials": "Credentials",
   "noSavedCredentials": "No saved credentials yet.",
   "savedCredential": "Saved credential",
