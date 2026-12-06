@@ -2,7 +2,7 @@ import { io, type Socket } from 'socket.io-client'
 import type { Workflow } from '~/utils/workflow'
 
 export interface Device {
-  id: string; name: string; kind: string; direction?: string; pin: number | null; pins?: number[]
+  id: string; name: string; kind: string; direction?: string; pin: number | null; pins?: number[]; shared_i2c_pins?: number[]
   value: any; ports?: Record<string, any>; mock: boolean; available?: boolean; workflow_only?: boolean
   error?: string; options?: Record<string, any>; field_errors?: Record<string, string>
   state_at?: number
@@ -22,17 +22,32 @@ export interface ActivityEntry {
   message: string; device_id: string | null; device_name: string | null
   detail: Record<string, any>
 }
-export interface PortDefinition { name: string; label: string; type: string; unit?: string }
+export interface PortDefinition {
+  name: string; label: string; type: string; unit?: string; hidden?: boolean; workflow_only?: boolean
+}
 export interface DeviceDefinition {
   kind: string; name: string; direction: string; interface: string; pins: number
   virtual?: boolean; description: string
   protocol?: number; bundled?: boolean; setup_editor?: string; panels?: { setup?: string; live?: string }; preview?: boolean
   events?: Array<{ name: string; label: string; payload?: PortDefinition[] }>
-  actions?: Array<{ name: string; label: string; parameters?: any[]; publish_result?: boolean; dynamic_result?: boolean; edit_source?: boolean }>
+  actions?: Array<{ name: string; label: string; parameters?: any[]; result?: PortDefinition[]; publish_result?: boolean; dynamic_result?: boolean; edit_source?: boolean }>
   outputs?: PortDefinition[]
   options_schema?: any[]
   pin_roles?: string[]; pin_constraints?: Record<string, any>
   poll_interval_ms?: number
+}
+export interface PluginSummary {
+  plugin_id: string
+  name: string
+  version: string
+  builtin: boolean
+  file: string
+  group: 'data_sources' | 'hardware'
+  devices: DeviceDefinition[]
+}
+interface PluginCatalog {
+  plugins: PluginSummary[]
+  errors: { file: string; error: string }[]
 }
 export interface Board {
   model: string; name: string; detected: boolean; detected_model?: string
@@ -63,7 +78,7 @@ type Recording = { device_id: string; port: string }
 
 type PinpilotState = {
   devices: Device[]; workflows: Workflow[]; board: Board | null
-  plugins: any[]; pluginErrors: any[]; activity: ActivityEntry[]; webhookReceipts: WorkflowWebhookReceipt[]
+  plugins: PluginSummary[]; pluginErrors: PluginCatalog['errors']; activity: ActivityEntry[]; webhookReceipts: WorkflowWebhookReceipt[]
   connected: boolean; gpioMode: string; error: string
   authenticated: boolean; setupRequired: boolean
   recordings: Recording[] | null; recordingsError: boolean
@@ -142,14 +157,14 @@ export function usePinpilot() {
         const results = await Promise.allSettled([
           $fetch<Device[]>('/api/devices', { credentials: 'include' }),
           $fetch<Board>('/api/board', { credentials: 'include' }),
-          $fetch<{ plugins: any[]; errors: any[] }>('/api/plugins', { credentials: 'include' }),
+          $fetch<PluginCatalog>('/api/plugins', { credentials: 'include' }),
           $fetch<ActivityEntry[]>('/api/activity?limit=120', { credentials: 'include' }),
           $fetch<Workflow[]>('/api/workflows', { credentials: 'include' }),
           store.refreshRecordings(),
         ])
         const [devices, board, pluginData, activity, workflows] = results.map(
           result => result.status === 'fulfilled' ? result.value : undefined,
-        ) as [Device[] | undefined, Board | undefined, { plugins: any[]; errors: any[] } | undefined, ActivityEntry[] | undefined, Workflow[] | undefined]
+        ) as [Device[] | undefined, Board | undefined, PluginCatalog | undefined, ActivityEntry[] | undefined, Workflow[] | undefined]
         if (workflows) store.workflows = workflows
         if (devices) replaceDevices(devices)
         if (board) { store.board = board; store.gpioMode = board.gpio_mode }
@@ -235,14 +250,6 @@ export function usePinpilot() {
         method: 'POST', body: { options, data }, credentials: 'include',
       })
     },
-    /** Read one live sample from any virtual source plugin (clock, CPU temp, …). */
-    async previewSource(kind: string, options: Record<string, any>) {
-      return await $fetch<{
-        ok: boolean; kind: string
-        ports: Record<string, any>; state: Record<string, any>
-        declared_outputs: PortDefinition[]; poll_interval_ms: number
-      }>('/api/sources/preview', { method: 'POST', body: { kind, options }, credentials: 'include' })
-    },
     async evaluateTransform(code: string, data: any) {
       return await $fetch<{ ok: boolean; ports: Record<string, any>; error: string | null }>(
         '/api/sources/http/transform', { method: 'POST', body: { code, data }, credentials: 'include' },
@@ -253,20 +260,8 @@ export function usePinpilot() {
       await $fetch('/api/plugin-packages', { method: 'POST', body: file, credentials: 'include' })
       await store.load()
     },
-    async installPlugin(filename: string, source: string) {
-      await $fetch('/api/plugins', { method: 'POST', body: { filename, source }, credentials: 'include' })
-      await store.load()
-    },
     async removePlugin(pluginId: string) {
       await $fetch(`/api/plugins/${encodeURIComponent(pluginId)}`, { method: 'DELETE', credentials: 'include' })
-      await store.load()
-    },
-    async updatePluginMetadata(pluginId: string, kind: string, payload: object) {
-      await $fetch(`/api/plugins/${encodeURIComponent(pluginId)}/devices/${encodeURIComponent(kind)}/metadata`, { method: 'PATCH', body: payload, credentials: 'include' })
-      await store.load()
-    },
-    async resetPluginMetadata(pluginId: string, kind: string) {
-      await $fetch(`/api/plugins/${encodeURIComponent(pluginId)}/devices/${encodeURIComponent(kind)}/metadata`, { method: 'DELETE', credentials: 'include' })
       await store.load()
     },
   }
@@ -307,6 +302,10 @@ export function deviceNameTaken(devices: Device[], name: string, editingId?: str
 
 export function isSource(device: Device): boolean {
   return device.direction === 'source'
+}
+
+export function usesPin(device: Device, bcm: number): boolean {
+  return (device.pins || [device.pin]).includes(bcm) || Boolean(device.shared_i2c_pins?.includes(bcm))
 }
 
 export function usesDataSourcesPage(component: Device | DeviceDefinition, board: Board | null = null): boolean {

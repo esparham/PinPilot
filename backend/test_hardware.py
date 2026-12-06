@@ -12,31 +12,11 @@ from gpiozero import Device
 from gpiozero.pins.mock import MockFactory, MockPWMPin
 from gpiozero.pins.native import NativeFactory
 from backend.board import board_info, validate_pin_use
-from backend.hardware import HardwareManager, extract_published_ports
+from backend.hardware import HardwareManager
 from backend.plugins import device_catalog
 from backend.plugins.base import FieldType, PinRole, option, output
 from backend.plugins.data_sources.http_json.plugin import HttpJsonSource
 from backend.plugins.gpiozero_factory import LGPIOLightSensor, create_driver
-
-
-class PublishedPortsTests(unittest.TestCase):
-    def test_declared_status_outputs_survive_nested_ports(self) -> None:
-        state = {
-            "status_code": 200,
-            "ok": True,
-            "error": None,
-            "ports": {"temperature": 21.5},
-        }
-
-        self.assertEqual(
-            extract_published_ports("http_json_source", state),
-            {
-                "status_code": 200,
-                "ok": True,
-                "error": None,
-                "temperature": 21.5,
-            },
-        )
 
 
 class PluginDeclarationTests(unittest.TestCase):
@@ -159,6 +139,14 @@ class PinAllocationTests(unittest.TestCase):
                         self.assertEqual(pin.state, not active_high)
                     self.assertEqual(pin.function, "input")
                     self.assertEqual(pin.state, 1)
+
+
+class RotaryEncoderTests(unittest.TestCase):
+    def test_driver_applies_debounce_to_both_pins(self) -> None:
+        with patch.object(Device, "pin_factory", MockFactory()):
+            with create_driver("rotary_encoder", [17, 18], {"bounce_time": 0.02}, None) as encoder:
+                self.assertEqual(encoder.a.pin.bounce, 0.02)
+                self.assertEqual(encoder.b.pin.bounce, 0.02)
 
 
 class MotionSensorTests(unittest.TestCase):

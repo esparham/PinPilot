@@ -87,7 +87,7 @@ class BundledPackage(Package):
         return DevicePlugin(self.id, self.name, self.version, tuple(self.contract(kind) for kind in self.devices))
 
     def resolve(self, kind, raw, worker=None):
-        from backend.plugins.manifest import coerce_options
+        from backend.plugins.options import coerce_options
 
         definition = self.contract(kind)
         options = coerce_options(list(self.definitions[kind].options_schema), raw)

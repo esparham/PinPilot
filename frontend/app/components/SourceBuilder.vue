@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import { deviceNameTaken, usePinpilot, type FieldMapping, type PreviewResult } from '~/composables/usePinpilot'
-import type { SchemaOption } from '~/components/OptionFields.vue'
 
 const { t } = useI18n()
 
@@ -31,12 +30,11 @@ const store = usePinpilot()
 const { ask } = useAppConfirm()
 
 const validPanel = ref(true)
-const isV2 = computed(() => props.definition?.protocol === 2)
 const workflowOnly = computed(() => props.workflowSource || props.device?.workflow_only)
 const isHttp = computed(() => props.definition?.setup_editor === 'http')
 const isAi = computed(() => props.kind === 'ai_source')
-const schema = computed<SchemaOption[]>(() => (props.definition?.options_schema || []) as SchemaOption[])
-const hasScriptEditor = computed(() => schema.value.some(option => option.editor === 'javascript'))
+const schema = computed(() => props.definition?.options_schema || [])
+const hasScriptEditor = computed(() => schema.value.some((option: { editor?: string }) => option.editor === 'javascript'))
 const runtimeStatus = ref<Record<string, string>>({})
 onMounted(async () => {
   if (!hasScriptEditor.value) return
@@ -58,7 +56,7 @@ const options = ref<Record<string, any>>({ ...defaultsFromSchema(),
 const fields = ref<FieldMapping[]>(normaliseFields(props.device?.options?.fields))
 
 const preview = ref<PreviewResult | null>(null)
-const genericPreview = ref<{ ports: Record<string, any>; state: Record<string, any> } | null>(null)
+const genericPreview = ref<Record<string, any> | null>(null)
 const previewError = ref('')
 const previewLoading = ref(false)
 const configurationForm = ref<HTMLFormElement | null>(null)
@@ -67,16 +65,9 @@ const dirty = ref(false)
 const initialSnapshot = ref('')
 
 function defaultsFromSchema(): Record<string, any> {
-  const out: Record<string, any> = {}
-  for (const option of (props.definition?.options_schema || []) as SchemaOption[]) {
-    if (option.default !== undefined) out[option.name] = option.default
-    else if (props.definition?.protocol === 2) continue
-    else if (option.type === 'boolean') out[option.name] = false
-    else if (option.type === 'integer' || option.type === 'number') out[option.name] = option.min ?? 0
-    else if (option.type === 'json') out[option.name] = []
-    else out[option.name] = ''
-  }
-  return out
+  const options = props.definition?.options_schema || []
+  return Object.fromEntries(options.filter((option: { default?: unknown }) => option.default !== undefined)
+    .map((option: { name: string; default: unknown }) => [option.name, option.default]))
 }
 
 function setHttpCredential(id: string | undefined) {
@@ -122,7 +113,7 @@ const publishedPorts = computed(() => ({ ...livePorts.value, ...transformPorts.v
 const publishedCount = computed(() => Object.keys(publishedPorts.value).length)
 
 /** Ports the non-HTTP preview actually returned. */
-const genericPorts = computed(() => genericPreview.value?.ports || {})
+const genericPorts = computed(() => genericPreview.value || {})
 
 const canTest = computed(() => (isHttp.value ? Boolean(options.value.url?.trim()) : true))
 const hasRequestUrl = computed(() => canTest.value || (workflowOnly.value && options.value.interval_seconds === 0))
@@ -327,15 +318,13 @@ async function testSource() {
   previewError.value = ''
   if (hasScriptEditor.value) genericPreview.value = null
   try {
-    const result = isV2.value
-      ? { ports: (await $fetch<{ preview: Record<string, any> }>('/api/plugin-packages/preview/' + props.kind, {
-          method: 'POST', body: { options: options.value, instance_id: props.device?.id, input: scriptInput?.value },
-        })).preview }
-      : await store.previewSource(props.kind, options.value)
+    const result = await $fetch<{ preview: Record<string, any> }>('/api/plugin-packages/preview/' + props.kind, {
+      method: 'POST', body: { options: options.value, instance_id: props.device?.id, input: scriptInput?.value },
+    })
     if (scriptInput !== props.scriptPreviewInput) return
-    genericPreview.value = { ports: result.ports || {}, state: result.state || {} }
+    genericPreview.value = result.preview || {}
     if (!hasScriptEditor.value) {
-      const count = Object.keys(result.ports || {}).length
+      const count = Object.keys(genericPreview.value).length
       message.value = t('portsRead', { source: props.kindName }, count)
       messageLevel.value = 'ok'
     }
@@ -360,21 +349,11 @@ async function save() {
   if (!canSave.value || !await validateConfiguration()) return
   busy.value = true
   try {
-    const cleaned: Record<string, any> = { ...options.value }
-    // PluginFields already emits parsed JSON. Legacy controls emit JSON text.
-    if (!isV2.value) {
-      for (const option of schema.value) {
-        if (option.type === 'json' && typeof cleaned[option.name] === 'string') {
-          try { cleaned[option.name] = JSON.parse(cleaned[option.name] || '[]') }
-          catch { throw new Error(t('valueMustContainValidJson', [option.label || option.name])) }
-        }
-      }
-    }
     const payload = {
       name: name.value.trim(),
       kind: props.kind,
       workflow_only: props.workflowSource,
-      options: isHttp.value ? { ...cleaned, fields: fields.value } : cleaned,
+      options: isHttp.value ? { ...options.value, fields: fields.value } : options.value,
     }
     let deviceId: string
     if (props.device) {
@@ -670,15 +649,14 @@ function portType(name: string, value: any): string {
                 <p v-if="!hasScriptEditor" class="mb-3 text-[10px] font-semibold uppercase tracking-wider text-slate-500">{{ $t('configuration') }}</p>
                 <PluginPanel v-if="definition?.panels?.setup" :key="kind + (device?.id || '')" :url="definition.panels.setup"
                   :kind="kind" mode="setup" :device="device" :options="options" @draft="options = $event" @valid="validPanel = $event" />
-                <PluginFields v-else-if="isV2" v-model="options" :schema="schema" :editor-rows="hasScriptEditor ? 20 : undefined" />
-                <OptionFields v-else v-model="options" :schema="schema" />
+                <PluginFields v-else v-model="options" :schema="schema" :editor-rows="hasScriptEditor ? 20 : undefined" />
                 <p v-if="hasScriptEditor && runtimeStatus[options.runtime]" class="text-xs text-slate-400">
                   {{ $t('runtimeStatus.' + runtimeStatus[options.runtime]) }}
                   <NuxtLink to="/diagnostics" class="ml-2 underline">{{ $t('diagnostics') }}</NuxtLink>
                 </p>
               </form>
 
-              <div v-if="!hasScriptEditor && !(isAi && inWorkflow) && !definition?.panels?.setup && (!isV2 || definition?.preview)" class="flex flex-wrap items-center gap-3">
+              <div v-if="!hasScriptEditor && !(isAi && inWorkflow) && !definition?.panels?.setup && definition?.preview" class="flex flex-wrap items-center gap-3">
                 <button class="rounded-xl border border-white/10 px-4 py-2.5 text-xs font-semibold text-slate-200 hover:border-emerald-300/30 hover:text-emerald-200 disabled:opacity-40" :disabled="previewLoading" @click="testSource">
                   {{ previewLoading ? $t('reading') : $t(isAi ? 'runPreview' : 'readASample') }}
                 </button>

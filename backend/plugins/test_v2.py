@@ -90,6 +90,19 @@ class PluginV2Tests(unittest.TestCase):
             time.sleep(.025)
         self.fail("Automation did not reach the expected state")
 
+    def test_single_file_plugins_are_ignored(self):
+        plugin_dir = self.folder / "plugins"
+        plugin_dir.mkdir()
+        (plugin_dir / "plugin_retired.py").write_text("raise RuntimeError('retired plugin was loaded')")
+        (plugin_dir / "retired.json").write_text("invalid json")
+
+        main.refresh_plugins()
+        catalog = self.request("GET", "plugins")
+        self.assertTrue(catalog["plugins"])
+        self.assertEqual(catalog["errors"], [])
+        response = self.client.post("/api/plugins", json={"filename": "retired.py", "source": "pass"})
+        self.assertEqual(response.status_code, 405)
+
     def test_clock_and_temperature_can_be_read_by_workflow_steps(self):
         temperature_file = self.folder / "temperature"
         temperature_file.write_text("42750\n")
@@ -420,7 +433,10 @@ def open_device(kind, options, context):
     def test_original_builtins_use_v2_workers(self):
         from backend.plugins import plugin_summaries
 
-        builtins = [device for plugin in plugin_summaries() if plugin["builtin"] for device in plugin["devices"]]
+        plugins = plugin_summaries()
+        logger_plugin = next(plugin for plugin in plugins if plugin["plugin_id"] == "pinpilot-file-logger")
+        self.assertEqual(logger_plugin["group"], "data_sources")
+        builtins = [device for plugin in plugins if plugin["builtin"] for device in plugin["devices"]]
         self.assertGreaterEqual(len(builtins), 25)
         self.assertTrue(all(device["protocol"] == 2 for device in builtins))
         button = self.device("button", pins=[17])
@@ -433,6 +449,7 @@ def open_device(kind, options, context):
 
         bus = self.device("i2c_custom", pins=[2, 3], options={"address": 32})
         second = self.device("i2c_custom", name="Second I2C device", pins=[2, 3], options={"address": 33})
+        self.assertEqual(main.manager.describe(bus)["shared_i2c_pins"], [2, 3])
         self.request("POST", f"devices/{bus}/transaction", json={"operation": "write", "register": 1, "value": 42})
         self.assertEqual(self.action(bus, "read_register", register=1)["action_result"], {"data": [42]})
         self.assertEqual(self.action(second, "read_register", register=1)["action_result"], {"data": [0]})

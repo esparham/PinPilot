@@ -52,7 +52,7 @@ class PinRole(str, Enum):
 
 
 class FieldType(str, Enum):
-    """Field type names used by Python plugins and JSON manifests."""
+    """Field type names used by plugin declarations."""
 
     BOOLEAN = "boolean"
     INTEGER = "integer"

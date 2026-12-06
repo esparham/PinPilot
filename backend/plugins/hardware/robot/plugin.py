@@ -16,12 +16,7 @@ PLUGIN = DevicePlugin(
         description='Two H-bridge motor channels.',
         pin_roles=(PinRole.DIGITAL, PinRole.DIGITAL, PinRole.DIGITAL, PinRole.DIGITAL),
         options_schema=(
-            {
-                'default': True,
-                'label': 'PWM speed control',
-                'name': 'pwm',
-                'type': FieldType.BOOLEAN
-            },
+            option('pwm', 'PWM speed control', FieldType.BOOLEAN, True),
         ), pin_constraints={},
         actions=(action(ids.FORWARD, 'Forward'), action(ids.BACKWARD, 'Backward'), action(ids.LEFT, 'Left'), action(ids.RIGHT, 'Right'), action(ids.STOP, 'Stop'),),
         factory=factory_for('robot'),

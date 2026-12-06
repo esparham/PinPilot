@@ -18,6 +18,7 @@ PLUGIN = DevicePlugin(
         options_schema=(
             option('threshold', 'Light threshold', FieldType.NUMBER, 0.1, min=0, max=1),
             option('charge_time_limit', 'Charge time limit (seconds)', FieldType.NUMBER, DEFAULT_LIGHT_CHARGE_TIME, min=0.001),
+            option('queue_len', 'Samples to average', FieldType.INTEGER, 5, min=1),
         ),
         pin_constraints={},
         events=(event(ids.DARK, 'Dark'), event(ids.LIGHT, 'Light'),),

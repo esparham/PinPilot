@@ -16,12 +16,7 @@ PLUGIN = DevicePlugin(
         description='GPIO Zero LEDBoard with PWM brightness support.',
         pin_roles=(PinRole.DIGITAL, PinRole.DIGITAL, PinRole.DIGITAL, PinRole.DIGITAL, PinRole.DIGITAL),
         options_schema=(
-            {
-                'default': True,
-                'label': 'PWM brightness',
-                'name': 'pwm',
-                'type': FieldType.BOOLEAN
-            },
+            option('pwm', 'PWM brightness', FieldType.BOOLEAN, True),
         ),
         pin_constraints={},
         actions=(action(ids.ON, 'Turn on'), action(ids.OFF, 'Turn off'), action(ids.TOGGLE, 'Toggle'),),

@@ -31,11 +31,11 @@ from backend.activity import activity
 from backend.board import BOARD_MODELS, board_info
 from backend.db import connect, device_name_keys, initialize_database
 from backend.diagnostics import DiagnosticHandler, router as diagnostics_router, scrub
-from backend.hardware import HardwareManager, extract_published_ports
-from backend.plugins import configured_outputs, device_catalog, get_device_definition, install_plugin_file, plugin_errors, plugin_summaries, remove_plugin_file, reset_device_metadata, update_device_metadata
+from backend.hardware import HardwareManager
+from backend.plugins import configured_outputs, device_catalog, get_device_definition, plugin_errors, plugin_summaries
 from backend.plugins import check_package, package_directory, refresh_plugins
 from backend.plugins import v2
-from backend.plugins.base import VALUE_CHANGED, DeviceDirection
+from backend.plugins.base import VALUE_CHANGED
 from backend.plugins.response_map import MappingError, build_ports, run_js_transform
 from backend.plugins.sdk import PUBLISHED_READING, script_output
 from backend.workflows import MAX_BYTES, WEBHOOK_SEND, WEBHOOK_TRIGGER, Workflows, recorded, redact as redact_workflow_data
@@ -108,25 +108,6 @@ def device_listing() -> list[dict[str, Any]]:
 async def device_mutation():
     async with package_lock:
         yield
-
-
-def require_options(kind: str, options: dict[str, Any]) -> None:
-    """Reject a save that leaves a declared ``required`` option empty.
-
-    ``required`` was declared in the schema but never enforced, so a plugin could
-    be saved with the one input it needs left blank and only fail later, at
-    runtime, with no pointer back to the form.
-    """
-    definition = get_device_definition(kind)
-    if definition.protocol == 2:
-        return
-    for field in definition.options_schema:
-        if not field.get("required"):
-            continue
-        value = options.get(field.get("name"))
-        empty = value is None or (isinstance(value, str) and not value.strip()) or value == []
-        if empty:
-            raise ValueError(f"{field.get('label') or field.get('name')} is required")
 
 
 def button_callback(device_id: str, event: str):
@@ -346,7 +327,7 @@ async def project_preview(payload: ImportRequest):
 @api.post("/api/project/import", dependencies=[Depends(require_user), Depends(device_mutation)])
 async def project_import(payload: ImportRequest):
     try:
-        return await asyncio.to_thread(import_project, payload, manager, workflows, require_options, button_callback)
+        return await asyncio.to_thread(import_project, payload, manager, workflows, button_callback)
     except (ValueError, OSError, ImportError, RuntimeError, KeyError, TypeError) as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
 
@@ -389,13 +370,6 @@ class HttpResolvePayload(BaseModel):
     data: Any = None
 
 
-class SourcePreviewPayload(BaseModel):
-    """Read one live sample from any virtual source plugin."""
-
-    kind: str
-    options: dict[str, Any] = Field(default_factory=dict)
-
-
 class HttpTransformPayload(BaseModel):
     """Evaluate a custom JS transform against a response the user already fetched."""
 
@@ -421,49 +395,6 @@ class BusTransaction(BaseModel):
     register_address: int = Field(alias="register", ge=0, le=255)
     value: int | None = Field(default=None, ge=0, le=255)
     length: int = Field(default=1, ge=1, le=32)
-
-
-class PluginInstallPayload(BaseModel):
-    filename: str = Field(min_length=1, max_length=128, pattern="^[a-zA-Z0-9_. -]+\\.(py|json)$")
-    source: str = Field(min_length=1)
-
-
-class PluginMetadataPayload(BaseModel):
-    options_schema: list[dict[str, Any]]
-    pin_constraints: dict[str, Any]
-    events: list[dict[str, Any]] | None = None
-    actions: list[dict[str, Any]] | None = None
-    outputs: list[dict[str, Any]] | None = None
-    poll_interval_ms: int | None = Field(default=None, ge=100, le=3_600_000)
-
-
-def resolve_action_parameters(action_spec: dict[str, Any], supplied: dict[str, Any]) -> dict[str, Any]:
-    declared = action_spec.get("parameters", [])
-    allowed = {field.get("name") for field in declared}
-    if set(supplied) - allowed:
-        raise ValueError("Action includes an undeclared parameter")
-    values: dict[str, Any] = {}
-    for field in declared:
-        name, kind = field.get("name"), field.get("type", "text")
-        if name in supplied:
-            value = supplied[name]
-        elif "default" in field:
-            value = field["default"]
-        else:
-            raise ValueError(f"Action parameter '{name}' is required")
-        if kind == "boolean" and not isinstance(value, bool):
-            raise ValueError(f"Action parameter '{name}' must be a boolean")
-        if kind == "text" and not isinstance(value, str):
-            raise ValueError(f"Action parameter '{name}' must be text")
-        if kind == "integer" and (not isinstance(value, int) or isinstance(value, bool)):
-            raise ValueError(f"Action parameter '{name}' must be an integer")
-        if kind == "number" and (not isinstance(value, (int, float)) or isinstance(value, bool)):
-            raise ValueError(f"Action parameter '{name}' must be a number")
-        if kind in {"integer", "number"}:
-            if "min" in field and value < field["min"] or "max" in field and value > field["max"]:
-                raise ValueError(f"Action parameter '{name}' is outside its allowed range")
-        values[name] = value
-    return values
 
 
 @api.get("/api/health")
@@ -534,17 +465,6 @@ async def get_board() -> dict[str, Any]:
 @api.get("/api/plugins", dependencies=[Depends(require_user)])
 async def list_plugins() -> dict[str, Any]:
     return {"plugins": plugin_summaries(), "errors": plugin_errors()}
-
-
-@api.post("/api/plugins", status_code=201, dependencies=[Depends(require_user)])
-async def install_plugin(payload: PluginInstallPayload) -> dict[str, Any]:
-    try:
-        plugins = install_plugin_file(payload.filename, payload.source)
-    except FileExistsError as exc:
-        raise HTTPException(status_code=409, detail=str(exc)) from exc
-    except Exception as exc:
-        raise HTTPException(status_code=422, detail=f"Plugin could not be installed: {exc}") from exc
-    return {"plugins": plugins, "errors": plugin_errors()}
 
 
 @api.post("/api/plugin-packages", status_code=201, dependencies=[Depends(require_user)])
@@ -656,41 +576,15 @@ async def uninstall_plugin(plugin_id: str) -> dict[str, str]:
             count = db.execute(f"SELECT COUNT(*) FROM devices WHERE kind IN ({placeholders})", kinds).fetchone()[0]
         if count:
             raise HTTPException(status_code=409, detail="Remove configured devices from this plugin before uninstalling it")
-    if plugin_id in v2.PACKAGES:
-        package = v2.PACKAGES[plugin_id]
-        (package_directory() / f"{plugin_id}.active").unlink(missing_ok=True)
-        v2.PACKAGES.pop(plugin_id)
-        for kind in package.devices:
-            v2.KINDS.pop(kind, None)
-        refresh_plugins()
-        await asyncio.to_thread(package.close)
-        await asyncio.to_thread(v2.shutil.rmtree, package.root, ignore_errors=True)
-        return {"removed": plugin_id}
-    try:
-        return remove_plugin_file(plugin_id)
-    except KeyError as exc:
-        raise HTTPException(status_code=404, detail=str(exc)) from exc
-    except PermissionError as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from exc
-
-
-@api.patch("/api/plugins/{plugin_id}/devices/{kind}/metadata", dependencies=[Depends(require_user)])
-async def edit_plugin_device_metadata(plugin_id: str, kind: str, payload: PluginMetadataPayload) -> dict[str, Any]:
-    try:
-        return update_device_metadata(plugin_id, kind, payload.options_schema, payload.pin_constraints,
-                                      payload.events, payload.actions, payload.outputs, payload.poll_interval_ms)
-    except KeyError as exc:
-        raise HTTPException(status_code=404, detail=str(exc)) from exc
-    except ValueError as exc:
-        raise HTTPException(status_code=422, detail=str(exc)) from exc
-
-
-@api.delete("/api/plugins/{plugin_id}/devices/{kind}/metadata", dependencies=[Depends(require_user)])
-async def reset_plugin_device_metadata(plugin_id: str, kind: str) -> dict[str, Any]:
-    try:
-        return reset_device_metadata(plugin_id, kind)
-    except KeyError as exc:
-        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    package = v2.PACKAGES[plugin_id]
+    (package_directory() / f"{plugin_id}.active").unlink(missing_ok=True)
+    v2.PACKAGES.pop(plugin_id)
+    for kind in package.devices:
+        v2.KINDS.pop(kind, None)
+    refresh_plugins()
+    await asyncio.to_thread(package.close)
+    await asyncio.to_thread(v2.shutil.rmtree, package.root, ignore_errors=True)
+    return {"removed": plugin_id}
 
 
 @api.put("/api/board", dependencies=[Depends(require_user)])
@@ -749,67 +643,6 @@ async def resolve_http_fields(payload: HttpResolvePayload) -> dict[str, Any]:
     return {"ports": ports, "field_errors": field_errors}
 
 
-@api.post("/api/sources/preview", dependencies=[Depends(require_user)])
-async def preview_source(payload: SourcePreviewPayload) -> dict[str, Any]:
-    """Read one live sample from any virtual source plugin, before it is saved.
-
-    Sources are plugins, not just HTTP: a clock, a CPU sensor or a third-party
-    plugin all expose a ``pinpilot_state()``. The builder uses this to show what
-    a source will actually publish while the user is still configuring it, so
-    every source type gets the same live preview instead of only HTTP.
-    """
-    try:
-        definition = get_device_definition(payload.kind)
-    except ValueError as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from exc
-    if definition.direction != DeviceDirection.SOURCE:
-        raise HTTPException(status_code=400, detail=f"{definition.name} is not a data source")
-    if definition.pins:
-        raise HTTPException(status_code=400, detail=f"{definition.name} needs GPIO pins and cannot be previewed without hardware")
-    package = v2.KINDS.get(payload.kind)
-    if package and definition.bundled:
-        try:
-            result = await asyncio.to_thread(package.preview, payload.kind, payload.options)
-        except (ValueError, RuntimeError) as exc:
-            raise HTTPException(status_code=422, detail=str(exc)) from exc
-        state = result["preview"]
-        return {"ok": True, "kind": payload.kind, "ports": state.get("ports", state), "state": state,
-                "declared_outputs": result["definition"]["outputs"], "poll_interval_ms": definition.poll_interval_ms}
-    if definition.factory is None:
-        raise HTTPException(status_code=400, detail=f"{definition.name} cannot be previewed")
-
-    def read_once() -> dict[str, Any]:
-        instance = definition.factory(pins=[], options=payload.options, on_event=None)
-        try:
-            reader = getattr(instance, "pinpilot_state", None)
-            if not callable(reader):
-                raise ValueError(f"{definition.name} does not publish any state")
-            return reader()
-        finally:
-            close = getattr(instance, "close", None)
-            if callable(close):
-                close()
-
-    try:
-        state = await asyncio.to_thread(read_once)
-    except Exception as exc:  # noqa: BLE001 - surfaced to the builder as a message
-        raise HTTPException(status_code=422, detail=f"Could not read this source: {exc}") from exc
-
-    if not isinstance(state, dict):
-        state = {"value": state}
-
-    ports = extract_published_ports(payload.kind, state)
-
-    return {
-        "ok": True,
-        "kind": payload.kind,
-        "ports": ports,
-        "state": state,
-        "declared_outputs": list(definition.outputs),
-        "poll_interval_ms": definition.poll_interval_ms,
-    }
-
-
 @api.post("/api/sources/http/transform", dependencies=[Depends(require_user)])
 async def evaluate_http_transform(payload: HttpTransformPayload) -> dict[str, Any]:
     """Evaluate a custom JS transform against a sample so the editor can show output live."""
@@ -850,7 +683,6 @@ async def create_device(payload: DeviceCreate) -> dict[str, Any]:
     if pins: config["pin"] = pins[0]
     cb = lambda event: button_callback(device_id, event)
     try:
-        require_options(payload.kind, config["options"])
         state = await asyncio.to_thread(manager.add_device, device_id, payload.kind, config, cb)
         with connect() as db:
             db.execute("INSERT INTO devices(id,name,kind,config_json,state_json) VALUES(?,?,?,?,?)", (device_id, name, payload.kind, json.dumps(config), json.dumps(state)))
@@ -893,7 +725,6 @@ async def update_device(device_id: str, payload: DeviceCreate) -> dict[str, Any]
     if package and row["kind"] == payload.kind:
         config["options"] = v2.merge_options(package.public_schema(payload.kind), old_config.get("options", {}), config["options"])
     try:
-        require_options(payload.kind, config["options"])
         if package:
             await asyncio.to_thread(package.resolve, payload.kind, config["options"])
     except (ValueError, RuntimeError, TypeError, KeyError) as exc:
@@ -963,8 +794,6 @@ async def run_device_action(device_id, action, parameters, chain=None, path=(), 
     action_spec = next((item for item in definition.actions if item.get("name") == action), None)
     if action_spec is None:
         raise ValueError(f"Action '{action}' is not declared for {definition.name}")
-    if definition.protocol != 2:
-        parameters = resolve_action_parameters(action_spec, parameters)
     if action_spec.get("publish_result"):
         parameters = redact_workflow_data(parameters)
     async with action_slot(device_id):

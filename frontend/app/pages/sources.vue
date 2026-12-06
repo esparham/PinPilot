@@ -164,7 +164,7 @@ function workflowsUsing(deviceId: string) {
             </div>
           </div>
 
-          <PluginControls v-if="device.definition?.protocol === 2 && (device.definition.actions?.length || device.definition.panels?.live || device.sensor_error)"
+          <PluginControls v-if="device.definition && (device.definition.actions?.length || device.definition.panels?.live || device.sensor_error)"
             :device="device" compact />
 
           <details v-if="livePorts(device).length" class="mt-3 rounded-lg border border-white/[.08] p-3">
