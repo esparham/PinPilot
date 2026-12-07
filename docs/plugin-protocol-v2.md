@@ -27,9 +27,11 @@ PinPilot installs third-party plugins as v2 ZIP packages. Devices using retired 
 | --- | --- |
 | `protocol` | Integer `2` |
 | `plugin_id`, `name`, `version` | Stable identity, display name, package version |
+| `author`, `author_url`, `repository_url` | Optional author credit, author page, and project repository. The URLs use HTTPS. Plugin Details displays these values as supplied by the package. |
 | `entry` | Relative path to a Python module |
 | `devices` | Device declarations |
 | Device `kind`, `name`, `category` | Stable lowercase identifier, label, and `hardware` or `source` |
+| Device `runtime_kind` | Optional name passed to the Python `open_device`, `resolve`, and `preview` hooks. Defaults to `kind`. The plugin editor uses it when giving a copied device a new catalog kind. |
 | `direction` | For a hardware device, one of `input`, `output`, `sensor`, `bus`, `source`, or `bidirectional`. Defaults to `bidirectional`. A source category always uses `source`. |
 | `interface` | Optional string such as `gpio`, `pwm_gpio`, `i2c`, `spi`, or `virtual`. Defaults to `gpio` for devices with pin roles and `virtual` otherwise. Custom labels are also accepted. |
 | `pin_roles` | Ordered roles for GPIO selected by the user |
@@ -63,6 +65,8 @@ Hardware claims use `{"type":"gpio","pin":17}` for an exclusive BCM line, `{"typ
 ## Panel messages
 
 Serve panel files from `web/`. PinPilot mounts them in a sandboxed iframe with an opaque origin. Use `parent.postMessage({protocol: 2, type, ...message}, '*')` and accept replies only from `parent`. PinPilot verifies the sending frame and scopes requests to its current device.
+
+Load package styles and classic scripts using relative URLs within `web/`. For a live panel action, PinPilot calls `invoke(action, parameters)` on the Python device instance and sends its result back to the panel with the request ID.
 
 | Direction | Message |
 | --- | --- |

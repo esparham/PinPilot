@@ -58,7 +58,7 @@
   --column-ink: #4b5563;
   --syntax-string: #86efac;
   --syntax-number: #93c5fd;
-  --syntax-comment: #52606f;
+  --syntax-comment: #9aaabd;
 }
 
 :root[data-theme="daylight"] {

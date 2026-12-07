@@ -20,7 +20,7 @@ from fastapi import Cookie, Depends, FastAPI, Header, HTTPException, Request, Re
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, ValidationError
 
 from backend.auth import (
     COOKIE_NAME, MAX_PASSWORD_LENGTH, MIN_PASSWORD_LENGTH, SESSION_SECONDS, USERNAME_PATTERN,
@@ -35,6 +35,7 @@ from backend.hardware import HardwareManager
 from backend.plugins import configured_outputs, device_catalog, get_device_definition, plugin_errors, plugin_summaries
 from backend.plugins import check_package, package_directory, refresh_plugins
 from backend.plugins import v2
+from backend.plugins import development
 from backend.plugins.base import VALUE_CHANGED
 from backend.plugins.response_map import MappingError, build_ports, run_js_transform
 from backend.plugins.sdk import PUBLISHED_READING, script_output
@@ -57,6 +58,7 @@ sio = socketio.AsyncServer(async_mode="asgi", cors_allowed_origins=configured_or
 login_attempts: dict[str, list[float]] = {}
 restore_errors: dict[str, str] = {}
 package_lock = asyncio.Lock()
+plugin_test_lock = asyncio.Lock()
 action_queues: dict[str, asyncio.Lock] = {}
 action_counts: dict[str, int] = {}
 pending_events = 0
@@ -465,6 +467,45 @@ async def get_board() -> dict[str, Any]:
 @api.get("/api/plugins", dependencies=[Depends(require_user)])
 async def list_plugins() -> dict[str, Any]:
     return {"plugins": plugin_summaries(), "errors": plugin_errors()}
+
+
+@api.post("/api/plugins/{plugin_id}/copy", dependencies=[Depends(require_user)])
+async def copy_plugin(plugin_id: str):
+    async with package_lock:
+        package = v2.PACKAGES.get(plugin_id)
+        if package is None:
+            raise HTTPException(status_code=404, detail="Plugin source is unavailable")
+        try:
+            return await asyncio.to_thread(development.copy_package, package)
+        except (ValueError, KeyError, TypeError, OSError) as exc:
+            raise HTTPException(status_code=422, detail=development.issue(exc)["message"]) from exc
+
+
+@api.post("/api/plugin-development/{operation}", dependencies=[Depends(require_user)])
+async def develop_plugin(operation: str, request: Request):
+    if operation not in {"validate", "export", "test"}:
+        raise HTTPException(status_code=404, detail="Unknown plugin development operation")
+    body = bytearray()
+    async for chunk in request.stream():
+        if len(body) + len(chunk) > development.DRAFT_LIMIT:
+            raise HTTPException(status_code=413, detail="Plugin draft exceeds 1 MB")
+        body.extend(chunk)
+    try:
+        if operation == "test":
+            payload = development.DraftTest.model_validate_json(body)
+            if plugin_test_lock.locked():
+                raise HTTPException(status_code=409, detail="Another plugin draft test is running")
+            async with plugin_test_lock:
+                return await asyncio.to_thread(development.run_test, payload, manager.board)
+        payload = development.DraftFiles.model_validate_json(body)
+        result = await asyncio.to_thread(development.validate, payload.files, export=operation == "export")
+        if isinstance(result, bytes):
+            return Response(result, media_type="application/zip")
+        return result
+    except ValidationError as exc:
+        raise HTTPException(status_code=422, detail="Invalid plugin draft request") from exc
+    except (SyntaxError, ValueError, TypeError, KeyError, OSError, RuntimeError, zipfile.BadZipFile) as exc:
+        raise HTTPException(status_code=422, detail=development.issue(exc)) from exc
 
 
 @api.post("/api/plugin-packages", status_code=201, dependencies=[Depends(require_user)])

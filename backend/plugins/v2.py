@@ -19,6 +19,7 @@ import threading
 import time
 from concurrent.futures import ThreadPoolExecutor, TimeoutError as FutureTimeout
 from uuid import uuid4
+from urllib.parse import urlsplit
 import zipfile
 
 from backend.plugins.base import VALUE_CHANGED, DeviceDefinition, DeviceDirection, DeviceInterface, DevicePlugin, FieldSpec, FieldType, FieldValueSpec
@@ -172,6 +173,28 @@ def _path(root, name):
     return root.joinpath(*path.parts)
 
 
+def attribution(metadata, *, strict=False):
+    result = {}
+    for key in ("author", "author_url", "repository_url"):
+        if key not in metadata or metadata[key] == "":
+            continue
+        value = metadata[key]
+        valid = isinstance(value, str) and 0 < len(value.strip()) <= (120 if key == "author" else 2048)
+        if valid and key.endswith("_url"):
+            try:
+                url = urlsplit(value)
+                valid = url.scheme == "https" and bool(url.hostname) and url.username is None and not any(
+                    character.isspace() or character == "\\" for character in value
+                )
+            except ValueError:
+                valid = False
+        if valid:
+            result[key] = value.strip()
+        elif strict:
+            raise ValueError(f"{key} must be " + ("an HTTPS URL" if key.endswith("_url") else "a name up to 120 characters"))
+    return result
+
+
 class Package:
     def __init__(self, root):
         self.root = root
@@ -190,6 +213,9 @@ class Package:
             kind = spec["kind"]
             if not FIELD.fullmatch(kind) or kind.lower() != kind or kind in self.devices:
                 raise ValueError(f"Invalid or duplicate device kind: {kind}")
+            runtime_kind = spec.get("runtime_kind", kind)
+            if not isinstance(runtime_kind, str) or not FIELD.fullmatch(runtime_kind):
+                raise ValueError(f"Invalid runtime kind for {kind}")
             if spec["category"] not in {"hardware", "source"}:
                 raise ValueError("Category must be hardware or source")
             _field_specs(spec.get("options", []))
@@ -284,9 +310,14 @@ class Package:
 
 
 class Worker:
-    def __init__(self, root, module=None, *, gpio=False):
+    def __init__(self, root, module=None, *, gpio=False, draft=False):
         interpreter = root / ".venv" / "bin" / "python"
         env = {**os.environ, "PYTHONUNBUFFERED": "1", "PINPILOT_PLUGIN_WORKER": "1"}
+        if draft:
+            env.update(
+                PINPILOT_PLUGIN_DRAFT="1", PINPILOT_GPIO_MODE="mock",
+                GPIOZERO_PIN_FACTORY="mock", GPIOZERO_MOCK_PIN_CLASS="mockpwmpin",
+            )
         self.gpio_dir = None
         if gpio and sys.platform == "linux":
             # lgpio creates a named pipe on import. Each process needs its own writable location.
@@ -294,7 +325,8 @@ class Worker:
             env["LG_WD"] = self.gpio_dir.name
         self.process = subprocess.Popen(
             [str(interpreter) if interpreter.exists() else sys.executable, "-m", "backend.plugins.worker", str(root), *([module] if module else [])],
-            cwd=PROJECT, stdin=subprocess.PIPE, stdout=subprocess.PIPE, env=env,
+            cwd=PROJECT, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE if draft else None, env=env,
         )
         self.writer = ThreadPoolExecutor(max_workers=1, thread_name_prefix="plugin-write")
         self.pending = {}

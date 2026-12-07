@@ -1,6 +1,38 @@
 # Plugin development
 
-Build an installable v2 package that returns a configurable message, then use its result in a workflow. You need a PinPilot checkout with Python dependencies installed, the `zip` command, and a running PinPilot workspace. Mock GPIO is enough for the entire example.
+Use **Plugins → Develop plugins** to build an installable v2 Python package in PinPilot. A package can define one or more device types. Use the data source template for software integrations such as system information, files, or web APIs. Use the GPIO template for sensors, inputs, and outputs wired to a board.
+
+- Follow this chapter to edit, test, install, and use your first plugin in an automation.
+- See [Plugin fields, actions, and events](plugin-capabilities.md) for field types, multiple actions, **Custom action**, and a complete OS Info plugin.
+- See [Plugin hardware, polling, and panels](plugin-runtime.md) for GPIO and bus claims, periodic readings, setup previews, and custom panels.
+- Look up predefined pin roles, interfaces, field types, and options in the [Plugin declaration reference](plugin-reference.md).
+
+## Develop in PinPilot
+
+1. Select **New data source** or **New GPIO plugin** to create a draft. Use the **Draft** selector to switch between packages. Drafts are stored in the current browser for your account. Use **Download ZIP** to keep a copy outside the browser.
+2. With `plugin.json` selected, set the package name and, optionally, enter an author name, an HTTPS author page such as a GitHub profile, and an HTTPS project repository. The exported package carries these values and Plugin Details displays them.
+3. Use **+** on the file tabs to add a helper such as `helpers.py`. Import it from `plugin.py` using `from helpers import your_function`. Renaming the entry file from its tab updates `entry` in `plugin.json`. If you rename a helper, update its imports in your code. The editor highlights syntax and matching brackets and offers suggestions for manifest field types and Python calls such as `context.emit(`.
+4. Select **Validate** to check Python syntax and the manifest. Use **Test draft** to exercise the code.
+5. Use **Download ZIP** to keep or share the package, or select **Install plugin** to install it on this instance. After installation, add a device and use its action in Automations.
+
+## Edit an installed plugin as a copy
+
+1. In **Plugins**, open the original package and select **Edit a copy**. This is available for packages with a v2 manifest. For built-in drivers declared only in Python, use the [built-in contribution section](plugin-development.md#contribute-a-built-in-plugin).
+2. Edit the new draft's files. PinPilot gives the copy a separate plugin ID, display name, and device kinds. A copied device's `runtime_kind` keeps the kind string that its Python hooks expect. Check any hard-coded plugin IDs or device kinds that the code uses outside those hooks.
+3. Use **Validate** and **Run mock test**, then select **Install plugin**. Choose the copy by name when adding a device. Your existing devices and automations continue to use the original.
+
+The copy contains the package's source and assets. Binary assets are carried through to the exported ZIP. Device settings, recordings, and dependency environments belong to the installed instance. The editor supports up to 128 files and a 1 MB draft request.
+
+## Test a draft
+
+1. Select the **Component type** to test. For a hardware device, enter the BCM pin numbers in the order specified by `pin_roles`. Enter test settings as a JSON object in **Device options (JSON)**. Use `{}` to rely on the manifest defaults.
+2. Pick an **Operation**. **Open device** tests setup and any state published by `open_device()`. **Run action** calls one action on the new instance. **Poll once** calls `poll()` once, without waiting for the configured interval.
+3. For an action, choose it under **Run action** or select **Custom action** and enter its internal name. Supply input values in **Action parameters (JSON)**. For the GPIO template, use BCM pin 17 and select **Set output**. Enter `{"enabled": false}` to override the default action input.
+4. Select **Run mock test**. Inspect the result, published state, events, and logs. If a Python traceback includes a draft file, select its file and line to jump to the error. To capture a diagnostic from your plugin, use `print()` and keep secrets out of the message.
+
+Each run opens a fresh device, so state from the previous test is discarded. Draft tests use a mock GPIO Zero pin factory while live devices and automations keep running, even on a server in hardware mode. Other drivers can use `context.mock` to choose simulated I/O. Drafts run as trusted Python with the PinPilot service account's access. A draft can still read host files or make network requests if its code does so.
+
+The test worker uses the Python dependencies available to the PinPilot service. Installation uses the package's `requirements.txt` to install dependencies into its own virtual environment. Validate imports and hardware behavior separately if a plugin needs a package or driver unavailable to the test worker.
 
 ## Write the manifest
 
@@ -32,7 +64,7 @@ The `message` option supplies the saved text. The output declares a live port wi
 
 ## Write the Python entry point
 
-Save this as `plugin.py` next to the manifest. PinPilot opens a worker instance with the saved options and a context. The action publishes the message to the live port and returns it as its result.
+Paste this into the `plugin.py` tab or save it alongside the manifest. PinPilot opens a worker instance with the saved options and a context. The action publishes the message to the live port and returns it as its result.
 
 ```python
 class Message:
@@ -41,6 +73,8 @@ class Message:
         self.context = context
 
     def invoke(self, name, parameters):
+        if name != "read":
+            raise ValueError(f"Unknown action: {name}")
         result = {"message": self.options["message"]}
         self.context.publish(result)
         return result
@@ -52,7 +86,7 @@ def open_device(kind, options, context):
 
 ## Package and validate
 
-From the directory containing the two files, run the following. Both files need to be at the archive root.
+In **Develop plugins**, use **Validate**, **Run mock test**, and **Download ZIP** in that order. To build the same example from a checkout, put both files at the archive root and run the following from the directory containing them.
 
 ```sh
 zip /tmp/example-message.pinpilot.zip plugin.json plugin.py
@@ -64,11 +98,11 @@ Then run validation from the PinPilot repository root. Add `--check-runtime` to 
 .venv/bin/python -m backend.plugins.validate_package /tmp/example-message.pinpilot.zip --check-runtime
 ```
 
-The command should report a valid package. If it reports a missing manifest or entry point, check the paths with `unzip -l /tmp/example-message.pinpilot.zip`. Fix descriptor or import errors before uploading.
+The command should report a valid package. If it reports a missing manifest or entry point, check the paths with `unzip -l /tmp/example-message.pinpilot.zip`. The manifest's `entry` path must match the Python file in the archive, including any subdirectory.
 
 ## Install and use the plugin
 
-1. Open **Plugins**, choose the ZIP under **Install a plugin file**, and select **Install plugin**. Open **Example message** to inspect its declared output and action.
+1. Select **Install plugin** in the editor, or upload the ZIP under **Plugins → Install a plugin file**. Open **Example message** in the catalog to inspect its declared output and action.
 2. Open **Data sources → Add a data source**, choose **Message**, name it `Demo message`, and enter `Hello from PinPilot` for the **Message** option. Select **Create source**.
 3. In **Automations**, create a workflow with a **Manual** trigger. Use **+** to add **Demo message → Read message**. Select **Run step**, and check that the step result has a `message` field. The draft test shows the action result.
 4. Add **Show result** after the message step. Set **Output to show** to **From a step → Read message → result → message**. Test the draft, publish it, and select **Run now**.
@@ -96,13 +130,17 @@ Put optional Python dependencies in a root-level `requirements.txt`. PinPilot in
 
 For custom UI, put files under `web/` and declare the setup or live panel path in the device manifest. Panels run in sandboxed iframes. Follow the v2 message contract for setup drafts, previews, live state, actions, and errors. Accept messages only from the parent and keep bodies JSON-compatible. PinPilot checks the frame and scopes requests to its device. Use generated fields and controls for the example above.
 
-The [v2 protocol reference](https://github.com/esparham/PinPilot/blob/main/docs/plugin-protocol-v2.md) lists the descriptor fields, resource claim shapes, panel messages, and worker limits. A worker call has a 15-second response limit. Use short operations and consider concurrent calls to different device instances.
+See [Plugin hardware, polling, and panels](plugin-runtime.md) for resource claims, a panel exchange, and worker behavior. The protocol reference lists the full descriptor and wire format. [V2 protocol reference](https://github.com/esparham/PinPilot/blob/main/docs/plugin-protocol-v2.md)
 
 ## Upgrade and troubleshoot
 
 Keep `plugin_id`, device kinds, and existing action, event, and output identifiers stable. Lift the package version and validate it with compatible saved options before replacing it. An upgrade that removes an in-use kind or cannot reopen its device is rejected. Test an upgrade in mock mode with existing device instances and workflow bindings.
 
-If the add-source picker has no **Message** entry, check **Plugins** for validation errors and confirm the package installed with category `source`. If an action fails, check **Run history** and [Diagnostics](diagnostics.md#read-backend-logs). Look for a missing import, a misnamed or missing result field, invalid options, or host permission errors. Use a named mock workspace to reproduce such problems without interacting with actual peripherals.
+- **The device type is missing after installation.** Check the package errors in **Plugins**. Confirm that the device has category `source` for Data sources or `hardware` for Hardware.
+- **An action is missing or reports an unknown name.** Check its `name` in `plugin.json` and the branches in `invoke()`. For a generated action, use the test options that activate it and enter its name under **Custom action**.
+- **The result is empty or validation fails.** Return a dictionary with the keys and types declared in `result`. To display the value on the live device, declare the corresponding output and publish it.
+- **The test reports a missing import.** Confirm the helper is in the draft at the expected path. For a third-party library, check which environment has the dependency and include it in `requirements.txt` for installation.
+- **An installed device fails after a mock test succeeds.** Check the driver, service account permissions, wiring, and pin or bus ownership. Use **Run history** for workflow errors and [Diagnostics](diagnostics.md#read-backend-logs) for service and worker logs.
 
 ## Contribute a built-in plugin
 

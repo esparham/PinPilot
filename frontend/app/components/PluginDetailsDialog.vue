@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { exportedDevicePorts, usePinpilot, type PluginSummary } from '~/composables/usePinpilot'
 
-const props = defineProps<{ plugin: PluginSummary; busy: boolean }>()
-defineEmits<{ dismiss: []; uninstall: [] }>()
+const props = defineProps<{ plugin: PluginSummary; busy: boolean; copyError?: string }>()
+defineEmits<{ dismiss: []; uninstall: []; copy: [] }>()
 
 const store = usePinpilot()
 const kind = ref(props.plugin.devices[0]?.kind || '')
@@ -50,6 +50,11 @@ watch(kind, () => { instanceId.value = '' })
         <div class="min-w-0">
           <h2 id="plugin-details-title" class="break-words text-xl font-semibold">{{ plugin.name }}</h2>
           <p class="mt-1 text-xs text-slate-400">v{{ plugin.version }} · {{ $t(plugin.builtin ? 'builtIn' : 'thirdParty') }}</p>
+          <div v-if="plugin.author || plugin.author_url || plugin.repository_url" class="mt-2 flex flex-wrap gap-x-4 gap-y-1 break-all text-xs">
+            <a v-if="plugin.author_url" :href="plugin.author_url" target="_blank" rel="noopener noreferrer" class="text-emerald-200 underline">{{ plugin.author || $t('pluginDevelopment.authorPage') }}</a>
+            <span v-else-if="plugin.author" class="text-slate-300">{{ plugin.author }}</span>
+            <a v-if="plugin.repository_url" :href="plugin.repository_url" target="_blank" rel="noopener noreferrer" class="text-emerald-200 underline">{{ $t('pluginDevelopment.repository') }}</a>
+          </div>
         </div>
         <button type="button" data-modal-focus class="rounded-md px-2.5 text-xl text-slate-400 hover:bg-white/10 hover:text-slate-100"
           :aria-label="$t('closeDialog')" @click="$emit('dismiss')">×</button>
@@ -148,9 +153,15 @@ watch(kind, () => { instanceId.value = '' })
         <input v-model="technical" type="checkbox" class="accent-emerald-300">
         {{ $t('pluginTechnicalNames') }}
       </label>
-      <button v-if="!plugin.builtin" type="button" :disabled="busy"
-        class="rounded-md px-2 py-1.5 text-xs text-slate-400 hover:bg-rose-300/10 hover:text-rose-200"
-        @click="$emit('uninstall')">{{ $t('uninstallPlugin') }}</button>
+      <div class="flex flex-wrap gap-2">
+        <button v-if="plugin.editable" type="button" :disabled="busy"
+          class="rounded-lg border border-emerald-300/25 bg-emerald-300/10 px-3 py-1.5 text-sm font-medium text-emerald-200 hover:bg-emerald-300/15 disabled:opacity-40"
+          @click="$emit('copy')">{{ $t('pluginDevelopment.editCopy') }}</button>
+        <button v-if="!plugin.builtin" type="button" :disabled="busy"
+          class="rounded-md px-2 py-1.5 text-xs text-slate-400 hover:bg-rose-300/10 hover:text-rose-200"
+          @click="$emit('uninstall')">{{ $t('uninstallPlugin') }}</button>
+      </div>
+      <p v-if="copyError" role="alert" class="w-full break-words text-sm text-rose-300">{{ copyError }}</p>
       <p v-if="technical" class="w-full break-all font-mono text-xs text-slate-400">{{ plugin.plugin_id }} · {{ plugin.file }}</p>
     </footer>
   </AppModal>

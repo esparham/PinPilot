@@ -56,7 +56,7 @@ def refresh_plugins() -> tuple[DevicePlugin, ...]:
     """Refresh the catalog from built-in drivers and v2 packages."""
     global DEVICE_PLUGINS, PLUGIN_FILES, PLUGIN_ERRORS
     from .bundled import BundledPackage
-    from .v2 import KINDS, PACKAGES
+    from .v2 import KINDS, PACKAGES, attribution
 
     paths = sorted(path for directory in builtin_directories()
                    for path in directory.glob("*/plugin.py")
@@ -100,7 +100,8 @@ def refresh_plugins() -> tuple[DevicePlugin, ...]:
 
     for package in PACKAGES.values():
         plugins.append(package.declaration())
-        files[package.id] = {"path": str(package.root / "plugin.json"), "builtin": package.builtin}
+        files[package.id] = {"path": str(package.root / "plugin.json"), "builtin": package.builtin,
+                             "editable": True, "attribution": attribution(package.metadata)}
     DEVICE_DEFINITIONS.clear()
     DEVICE_DEFINITIONS.update({device.kind: device for plugin in plugins for device in plugin.devices})
     DEVICE_PLUGINS = tuple(plugins)
@@ -130,7 +131,7 @@ def plugin_summaries() -> list[dict[str, Any]]:
                    "builtin": entry["builtin"], "file": file,
                    "group": path.parent.parent.name if entry["builtin"] else (
                        "data_sources" if all(device.direction == DeviceDirection.SOURCE for device in plugin.devices) else "hardware"),
-                   "format": "package",
+                   "format": "package", "editable": entry.get("editable", False), **entry.get("attribution", {}),
                    "devices": [device.public_dict() for device in plugin.devices]}
         summaries.append(summary)
     return summaries

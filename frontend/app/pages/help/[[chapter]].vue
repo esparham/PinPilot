@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import type { ShjLanguage } from '@speed-highlight/core'
 import { chapters, searchGuide } from '~/help/guide'
 
 definePageMeta({
@@ -13,78 +14,101 @@ const query = ref('')
 const chapter = computed(() => chapters.find(item => item.slug === route.params.chapter))
 const searching = computed(() => !!query.value.trim())
 const results = computed(() => searchGuide(query.value))
+const article = useTemplateRef<HTMLElement>('article')
+
+watch([article, chapter], async ([content], _, onCleanup) => {
+  const blocks = content?.querySelectorAll<HTMLElement>('code[data-grammar]')
+  if (!blocks?.length) return
+
+  let cancelled = false
+  onCleanup(() => { cancelled = true })
+  try {
+    const { highlightText } = await import('@speed-highlight/core')
+    await Promise.all([...blocks].map(async (block) => {
+      const code = await highlightText(block.textContent || '', block.dataset.grammar as ShjLanguage, false)
+      if (!cancelled) block.innerHTML = code
+    }))
+  } catch {
+    // The renderer provides readable plain code before the highlighter loads.
+  }
+}, { flush: 'post' })
+
 watch(() => route.fullPath, () => { query.value = '' })
 useHead(() => ({ title: `${chapter.value?.title || t('helpGuide.title')} · PinPilot` }))
 </script>
 
 <template>
-  <div class="mx-auto max-w-7xl px-4 pb-14 sm:px-7">
-    <header class="flex flex-wrap items-center justify-between gap-3 border-b border-white/10 py-4">
-      <NuxtLink to="/help" class="flex items-center gap-2 font-semibold">
+  <div class="help-guide mx-auto max-w-[88rem] px-4 pb-16 sm:px-8">
+    <header class="help-header flex flex-wrap items-center justify-between gap-3 border-b py-4 sm:py-5">
+      <NuxtLink to="/help" class="flex items-center gap-3 text-lg font-semibold">
         <img :src="appMark" alt="" class="size-8">
         {{ $t('helpGuide.title') }}
       </NuxtLink>
-      <NuxtLink to="/" class="secondary">{{ $t('helpGuide.openApp') }}</NuxtLink>
+      <NuxtLink to="/" class="help-open-app">{{ $t('helpGuide.openApp') }}</NuxtLink>
     </header>
 
-    <div class="grid min-w-0 items-start gap-8 pt-6 lg:grid-cols-[15rem_minmax(0,1fr)]">
-      <aside class="min-w-0 space-y-5 lg:sticky lg:top-4 lg:max-h-[calc(100dvh-2rem)] lg:overflow-y-auto">
+    <div class="grid min-w-0 items-start gap-6 pt-6 sm:pt-8 lg:grid-cols-[14rem_minmax(0,1fr)] lg:gap-10">
+      <aside class="help-sidebar min-w-0 space-y-5 lg:sticky lg:top-4 lg:max-h-[calc(100dvh-2rem)] lg:overflow-y-auto">
         <label class="block text-sm font-medium">
           {{ $t('helpGuide.search') }}
           <input v-model="query" type="search" class="field-control" :placeholder="$t('helpGuide.placeholder')">
         </label>
-        <details v-if="chapter" class="detail lg:hidden">
-          <summary class="text-sm font-semibold">{{ $t('helpGuide.topics') }}</summary>
-          <nav :aria-label="$t('helpGuide.topics')" lang="en" class="mt-2 grid gap-1 sm:grid-cols-2">
-            <NuxtLink v-for="item in chapters" :key="item.slug" :to="`/help/${item.slug}`" class="help-topic">
-              {{ item.title }}
-            </NuxtLink>
+        <details v-if="chapter" class="help-mobile-topics lg:hidden">
+          <summary>{{ $t('helpGuide.topics') }}</summary>
+          <nav :aria-label="$t('helpGuide.topics')">
+            <HelpChapterList sidebar class="mt-2 grid gap-1 sm:grid-cols-2" />
           </nav>
         </details>
         <nav v-if="chapter" :aria-label="$t('helpGuide.topics')" class="hidden lg:block">
-          <p class="mb-2 text-sm font-semibold">{{ $t('helpGuide.topics') }}</p>
-          <ul lang="en" class="space-y-1">
-            <li v-for="item in chapters" :key="item.slug">
-              <NuxtLink :to="`/help/${item.slug}`" class="help-topic">{{ item.title }}</NuxtLink>
-            </li>
-          </ul>
+          <p class="help-nav-label">{{ $t('helpGuide.topics') }}</p>
+          <HelpChapterList sidebar />
         </nav>
       </aside>
 
-      <main class="panel min-w-0">
-        <section v-if="searching">
-          <h1 class="text-2xl font-semibold">{{ $t('helpGuide.results') }}</h1>
-          <p class="mt-4 text-sm text-slate-400" role="status">
+      <main class="min-w-0">
+        <section v-if="searching" class="help-surface help-search">
+          <h1 class="help-title">{{ $t('helpGuide.results') }}</h1>
+          <p class="help-muted mt-3 text-sm" role="status">
             {{ results.length ? $t('helpGuide.matches', results.length) : $t('helpGuide.noMatches') }}
           </p>
-          <ul v-if="results.length" lang="en" class="mt-4 divide-y divide-white/10">
-            <li v-for="result in results" :key="result.href" class="py-3">
+          <ul v-if="results.length" lang="en" class="help-results mt-5">
+            <li v-for="result in results" :key="result.href" class="py-4">
               <NuxtLink :to="result.href" class="help-link font-semibold" @click="query = ''">
-                {{ result.title }}<template v-if="result.heading"> › {{ result.heading }}</template>
+                {{ result.heading || result.title }}
               </NuxtLink>
-              <p v-if="result.snippet" class="mt-1 text-sm leading-relaxed text-slate-400">{{ result.snippet }}</p>
+              <p v-if="result.heading" class="help-muted mt-0.5 text-xs">{{ result.title }}</p>
+              <p v-if="result.snippet" class="help-muted mt-1 text-sm leading-relaxed">{{ result.snippet }}</p>
             </li>
           </ul>
         </section>
 
-        <template v-else-if="chapter">
-          <nav v-if="chapter.outline.length" class="mb-6 rounded-xl border border-white/10 p-4" :aria-label="$t('helpGuide.onPage')">
-            <p class="mb-2 text-sm font-semibold">{{ $t('helpGuide.onPage') }}</p>
-            <ul lang="en" class="flex flex-wrap gap-x-4 gap-y-2 text-sm">
+        <div v-else-if="chapter" class="help-chapter">
+          <div class="help-surface help-reading">
+            <h1 :id="chapter.titleAnchor" lang="en" class="help-title">{{ chapter.title }}</h1>
+            <details v-if="chapter.outline.length" class="help-outline-compact xl:hidden">
+              <summary>{{ $t('helpGuide.onPage') }}</summary>
+              <ul lang="en">
+                <li v-for="heading in chapter.outline" :key="heading.anchor">
+                  <a class="help-link" :href="`#${heading.anchor}`">{{ heading.title }}</a>
+                </li>
+              </ul>
+            </details>
+            <article ref="article" lang="en" :aria-labelledby="chapter.titleAnchor" class="guide-article" v-html="chapter.html" />
+          </div>
+          <nav v-if="chapter.outline.length" class="help-outline hidden xl:block" :aria-label="$t('helpGuide.onPage')">
+            <p class="help-nav-label">{{ $t('helpGuide.onPage') }}</p>
+            <ul lang="en">
               <li v-for="heading in chapter.outline" :key="heading.anchor">
-                <a class="help-link" :href="`#${heading.anchor}`">{{ heading.title }}</a>
+                <a :href="`#${heading.anchor}`">{{ heading.title }}</a>
               </li>
             </ul>
           </nav>
-          <article lang="en" class="guide-article" v-html="chapter.html" />
-        </template>
+        </div>
 
-        <div v-else lang="en" class="guide-article">
-          <h1>PinPilot Help</h1>
+        <div v-else lang="en" class="help-surface help-reading guide-article help-index">
+          <h1 class="help-title">PinPilot Help</h1>
           <p>Set up your first automation, look up a workspace feature, or build your own plugin.</p>
-          <ul>
-            <li v-for="item in chapters" :key="item.slug"><NuxtLink :to="`/help/${item.slug}`">{{ item.title }}</NuxtLink></li>
-          </ul>
+          <HelpChapterList />
         </div>
       </main>
     </div>
@@ -92,23 +116,129 @@ useHead(() => ({ title: `${chapter.value?.title || t('helpGuide.title')} · PinP
 </template>
 
 <style>
-.help-topic { display: block; border-radius: .5rem; padding: .35rem .5rem; font-size: .875rem; }
-.help-topic:hover, .help-topic[aria-current="page"] { background: rgb(var(--overlay-rgb) / .08); }
-.help-link, .guide-article a { color: var(--active-ink); text-decoration: underline; text-underline-offset: .2em; }
-.guide-article { line-height: 1.65; overflow-wrap: anywhere; }
-.guide-article > * + * { margin-top: 1rem; }
-.guide-article :is(h1, h2, h3) { line-height: 1.25; font-weight: 650; scroll-margin-top: 1rem; }
-.guide-article h1 { font-size: clamp(1.65rem, 3vw, 2.25rem); }
-.guide-article h2 { margin-top: 2rem; font-size: 1.4rem; }
-.guide-article h3 { margin-top: 1.4rem; font-size: 1.15rem; }
-.guide-article :is(ul, ol) { padding-inline-start: 1.5rem; }
+.help-guide {
+  --help-rule: rgb(var(--overlay-rgb) / .16);
+  --help-muted: var(--color-slate-400);
+  color: var(--page-ink);
+}
+.help-header { border-color: var(--help-rule); }
+.help-open-app {
+  border: 1px solid var(--help-rule);
+  border-radius: .55rem;
+  padding: .5rem .85rem;
+  background: var(--color-panel);
+  font-size: .875rem;
+  font-weight: 600;
+}
+.help-open-app:hover { border-color: var(--brand); }
+.help-sidebar { font-size: .9375rem; }
+.help-sidebar .field-control { font-size: .9375rem; }
+.help-nav-label { margin-bottom: .625rem; color: var(--help-muted); font-size: .8125rem; font-weight: 700; }
+.help-mobile-topics, .help-outline-compact {
+  border: 1px solid var(--help-rule);
+  border-radius: .625rem;
+  background: var(--color-well);
+  padding: .65rem .85rem;
+}
+:is(.help-mobile-topics, .help-outline-compact) summary { font-size: .875rem; font-weight: 650; }
+.help-outline-compact { margin-bottom: 1.5rem; }
+.help-outline-compact ul { margin-top: .5rem; padding-inline-start: .2rem; }
+.help-outline-compact li + li { margin-top: .35rem; }
+.help-surface {
+  min-width: 0;
+  border: 1px solid var(--help-rule);
+  border-radius: 1rem;
+  background: var(--color-panel);
+  padding: clamp(1.05rem, 3vw, 2.75rem);
+}
+.help-search, .help-reading { max-width: 54rem; }
+.help-title {
+  color: var(--page-ink);
+  font-size: clamp(1.9rem, 1.45rem + 1.6vw, 2.9rem);
+  font-weight: 720;
+  line-height: 1.12;
+  letter-spacing: -.035em;
+}
+.help-reading > .help-title { margin-bottom: 1.35rem; }
+.help-results li + li { border-top: 1px solid var(--help-rule); }
+.help-muted { color: var(--help-muted); }
+.help-link, .guide-article a { color: var(--active-ink); text-decoration: underline; text-underline-offset: .21em; }
+:is(.help-link, .guide-article a):hover { text-decoration-thickness: .14em; }
+.help-outline {
+  position: sticky;
+  top: 2rem;
+  max-height: calc(100dvh - 4rem);
+  overflow: auto;
+  border-inline-start: 1px solid var(--help-rule);
+  padding-inline-start: 1rem;
+  font-size: .875rem;
+  line-height: 1.45;
+}
+.help-outline a { display: block; padding-block: .3rem; color: var(--help-muted); }
+.help-outline a:hover { color: var(--active-ink); }
+@media (min-width: 80rem) {
+  .help-chapter { display: grid; grid-template-columns: minmax(0, 54rem) 12rem; align-items: start; gap: 1.75rem; }
+}
+.guide-article {
+  color: var(--field-ink);
+  font-size: 1.0625rem;
+  line-height: 1.74;
+  overflow-wrap: anywhere;
+}
+.guide-article > * + * { margin-top: 1.05rem; }
+.guide-article :is(h2, h3) { color: var(--page-ink); line-height: 1.24; font-weight: 680; scroll-margin-top: 1.5rem; }
+.guide-article h2 {
+  margin-top: 2.6rem;
+  border-top: 1px solid var(--help-rule);
+  padding-top: 1.3rem;
+  font-size: clamp(1.35rem, 1.2rem + .55vw, 1.72rem);
+  letter-spacing: -.017em;
+}
+.guide-article h3 { margin-top: 1.65rem; font-size: 1.2rem; letter-spacing: -.01em; }
+.guide-article :is(ul, ol) { padding-inline-start: 1.35rem; }
 .guide-article ul { list-style: disc; }
 .guide-article ol { list-style: decimal; }
-.guide-article li + li { margin-top: .3rem; }
-.guide-article li p + p { margin-top: .4rem; }
-.guide-article code { border-radius: .25rem; background: var(--color-control); padding: .1rem .25rem; font-size: .9em; }
-.guide-article pre { overflow-x: auto; border-radius: .65rem; background: var(--color-control); padding: .85rem; }
-.guide-article pre code { padding: 0; }
-.guide-article img { width: 100%; height: auto; border-radius: .7rem; border: 1px solid rgb(var(--overlay-rgb) / .18); }
-.guide-article p:has(> img) + p { margin-top: .5rem; font-size: .875rem; }
+.guide-article li::marker { color: var(--help-muted); }
+.guide-article li + li { margin-top: .43rem; }
+.guide-article li :is(ul, ol) { margin-top: .35rem; }
+.guide-article li p + p { margin-top: .5rem; }
+.guide-article code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+.guide-article :not(pre) > code {
+  border: 1px solid var(--help-rule);
+  border-radius: .3em;
+  background: var(--color-well);
+  padding: .08em .3em;
+  color: var(--page-ink);
+  font-size: .86em;
+  overflow-wrap: anywhere;
+}
+.guide-code { overflow: hidden; border: 1px solid var(--help-rule); border-radius: .72rem; background: var(--color-code); }
+.guide-code figcaption {
+  border-bottom: 1px solid var(--help-rule);
+  padding: .45rem .95rem;
+  background: var(--color-well);
+  color: var(--help-muted);
+  font-size: .75rem;
+  font-weight: 650;
+}
+.guide-code pre {
+  overflow: auto;
+  padding: .9rem 1rem;
+  color: var(--field-ink);
+  font-size: .875rem;
+  line-height: 1.6;
+  tab-size: 4;
+  white-space: pre;
+}
+.guide-code pre:focus-visible { outline: 2px solid var(--brand); outline-offset: -2px; }
+.guide-code :is(.shj-syn-kwd, .shj-syn-type) { color: var(--color-violet-300); }
+.guide-code :is(.shj-syn-var, .shj-syn-class) { color: var(--color-amber-300); }
+.guide-code :is(.shj-syn-str, .shj-syn-insert) { color: var(--syntax-string); }
+.guide-code :is(.shj-syn-num, .shj-syn-func) { color: var(--syntax-number); }
+.guide-code .shj-syn-bool { color: var(--color-fuchsia-300); }
+.guide-code .shj-syn-cmnt { color: var(--syntax-comment); }
+.guide-code :is(.shj-syn-oper, .shj-syn-esc) { color: var(--color-sky-300); }
+.guide-article img { width: 100%; height: auto; border-radius: .7rem; border: 1px solid var(--help-rule); }
+.guide-article p:has(> img) + p { margin-top: .55rem; color: var(--help-muted); font-size: .9rem; }
+.help-index > ul { margin-top: 1.6rem; }
 </style>
