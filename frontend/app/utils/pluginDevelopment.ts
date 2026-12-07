@@ -1,4 +1,5 @@
-export type PluginDraft = { id: string; files: Record<string, string> }
+export type PluginDraftFile = string | { base64: string }
+export type PluginDraft = { id: string; files: Record<string, PluginDraftFile>; originalPluginId?: string }
 
 const messageEntry = `class Message:
     def __init__(self, options, context):

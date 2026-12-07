@@ -15,6 +15,14 @@ Use **Plugins → Develop plugins** to build an installable v2 Python package in
 4. Select **Validate** to check Python syntax and the manifest. Use **Test draft** to exercise the code.
 5. Use **Download ZIP** to keep or share the package, or select **Install plugin** to install it on this instance. After installation, add a device and use its action in Automations.
 
+## Edit an installed plugin as a copy
+
+1. In **Plugins**, open the original package and select **Edit a copy**. This is available for packages with a v2 manifest. For built-in drivers declared only in Python, use the [built-in contribution section](plugin-development.md#contribute-a-built-in-plugin).
+2. Edit the new draft's files. PinPilot gives the copy a separate plugin ID, display name, and device kinds. A copied device's `runtime_kind` keeps the kind string that its Python hooks expect. Check any hard-coded plugin IDs or device kinds that the code uses outside those hooks.
+3. Use **Validate** and **Run mock test**, then select **Install plugin**. Choose the copy by name when adding a device. Your existing devices and automations continue to use the original.
+
+The copy contains the package's source and assets. Binary assets are carried through to the exported ZIP. Device settings, recordings, and dependency environments belong to the installed instance. The editor supports up to 128 files and a 1 MB draft request.
+
 ## Test a draft
 
 1. Select the **Component type** to test. For a hardware device, enter the BCM pin numbers in the order specified by `pin_roles`. Enter test settings as a JSON object in **Device options (JSON)**. Use `{}` to rely on the manifest defaults.

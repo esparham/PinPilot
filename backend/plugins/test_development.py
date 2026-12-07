@@ -1,10 +1,12 @@
 import json
 import unittest
 from io import BytesIO
+from pathlib import Path
+from tempfile import TemporaryDirectory
 from zipfile import ZipFile
 
 from backend.board import board_info
-from backend.plugins import development
+from backend.plugins import development, v2
 
 
 class DevelopmentTests(unittest.TestCase):
@@ -67,3 +69,40 @@ class DevelopmentTests(unittest.TestCase):
         failed = development.run_test(draft, board_info())
         self.assertEqual(failed["error"], "Example failure")
         self.assertIn('File "helper.py", line 2', failed["logs"])
+
+    def test_copy_keeps_runtime_kind_and_preserves_binary_assets(self):
+        files = self.files()
+        files["plugin.py"] = files["plugin.py"].replace(
+            "    return Source(context)", '    assert kind == "draft_example"\n    return Source(context)'
+        ) + '\n\ndef resolve(kind, options):\n    assert kind == "draft_example"\n    return {}\n'
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            package = v2.stage(root, development.validate(files, export=True))
+            (root / ".venv").mkdir()
+            (root / "__pycache__").mkdir()
+            (root / "logo.png").write_bytes(b"\x89PNG\x00")
+            copy = development.copy_package(package)
+            copied = development.DraftFiles.model_validate(copy).files
+            metadata = json.loads(copied["plugin.json"])
+            self.assertNotEqual(metadata["plugin_id"], package.id)
+            new_kind = metadata["devices"][0]["kind"]
+            self.assertNotEqual(new_kind, "draft_example")
+            self.assertEqual(copy["originalPluginId"], package.id)
+            self.assertEqual(package.metadata, json.loads(files["plugin.json"]))
+            self.assertEqual(set(copied), {*files, "logo.png"})
+            with ZipFile(BytesIO(development.validate(copied, export=True))) as bundle:
+                self.assertEqual(bundle.read("logo.png"), b"\x89PNG\x00")
+
+        draft = development.DraftTest(files=copied, kind=new_kind, operation="action",
+                                      action="read", parameters={"key": "fixture-value"})
+        result = development.run_test(draft, board_info())
+        self.assertIsNone(result["error"])
+        self.assertEqual(result["result"], {"value": "From helper"})
+
+    def test_copy_rejects_symlinked_source_files(self):
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            package = v2.stage(root, development.validate(self.files(), export=True))
+            (root / "linked.py").symlink_to(root / "helper.py")
+            with self.assertRaises(OSError):
+                development.copy_package(package)

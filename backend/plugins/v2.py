@@ -213,6 +213,9 @@ class Package:
             kind = spec["kind"]
             if not FIELD.fullmatch(kind) or kind.lower() != kind or kind in self.devices:
                 raise ValueError(f"Invalid or duplicate device kind: {kind}")
+            runtime_kind = spec.get("runtime_kind", kind)
+            if not isinstance(runtime_kind, str) or not FIELD.fullmatch(runtime_kind):
+                raise ValueError(f"Invalid runtime kind for {kind}")
             if spec["category"] not in {"hardware", "source"}:
                 raise ValueError("Category must be hardware or source")
             _field_specs(spec.get("options", []))

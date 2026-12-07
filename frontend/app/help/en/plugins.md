@@ -19,6 +19,10 @@ Open **Plugins**. Choose a card to inspect the device category, configuration an
 
 Open **Develop plugins** to build your own data source or hardware integration. Follow [Plugin development](plugin-development.md) to test and package it in PinPilot. When an install fails, check the package errors on this page and [Backend logs](diagnostics.md#read-backend-logs). A missing host driver or permission may need to be fixed outside the app.
 
+## Edit a copy
+
+Open an installed v2 package's details and choose **Edit a copy**. This opens a new draft in [Develop plugins](plugin-development.md#edit-an-installed-plugin-as-a-copy) with its own plugin ID and device kinds. Install the draft to make the copy available as a separate plugin.
+
 ## Uninstall a package
 
 Find devices using the package and review automations and recordings that depend on them. Remove the device instances, open the package's details, then choose **Uninstall plugin** and confirm. If the app refuses, check for remaining instances. Built-in plugins are shipped with PinPilot.

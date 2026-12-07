@@ -1,6 +1,10 @@
 {
   "pluginDevelopment": {
     "title": "Develop plugins",
+    "editCopy": "Edit a copy",
+    "copyFailed": "Could not copy this plugin into a draft.",
+    "binaryFile": "This binary file is included in the exported package.",
+    "originalIdRequired": "Give the copy a different plugin ID before installing or exporting it.",
     "newSource": "New data source",
     "newHardware": "New GPIO plugin",
     "draft": "Draft",

@@ -101,7 +101,7 @@ def refresh_plugins() -> tuple[DevicePlugin, ...]:
     for package in PACKAGES.values():
         plugins.append(package.declaration())
         files[package.id] = {"path": str(package.root / "plugin.json"), "builtin": package.builtin,
-                             "attribution": attribution(package.metadata)}
+                             "editable": True, "attribution": attribution(package.metadata)}
     DEVICE_DEFINITIONS.clear()
     DEVICE_DEFINITIONS.update({device.kind: device for plugin in plugins for device in plugin.devices})
     DEVICE_PLUGINS = tuple(plugins)
@@ -131,7 +131,7 @@ def plugin_summaries() -> list[dict[str, Any]]:
                    "builtin": entry["builtin"], "file": file,
                    "group": path.parent.parent.name if entry["builtin"] else (
                        "data_sources" if all(device.direction == DeviceDirection.SOURCE for device in plugin.devices) else "hardware"),
-                   "format": "package", **entry.get("attribution", {}),
+                   "format": "package", "editable": entry.get("editable", False), **entry.get("attribution", {}),
                    "devices": [device.public_dict() for device in plugin.devices]}
         summaries.append(summary)
     return summaries

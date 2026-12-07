@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { usePinpilot, type PluginSummary } from '~/composables/usePinpilot'
+import type { PluginDraft } from '~/utils/pluginDevelopment'
 
 const { t } = useI18n()
 
@@ -9,6 +10,8 @@ const busy = ref(false)
 const flash = ref('')
 const pluginFile = ref<File | null>(null)
 const selectedPlugin = ref<PluginSummary | null>(null)
+const copyError = ref('')
+const pendingDraft = useState<PluginDraft | null>('pending-plugin-draft', () => null)
 const pluginSearch = ref('')
 const searchQuery = computed(() => pluginSearch.value.trim().toLowerCase())
 
@@ -22,6 +25,8 @@ const pluginOrigins = computed(() => [
 ])
 const activeCategory = ref('hardware')
 const activeOrigin = ref('builtin')
+
+watch(selectedPlugin, () => { copyError.value = '' })
 
 const filteredPlugins = computed(() => {
   const query = searchQuery.value
@@ -82,6 +87,20 @@ async function uninstallPlugin() {
   try { await store.removePlugin(plugin.plugin_id) }
   catch (error: any) { flash.value = error?.data?.detail || error?.message || t('couldNotUninstallThisPlugin') }
   finally { busy.value = false; setTimeout(() => { flash.value = '' }, 3500) }
+}
+
+async function copyPlugin() {
+  const plugin = selectedPlugin.value
+  if (!plugin || busy.value) return
+  busy.value = true
+  copyError.value = ''
+  try {
+    pendingDraft.value = await $fetch<PluginDraft>(`/api/plugins/${encodeURIComponent(plugin.plugin_id)}/copy`, { method: 'POST' })
+    selectedPlugin.value = null
+    await navigateTo('/plugin-development')
+  } catch (error: any) {
+    copyError.value = error?.data?.detail || t('pluginDevelopment.copyFailed')
+  } finally { busy.value = false }
 }
 </script>
 
@@ -189,7 +208,7 @@ async function uninstallPlugin() {
       </button>
     </form>
   </div>
-  <PluginDetailsDialog v-if="selectedPlugin" :plugin="selectedPlugin" :busy="busy"
-    @dismiss="selectedPlugin = null" @uninstall="uninstallPlugin" />
+  <PluginDetailsDialog v-if="selectedPlugin" :plugin="selectedPlugin" :busy="busy" :copy-error="copyError"
+    @dismiss="selectedPlugin = null" @uninstall="uninstallPlugin" @copy="copyPlugin" />
   </div>
 </template>

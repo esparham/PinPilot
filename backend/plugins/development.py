@@ -1,12 +1,16 @@
 """Build and exercise an unpublished v2 package."""
 
 from collections import deque
+from base64 import b64decode, b64encode
 from io import BytesIO
 import json
+import os
 from pathlib import Path
 import re
+import stat
 import tempfile
 from threading import Thread
+from uuid import uuid4
 import zipfile
 
 from pydantic import BaseModel, Field
@@ -15,9 +19,17 @@ from backend.board import validate_pin_use
 from backend.diagnostics import scrub
 from backend.plugins import v2
 
+DRAFT_LIMIT = 1_000_000
+FILE_LIMIT = 128
+IGNORED_DIRECTORIES = {".venv", "__pycache__"}
+
+
+class DraftAsset(BaseModel):
+    base64: str
+
 
 class DraftFiles(BaseModel):
-    files: dict[str, str] = Field(min_length=1, max_length=128)
+    files: dict[str, str | DraftAsset] = Field(min_length=1, max_length=FILE_LIMIT)
 
 
 class DraftTest(DraftFiles):
@@ -29,21 +41,80 @@ class DraftTest(DraftFiles):
     parameters: dict = Field(default_factory=dict)
 
 
+def check_path(name):
+    if len(name) > 160 or any(
+        not re.fullmatch(r"[a-zA-Z0-9_.-]+", part) or part in {".", ".."} | IGNORED_DIRECTORIES
+        for part in name.split("/")
+    ):
+        raise ValueError(f"Invalid file path: {name}")
+
+
 def build(files):
-    if "plugin.json" not in files:
+    if not isinstance(files.get("plugin.json"), str):
         raise ValueError("Missing plugin.json")
     bundle = BytesIO()
     with zipfile.ZipFile(bundle, "w", zipfile.ZIP_DEFLATED) as archive:
         for name, content in files.items():
-            if len(name) > 160 or any(
-                not re.fullmatch(r"[a-zA-Z0-9_.-]+", part) or part in {".", "..", ".venv", "__pycache__"}
-                for part in name.split("/")
-            ):
-                raise ValueError(f"Invalid file path: {name}")
+            check_path(name)
+            if isinstance(content, DraftAsset):
+                content = b64decode(content.base64, validate=True)
             if name.endswith(".py"):
                 compile(content, name, "exec")
             archive.writestr(name, content)
     return bundle.getvalue()
+
+
+def copy_package(package):
+    files = {}
+    size = 0
+
+    def unavailable(error):
+        raise error
+
+    for folder, directories, names, descriptor in os.fwalk(package.root, onerror=unavailable, follow_symlinks=False):
+        directories[:] = sorted(set(directories) - IGNORED_DIRECTORIES)
+        if any(Path(folder, name).is_symlink() for name in directories):
+            raise ValueError("Plugin copies require regular package files and directories")
+        for filename in sorted(names):
+            name = Path(folder, filename).relative_to(package.root).as_posix()
+            check_path(name)
+            if len(files) >= FILE_LIMIT:
+                raise ValueError("Plugin draft exceeds 128 files")
+            with open(filename, "rb", opener=lambda path, flags: os.open(
+                path, flags | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=descriptor
+            )) as handle:
+                if not stat.S_ISREG(os.fstat(handle.fileno()).st_mode):
+                    raise ValueError(f"Expected a regular package file: {name}")
+                data = handle.read(DRAFT_LIMIT - size + 1)
+            size += len(data)
+            if size > DRAFT_LIMIT:
+                raise ValueError("Plugin draft exceeds 1 MB")
+            try:
+                files[name] = data.decode("utf-8")
+            except UnicodeDecodeError:
+                files[name] = {"base64": b64encode(data).decode("ascii")}
+            else:
+                if "\x00" in files[name]:
+                    files[name] = {"base64": b64encode(data).decode("ascii")}
+
+    if "plugin.json" not in files:
+        raise ValueError("Plugin package files are unavailable")
+    suffix = uuid4().hex[:12]
+    metadata = {
+        **package.metadata,
+        "plugin_id": f"{package.id[:62]}-copy-{suffix}",
+        "name": f"{package.metadata['name']} (copy)",
+        "devices": [
+            {**device, "kind": f"{device['kind'][:59]}_{suffix}_{index}",
+             "name": f"{device['name']} (copy)", "runtime_kind": device.get("runtime_kind", device["kind"])}
+            for index, device in enumerate(package.devices.values(), start=1)
+        ],
+    }
+    files["plugin.json"] = json.dumps(metadata, indent=2, ensure_ascii=False) + "\n"
+    draft = {"id": uuid4().hex, "files": files, "originalPluginId": package.id}
+    if len(json.dumps(draft, ensure_ascii=False).encode()) > DRAFT_LIMIT:
+        raise ValueError("Plugin draft exceeds 1 MB")
+    return draft
 
 
 def stage(root, files):

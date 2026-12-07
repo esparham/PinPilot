@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { pluginTemplate, type PluginDraft } from '~/utils/pluginDevelopment'
+import { pluginTemplate, type PluginDraft, type PluginDraftFile } from '~/utils/pluginDevelopment'
 
 type Issue = { message: string; file?: string; line?: number }
 type TestResult = { result: unknown; state: unknown; events: unknown[]; logs: string; error: string | null }
@@ -13,6 +13,7 @@ const { t } = useI18n()
 const { ask } = useAppConfirm()
 const store = usePinpilot()
 const drafts = ref<PluginDraft[]>([])
+const pendingDraft = useState<PluginDraft | null>('pending-plugin-draft', () => null)
 const selected = ref('')
 const draft = computed(() => drafts.value.find(item => item.id === selected.value))
 const file = ref('plugin.json')
@@ -39,15 +40,18 @@ const metadataFields = [
   { key: 'repository_url', label: 'repository' },
 ] as const
 
-function readManifest(files: Record<string, string>) {
+function readManifest(files: Record<string, PluginDraftFile>) {
+  const content = files['plugin.json']
+  if (typeof content !== 'string') return null
   try {
-    const value = JSON.parse(files['plugin.json'] || '')
+    const value = JSON.parse(content)
     if (value && typeof value === 'object' && !Array.isArray(value)) return value
   } catch {}
   return null
 }
 
 const manifest = computed(() => draft.value && readManifest(draft.value.files))
+const overwritesOriginal = computed(() => !!draft.value?.originalPluginId && manifest.value?.plugin_id === draft.value.originalPluginId)
 const devices = computed<Device[]>(() => Array.isArray(manifest.value?.devices)
   ? manifest.value.devices.filter((item: Device) => typeof item?.kind === 'string') : [])
 const device = computed(() => devices.value.find(item => item.kind === kind.value))
@@ -69,8 +73,10 @@ const actionChoice = computed({
     action.value = customAction.value ? '' : value
   },
 })
+const activeFile = computed(() => draft.value?.files[file.value])
+const isBinaryFile = computed(() => !!activeFile.value && typeof activeFile.value !== 'string')
 const source = computed({
-  get: () => draft.value?.files[file.value] ?? '',
+  get: () => typeof activeFile.value === 'string' ? activeFile.value : '',
   set: (value: string) => {
     if (draft.value) draft.value.files[file.value] = value
   },
@@ -85,6 +91,11 @@ onMounted(() => watch(storageKey, (key) => {
     if (Array.isArray(saved)) drafts.value = saved
     selected.value = drafts.value[0]?.id || ''
   } catch { storageError.value = true }
+  if (pendingDraft.value) {
+    drafts.value.unshift(pendingDraft.value)
+    selected.value = pendingDraft.value.id
+    pendingDraft.value = null
+  }
 }, { immediate: true }))
 
 watch(drafts, (value) => {
@@ -245,6 +256,7 @@ function jsonObject(source: string) {
 
 async function execute(task: 'validate' | 'export' | 'test' | 'install') {
   if (!draft.value || busy.value) return
+  if (overwritesOriginal.value && (task === 'export' || task === 'install')) return
   const files = { ...draft.value.files }
   const id = manifest.value?.plugin_id
   busy.value = true
@@ -326,7 +338,8 @@ async function execute(task: 'validate' | 'export' | 'test' | 'install') {
                 :value="manifest[field.key] || ''" @change="editAttribution(field.key, $event)">
             </label>
           </div>
-          <JsCodeEditor v-if="file === 'plugin.json' || file.endsWith('.py')" :key="file" ref="editor" v-model="source" :label="file"
+          <p v-if="isBinaryFile" class="rounded-lg bg-well p-4 text-sm text-slate-400">{{ $t('pluginDevelopment.binaryFile') }}</p>
+          <JsCodeEditor v-else-if="file === 'plugin.json' || file.endsWith('.py')" :key="file" ref="editor" v-model="source" :label="file"
             :language="file.endsWith('.py') ? 'python' : 'json'" :rows="21" @cursor="prefix = $event" />
           <textarea v-else v-model="source" :aria-label="file" class="field-control min-h-64 font-mono" spellcheck="false" />
           <div v-if="completions.length" class="flex flex-wrap items-center gap-2 text-sm">
@@ -336,9 +349,10 @@ async function execute(task: 'validate' | 'export' | 'test' | 'install') {
           </div>
           <div class="flex flex-wrap gap-2">
             <button type="button" :class="buttonClass" @click="execute('validate')">{{ $t('pluginDevelopment.validate') }}</button>
-            <button type="button" :class="buttonClass" @click="execute('export')">{{ $t('pluginDevelopment.download') }}</button>
-            <button type="button" :class="primaryClass" @click="execute('install')">{{ $t('installPlugin') }}</button>
+            <button type="button" :class="buttonClass" :disabled="overwritesOriginal" @click="execute('export')">{{ $t('pluginDevelopment.download') }}</button>
+            <button type="button" :class="primaryClass" :disabled="overwritesOriginal" @click="execute('install')">{{ $t('installPlugin') }}</button>
           </div>
+          <p v-if="overwritesOriginal" role="alert" class="text-sm text-rose-300">{{ $t('pluginDevelopment.originalIdRequired') }}</p>
           <p v-if="status" role="status" class="text-sm text-emerald-200">{{ status }}</p>
           <div v-if="issue" role="alert" class="space-y-1 break-words text-sm text-rose-300">
             <p>{{ issue.message }}</p>

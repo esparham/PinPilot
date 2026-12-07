@@ -31,6 +31,7 @@ PinPilot installs third-party plugins as v2 ZIP packages. Devices using retired 
 | `entry` | Relative path to a Python module |
 | `devices` | Device declarations |
 | Device `kind`, `name`, `category` | Stable lowercase identifier, label, and `hardware` or `source` |
+| Device `runtime_kind` | Optional name passed to the Python `open_device`, `resolve`, and `preview` hooks. Defaults to `kind`. The plugin editor uses it when giving a copied device a new catalog kind. |
 | `direction` | For a hardware device, one of `input`, `output`, `sensor`, `bus`, `source`, or `bidirectional`. Defaults to `bidirectional`. A source category always uses `source`. |
 | `interface` | Optional string such as `gpio`, `pwm_gpio`, `i2c`, `spi`, or `virtual`. Defaults to `gpio` for devices with pin roles and `virtual` otherwise. Custom labels are also accepted. |
 | `pin_roles` | Ordered roles for GPIO selected by the user |

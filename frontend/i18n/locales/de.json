@@ -1,6 +1,10 @@
 {
   "pluginDevelopment": {
     "title": "Plugins entwickeln",
+    "editCopy": "Kopie bearbeiten",
+    "copyFailed": "Das Plugin konnte nicht als Entwurf kopiert werden.",
+    "binaryFile": "Diese Binärdatei wird in das exportierte Paket aufgenommen.",
+    "originalIdRequired": "Gib der Kopie vor dem Installieren oder Exportieren eine andere Plugin-ID.",
     "newSource": "Neue Datenquelle",
     "newHardware": "Neues GPIO-Plugin",
     "draft": "Entwurf",

@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { exportedDevicePorts, usePinpilot, type PluginSummary } from '~/composables/usePinpilot'
 
-const props = defineProps<{ plugin: PluginSummary; busy: boolean }>()
-defineEmits<{ dismiss: []; uninstall: [] }>()
+const props = defineProps<{ plugin: PluginSummary; busy: boolean; copyError?: string }>()
+defineEmits<{ dismiss: []; uninstall: []; copy: [] }>()
 
 const store = usePinpilot()
 const kind = ref(props.plugin.devices[0]?.kind || '')
@@ -153,9 +153,15 @@ watch(kind, () => { instanceId.value = '' })
         <input v-model="technical" type="checkbox" class="accent-emerald-300">
         {{ $t('pluginTechnicalNames') }}
       </label>
-      <button v-if="!plugin.builtin" type="button" :disabled="busy"
-        class="rounded-md px-2 py-1.5 text-xs text-slate-400 hover:bg-rose-300/10 hover:text-rose-200"
-        @click="$emit('uninstall')">{{ $t('uninstallPlugin') }}</button>
+      <div class="flex flex-wrap gap-2">
+        <button v-if="plugin.editable" type="button" :disabled="busy"
+          class="rounded-lg border border-emerald-300/25 bg-emerald-300/10 px-3 py-1.5 text-sm font-medium text-emerald-200 hover:bg-emerald-300/15 disabled:opacity-40"
+          @click="$emit('copy')">{{ $t('pluginDevelopment.editCopy') }}</button>
+        <button v-if="!plugin.builtin" type="button" :disabled="busy"
+          class="rounded-md px-2 py-1.5 text-xs text-slate-400 hover:bg-rose-300/10 hover:text-rose-200"
+          @click="$emit('uninstall')">{{ $t('uninstallPlugin') }}</button>
+      </div>
+      <p v-if="copyError" role="alert" class="w-full break-words text-sm text-rose-300">{{ copyError }}</p>
       <p v-if="technical" class="w-full break-all font-mono text-xs text-slate-400">{{ plugin.plugin_id }} · {{ plugin.file }}</p>
     </footer>
   </AppModal>

@@ -30,6 +30,7 @@ def main():
 
     sys.path.insert(0, str(root))
     startup_error = None
+    runtime_kinds = {}
     try:
         if len(sys.argv) > 2:
             from backend.plugins.bundled import BundledEntrypoint
@@ -37,6 +38,8 @@ def main():
             module = BundledEntrypoint(importlib.import_module(sys.argv[2]))
         else:
             descriptor = json.loads((root / "plugin.json").read_text())
+            runtime_kinds = {device["kind"]: device["runtime_kind"] for device in descriptor["devices"]
+                             if "runtime_kind" in device}
             spec = importlib.util.spec_from_file_location("pinpilot_plugin", root / descriptor["entry"])
             module = importlib.util.module_from_spec(spec)
             sys.modules[spec.name] = module
@@ -63,6 +66,8 @@ def main():
             raise ValueError(startup_error)
         if method == "ping":
             return True
+        if args.get("kind") in runtime_kinds:
+            args = {**args, "kind": runtime_kinds[args["kind"]]}
         if method in {"resolve", "preview"}:
             fn = getattr(module, method, None)
             if fn is None and method == "preview":

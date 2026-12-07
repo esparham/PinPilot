@@ -469,13 +469,25 @@ async def list_plugins() -> dict[str, Any]:
     return {"plugins": plugin_summaries(), "errors": plugin_errors()}
 
 
+@api.post("/api/plugins/{plugin_id}/copy", dependencies=[Depends(require_user)])
+async def copy_plugin(plugin_id: str):
+    async with package_lock:
+        package = v2.PACKAGES.get(plugin_id)
+        if package is None:
+            raise HTTPException(status_code=404, detail="Plugin source is unavailable")
+        try:
+            return await asyncio.to_thread(development.copy_package, package)
+        except (ValueError, KeyError, TypeError, OSError) as exc:
+            raise HTTPException(status_code=422, detail=development.issue(exc)["message"]) from exc
+
+
 @api.post("/api/plugin-development/{operation}", dependencies=[Depends(require_user)])
 async def develop_plugin(operation: str, request: Request):
     if operation not in {"validate", "export", "test"}:
         raise HTTPException(status_code=404, detail="Unknown plugin development operation")
     body = bytearray()
     async for chunk in request.stream():
-        if len(body) + len(chunk) > 1_000_000:
+        if len(body) + len(chunk) > development.DRAFT_LIMIT:
             raise HTTPException(status_code=413, detail="Plugin draft exceeds 1 MB")
         body.extend(chunk)
     try:

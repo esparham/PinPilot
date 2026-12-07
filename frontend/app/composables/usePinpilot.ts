@@ -44,6 +44,7 @@ export interface PluginSummary {
   author_url?: string
   repository_url?: string
   builtin: boolean
+  editable?: boolean
   file: string
   group: 'data_sources' | 'hardware'
   devices: DeviceDefinition[]
