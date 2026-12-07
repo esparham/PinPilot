@@ -85,36 +85,90 @@ PinPilot generates input fields and action controls from the manifest. Add a cus
 }
 ```
 
-Add the following file as `web/live.html`. The button runs the message source's declared `read` action and the panel displays the live `message` port.
+Create the three browser files below. In **Develop plugins**, use **+** and rename each new tab to its full path, such as `web/panel.css`. The HTML links to the CSS and JavaScript with paths relative to itself.
+
+Use `web/live.html` for the markup.
 
 ```html
 <!doctype html>
 <html lang="en">
-<meta charset="utf-8">
-<title>Message device</title>
-<button type="button" id="read">Read message</button>
-<output id="message" aria-live="polite"></output>
-<script>
-  const message = document.querySelector('#message')
-  document.querySelector('#read').addEventListener('click', () => {
-    parent.postMessage({
-      protocol: 2,
-      type: 'action',
-      id: 'read-message',
-      action: 'read',
-      parameters: {},
-    }, '*')
-  })
-  window.addEventListener('message', event => {
-    if (event.source !== parent || event.data?.protocol !== 2) return
-    const { type, state, result } = event.data
-    if (type === 'state') message.textContent = state?.ports?.message ?? ''
-    if (type === 'actionResult') message.textContent = result?.message ?? ''
-    if (type === 'error') message.textContent = event.data.message
-  })
-</script>
+<head>
+  <meta charset="utf-8">
+  <title>Message device</title>
+  <link rel="stylesheet" href="panel.css">
+  <script src="panel.js" defer></script>
+</head>
+<body>
+  <button type="button" id="read">Read message</button>
+  <output id="message" aria-live="polite"></output>
+</body>
 </html>
 ```
+
+Use `web/panel.css` to style the button and result.
+
+```css
+:root {
+  color-scheme: light dark;
+  font: 14px/1.5 system-ui, sans-serif;
+}
+
+body {
+  padding: 1rem;
+  color: CanvasText;
+  background: Canvas;
+}
+
+button {
+  border: 0;
+  border-radius: .5rem;
+  padding: .5rem .75rem;
+  background: #a7f3d0;
+  color: #052e25;
+  font: inherit;
+  cursor: pointer;
+}
+
+output {
+  display: block;
+  margin-top: .75rem;
+  overflow-wrap: anywhere;
+}
+```
+
+Use `web/panel.js` to send the request and display the response.
+
+```js
+const message = document.querySelector('#message')
+
+document.querySelector('#read').addEventListener('click', () => {
+  parent.postMessage({
+    protocol: 2,
+    type: 'action',
+    id: 'read-message',
+    action: 'read',
+    parameters: {},
+  }, '*')
+})
+
+window.addEventListener('message', event => {
+  if (event.source !== parent || event.data?.protocol !== 2) return
+  const { type, id, state, result, message: error } = event.data
+  if (type === 'state') message.textContent = state?.ports?.message ?? ''
+  if (id !== 'read-message') return
+  if (type === 'actionResult') message.textContent = result?.message ?? ''
+  if (type === 'error') message.textContent = error
+})
+```
+
+### How the button reaches Python
+
+1. The button in `live.html` triggers the JavaScript click handler in `panel.js`. It sends an `action` message to the PinPilot host.
+2. The host checks that `read` is declared in the device's `actions` list. It sends the action to the installed device's Python worker.
+3. The worker calls `invoke("read", {})` on the instance that `open_device()` returned. In the [message example](plugin-development.md#write-the-python-entry-point), this calls the `Message.invoke()` method in `plugin.py`, which returns a dictionary with a `message` key.
+4. The host sends `actionResult` with that dictionary and the original request `id`. The JavaScript reads `result.message` and puts it in the HTML `<output>`. The Python method also calls `context.publish()`, so later `state` messages can update the panel from the device's live port.
+
+Install the package, add the **Message** data source, and click **Read message** on its live panel. **Run mock test** can exercise the same Python action directly.
 
 A setup panel receives `init` with the device kind and public options. It sends a `draft` message with replacement options or `invalidDraft` when the form cannot be saved. It can request a `preview` and handle `previewResult` or `error`. The host saves the configuration.
 

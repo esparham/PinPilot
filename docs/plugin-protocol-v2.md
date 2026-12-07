@@ -65,6 +65,8 @@ Hardware claims use `{"type":"gpio","pin":17}` for an exclusive BCM line, `{"typ
 
 Serve panel files from `web/`. PinPilot mounts them in a sandboxed iframe with an opaque origin. Use `parent.postMessage({protocol: 2, type, ...message}, '*')` and accept replies only from `parent`. PinPilot verifies the sending frame and scopes requests to its current device.
 
+Load package styles and classic scripts using relative URLs within `web/`. For a live panel action, PinPilot calls `invoke(action, parameters)` on the Python device instance and sends its result back to the panel with the request ID.
+
 | Direction | Message |
 | --- | --- |
 | Host → panel | `init` with `kind` and public `options` |

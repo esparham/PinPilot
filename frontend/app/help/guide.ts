@@ -3,6 +3,7 @@ import MarkdownIt from 'markdown-it'
 const markdown = new MarkdownIt({ html: false })
 const codeLanguages = {
   sh: { name: 'Shell', grammar: 'bash' },
+  css: { name: 'CSS', grammar: 'css' },
   html: { name: 'HTML', grammar: 'html' },
   js: { name: 'JavaScript', grammar: 'js' },
   json: { name: 'JSON', grammar: 'json' },
