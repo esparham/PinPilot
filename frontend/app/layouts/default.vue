@@ -33,11 +33,12 @@ const nav = computed(() => [
 ])
 
 const activeId = computed(() => {
+  if (route.path === '/plugin-development') return 'plugins'
   const path = route.path.split('/').filter(Boolean)[0] || 'overview'
   return nav.value.some(item => item.id === path) ? path : 'overview'
 })
 const title = computed(() => nav.value.find(item => item.id === activeId.value)?.label || t('overview'))
-const pageHelp = computed(() => `/help/${activeId.value}`)
+const pageHelp = computed(() => route.path === '/plugin-development' ? '/help/plugin-development' : `/help/${activeId.value}`)
 
 const paletteOpen = ref(false)
 const paletteQuery = ref('')

@@ -220,6 +220,38 @@ class RoadmapTests(unittest.TestCase):
         for reading, active in zip(samples, (False, False, True, True)):
             self.assertIs(reading["value"], active)
 
+    def test_plugin_draft_simulates_gpio_while_live_mode_keeps_running(self):
+        led = self.request("POST", "/api/devices", {
+            "kind": "led", "name": "Live light", "pins": [17], "options": {"initial_value": 1},
+        })
+        flow = self.workflow({"capability": "manual"}, {"device_id": led["id"], "capability": "on"})
+        manifest = {
+            "protocol": 2, "plugin_id": "draft-led", "name": "Draft LED", "version": "1.0.0", "entry": "plugin.py",
+            "devices": [{"kind": "draft_led", "name": "Draft LED", "category": "hardware",
+                         "pin_roles": ["digital_out"], "outputs": [{"name": "enabled", "type": "boolean"}]}],
+        }
+        source = (
+            "from gpiozero import PWMLED\n"
+            "from gpiozero.pins.mock import MockPWMPin\n"
+            "light = PWMLED(17)\n"
+            "def open_device(kind, options, context):\n"
+            "    assert context.mock and isinstance(light.pin, MockPWMPin)\n"
+            "    context.publish({'enabled': light.is_lit})\n"
+            "    return light\n"
+        )
+        with patch.object(main.manager, "mock", False), patch.dict(os.environ, {
+            "PINPILOT_GPIO_MODE": "real", "GPIOZERO_PIN_FACTORY": "native",
+        }):
+            result = self.request("POST", "/api/plugin-development/test", {
+                "files": {"plugin.json": json.dumps(manifest), "plugin.py": source},
+                "kind": "draft_led", "operation": "open", "pins": [17],
+            })
+            self.assertIsNone(result["error"])
+            self.assertEqual(result["state"], {"enabled": False})
+            self.assertEqual(self.request("GET", "/api/board")["gpio_mode"], "real")
+            self.assertEqual(main.manager.describe(led["id"])["value"], 1)
+            self.assertEqual(self.request("POST", f"/api/workflows/{flow['id']}/run")["status"], "succeeded")
+
     def test_replay_blocks_hardware_and_rollback_preserves_draft(self):
         led = self.request("POST", "/api/devices", {"kind": "led", "name": "Fixture light", "pins": [17]})
         flow = self.workflow({"capability": "manual"}, {"device_id": led["id"], "capability": "on"})

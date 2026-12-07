@@ -7,6 +7,7 @@ import os
 from pathlib import Path
 import sys
 import threading
+import traceback
 from concurrent.futures import ThreadPoolExecutor
 
 from backend.plugins.sdk import Context, script_output
@@ -14,6 +15,7 @@ from backend.plugins.sdk import Context, script_output
 
 def main():
     root = Path(sys.argv[1])
+    draft = os.environ.get("PINPILOT_PLUGIN_DRAFT") == "1"
     wire = os.fdopen(os.dup(sys.stdout.fileno()), "w", encoding="utf-8")
     os.dup2(sys.stderr.fileno(), sys.stdout.fileno())
     write_lock = threading.Lock()
@@ -42,6 +44,8 @@ def main():
         if not callable(getattr(module, "open_device", None)):
             raise ValueError("Plugin must export open_device")
     except Exception as exc:
+        if draft:
+            traceback.print_exc()
         startup_error = f"{type(exc).__name__}: {exc}"
     instances = {}
     local = threading.local()
@@ -94,6 +98,8 @@ def main():
                 readings = [item for item in local.notifications if "reading" in item]
                 if not readings:
                     raise
+                if draft:
+                    traceback.print_exc()
                 return {"error": str(exc)[:4096], "notifications": readings}
             finally:
                 del local.notifications
@@ -112,6 +118,8 @@ def main():
             result = invoke(request["method"], request["args"])
             send(id=request["id"], result=result, diagnostics=diagnostics)
         except Exception as exc:
+            if draft:
+                traceback.print_exc()
             send(id=request["id"], error=str(exc)[:4096], diagnostics=diagnostics)
         finally:
             script_output.reset(token)

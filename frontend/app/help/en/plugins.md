@@ -17,7 +17,7 @@ Open **Plugins**. Choose a card to inspect the device category, configuration an
 3. Add a device of the new type. Verify its live values or actions before using it in a workflow.
 4. To update an installed package, upload the replacement with the same plugin ID. PinPilot validates the candidate and checks saved device configurations. If opening an instance fails during replacement, PinPilot restores the previous package's instances.
 
-Use [Plugin development](plugin-development.md) to create and validate your first ZIP. When an install fails, check the package errors on this page and [Backend logs](diagnostics.md#read-backend-logs). A missing host driver or permission may need to be fixed outside the app.
+Open **Develop plugins** to build your own data source or hardware integration. Follow [Plugin development](plugin-development.md) to test and package it in PinPilot. When an install fails, check the package errors on this page and [Backend logs](diagnostics.md#read-backend-logs). A missing host driver or permission may need to be fixed outside the app.
 
 ## Uninstall a package
 

@@ -53,7 +53,14 @@ const recent = computed(() => history.value?.samples.slice(-10).reverse().map(sa
 const refreshInterval = computed(() => {
   const recording = history.value
   if (!recording?.enabled) return 0
-  return recording.mode === 'published' ? 5 : recording.interval_seconds
+  if (recording.mode === 'published') return 5
+  return recording.samples.length ? recording.interval_seconds : Math.min(5, recording.interval_seconds)
+})
+const emptyHistoryMessage = computed(() => {
+  const recording = history.value
+  if (!recording?.enabled) return 'historyStartToCollect'
+  if (recording.mode === 'published') return 'historyAwaitingPublication'
+  return 'historyNoSamples'
 })
 const intervalSeconds = computed({
   get: () => intervalDraft.value ?? history.value?.interval_seconds ?? 60,
@@ -392,7 +399,7 @@ function selectSensor(id: string, port = '') {
           <canvas ref="chart" class="block h-64 w-full rounded-lg bg-well text-xs text-slate-400 sm:h-72"
             role="img" :aria-label="$t('historyChart')" />
         </figure>
-        <p v-else-if="history && !latest" class="history-muted">{{ $t('historyNoSamples') }}</p>
+        <p v-else-if="history && !latest" class="history-muted">{{ $t(emptyHistoryMessage) }}</p>
         <details v-if="history && latest" :key="selectedKey" :open="!showChart" class="min-w-0 rounded-lg border border-current/10 px-3">
           <summary class="cursor-pointer py-3 font-medium">
             {{ $t('historyRecentSamples') }}

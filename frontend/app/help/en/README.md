@@ -13,6 +13,9 @@ Use the **Help** link in PinPilot to browse and search these chapters in the app
 - [Settings](settings.md)
 - [Diagnostics](diagnostics.md)
 - [Plugin development](plugin-development.md)
+  - [Plugin fields, actions, and events](plugin-capabilities.md)
+  - [Plugin hardware, polling, and panels](plugin-runtime.md)
+  - [Plugin declaration reference](plugin-reference.md)
 
 ## Maintain the guide
 

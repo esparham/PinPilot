@@ -34,6 +34,7 @@ const workflowOnly = computed(() => props.workflowSource || props.device?.workfl
 const isHttp = computed(() => props.definition?.setup_editor === 'http')
 const isAi = computed(() => props.kind === 'ai_source')
 const schema = computed(() => props.definition?.options_schema || [])
+const hasSetupFields = computed(() => schema.value.some((field: { hidden?: boolean }) => !field.hidden))
 const hasScriptEditor = computed(() => schema.value.some((option: { editor?: string }) => option.editor === 'javascript'))
 const runtimeStatus = ref<Record<string, string>>({})
 onMounted(async () => {
@@ -649,7 +650,8 @@ function portType(name: string, value: any): string {
                 <p v-if="!hasScriptEditor" class="mb-3 text-[10px] font-semibold uppercase tracking-wider text-slate-500">{{ $t('configuration') }}</p>
                 <PluginPanel v-if="definition?.panels?.setup" :key="kind + (device?.id || '')" :url="definition.panels.setup"
                   :kind="kind" mode="setup" :device="device" :options="options" @draft="options = $event" @valid="validPanel = $event" />
-                <PluginFields v-else v-model="options" :schema="schema" :editor-rows="hasScriptEditor ? 20 : undefined" />
+                <PluginFields v-else-if="hasSetupFields" v-model="options" :schema="schema" :editor-rows="hasScriptEditor ? 20 : undefined" />
+                <p v-else class="text-sm text-slate-400">{{ $t('pluginNoSettings') }}</p>
                 <p v-if="hasScriptEditor && runtimeStatus[options.runtime]" class="text-xs text-slate-400">
                   {{ $t('runtimeStatus.' + runtimeStatus[options.runtime]) }}
                   <NuxtLink to="/diagnostics" class="ml-2 underline">{{ $t('diagnostics') }}</NuxtLink>

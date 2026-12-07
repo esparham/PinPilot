@@ -27,6 +27,7 @@ PinPilot installs third-party plugins as v2 ZIP packages. Devices using retired 
 | --- | --- |
 | `protocol` | Integer `2` |
 | `plugin_id`, `name`, `version` | Stable identity, display name, package version |
+| `author`, `author_url`, `repository_url` | Optional author credit, author page, and project repository. The URLs use HTTPS. Plugin Details displays these values as supplied by the package. |
 | `entry` | Relative path to a Python module |
 | `devices` | Device declarations |
 | Device `kind`, `name`, `category` | Stable lowercase identifier, label, and `hardware` or `source` |

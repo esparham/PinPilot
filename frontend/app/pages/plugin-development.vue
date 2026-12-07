@@ -1,0 +1,402 @@
+<script setup lang="ts">
+import { pluginTemplate, type PluginDraft } from '~/utils/pluginDevelopment'
+
+type Issue = { message: string; file?: string; line?: number }
+type TestResult = { result: unknown; state: unknown; events: unknown[]; logs: string; error: string | null }
+type Device = {
+  kind: string; name: string; pin_roles?: string[]
+  options?: { name: string }[]; outputs?: { name: string }[]
+  actions?: { name: string; label?: string }[]; events?: { name: string }[]
+}
+
+const { t } = useI18n()
+const { ask } = useAppConfirm()
+const store = usePinpilot()
+const drafts = ref<PluginDraft[]>([])
+const selected = ref('')
+const draft = computed(() => drafts.value.find(item => item.id === selected.value))
+const file = ref('plugin.json')
+const issue = ref<Issue>()
+const storageError = ref(false)
+const status = ref('')
+const busy = ref(false)
+const editor = ref<{ insertCompletion: (value: string, replace: number) => void; goToLine: (line: number) => void }>()
+const prefix = ref('')
+const kind = ref('')
+const operation = ref('action')
+const action = ref('')
+const customAction = ref(false)
+const pins = ref('')
+const options = ref('{}')
+const parameters = ref('{}')
+const test = ref<TestResult>()
+const buttonClass = 'rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-sm font-medium hover:bg-white/10 disabled:opacity-40'
+const primaryClass = 'rounded-lg bg-emerald-300 px-3 py-2 text-sm font-semibold text-slate-950 hover:bg-emerald-200 disabled:opacity-40'
+const storageKey = computed(() => store.user ? `pinpilot.plugin-drafts.${store.user.id}` : '')
+const metadataFields = [
+  { key: 'author', label: 'author' },
+  { key: 'author_url', label: 'authorPage' },
+  { key: 'repository_url', label: 'repository' },
+] as const
+
+function readManifest(files: Record<string, string>) {
+  try {
+    const value = JSON.parse(files['plugin.json'] || '')
+    if (value && typeof value === 'object' && !Array.isArray(value)) return value
+  } catch {}
+  return null
+}
+
+const manifest = computed(() => draft.value && readManifest(draft.value.files))
+const devices = computed<Device[]>(() => Array.isArray(manifest.value?.devices)
+  ? manifest.value.devices.filter((item: Device) => typeof item?.kind === 'string') : [])
+const device = computed(() => devices.value.find(item => item.kind === kind.value))
+const actions = computed(() => Array.isArray(device.value?.actions)
+  ? device.value.actions.filter(item => typeof item?.name === 'string') : [])
+const fileNames = computed(() => ['plugin.json', ...Object.keys(draft.value?.files || {}).filter(name => name !== 'plugin.json')])
+const entryFile = computed(() => {
+  const entry = manifest.value?.entry
+  return typeof entry === 'string' ? entry.split('/').filter(part => part && part !== '.').join('/') : 'plugin.py'
+})
+const fileIndex = computed({
+  get: () => fileNames.value.indexOf(file.value),
+  set: (index: number) => { file.value = fileNames.value[index] || 'plugin.json' },
+})
+const actionChoice = computed({
+  get: () => customAction.value ? ':custom' : action.value,
+  set: (value: string) => {
+    customAction.value = value === ':custom'
+    action.value = customAction.value ? '' : value
+  },
+})
+const source = computed({
+  get: () => draft.value?.files[file.value] ?? '',
+  set: (value: string) => {
+    if (draft.value) draft.value.files[file.value] = value
+  },
+})
+
+onMounted(() => watch(storageKey, (key) => {
+  drafts.value = []
+  selected.value = ''
+  if (!key) return
+  try {
+    const saved = JSON.parse(localStorage.getItem(key) || '[]')
+    if (Array.isArray(saved)) drafts.value = saved
+    selected.value = drafts.value[0]?.id || ''
+  } catch { storageError.value = true }
+}, { immediate: true }))
+
+watch(drafts, (value) => {
+  if (!storageKey.value) return
+  try {
+    localStorage.setItem(storageKey.value, JSON.stringify(value))
+    storageError.value = false
+  } catch { storageError.value = true }
+}, { deep: true })
+
+watch(selected, () => {
+  file.value = 'plugin.json'
+  issue.value = undefined
+  status.value = ''
+  options.value = parameters.value = '{}'
+  pins.value = ''
+  operation.value = 'action'
+  customAction.value = false
+})
+watch(file, () => { prefix.value = '' })
+watch(devices, (items) => {
+  if (!items.some(item => item.kind === kind.value)) kind.value = items[0]?.kind || ''
+}, { immediate: true })
+watch(kind, () => {
+  if (!Array.isArray(device.value?.pin_roles) || !device.value.pin_roles.length) pins.value = ''
+  else if (device.value.pin_roles.length === 1) pins.value = '17'
+})
+watch([kind, actions], ([currentKind, items], [previousKind]) => {
+  if (currentKind !== previousKind) customAction.value = false
+  if (!customAction.value && (currentKind !== previousKind || !action.value)) action.value = items[0]?.name || ''
+}, { immediate: true })
+watch([drafts, selected, kind, options, operation, action, parameters, pins], () => {
+  test.value = undefined
+  issue.value = undefined
+  status.value = ''
+}, { deep: true, flush: 'sync' })
+
+function addDraft(hardware: boolean) {
+  const item = pluginTemplate(hardware)
+  drafts.value.unshift(item)
+  selected.value = item.id
+}
+
+async function deleteDraft() {
+  const id = selected.value
+  if (!await ask({ title: t('pluginDevelopment.deleteDraft'), action: t('pluginDevelopment.deleteDraft') })) return
+  drafts.value = drafts.value.filter(item => item.id !== id)
+  selected.value = drafts.value[0]?.id || ''
+}
+
+function editAttribution(field: typeof metadataFields[number]['key'], event: Event) {
+  if (!draft.value || !manifest.value) return
+  const value = (event.target as HTMLInputElement).value
+  draft.value.files['plugin.json'] = JSON.stringify({ ...manifest.value, [field]: value }, null, 2) + '\n'
+}
+
+function addFile() {
+  const files = draft.value?.files
+  if (!files) return
+  let number = 1
+  while (Object.hasOwn(files, `helper${number}.py`)) number++
+  file.value = `helper${number}.py`
+  files[file.value] = ''
+}
+
+function renameFile(name: string) {
+  const item = draft.value
+  const previous = file.value
+  if (!item || previous === 'plugin.json') return
+  issue.value = undefined
+  const metadata = manifest.value
+  if (!metadata) {
+    issue.value = { message: t('pluginDevelopment.fixManifestBeforeRename'), file: 'plugin.json' }
+    return
+  }
+  const isEntry = previous === entryFile.value
+  if (isEntry && !name.endsWith('.py')) {
+    issue.value = { message: t('pluginDevelopment.entryNeedsPythonExtension') }
+    return
+  }
+  const files = item.files
+  if (name.length > 160 || !name.split('/').every(part =>
+    /^[a-zA-Z0-9_.-]+$/.test(part) && !['.', '..', '.venv', '__pycache__'].includes(part))) {
+    issue.value = { message: t('pluginDevelopment.invalidFile') }
+    return
+  }
+  if (Object.hasOwn(files, name) || Object.keys(files).some(path => path.startsWith(name + '/') || name.startsWith(path + '/'))) {
+    issue.value = { message: t('pluginDevelopment.fileExists') }
+    return
+  }
+  const updated = Object.fromEntries(Object.entries(files).map(([path, content]) => [
+    path === previous ? name : path, content,
+  ]))
+  if (isEntry) updated['plugin.json'] = JSON.stringify({ ...metadata, entry: name }, null, 2) + '\n'
+  item.files = updated
+  file.value = name
+}
+
+async function deleteFile() {
+  const item = draft.value
+  const name = file.value
+  if (!item || name === 'plugin.json' || name === entryFile.value
+    || !await ask({ title: t('pluginDevelopment.deleteFile', [name]), action: t('remove') })) return
+  delete item.files[name]
+  file.value = 'plugin.json'
+}
+
+const completions = computed(() => {
+  const line = prefix.value.split('\n').at(-1) || ''
+  const token = line.match(/["']?[\w-]*$/)?.[0] || ''
+  const before = line.slice(0, line.length - token.length)
+  const typed = token.replace(/^["']/, '')
+  let values: string[] = []
+  let quote = true
+  function names(items: unknown) {
+    return Array.isArray(items) ? items.flatMap(item => typeof item?.name === 'string' ? [item.name] : []) : []
+  }
+  if (file.value === 'plugin.json' && /"type":\s*$/.test(before)) {
+    values = ['boolean', 'integer', 'number', 'text', 'string', 'array', 'object', 'json', 'secret']
+  } else if (file.value === 'plugin.json' && /"category":\s*$/.test(before)) {
+    values = ['hardware', 'source']
+  } else if (file.value.endsWith('.py')) {
+    if (/\boptions\[\s*$/.test(before)) values = names(device.value?.options)
+    else if (/context\.emit\(\s*$/.test(before)) values = names(device.value?.events)
+    else if (/context\.publish(?:_reading)?\(\{\s*$/.test(before)) values = names(device.value?.outputs)
+    else if (/\bname\s*==\s*$/.test(before)) values = names(device.value?.actions)
+    else if (/context\.$/.test(before)) {
+      values = ['publish', 'publish_reading', 'emit', 'mock', 'pins', 'resources']
+      quote = false
+    }
+  }
+  return values.filter(value => value.startsWith(typed)).map(value => ({
+    label: value, value: quote ? JSON.stringify(value) : value, replace: token.length,
+  }))
+})
+
+async function jump(location: { file?: string; line?: number }) {
+  if (!location.file || !draft.value || !Object.hasOwn(draft.value.files, location.file)) return
+  file.value = location.file
+  await nextTick()
+  editor.value?.goToLine(location.line || 1)
+}
+
+const traceLocations = computed(() => {
+  const locations = [...(test.value?.logs || '').matchAll(/File "([^"]+)", line (\d+)/g)]
+  return locations.filter((match, index) => draft.value && Object.hasOwn(draft.value.files, match[1])
+    && locations.findIndex(item => item[1] === match[1] && item[2] === match[2]) === index)
+    .map(match => ({ file: match[1], line: Number(match[2]) }))
+})
+
+function jsonObject(source: string) {
+  try {
+    const result = JSON.parse(source)
+    if (result && typeof result === 'object' && !Array.isArray(result)) return result
+  } catch {}
+  throw new Error(t('pluginDevelopment.invalidFixture'))
+}
+
+async function execute(task: 'validate' | 'export' | 'test' | 'install') {
+  if (!draft.value || busy.value) return
+  const files = { ...draft.value.files }
+  const id = manifest.value?.plugin_id
+  busy.value = true
+  issue.value = undefined
+  status.value = ''
+  test.value = undefined
+  try {
+    if (task === 'test') {
+      const pinList = pins.value.trim() ? pins.value.split(',').map(pin => pin.trim()) : []
+      if (pinList.some(pin => !/^\d+$/.test(pin))) throw new Error(t('pluginDevelopment.invalidPins'))
+      test.value = await $fetch<TestResult>('/api/plugin-development/test', {
+        method: 'POST', body: {
+          files, kind: kind.value, operation: operation.value, action: action.value,
+          options: jsonObject(options.value), parameters: operation.value === 'action' ? jsonObject(parameters.value) : {},
+          pins: pinList.map(Number),
+        },
+      })
+    } else if (task === 'validate') {
+      await $fetch('/api/plugin-development/validate', { method: 'POST', body: { files } })
+      status.value = t('pluginDevelopment.valid')
+    } else {
+      const blob = await $fetch<Blob>('/api/plugin-development/export', { method: 'POST', body: { files }, responseType: 'blob' })
+      const name = `${id}.pinpilot.zip`
+      if (task === 'install') {
+        await store.installPackage(new File([blob], name, { type: 'application/zip' }))
+        status.value = t('pluginInstalled')
+      } else {
+        const url = URL.createObjectURL(blob)
+        const link = document.createElement('a')
+        link.href = url
+        link.download = name
+        link.click()
+        setTimeout(() => URL.revokeObjectURL(url), 1000)
+      }
+    }
+  } catch (error: any) {
+    let detail = error?.data?.detail
+    if (error?.data instanceof Blob) {
+      try { detail = JSON.parse(await error.data.text()).detail } catch {}
+    }
+    issue.value = detail?.message ? detail : { message: typeof detail === 'string' ? detail : error?.message || t('pluginDevelopment.failed') }
+  } finally { busy.value = false }
+}
+</script>
+
+<template>
+  <div class="space-y-5">
+    <header class="flex flex-wrap items-center justify-between gap-3">
+      <div>
+        <NuxtLink to="/plugins" class="text-sm text-emerald-200 hover:underline">{{ $t('plugins') }}</NuxtLink>
+        <h2 class="mt-1 text-2xl font-semibold">{{ $t('pluginDevelopment.title') }}</h2>
+      </div>
+      <div class="flex flex-wrap gap-2">
+        <button type="button" :class="primaryClass" :disabled="busy" @click="addDraft(false)">{{ $t('pluginDevelopment.newSource') }}</button>
+        <button type="button" :class="buttonClass" :disabled="busy" @click="addDraft(true)">{{ $t('pluginDevelopment.newHardware') }}</button>
+      </div>
+    </header>
+    <p v-if="storageError" role="alert" class="text-sm text-rose-300">{{ $t('pluginDevelopment.storageError') }}</p>
+    <p v-if="!draft" class="empty-state">{{ $t('pluginDevelopment.empty') }}</p>
+    <fieldset v-else :disabled="busy" class="min-w-0 space-y-4">
+      <div class="flex flex-wrap items-end gap-3">
+        <div class="field-label min-w-48 flex-1">
+          {{ $t('pluginDevelopment.draft') }}
+          <AppSelect v-model="selected" :label="$t('pluginDevelopment.draft')"
+            :options="drafts.map(item => ({ value: item.id, label: readManifest(item.files)?.name || item.id }))" :disabled="busy" />
+        </div>
+        <button type="button" :class="buttonClass" @click="deleteDraft">{{ $t('pluginDevelopment.deleteDraft') }}</button>
+      </div>
+      <div class="grid min-w-0 items-start gap-4 xl:grid-cols-[minmax(0,2fr)_minmax(19rem,1fr)]">
+        <section class="panel min-w-0 space-y-4">
+          <EditorFileTabs :key="selected" v-model="fileIndex" :files="fileNames" :locked="[0]"
+            :non-removable="[fileNames.indexOf(entryFile)]" :limit="128" :max-length="160"
+            @add="addFile" @rename="renameFile" @remove="deleteFile" />
+          <div v-if="file === 'plugin.json' && manifest" class="grid gap-3 sm:grid-cols-3">
+            <label v-for="field in metadataFields" :key="field.key" class="field-label min-w-0">
+              {{ $t(`pluginDevelopment.${field.label}`) }}
+              <input class="field-control" :type="field.key === 'author' ? 'text' : 'url'"
+                :maxlength="field.key === 'author' ? 120 : 2048"
+                :value="manifest[field.key] || ''" @change="editAttribution(field.key, $event)">
+            </label>
+          </div>
+          <JsCodeEditor v-if="file === 'plugin.json' || file.endsWith('.py')" :key="file" ref="editor" v-model="source" :label="file"
+            :language="file.endsWith('.py') ? 'python' : 'json'" :rows="21" @cursor="prefix = $event" />
+          <textarea v-else v-model="source" :aria-label="file" class="field-control min-h-64 font-mono" spellcheck="false" />
+          <div v-if="completions.length" class="flex flex-wrap items-center gap-2 text-sm">
+            <span class="text-slate-400">{{ $t('pluginDevelopment.suggestions') }}</span>
+            <button v-for="item in completions" :key="item.label" type="button" :class="buttonClass" class="font-mono"
+              @mousedown.prevent @click="editor?.insertCompletion(item.value, item.replace)">{{ item.label }}</button>
+          </div>
+          <div class="flex flex-wrap gap-2">
+            <button type="button" :class="buttonClass" @click="execute('validate')">{{ $t('pluginDevelopment.validate') }}</button>
+            <button type="button" :class="buttonClass" @click="execute('export')">{{ $t('pluginDevelopment.download') }}</button>
+            <button type="button" :class="primaryClass" @click="execute('install')">{{ $t('installPlugin') }}</button>
+          </div>
+          <p v-if="status" role="status" class="text-sm text-emerald-200">{{ status }}</p>
+          <div v-if="issue" role="alert" class="space-y-1 break-words text-sm text-rose-300">
+            <p>{{ issue.message }}</p>
+            <button v-if="issue.file" type="button" :class="buttonClass" class="font-mono" @click="jump(issue)">{{ issue.file }}{{ issue.line ? `:${issue.line}` : '' }}</button>
+          </div>
+        </section>
+
+        <section class="panel min-w-0 space-y-3">
+          <h3 class="font-semibold">{{ $t('pluginDevelopment.testTitle') }}</h3>
+          <p class="text-sm text-slate-400">{{ $t('pluginDevelopment.testHint') }}</p>
+          <div class="field-label">
+            {{ $t('componentType') }}
+            <AppSelect v-model="kind" :label="$t('componentType')" :disabled="busy"
+              :options="devices.map(item => ({ value: item.kind, label: item.name || item.kind }))" />
+          </div>
+          <label v-if="device?.pin_roles?.length" class="field-label">
+            {{ $t('pluginDevelopment.pins') }}
+            <input v-model="pins" class="field-control font-mono" placeholder="17, 27">
+          </label>
+          <label class="field-label">
+            {{ $t('pluginDevelopment.options') }}
+            <textarea v-model="options" class="field-control font-mono" rows="2" spellcheck="false" />
+          </label>
+          <div class="field-label">
+            {{ $t('pluginDevelopment.operation') }}
+            <AppSelect v-model="operation" :label="$t('pluginDevelopment.operation')" :disabled="busy"
+              :options="['open', 'action', 'poll'].map(value => ({ value, label: $t(`pluginDevelopment.${value}`) }))" />
+          </div>
+          <template v-if="operation === 'action'">
+            <div class="field-label">
+              {{ $t('pluginDevelopment.action') }}
+              <AppSelect v-model="actionChoice" :label="$t('pluginDevelopment.action')" :disabled="busy"
+                :options="[...actions.map(item => ({ value: item.name, label: item.label || item.name })),
+                  { value: ':custom', label: $t('pluginDevelopment.customAction') }]" />
+            </div>
+            <label v-if="customAction" class="field-label">
+              {{ $t('pluginDevelopment.actionName') }}
+              <input v-model.trim="action" class="field-control font-mono">
+            </label>
+            <label class="field-label">
+              {{ $t('pluginDevelopment.parameters') }}
+              <textarea v-model="parameters" class="field-control font-mono" rows="2" spellcheck="false" />
+            </label>
+          </template>
+          <button type="button" :class="primaryClass"
+            :disabled="!kind || (operation === 'action' && !action)" @click="execute('test')">{{ $t('pluginDevelopment.run') }}</button>
+          <p v-if="busy" role="status" class="text-sm text-slate-400">{{ $t('working') }}</p>
+          <template v-if="test">
+            <p v-if="test.error" role="alert" class="break-words text-sm text-rose-300">{{ test.error }}</p>
+            <h4 class="text-sm font-medium">{{ $t('pluginDevelopment.testOutput') }}</h4>
+            <pre class="max-h-60 overflow-auto whitespace-pre-wrap break-words rounded-lg bg-well p-3 text-xs">{{ JSON.stringify({ [$t('pluginDevelopment.result')]: test.result, [$t('pluginDevelopment.publishedState')]: test.state, [$t('pluginDevelopment.events')]: test.events }, null, 2) }}</pre>
+            <h4 class="text-sm font-medium">{{ $t('pluginDevelopment.logs') }}</h4>
+            <pre class="max-h-60 overflow-auto whitespace-pre-wrap break-words rounded-lg bg-well p-3 text-xs">{{ test.logs || $t('pluginDevelopment.noLogs') }}</pre>
+            <button v-for="location in traceLocations" :key="`${location.file}:${location.line}`" type="button"
+              :class="buttonClass" class="mr-2 font-mono text-emerald-200" @click="jump(location)">{{ location.file }}:{{ location.line }}</button>
+          </template>
+        </section>
+      </div>
+    </fieldset>
+  </div>
+</template>

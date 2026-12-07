@@ -1,16 +1,56 @@
 <script setup lang="ts">
 const { t } = useI18n()
-const props = defineProps<{ label: string; placeholder?: string; describedBy?: string; maxLength?: number; rows?: number; language?: 'javascript' | 'python' }>()
+const props = defineProps<{ label: string; placeholder?: string; describedBy?: string; maxLength?: number; rows?: number; language?: 'javascript' | 'python' | 'json' }>()
+const emit = defineEmits<{ cursor: [prefix: string] }>()
 const code = defineModel<string>({ required: true })
 const textarea = ref<HTMLTextAreaElement | null>(null)
 const highlightLayer = ref<HTMLElement | null>(null)
 const formatting = ref(false)
 const formatError = ref('')
+const caret = ref<number | null>(null)
 const lineCount = computed(() => code.value.split('\n').length)
 const isPython = computed(() => props.language === 'python')
 const indent = computed(() => isPython.value ? '    ' : '  ')
 
-defineExpose({ focus: () => textarea.value?.focus() })
+function reportCursor() {
+  const element = textarea.value
+  if (!element) return
+  const { selectionStart, selectionEnd } = element
+  caret.value = selectionStart === selectionEnd ? selectionStart : null
+  emit('cursor', element.value.slice(0, selectionStart))
+}
+
+function insertCompletion(value: string, replace: number) {
+  const element = textarea.value
+  if (!element) return
+  const start = element.selectionStart - replace
+  let end = element.selectionEnd
+  if (end === element.selectionStart && replace) {
+    const opening = code.value[start]
+    const suffix = code.value.slice(end)
+    const rest = /^[\w-]*/.exec(suffix)?.[0].length || 0
+    end += rest
+    if ((opening === '"' || opening === "'") && code.value[end] === opening) end++
+  }
+  applyValue(code.value.slice(0, start) + value + code.value.slice(end), start + value.length)
+  element.focus()
+}
+
+function goToLine(line: number) {
+  const element = textarea.value
+  if (!element) return
+  const lines = code.value.split('\n').slice(0, line - 1)
+  const start = lines.reduce((length, content) => length + content.length + 1, 0)
+  element.focus()
+  const end = code.value.indexOf('\n', start)
+  element.setSelectionRange(start, end < 0 ? code.value.length : end)
+  const lineHeight = parseFloat(getComputedStyle(element).lineHeight)
+  element.scrollTop = Math.max(0, (line - 3) * lineHeight)
+  syncScroll()
+  reportCursor()
+}
+
+defineExpose({ focus: () => textarea.value?.focus(), insertCompletion, goToLine })
 
 watch(code, () => { formatError.value = '' })
 
@@ -19,8 +59,13 @@ async function formatCode() {
   formatting.value = true
   formatError.value = ''
   try {
-    const [{ parse }, { generate }] = await Promise.all([import('@babel/parser'), import('@babel/generator')])
-    const formatted = generate(parse(source)).code
+    let formatted: string
+    if (props.language === 'json') {
+      formatted = JSON.stringify(JSON.parse(source), null, 2)
+    } else {
+      const [{ parse }, { generate }] = await Promise.all([import('@babel/parser'), import('@babel/generator')])
+      formatted = generate(parse(source)).code
+    }
     if (props.maxLength && formatted.length > props.maxLength) {
       throw new Error(t('formattedCodeExceedsValueCharacters', [props.maxLength]))
     }
@@ -34,18 +79,29 @@ async function formatCode() {
 
 /* ---------------------------------------------------------------- highlight */
 
-const KEYWORDS = new Set([
+const JAVASCRIPT_KEYWORDS = new Set([
   'function', 'return', 'if', 'else', 'for', 'while', 'do', 'const', 'let', 'var',
-  'new', 'typeof', 'instanceof', 'of', 'in', 'true', 'false', 'null', 'undefined',
+  'new', 'typeof', 'instanceof', 'of', 'in',
   'try', 'catch', 'finally', 'throw', 'switch', 'case', 'break', 'continue',
-  'async', 'await', 'class', 'this', 'delete', 'void', 'yield',
+  'async', 'await', 'class', 'this', 'super', 'delete', 'void', 'yield', 'import', 'export', 'from', 'extends', 'default',
 ])
 const PYTHON_KEYWORDS = new Set([
   'def', 'return', 'if', 'elif', 'else', 'for', 'while', 'in', 'is', 'not', 'and', 'or',
-  'True', 'False', 'None', 'try', 'except', 'finally', 'raise', 'break', 'continue',
+  'try', 'except', 'finally', 'raise', 'break', 'continue',
   'async', 'await', 'class', 'del', 'yield', 'import', 'from', 'as', 'with', 'lambda',
   'match', 'case', 'pass', 'assert', 'global', 'nonlocal',
 ])
+const JAVASCRIPT_LITERALS = new Set(['true', 'false', 'null', 'undefined'])
+const PYTHON_LITERALS = new Set(['True', 'False', 'None'])
+const CLOSING = new Map([[')', '('], [']', '['], ['}', '{']])
+const OPENING = new Set(CLOSING.values())
+const NUMBER = /(?:0[xX][\da-fA-F_]+|0[bB][01_]+|0[oO][0-7_]+|(?:\d[\d_]*(?:\.[\d_]*)?|\.\d[\d_]*)(?:[eE][+-]?[\d_]+)?)[nj]?/y
+const NEXT_COLON = /\s*:/y
+const NEXT_CALL = /[ \t]*\(/y
+const JAVASCRIPT_REGEX = /\/(?:\\[^\r\n]|\[(?:\\[^\r\n]|[^\]\\\r\n])*\]|[^/\\[\r\n])+\/[a-z]*/iy
+const REGEX_START = new Set(['', '(', '[', '{', ':', ',', ';', '=', '!', '?', '&', '|', 'return', 'throw', 'case', 'yield'])
+
+type Bracket = { index: number; char: string; depth: number; partner?: number }
 
 function escapeHtml(text: string): string {
   return text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
@@ -55,15 +111,14 @@ function span(kind: string, text: string): string {
   return `<span class="js-${kind}">${escapeHtml(text)}</span>`
 }
 
-/**
- * Tokenise source into highlighted HTML.
- *
- * Hand-rolled rather than a highlighter dependency: this needs to colour a few
- * hundred lines of user code, and a scanner this small has no bundle cost and no
- * way to execute anything it reads.
- */
-function highlight(source: string, python: boolean): string {
-  const keywords = python ? PYTHON_KEYWORDS : KEYWORDS
+function scan(source: string, language: 'python' | 'javascript' | 'json') {
+  const python = language === 'python'
+  const keywords = python ? PYTHON_KEYWORDS : JAVASCRIPT_KEYWORDS
+  const literals = python ? PYTHON_LITERALS : JAVASCRIPT_LITERALS
+  const brackets = new Map<number, Bracket>()
+  const stack: Bracket[] = []
+  const chunks: (string | Bracket)[] = []
+  let previous = ''
   let out = ''
   let index = 0
   const length = source.length
@@ -71,14 +126,14 @@ function highlight(source: string, python: boolean): string {
     const char = source[index]
 
     // Comments
-    if (python ? char === '#' : source.startsWith('//', index)) {
+    if (python ? char === '#' : language === 'javascript' && source.startsWith('//', index)) {
       let end = source.indexOf('\n', index)
       if (end < 0) end = length
       out += span('comment', source.slice(index, end))
       index = end
       continue
     }
-    if (!python && source.startsWith('/*', index)) {
+    if (language === 'javascript' && source.startsWith('/*', index)) {
       let end = source.indexOf('*/', index + 2)
       end = end < 0 ? length : end + 2
       out += span('comment', source.slice(index, end))
@@ -86,27 +141,45 @@ function highlight(source: string, python: boolean): string {
       continue
     }
 
+    if (language === 'javascript' && char === '/' && REGEX_START.has(previous)) {
+      JAVASCRIPT_REGEX.lastIndex = index
+      const regex = JAVASCRIPT_REGEX.exec(source)
+      if (regex) {
+        out += span('string', regex[0])
+        index = JAVASCRIPT_REGEX.lastIndex
+        previous = 'value'
+        continue
+      }
+    }
+
     // Strings and template literals
-    if (char === '"' || char === "'" || (!python && char === '`')) {
+    if (char === '"' || (language !== 'json' && char === "'") || (language === 'javascript' && char === '`')) {
       const delimiter = python && source.startsWith(char.repeat(3), index) ? char.repeat(3) : char
       let end = index + delimiter.length
       while (end < length) {
         if (source[end] === '\\') { end += 2; continue }
         if (source.startsWith(delimiter, end)) { end += delimiter.length; break }
+        if (delimiter.length === 1 && delimiter !== '`' && source[end] === '\n') break
         end += 1
       }
-      out += span('string', source.slice(index, end))
+      NEXT_COLON.lastIndex = end
+      const key = (language === 'json' || previous === '{' || previous === ',') && NEXT_COLON.test(source)
+      out += span(key ? 'key' : 'string', source.slice(index, end))
       index = end
+      previous = 'value'
       continue
     }
 
     // Numbers (not part of an identifier)
-    if (/[0-9]/.test(char) && !/[A-Za-z0-9_$]/.test(source[index - 1] || '')) {
-      let end = index
-      while (end < length && /[0-9._]/.test(source[end])) end += 1
-      out += span('number', source.slice(index, end))
-      index = end
-      continue
+    if (/[\d.]/.test(char) && !/[\w$]/.test(source[index - 1] || '')) {
+      NUMBER.lastIndex = index
+      const number = NUMBER.exec(source)
+      if (number) {
+        out += span('number', number[0])
+        index = NUMBER.lastIndex
+        previous = 'value'
+        continue
+      }
     }
 
     // Identifiers, keywords and calls
@@ -114,20 +187,59 @@ function highlight(source: string, python: boolean): string {
       let end = index
       while (end < length && /[A-Za-z0-9_$]/.test(source[end])) end += 1
       const word = source.slice(index, end)
-      if (keywords.has(word)) out += span('keyword', word)
-      else if (source[end] === '(') out += span('call', word)
+      NEXT_CALL.lastIndex = end
+      if (literals.has(word) && (language !== 'json' || word !== 'undefined')) out += span('literal', word)
+      else if (language !== 'json' && keywords.has(word)) out += span('keyword', word)
+      else if (language !== 'json' && NEXT_CALL.test(source)) out += span('call', word)
       else out += escapeHtml(word)
       index = end
+      previous = word
       continue
     }
 
-    out += escapeHtml(char)
+    if (OPENING.has(char) || CLOSING.has(char)) {
+      const bracket: Bracket = { index, char, depth: stack.length }
+      if (OPENING.has(char)) stack.push(bracket)
+      else {
+        const opening = stack.at(-1)
+        if (opening && opening.char === CLOSING.get(char)) {
+          stack.pop()
+          bracket.depth = opening.depth
+          bracket.partner = opening.index
+          opening.partner = index
+        }
+      }
+      brackets.set(index, bracket)
+      chunks.push(out, bracket)
+      out = ''
+    } else {
+      out += escapeHtml(char)
+    }
+    if (char.trim()) previous = char
     index += 1
   }
-  return out
+  chunks.push(out)
+  return { chunks, brackets }
 }
 
-const highlighted = computed(() => highlight(code.value || '', isPython.value))
+const syntax = computed(() => scan(code.value || '', props.language ?? 'javascript'))
+const activeBracket = computed(() => {
+  if (caret.value === null) return undefined
+  const { brackets } = syntax.value
+  return brackets.get(caret.value - 1) ?? brackets.get(caret.value)
+})
+const highlighted = computed(() => {
+  const active = activeBracket.value
+  return syntax.value.chunks.map(chunk => {
+    if (typeof chunk === 'string') return chunk
+    let style = `bracket js-bracket-${chunk.depth % 3}`
+    if (chunk.index === active?.index || chunk.index === active?.partner) {
+      style += chunk.partner === undefined ? ' js-bracket-unmatched' : ' js-bracket-match'
+    }
+    return span(style, chunk.char)
+  }).join('')
+})
+watch(highlighted, syncScroll, { flush: 'post' })
 
 /** Keep the highlight layer scrolled with the textarea. */
 function syncScroll() {
@@ -143,6 +255,7 @@ function applyValue(next: string, caret: number) {
   nextTick(() => {
     if (!textarea.value) return
     textarea.value.selectionStart = textarea.value.selectionEnd = caret
+    reportCursor()
   })
 }
 
@@ -215,8 +328,10 @@ function onOutdent(event: KeyboardEvent) {
 <template>
   <div class="space-y-2">
     <div class="flex flex-wrap items-center justify-end gap-3">
-      <button v-if="!isPython" type="button" class="secondary" :disabled="formatting || !code.trim()" @click="formatCode">
-        {{ formatting ? $t('formatting') : $t('formatJavascript') }}
+      <button v-if="!isPython" type="button"
+        class="rounded-lg border border-white/10 bg-white/5 px-3 py-1.5 text-sm font-medium hover:bg-white/10 disabled:opacity-40"
+        :disabled="formatting || !code.trim()" @click="formatCode">
+        {{ formatting ? $t('formatting') : $t(language === 'json' ? 'pluginDevelopment.formatJson' : 'formatJavascript') }}
       </button>
       <slot name="actions" />
     </div>
@@ -238,6 +353,12 @@ function onOutdent(event: KeyboardEvent) {
               :maxlength="maxLength"
               :placeholder="placeholder"
               @keydown="onKeydown"
+              @focus="reportCursor"
+              @blur="caret = null"
+              @input="reportCursor"
+              @click="reportCursor"
+              @keyup="reportCursor"
+              @select="reportCursor"
               @scroll="syncScroll"
             />
           </div>

@@ -40,6 +40,9 @@ export interface PluginSummary {
   plugin_id: string
   name: string
   version: string
+  author?: string
+  author_url?: string
+  repository_url?: string
   builtin: boolean
   file: string
   group: 'data_sources' | 'hardware'

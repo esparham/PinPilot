@@ -88,7 +88,10 @@ async function uninstallPlugin() {
 <template>
   <div>
   <p v-if="flash" role="status" class="mb-4 rounded-xl border border-emerald-300/20 bg-emerald-300/[.05] px-4 py-3 text-sm text-emerald-200">{{ flash }}</p>
-  <div class="mb-6"><p class="eyebrow">{{ $t('extendPinpilot') }}</p><h2 class="mt-1 text-2xl font-semibold">{{ $t('devicePlugins') }} <span class="ml-2 text-base font-normal text-slate-500">{{ filteredPlugins.length }}<span class="text-slate-600"> / {{ store.plugins.length }}</span></span></h2><p class="mt-2 max-w-2xl text-sm text-slate-400">{{ $t('browseDeviceIntegrationsConfigureTheirSetupFields') }}</p></div>
+  <div class="mb-6 flex flex-wrap items-end justify-between gap-3">
+    <div><p class="eyebrow">{{ $t('extendPinpilot') }}</p><h2 class="mt-1 text-2xl font-semibold">{{ $t('devicePlugins') }} <span class="ml-2 text-base font-normal text-slate-500">{{ filteredPlugins.length }}<span class="text-slate-600"> / {{ store.plugins.length }}</span></span></h2><p class="mt-2 max-w-2xl text-sm text-slate-400">{{ $t('browseDeviceIntegrationsConfigureTheirSetupFields') }}</p></div>
+    <NuxtLink to="/plugin-development" class="rounded-lg bg-emerald-300 px-3 py-2 text-sm font-semibold text-slate-950 hover:bg-emerald-200">{{ $t('pluginDevelopment.title') }}</NuxtLink>
+  </div>
   <div class="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_320px]">
     <section class="panel border-white/[.12] bg-popover/90">
       <label class="relative mb-4 block">

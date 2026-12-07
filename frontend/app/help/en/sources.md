@@ -8,7 +8,7 @@ Data sources bring values into PinPilot or perform actions without a GPIO pin as
 
 ## Add and test a source
 
-1. Open **Data sources → Add a data source** and choose a type. Enter a recognizable name and complete its settings.
+1. Open **Data sources → Add a data source** and choose a type. Enter a recognizable name and complete its settings. A source may show **No setup options declared** when it needs only a name.
 2. Use the source's preview or sample control when offered. Check the output names, types, and values before saving.
 3. Save the source and find its card under **Your sources**. Expand its outputs or run a supported action to verify it. Use **Edit** to adjust the configuration.
 4. In [Automations](automations.md), choose the source's event as a trigger or its action as a step. Bind its declared result fields into later steps. A source created only inside a workflow stays in that editor.

@@ -11,7 +11,7 @@ Use **Output history** to record and inspect values published by hardware or a d
 1. Add a device or a [data source](sources.md) with an output. A clock, sensor, or HTTP response field works.
 2. Open **Output history**. Choose the device and output from **Hardware and data sources**.
 3. For a sampled output, enter a **Recording interval (seconds)** from 1 to 3,600. The default is 60 seconds. Start recording and wait for an interval to pass.
-4. For a published output, start recording, then trigger a new reading. For example, send a request from an HTTP source and wait for it to complete. Published outputs record each new reading, including repeated values when the plugin reports them.
+4. For a published output, start recording, then trigger a new reading or wait for the next one. For example, send a request from an HTTP source and wait for it to complete. Published outputs record each new reading, including repeated values when the plugin reports them.
 5. Find the recording under **Running recordings**. Stop it there or from the output's controls to end collection.
 
 ## Read the results
@@ -22,4 +22,4 @@ A workflow can also use its **Record reading** action for a numeric output. A **
 
 ## Recover missing readings
 
-Check that the right port is selected and the device is online. For sampled outputs, wait for the configured interval and confirm the source is publishing a value. For published outputs, trigger a fresh reading after starting the recording. If a configuration change renamed or removed the output, select an available port and start a recording for that port.
+Check that the right port is selected and the device is online. If the page asks you to start recording, select **Start recording** for that output. For sampled outputs, confirm the source is publishing a value. The page checks for the first sample at least every five seconds while recording is active. For published outputs, trigger a fresh reading if the page is waiting for one. Text readings appear under **Recent values**. If a configuration change renamed or removed the output, select an available port and start a recording for that port.
