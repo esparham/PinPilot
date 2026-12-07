@@ -49,9 +49,18 @@ function run(input) {
 
 Save the source, add its **Run script** action to a manual workflow, and set **Script input** to `{"value":21}`. Run the step and inspect the result for `doubled: 42`. You can bind the result in later steps after a successful test. QuickJS is the default JavaScript runtime. Trusted Node.js and Python runtimes are optional host features. Check [Diagnostics](diagnostics.md#check-script-runtimes), and keep credentials out of script output.
 
+## Generate text with AI
+
+1. Add an **AI generation** source and select a provider. Choose an **API key** from **Settings → Credentials**. A local OpenAI-compatible server can run without a key if it allows unauthenticated requests.
+2. Select **Load models**, then search for and select a model. You can also enter a **Model ID** manually.
+3. Use **System instructions** for guidance that applies to every request, such as a response format. Set a **Default prompt** for source previews and steps that leave their own prompt blank. Use **Run preview** to test the default prompt with the provider.
+4. In an automation, add **Generate with AI** after the step whose result you want to use. Set **Step prompt** to something like `Summarize the reading in one sentence.` In **Step inputs**, choose an earlier step and select **Run to** followed by its name to see a sample result. Click the output you want to use. PinPilot fills **Context for the prompt** and appends the value to the prompt as JSON at runtime. To use the output as the entire prompt, select **Step prompt** under **Send clicked output to** before clicking the output. To pass several named values, select **Build object** in the context field and use **From a step** to bind each entry.
+5. Select **Use default prompt** to clear the step’s prompt override and inherit the source’s current default. **Clear context** removes the context binding. Select **Continue to test**, then **Run earlier steps too → Run to here** to test with a fresh result. Use the generated text or parsed JSON in a later step.
+
+The AI result includes `text`, `json`, and `model`. The `json` field contains the parsed response when the entire reply is valid JSON. It is empty for ordinary text or JSON wrapped in Markdown code fences.
+
 ## Choose other built-in sources
 
 - **System clock** publishes time, date, and timestamp fields. Use it for time values in an action or to try [Output history](history.md).
 - **CPU temperature** reads the host's available temperature sensor. Check sensor availability on the host if no value appears.
-- **AI generation** sends a prompt to the configured provider using its credentials. Test with sample text and bind the returned output in the next step. A test can contact the provider.
 - **Result Viewer** appears as **Show result** in Automations. Use it to display an earlier output, an HTTP response body, or a built object in a draft test or published run.

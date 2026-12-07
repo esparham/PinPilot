@@ -60,7 +60,8 @@ function changeInput(field: any, input: HTMLInputElement) {
 <template>
   <div class="grid gap-3">
     <div v-for="field in schema.filter(shown)" :key="field.name" class="min-w-0">
-      <fieldset v-if="field.type === 'object' && field.fields" class="rounded-lg border border-white/10 p-3">
+      <slot v-if="$slots[field.name]" :name="field.name" :value="value(field)" :set-value="selected => set(field.name, selected)" />
+      <fieldset v-else-if="field.type === 'object' && field.fields" class="rounded-lg border border-white/10 p-3">
         <legend class="px-1 text-xs">{{ field.label || field.name }}</legend>
         <PluginFields :schema="field.fields" :model-value="value(field) || {}" @update:model-value="set(field.name, $event)" />
       </fieldset>

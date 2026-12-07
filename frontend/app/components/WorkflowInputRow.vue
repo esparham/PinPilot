@@ -8,12 +8,19 @@ defineProps<{
   error?: string
   required?: boolean
   inherited?: string
+  clearLabel?: string
   hideState?: boolean
   removable?: boolean
   open: boolean
 }>()
 const emit = defineEmits<{ toggle: [event: Event]; remove: [] }>()
 const model = defineModel<any>()
+const editorRevision = ref(0)
+
+function clearValue() {
+  model.value = undefined
+  editorRevision.value++
+}
 </script>
 
 <template>
@@ -29,8 +36,9 @@ const model = defineModel<any>()
     </summary>
     <div class="space-y-2 border-t border-slate-700/60 px-3 py-3">
       <CredentialPicker v-if="field.saved_credential" v-model="model" :label="field.label" />
-      <WorkflowValue v-else v-model="model" embedded :field="field" :choices="choices" :picked="picked" :error="error" />
-      <button v-if="inherited !== undefined && model !== undefined" type="button" class="text-xs text-emerald-300" @click="model = undefined">{{ $t('useSourceSetting') }}</button>
+      <WorkflowValue v-else :key="editorRevision" v-model="model" embedded :field="field" :choices="choices" :picked="picked" :error="error" />
+      <button v-if="(clearLabel || inherited !== undefined) && model !== undefined" type="button" class="device-action text-xs"
+        @click="clearValue">{{ clearLabel || $t('useSourceSetting') }}</button>
       <button v-if="removable" type="button" class="secondary" @click="emit('remove')">{{ $t('removeField') }}</button>
     </div>
   </details>

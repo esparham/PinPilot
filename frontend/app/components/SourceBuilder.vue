@@ -33,7 +33,15 @@ const validPanel = ref(true)
 const workflowOnly = computed(() => props.workflowSource || props.device?.workflow_only)
 const isHttp = computed(() => props.definition?.setup_editor === 'http')
 const isAi = computed(() => props.kind === 'ai_source')
-const schema = computed(() => props.definition?.options_schema || [])
+const schema = computed(() => {
+  const fields = props.definition?.options_schema || []
+  if (!isAi.value) return fields
+  return fields.map((field: any) => {
+    if (field.name === 'system_prompt') return { ...field, label: t('aiSystemInstructions'), help: t('aiSystemInstructionsHelp') }
+    if (field.name === 'prompt') return { ...field, label: t('aiDefaultPrompt'), help: t('aiDefaultPromptHelp') }
+    return field
+  })
+})
 const hasSetupFields = computed(() => schema.value.some((field: { hidden?: boolean }) => !field.hidden))
 const hasScriptEditor = computed(() => schema.value.some((option: { editor?: string }) => option.editor === 'javascript'))
 const runtimeStatus = ref<Record<string, string>>({})
@@ -346,8 +354,8 @@ async function validateConfiguration() {
   return form.reportValidity()
 }
 
-async function save() {
-  if (!canSave.value || !await validateConfiguration()) return
+async function save(continueToTest = true) {
+  if (!canSave.value || !await validateConfiguration()) return false
   busy.value = true
   try {
     const payload = {
@@ -367,14 +375,20 @@ async function save() {
     dirty.value = false
     initialSnapshot.value = snapshot()
     emit('saved', deviceId)
-    if (props.inWorkflow) emit('test')
-    else emit('close')
+    if (!props.inWorkflow) emit('close')
+    else if (continueToTest) emit('test')
+    return true
   } catch (error: any) {
     message.value = error?.data?.detail || error?.message || t('couldNotSaveThisSource')
     messageLevel.value = 'error'
+    return false
   } finally {
     busy.value = false
   }
+}
+
+function saveForDraft() {
+  return !dirty.value || save(false)
 }
 
 async function confirmDiscard() {
@@ -437,7 +451,6 @@ function portType(name: string, value: any): string {
           </p>
         </div>
         <div class="flex shrink-0 items-center gap-2">
-          <slot name="header-actions" :confirm-discard="confirmDiscard" />
           <button class="rounded-lg px-3 py-1 text-xl text-slate-400 hover:bg-white/5" :aria-label="$t('close')" @click="requestClose">×</button>
         </div>
       </header>
@@ -623,7 +636,6 @@ function portType(name: string, value: any): string {
               <h3 class="text-sm font-semibold">{{ $t('inputs') }}</h3>
               <ResultValue v-if="scriptPreviewInput" :value="scriptPreviewInput.value" />
               <p v-else class="text-xs text-slate-400">{{ scriptPreviewInput === null ? $t('scriptPreviewInputUnavailable') : $t('scriptPreviewPassesNull') }}</p>
-              <slot name="script-preview-controls" />
               <slot name="workflow-inputs" />
             </section>
 
@@ -650,7 +662,17 @@ function portType(name: string, value: any): string {
                 <p v-if="!hasScriptEditor" class="mb-3 text-[10px] font-semibold uppercase tracking-wider text-slate-500">{{ $t('configuration') }}</p>
                 <PluginPanel v-if="definition?.panels?.setup" :key="kind + (device?.id || '')" :url="definition.panels.setup"
                   :kind="kind" mode="setup" :device="device" :options="options" @draft="options = $event" @valid="validPanel = $event" />
-                <PluginFields v-else-if="hasSetupFields" v-model="options" :schema="schema" :editor-rows="hasScriptEditor ? 20 : undefined" />
+                <PluginFields v-else-if="hasSetupFields" v-model="options" :schema="schema" :editor-rows="hasScriptEditor ? 20 : undefined">
+                  <template v-if="isAi" #credential_id="{ value, setValue }">
+                    <CredentialPicker :label="$t('apiKey')" :model-value="value"
+                      :placeholder="$t(options.provider === 'local' ? 'aiNoApiKey' : 'aiSelectApiKey')"
+                      :empty-label="$t('aiClearApiKey')" @update:model-value="setValue($event)" />
+                  </template>
+                  <template v-if="isAi" #model="{ value, setValue }">
+                    <AiModelPicker :model-value="value" :provider="options.provider" :credential-id="options.credential_id || ''"
+                      :base-url="options.base_url || ''" @update:model-value="setValue($event)" />
+                  </template>
+                </PluginFields>
                 <p v-else class="text-sm text-slate-400">{{ $t('pluginNoSettings') }}</p>
                 <p v-if="hasScriptEditor && runtimeStatus[options.runtime]" class="text-xs text-slate-400">
                   {{ $t('runtimeStatus.' + runtimeStatus[options.runtime]) }}
@@ -709,12 +731,15 @@ function portType(name: string, value: any): string {
       </div>
 
       <footer class="flex shrink-0 flex-wrap items-center justify-between gap-3 border-t border-white/[.08] p-3 sm:p-5">
+        <slot name="footer-start" :confirm-discard="confirmDiscard" :busy="busy || previewLoading" />
         <p class="text-[11px] text-slate-500">
           <span v-if="advanceHint" class="text-amber-200/80">{{ advanceHint }}</span>
           <span v-else-if="dirty" class="rounded-full bg-amber-300/10 px-2 py-1 text-amber-200">{{ $t('unsavedChanges') }}</span>
         </p>
         <div class="ml-auto flex flex-wrap items-center justify-end gap-2">
           <button class="rounded-xl border border-white/10 px-4 py-2.5 text-xs text-slate-300 hover:border-white/20" @click="requestClose">{{ $t('cancel') }}</button>
+          <slot name="footer-actions" :save-source="saveForDraft" :source-dirty="dirty"
+            :can-save="!busy && !previewLoading && (!dirty || canSave)" />
           <button
             v-if="isHttp && step > 1"
             class="rounded-xl border border-white/10 px-4 py-2.5 text-xs text-slate-300 hover:border-white/20"

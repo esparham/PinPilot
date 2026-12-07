@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { useWorkflowLabels, type StepPosition, type WorkflowStep, type StepRun } from '~/utils/workflow'
 
-const { branchLabel, runStatusLabel } = useWorkflowLabels()
+const { branchLabel, runStatusLabel, stepLabel } = useWorkflowLabels()
 const props = defineProps<{
   steps: WorkflowStep[]; selected: string; results: Record<string, StepRun>
   label: (step: WorkflowStep) => string; pins: Record<string, unknown>; allowAdd?: boolean; triggerReady: boolean; disabled?: boolean
@@ -237,8 +237,10 @@ onBeforeUnmount(() => finishDrag())
           <span class="step-icon" aria-hidden="true">{{ node.step.kind === 'trigger' && !triggerReady ? '+' : symbols[node.step.kind] }}</span>
           <span v-if="node.step.kind === 'trigger' && !triggerReady">{{ $t('addTrigger') }}</span>
           <span v-else class="min-w-0">
-            <span v-if="node.step.kind === 'trigger'" class="block text-[10px] font-medium text-slate-400">{{ $t('trigger') }}</span>
-            <span class="block truncate" :title="label(node.step)">{{ label(node.step) }}</span>
+            <span v-if="node.step.kind === 'trigger' || node.step.name" class="block truncate text-[10px] font-medium text-slate-400">
+              {{ node.step.kind === 'trigger' ? $t('trigger') : stepLabel(node.step.kind) }}
+            </span>
+            <span class="line-clamp-2 break-words leading-tight" :title="label(node.step)">{{ label(node.step) }}</span>
           </span>
           <span v-if="status(node.step.id)" class="step-status" :title="runStatusLabel(status(node.step.id)!)">
             <span aria-hidden="true">{{ statusMarks[status(node.step.id)!] }}</span>
@@ -258,11 +260,11 @@ onBeforeUnmount(() => finishDrag())
 
 <style scoped>
 .workflow-viewport {
-  height: clamp(18rem, 55dvh, 42rem);
+  height: clamp(17rem, 42dvh, 37rem);
   overflow: auto;
   background: var(--color-code);
 }
-.workflow-grid { background-image: radial-gradient(circle, color-mix(in srgb, var(--color-slate-500) 44%, transparent) 1px, transparent 1px); background-size: 20px 20px; }
+.workflow-grid { background-image: radial-gradient(circle, color-mix(in srgb, var(--color-slate-500) 32%, transparent) 1px, transparent 1px); background-size: 20px 20px; }
 .workflow-edge { color: var(--color-slate-600); }
 .workflow-edge-complete { color: var(--color-emerald-300); }
 .workflow-edge-label { color: var(--color-slate-300); background: var(--color-code); padding-inline: .25rem; translate: 0 -115%; }
@@ -271,7 +273,8 @@ onBeforeUnmount(() => finishDrag())
 .step-card {
   position: relative; display: flex; align-items: center; gap: .6rem; width: 100%; height: 60px;
   padding: .55rem .65rem; border: 1px solid var(--color-slate-600); border-radius: .7rem;
-  background: var(--color-raised); color: var(--color-slate-100); font-size: .8rem; font-weight: 650; text-align: left;
+  background: var(--color-raised); box-shadow: 0 3px 8px rgb(0 0 0 / .18);
+  color: var(--color-slate-100); font-size: .8rem; font-weight: 650; text-align: left;
 }
 .step-card:not(:disabled) { cursor: grab; touch-action: none; user-select: none; }
 .workflow-node-dragging .step-card:not(:disabled) { cursor: grabbing; }
@@ -286,6 +289,7 @@ onBeforeUnmount(() => finishDrag())
 }
 .step-card[data-kind="if"], .step-card[data-kind="switch"], .step-card[data-kind="foreach"] { --step-accent: var(--color-amber-300); }
 .step-card[data-kind="transform"], .step-card[data-kind="fields"] { --step-accent: var(--color-sky-300); }
+.step-card[data-kind="show"] { --step-accent: var(--color-violet-300); }
 .step-status { margin-left: auto; flex: none; color: var(--color-emerald-300); }
 .step-card[data-status="failed"] .step-status { color: var(--color-rose-300); }
 .step-card[data-status="skipped"] .step-status { color: var(--color-slate-400); }

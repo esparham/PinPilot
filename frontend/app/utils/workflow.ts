@@ -70,6 +70,15 @@ export function useWorkflowLabels() {
 
 export function bindingFor(step: string, path: OutputPath): Binding { return { $ref: { step, path } } }
 
+export const workflowOutputDragType = 'application/x-pinpilot-output'
+
+export function readDraggedOutput(event: DragEvent): Binding | undefined {
+  const raw = event.dataTransfer?.getData(workflowOutputDragType)
+  if (!raw) return
+  const value = JSON.parse(raw)
+  if (bindingValue(value)) return value
+}
+
 export function bindingKey(binding: Binding) {
   return JSON.stringify([binding.$ref.step, ...binding.$ref.path])
 }

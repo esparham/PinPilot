@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { bindingKey, bindingValue, type Binding, type FieldChoice } from '~/utils/workflow'
+import { bindingKey, bindingValue, readDraggedOutput, type Binding, type FieldChoice } from '~/utils/workflow'
 
 const { t } = useI18n()
 
@@ -51,11 +51,9 @@ function applyBinding(value: Binding) {
 }
 
 function drop(event: DragEvent) {
-  const raw = event.dataTransfer?.getData('application/x-pinpilot-output')
-  if (!raw) return
   try {
-    const value = JSON.parse(raw)
-    if (bindingValue(value)) applyBinding(value)
+    const binding = readDraggedOutput(event)
+    if (binding) applyBinding(binding)
   } catch {
     message.value = t('couldNotReadThisOutputBinding')
   }
@@ -101,7 +99,7 @@ function add() {
     <PluginFields v-else-if="type !== 'secret'" :schema="[{ ...field, label: $t('value'), help: undefined }]"
       :model-value="model === undefined ? {} : { [field.name]: model }" @update:model-value="model = $event[field.name]" />
     <p v-else class="text-xs text-slate-400">{{ $t('useTheDeviceConfigurationOrBindAn') }}</p>
-    <button v-if="picked && choices.some(option => option.value === bindingKey(picked))" type="button" class="text-xs text-emerald-300" @click="applyBinding(picked)">{{ $t('useSelectedOutput') }}</button>
+    <button v-if="picked && choices.some(option => option.value === bindingKey(picked))" type="button" class="device-action text-xs" @click="applyBinding(picked)">{{ $t('useSelectedOutput') }}</button>
     <p v-if="message || error" class="text-xs text-rose-300">{{ message || error }}</p>
     <p v-else-if="field.help" class="text-[11px] text-slate-400">{{ field.help }}</p>
   </div>

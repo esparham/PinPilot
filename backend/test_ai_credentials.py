@@ -16,6 +16,67 @@ from backend.plugins.data_sources.http_json.request import request_sample
 
 
 class AiCredentialTests(unittest.TestCase):
+    def test_model_discovery_is_authenticated_and_uses_provider_catalogs(self):
+        from backend.main import api
+
+        with tempfile.TemporaryDirectory() as folder, patch.dict("os.environ", {
+            "PINPILOT_DB_PATH": str(Path(folder) / "pinpilot.db"), "PINPILOT_SECRET_KEY": "test-key",
+        }):
+            initialize_database()
+            client = TestClient(api)
+            endpoint = "/api/sources/ai/models"
+            self.assertEqual(client.post(endpoint, json={"provider": "google"}).status_code, 401)
+            with patch.dict(api.dependency_overrides, {require_user: lambda: None}):
+                key = "test-provider-key"
+                item = client.post("/api/credentials", json={"name": "Model key", "secret": key}).json()
+                transport_client = httpx.Client
+
+                def catalog(request):
+                    self.assertEqual(request.method, "GET")
+                    if request.url.host == "generativelanguage.googleapis.com":
+                        self.assertEqual(request.headers["x-goog-api-key"], key)
+                        self.assertEqual(request.url.path, "/v1beta/models")
+                        if request.url.params.get("pageToken"):
+                            self.assertEqual(request.url.params["pageToken"], "next")
+                            return httpx.Response(200, json={"models": [
+                                {"name": "models/gemini-a", "supportedGenerationMethods": ["generateContent"]},
+                            ]})
+                        return httpx.Response(200, json={"models": [
+                            {"name": "models/gemini-embedding", "supportedGenerationMethods": ["embedContent"]},
+                            {"name": "models/gemini-z", "supportedGenerationMethods": ["generateContent"]},
+                        ], "nextPageToken": "next"})
+                    if request.url.host == "api.anthropic.com":
+                        self.assertEqual(request.headers["x-api-key"], key)
+                        self.assertEqual(request.headers["anthropic-version"], "2023-06-01")
+                        if request.url.params.get("after_id") == "claude-z":
+                            return httpx.Response(200, json={"data": [{"id": "claude-a"}], "has_more": False})
+                        return httpx.Response(200, json={"data": [{"id": "claude-z"}], "has_more": True, "last_id": "claude-z"})
+                    if request.url.host == "localhost":
+                        self.assertEqual(request.url.path, "/custom/v1/models")
+                        self.assertNotIn("Authorization", request.headers)
+                    else:
+                        self.assertEqual(request.headers["Authorization"], f"Bearer {key}")
+                    return httpx.Response(200, json={"data": [{"id": "fixture"}, {"id": key}]})
+
+                with patch.object(httpx, "Client", side_effect=lambda **kwargs: transport_client(
+                    **kwargs, transport=httpx.MockTransport(catalog),
+                )):
+                    for provider, expected in {
+                        "google": ["gemini-a", "gemini-z"],
+                        "anthropic": ["claude-a", "claude-z"],
+                        "openai": ["[redacted]", "fixture"],
+                        "openrouter": ["[redacted]", "fixture"],
+                    }.items():
+                        with self.subTest(provider=provider):
+                            response = client.post(endpoint, json={"provider": provider, "credential_id": item["id"]})
+                            self.assertEqual(response.status_code, 200, response.text)
+                            self.assertEqual(response.json(), expected)
+                            self.assertNotIn(key, response.text)
+                    local = client.post(endpoint, json={"provider": "local", "base_url": "http://localhost/custom/v1/"})
+                    self.assertEqual(local.status_code, 200, local.text)
+                    self.assertIn("fixture", local.json())
+                    self.assertEqual(client.post(endpoint, json={"provider": "openai"}).status_code, 422)
+
     def test_saved_credential_is_encrypted_rotated_and_redacted(self):
         from backend.plugins.data_sources.ai.plugin import AiSource
 

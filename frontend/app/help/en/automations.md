@@ -6,6 +6,8 @@ An automation starts with a trigger and runs the steps that follow it. The edito
 
 *Select a card to edit the step or use the plus control to add a step.*
 
+Use **Search workflows** on the Automations page to find a workflow by name. Open it to edit and test its draft or view **Run history** above the canvas.
+
 ## Build a first workflow
 
 1. Open **Automations → New workflow** and name the draft. Select the trigger card and choose **Manual**.
@@ -14,6 +16,8 @@ An automation starts with a trigger and runs the steps that follow it. The edito
 4. Select **Run now** from the editor or list. Open **Run history** and confirm the run succeeded. A manual workflow is a useful starting point for testing steps before you switch to a live trigger.
 
 ## Choose a trigger
+
+Select **Edit trigger** above the canvas to rename the first step or update its settings. To replace it, select **Change trigger**, choose a new trigger, and select **Replace trigger**. Save the draft to keep the change and publish it when you want it to take effect on live runs.
 
 - **Manual** runs on demand. A device trigger runs when a selected event, such as **Pressed**, occurs.
 - **Schedule** supports fixed intervals or local calendar times with an IANA timezone. A monthly date absent from the month is skipped. Missed times during downtime and nonexistent spring clock times are skipped. A repeated autumn time runs once.
@@ -39,6 +43,12 @@ A webhook send or MQTT publish action can also consume prior outputs. Use **Send
 ## Test, publish, and pause
 
 **Run step** uses available draft samples. **Run to here** executes the selected path up to that step. Both can change hardware, write files, send requests, or perform other real operations. Use mock hardware and disposable destinations during development.
+
+In a step editor, choose an earlier step in the output panel and select **Run to** followed by its name. The test stops at that earlier step and displays its output for binding. For a trigger, use **Use sample**.
+
+Use **Save draft** in the step footer to save workflow edits from the editor or test dialog. In a source step, it also saves edited source settings. Use **Remove step** in the footer to remove the step from the draft. Select **Go to next step** in the test dialog to open a connected step. If several steps follow, choose one from the list. Use **Add next step** to create a new step from the current one.
+
+In **Show result**, drag a field from an earlier step onto **Output to show** or the **Output** pane. You can also click the field or choose it from **Output to show**.
 
 Pin a sample to reuse an output in draft tests. Publish the draft to make its changes live. Published runs use fresh outputs. Use **Stop** to suspend live triggers and **Start** to resume the published revision. When a binding fails after editing a device, rerun the source step, inspect its current result, and select the field again.
 

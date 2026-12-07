@@ -40,6 +40,7 @@ from backend.plugins.base import VALUE_CHANGED
 from backend.plugins.response_map import MappingError, build_ports, run_js_transform
 from backend.plugins.sdk import PUBLISHED_READING, script_output
 from backend.workflows import MAX_BYTES, WEBHOOK_SEND, WEBHOOK_TRIGGER, Workflows, recorded, redact as redact_workflow_data
+from backend.plugins.data_sources.ai.plugin import list_models as list_ai_models
 from backend.plugins.data_sources.http_json.request import request_sample
 from backend.credentials import router as credentials_router
 from backend.timed_triggers import TimedTriggers
@@ -642,6 +643,20 @@ async def select_board(payload: BoardSelection) -> dict[str, Any]:
 @api.get("/api/devices", dependencies=[Depends(require_user)])
 async def devices() -> list[dict[str, Any]]:
     return await asyncio.to_thread(device_listing)
+
+
+class AiModelsPayload(BaseModel):
+    provider: str
+    credential_id: str = Field(default="", max_length=200)
+    base_url: str = Field(default="", max_length=2048)
+
+
+@api.post("/api/sources/ai/models", dependencies=[Depends(require_user)])
+def ai_models(payload: AiModelsPayload) -> list[str]:
+    try:
+        return list_ai_models(payload.provider, payload.credential_id, payload.base_url)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
 
 
 @api.post("/api/sources/http/preview", dependencies=[Depends(require_user)])

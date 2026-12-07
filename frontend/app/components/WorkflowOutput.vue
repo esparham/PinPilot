@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { bindingFor, bindingKey, pathLabel, type Binding, type OutputPath } from '~/utils/workflow'
+import { bindingFor, bindingKey, pathLabel, workflowOutputDragType, type Binding, type OutputPath } from '~/utils/workflow'
 
 const { t } = useI18n()
 
@@ -17,7 +17,7 @@ const summary = computed(() => isObject.value
   ? Array.isArray(props.value) ? `[${t('itemCount', props.value.length)}]` : `{${t('fieldCount', Object.keys(props.value).length)}}`
   : typeof props.value === 'string' ? props.value.slice(0, 160) : String(props.value))
 function drag(event: DragEvent) {
-  event.dataTransfer?.setData('application/x-pinpilot-output', JSON.stringify(bindingFor(props.step, path.value)))
+  event.dataTransfer?.setData(workflowOutputDragType, JSON.stringify(bindingFor(props.step, path.value)))
 }
 </script>
 
