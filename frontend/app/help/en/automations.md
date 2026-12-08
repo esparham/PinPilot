@@ -20,8 +20,8 @@ Use **Search workflows** on the Automations page to find a workflow by name. Ope
 Select **Edit trigger** above the canvas to rename the first step or update its settings. To replace it, select **Change trigger**, choose a new trigger, and select **Replace trigger**. Save the draft to keep the change and publish it when you want it to take effect on live runs.
 
 - **Manual** runs on demand. A device trigger runs when a selected event, such as **Pressed**, occurs.
-- **Schedule** supports fixed intervals or local calendar times with an IANA timezone. A monthly date absent from the month is skipped. Missed times during downtime and nonexistent spring clock times are skipped. A repeated autumn time runs once.
-- **Sensor threshold** watches a numeric output. Choose a condition and tune the minimum duration and reset threshold to avoid rapid retriggering near the limit.
+- **Schedule** supports fixed intervals or local calendar times with an IANA timezone. Add an HTTP, file, or sensor read action after **Schedule** to run it periodically. A monthly date absent from the month is skipped. Missed times during downtime and nonexistent spring clock times are skipped. A repeated autumn time runs once.
+- **Sensor threshold** watches a numeric output. Choose a condition and tune the minimum duration and reset threshold to avoid rapid retriggering near the limit. An active threshold trigger requests measurements from read-based sensors according to its sampling interval.
 - **MQTT message received** uses an exact topic and exposes text and parsed JSON when available. Choose whether to receive retained messages. Configure the broker in [Diagnostics](diagnostics.md#check-mqtt).
 - **Webhook received** accepts a JSON object in an HTTP POST. Publish and start the workflow, open **Webhook connection**, and use the URL and **Show token** value. Send the token as `X-PinPilot-Token`. A successful run returns HTTP 204. You can reuse the latest request as a draft sample. Keep its token private.
 
@@ -29,7 +29,9 @@ For device triggers, capture an event, enter sample JSON, or continue without a 
 
 ## Pass values between steps
 
-Open **Set up the step** and expand an input. Use a fixed value, select **From a step**, or drag a field from **Input data**. Use **Build object** to assemble an object from constants and prior outputs. For example, take the `temperature` result from **Send request** and bind it into the JSON body of a later action. Use **Show result** to inspect the assembled value.
+Open the step modal and expand an input in the center. Use a fixed value, select **From a step**, or drag a field from **Input data** on the left. The immediate predecessor opens first. Use **Earlier step** to choose another step on the same path. Test the current step to see its result in **Output** on the right. Use **Build object** to assemble an object from constants and prior outputs. For example, take the `temperature` result from **Send request** and bind it into the JSON body of a later action. Use **Show result** to inspect the assembled value.
+
+![HTTP step with the Request, Response, and Review tabs in the middle column, alongside earlier-step data and the action output](../../../public/help-images/automation-step.png)
 
 A webhook send or MQTT publish action can also consume prior outputs. Use **Send webhook** for HTTP POST and **Publish MQTT message** for an exact topic. A webhook response outside the 2xx range fails the step. Testing sends the request or publishes the message.
 
@@ -46,7 +48,7 @@ A webhook send or MQTT publish action can also consume prior outputs. Use **Send
 
 In a step editor, choose an earlier step in the output panel and select **Run to** followed by its name. The test stops at that earlier step and displays its output for binding. For a trigger, use **Use sample**.
 
-Use **Save draft** in the step footer to save workflow edits from the editor or test dialog. In a source step, it also saves edited source settings. Use **Remove step** in the footer to remove the step from the draft. Select **Go to next step** in the test dialog to open a connected step. If several steps follow, choose one from the list. Use **Add next step** to create a new step from the current one.
+Use **Save draft** in the step footer to save workflow edits, including input values and bindings. Use **Save changes** in the plugin form to apply shared instance settings. HTTP uses its **Request**, **Response**, and **Review** tabs directly in the middle column. Use **Remove step** in the footer to remove the step from the draft. Select **Go to next step** in the test dialog to open a connected step. If several steps follow, choose one from the list. Use **Add next step** to create a new step from the current one.
 
 In **Show result**, drag a field from an earlier step onto **Output to show** or the **Output** pane. You can also click the field or choose it from **Output to show**.
 

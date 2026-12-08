@@ -4,7 +4,7 @@ Use **Plugins → Develop plugins** to build an installable v2 Python package in
 
 - Follow this chapter to edit, test, install, and use your first plugin in an automation.
 - See [Plugin fields, actions, and events](plugin-capabilities.md) for field types, multiple actions, **Custom action**, and a complete OS Info plugin.
-- See [Plugin hardware, polling, and panels](plugin-runtime.md) for GPIO and bus claims, periodic readings, setup previews, and custom panels.
+- See [Plugin hardware, readings, and panels](plugin-runtime.md) for GPIO and bus claims, periodic readings, setup previews, and custom panels.
 - Look up predefined pin roles, interfaces, field types, and options in the [Plugin declaration reference](plugin-reference.md).
 
 ## Develop in PinPilot
@@ -17,7 +17,7 @@ Use **Plugins → Develop plugins** to build an installable v2 Python package in
 
 ## Edit an installed plugin as a copy
 
-1. In **Plugins**, open the original package and select **Edit a copy**. This is available for packages with a v2 manifest. For built-in drivers declared only in Python, use the [built-in contribution section](plugin-development.md#contribute-a-built-in-plugin).
+1. In **Plugins**, open the original package and select **Edit a copy**. You can copy any shipped package. Use **Import package as draft** to edit the files from a ZIP, including a package written for the earlier v2 contract.
 2. Edit the new draft's files. PinPilot gives the copy a separate plugin ID, display name, and device kinds. A copied device's `runtime_kind` keeps the kind string that its Python hooks expect. Check any hard-coded plugin IDs or device kinds that the code uses outside those hooks.
 3. Use **Validate** and **Run mock test**, then select **Install plugin**. Choose the copy by name when adding a device. Your existing devices and automations continue to use the original.
 
@@ -26,9 +26,9 @@ The copy contains the package's source and assets. Binary assets are carried thr
 ## Test a draft
 
 1. Select the **Component type** to test. For a hardware device, enter the BCM pin numbers in the order specified by `pin_roles`. Enter test settings as a JSON object in **Device options (JSON)**. Use `{}` to rely on the manifest defaults.
-2. Pick an **Operation**. **Open device** tests setup and any state published by `open_device()`. **Run action** calls one action on the new instance. **Poll once** calls `poll()` once, without waiting for the configured interval.
-3. For an action, choose it under **Run action** or select **Custom action** and enter its internal name. Supply input values in **Action parameters (JSON)**. For the GPIO template, use BCM pin 17 and select **Set output**. Enter `{"enabled": false}` to override the default action input.
-4. Select **Run mock test**. Inspect the result, published state, events, and logs. If a Python traceback includes a draft file, select its file and line to jump to the error. To capture a diagnostic from your plugin, use `print()` and keep secrets out of the message.
+2. Pick an **Operation**. **Open device** tests setup and any state published by `open_device()`. **Run action** calls one action on the new instance.
+3. For an action, select **Resolve actions**, then choose the action and enter its inputs in **Action parameters (JSON)**. To test a workflow binding, enter a sample such as `{"result":{"enabled":false}}` in **Predecessor output (optional JSON)** and use `{"enabled":{"$ref":{"step":"previous","path":["result","enabled"]}}}` as the parameters. For the GPIO template, use BCM pin 17 and select **Set output**. Enter `{"enabled": false}` to override the default action input.
+4. Select **Run mock test**. Inspect the resolved inputs, result, published state, events, and logs. If a Python traceback includes a draft file, select its file and line to jump to the error. To capture a diagnostic from your plugin, use `print()` and keep secrets out of the message.
 
 Each run opens a fresh device, so state from the previous test is discarded. Draft tests use a mock GPIO Zero pin factory while live devices and automations keep running, even on a server in hardware mode. Other drivers can use `context.mock` to choose simulated I/O. Drafts run as trusted Python with the PinPilot service account's access. A draft can still read host files or make network requests if its code does so.
 
@@ -72,7 +72,7 @@ class Message:
         self.options = options
         self.context = context
 
-    def invoke(self, name, parameters):
+    def run(self, name, parameters):
         if name != "read":
             raise ValueError(f"Unknown action: {name}")
         result = {"message": self.options["message"]}
@@ -119,8 +119,8 @@ The command should report a valid package. If it reports a missing manifest or e
 ## Extend the device contract
 
 - Add typed options and results with labels, defaults, required fields, and validation rules. Use the `secret` type for a saved secret so it is omitted from public configuration. Keep secrets out of events, results, errors, and logs.
-- Use `resolve(kind, options)` to return configuration-dependent outputs, actions, events, resources, or a poll interval. Keep resolution independent of live device I/O. Use optional `preview(kind, options)` when the user needs to sample a draft. A preview can perform real I/O.
-- Use `poll()` or `context.publish(values)` to update live state. Emit declared events with `context.emit(name, payload)`. PinPilot emits `value_changed` after the initial state when later snapshots change. A successful action with a declared result also emits `completed_<action>`.
+- Use `resolve(kind, options)` to return configuration-dependent outputs, actions, events, or resources. Keep resolution independent of live device I/O. Use optional `preview(kind, options)` when the user needs to sample a draft. A preview can perform real I/O.
+- Use `context.publish(values)` to update live state. Emit declared events with `context.emit(name, payload)`. PinPilot emits `value_changed` after the initial state when later snapshots change. A successful action with a declared result also emits `completed_<action>`.
 - To support history per reading, declare `"history_mode": "published"` on the output and call `context.publish_reading(values)` for the outputs that actually produced a reading. Use `publish()` for current state. Draft action publications are discarded.
 - For hardware, use the hardware category, declare selected GPIO pins with `pin_roles`, and claim additional resources with `resources` or `resolve()`. Declare bus addresses or chip selects for shared buses. Use `context.mock` for a test implementation with no peripheral I/O. Release handles and stop background work in `close()`.
 
@@ -130,20 +130,20 @@ Put optional Python dependencies in a root-level `requirements.txt`. PinPilot in
 
 For custom UI, put files under `web/` and declare the setup or live panel path in the device manifest. Panels run in sandboxed iframes. Follow the v2 message contract for setup drafts, previews, live state, actions, and errors. Accept messages only from the parent and keep bodies JSON-compatible. PinPilot checks the frame and scopes requests to its device. Use generated fields and controls for the example above.
 
-See [Plugin hardware, polling, and panels](plugin-runtime.md) for resource claims, a panel exchange, and worker behavior. The protocol reference lists the full descriptor and wire format. [V2 protocol reference](https://github.com/esparham/PinPilot/blob/main/docs/plugin-protocol-v2.md)
+See [Plugin hardware, readings, and panels](plugin-runtime.md) for resource claims, a panel exchange, and worker behavior. The protocol reference lists the full descriptor and wire format. [V2 protocol reference](https://github.com/esparham/PinPilot/blob/main/docs/plugin-protocol-v2.md)
 
 ## Upgrade and troubleshoot
 
 Keep `plugin_id`, device kinds, and existing action, event, and output identifiers stable. Lift the package version and validate it with compatible saved options before replacing it. An upgrade that removes an in-use kind or cannot reopen its device is rejected. Test an upgrade in mock mode with existing device instances and workflow bindings.
 
 - **The device type is missing after installation.** Check the package errors in **Plugins**. Confirm that the device has category `source` for Data sources or `hardware` for Hardware.
-- **An action is missing or reports an unknown name.** Check its `name` in `plugin.json` and the branches in `invoke()`. For a generated action, use the test options that activate it and enter its name under **Custom action**.
+- **An action is missing or reports an unknown name.** Check its `name` in `plugin.json` and the branches in `run()`. For a generated action, use the test options that activate it and select **Resolve actions**.
 - **The result is empty or validation fails.** Return a dictionary with the keys and types declared in `result`. To display the value on the live device, declare the corresponding output and publish it.
 - **The test reports a missing import.** Confirm the helper is in the draft at the expected path. For a third-party library, check which environment has the dependency and include it in `requirements.txt` for installation.
 - **An installed device fails after a mock test succeeds.** Check the driver, service account permissions, wiring, and pin or bus ownership. Use **Run history** for workflow errors and [Diagnostics](diagnostics.md#read-backend-logs) for service and worker logs.
 
 ## Contribute a built-in plugin
 
-Shipped plugins live under `backend/plugins/hardware/` or `backend/plugins/data_sources/`. A folder with `plugin.json` uses the v2 package format directly, as in the source example above. For a hardware contribution, read the [GPIO reference plugin](https://github.com/esparham/PinPilot/tree/main/backend/plugins/hardware/gpio_reference). Trace how its manifest declares GPIO and how its Python entry point opens a device and implements those actions and events. Use the [built-in plugin guide](https://github.com/esparham/PinPilot/blob/main/backend/plugins/README.md) for existing Python declarations that PinPilot exposes through the bundled v2 adapter.
+Shipped plugins live under `backend/plugins/hardware/` or `backend/plugins/data_sources/`. Every shipped plugin uses the v2 package format in the example above. For a hardware contribution, read the [GPIO reference plugin](https://github.com/esparham/PinPilot/tree/main/backend/plugins/hardware/gpio_reference). Trace how its manifest declares GPIO and how its Python entry point opens a device and implements those actions and events. Use the [built-in plugin guide](https://github.com/esparham/PinPilot/blob/main/backend/plugins/README.md) for package layout and shared driver helpers.
 
 Develop your contribution in a corresponding plugin folder. Start PinPilot in mock mode and check that the plugin appears in the catalog, the expected page offers its device type, and its actions, results, and events work in a draft and published workflow. Run the [repository test recipe](https://github.com/esparham/PinPilot#run-tests-and-build) with disposable state. For hardware changes, verify the real resource, driver, and electrical behavior on a Pi before claiming hardware support.

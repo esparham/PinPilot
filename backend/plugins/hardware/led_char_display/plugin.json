@@ -1,0 +1,59 @@
+{
+  "protocol": 2,
+  "plugin_id": "gpiozero-led_char_display",
+  "name": "Seven-segment character display",
+  "version": "2.0.0",
+  "entry": "plugin.py",
+  "devices": [
+    {
+      "kind": "led_char_display",
+      "name": "Seven-segment character display",
+      "category": "hardware",
+      "description": "Seven segment pins plus decimal point.",
+      "direction": "output",
+      "interface": "gpio",
+      "pin_roles": [
+        "digital",
+        "digital",
+        "digital",
+        "digital",
+        "digital",
+        "digital",
+        "digital",
+        "digital"
+      ],
+      "outputs": [
+        {
+          "name": "value",
+          "label": "Value",
+          "type": "text",
+          "nullable": true
+        }
+      ],
+      "options": [
+        {
+          "name": "active_high",
+          "label": "Active high",
+          "type": "boolean",
+          "default": true,
+          "help": "Enable for common cathode. Disable for common anode."
+        }
+      ],
+      "events": [],
+      "actions": [
+        {
+          "name": "write_text",
+          "label": "Display character",
+          "parameters": [
+            {
+              "name": "text",
+              "label": "Character",
+              "type": "text",
+              "default": "A"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

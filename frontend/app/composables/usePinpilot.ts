@@ -5,7 +5,8 @@ export interface Device {
   id: string; name: string; kind: string; direction?: string; pin: number | null; pins?: number[]; shared_i2c_pins?: number[]
   value: any; ports?: Record<string, any>; mock: boolean; available?: boolean; workflow_only?: boolean
   error?: string; options?: Record<string, any>; field_errors?: Record<string, string>
-  state_at?: number
+  state_at?: number | null
+  last_read_at?: number | null
   status_code?: number | null; ok?: boolean
   sensor_error?: string | null; waiting_for_data?: boolean
   /** Ports this configured device publishes, including mapped fields. */
@@ -30,11 +31,10 @@ export interface DeviceDefinition {
   virtual?: boolean; description: string
   protocol?: number; bundled?: boolean; setup_editor?: string; panels?: { setup?: string; live?: string }; preview?: boolean
   events?: Array<{ name: string; label: string; payload?: PortDefinition[] }>
-  actions?: Array<{ name: string; label: string; parameters?: any[]; result?: PortDefinition[]; publish_result?: boolean; dynamic_result?: boolean; edit_source?: boolean }>
+  actions?: Array<{ name: string; label: string; parameters?: any[]; result?: PortDefinition[]; publish_result?: boolean; dynamic_result?: boolean; hidden?: boolean; sample_interval_ms?: number }>
   outputs?: PortDefinition[]
   options_schema?: any[]
   pin_roles?: string[]; pin_constraints?: Record<string, any>
-  poll_interval_ms?: number
 }
 export interface PluginSummary {
   plugin_id: string
@@ -51,7 +51,8 @@ export interface PluginSummary {
 }
 interface PluginCatalog {
   plugins: PluginSummary[]
-  errors: { file: string; error: string }[]
+  errors: { file: string; error: string; plugin_id?: string }[]
+  retired_timers: { id: string; name: string; interval_seconds: number; action: string }[]
 }
 export interface Board {
   model: string; name: string; detected: boolean; detected_model?: string
@@ -82,7 +83,7 @@ type Recording = { device_id: string; port: string }
 
 type PinpilotState = {
   devices: Device[]; workflows: Workflow[]; board: Board | null
-  plugins: PluginSummary[]; pluginErrors: PluginCatalog['errors']; activity: ActivityEntry[]; webhookReceipts: WorkflowWebhookReceipt[]
+  plugins: PluginSummary[]; pluginErrors: PluginCatalog['errors']; retiredTimers: PluginCatalog['retired_timers']; activity: ActivityEntry[]; webhookReceipts: WorkflowWebhookReceipt[]
   connected: boolean; gpioMode: string; error: string
   authenticated: boolean; setupRequired: boolean
   recordings: Recording[] | null; recordingsError: boolean
@@ -95,7 +96,7 @@ let liveSocket: Socket | null = null
 export function usePinpilot() {
   const { t } = useI18n()
   const state = useState<PinpilotState>('pinpilot-state', () => ({
-    devices: [], workflows: [], board: null, plugins: [], pluginErrors: [],
+    devices: [], workflows: [], board: null, plugins: [], pluginErrors: [], retiredTimers: [],
     activity: [], webhookReceipts: [], connected: false, gpioMode: 'unknown', error: '',
     authenticated: false, setupRequired: false, user: null, recordings: null, recordingsError: false,
   }))
@@ -103,7 +104,7 @@ export function usePinpilot() {
   let store: PinpilotState & Record<string, any>
 
   function isOlderState(incoming: Device, current?: Device) {
-    return incoming.state_at !== undefined && current?.state_at !== undefined && incoming.state_at < current.state_at
+    return incoming.state_at != null && current?.state_at != null && incoming.state_at < current.state_at
   }
 
   function replaceDevices(devices: Device[]) {
@@ -172,7 +173,7 @@ export function usePinpilot() {
         if (workflows) store.workflows = workflows
         if (devices) replaceDevices(devices)
         if (board) { store.board = board; store.gpioMode = board.gpio_mode }
-        if (pluginData) { store.plugins = pluginData.plugins; store.pluginErrors = pluginData.errors }
+        if (pluginData) { store.plugins = pluginData.plugins; store.pluginErrors = pluginData.errors; store.retiredTimers = pluginData.retired_timers || [] }
         if (activity) store.activity = activity
         const failure = results.find(result => result.status === 'rejected')
         if (failure?.status === 'rejected') {
@@ -230,12 +231,12 @@ export function usePinpilot() {
     async setOutput(device: Device, value: any) { await $fetch(`/api/devices/${device.id}/output`, { method: 'POST', body: { value }, credentials: 'include' }) },
     async executeAction(device: Device, action: string, parameters: Record<string, any> = {}) {
       const previous = store.devices.find(item => item.id === device.id)
-      const response = await $fetch<Device & { action_result?: unknown }>(`/api/devices/${device.id}/actions`, { method: 'POST', body: { action, parameters }, credentials: 'include' })
+      const response = await $fetch<Device & { action_result?: unknown; execution_output?: { result: unknown; state: Record<string, unknown> } }>(`/api/devices/${device.id}/actions`, { method: 'POST', body: { action, parameters }, credentials: 'include' })
       const index = store.devices.findIndex(item => item.id === device.id)
       const current = store.devices[index]
       // Live updates may already have delivered this result or a newer one.
-      if (current && !isOlderState(response, current) && (response.state_at !== undefined || current === previous)) {
-        const { action_result, ...state } = response
+      if (current && !isOlderState(response, current) && (response.state_at != null || current === previous)) {
+        const { action_result, execution_output, ...state } = response
         store.devices[index] = { ...current, ...state }
       }
       return response
@@ -318,6 +319,18 @@ export function usesDataSourcesPage(component: Device | DeviceDefinition, board:
   if (deviceInterface && deviceInterface !== 'virtual') return false
   if ('pin' in component) return component.pin === null && !component.pins?.length
   return component.pins === 0
+}
+
+export function standaloneSources(devices: Device[], board: Board | null): Device[] {
+  return devices.filter(device => !device.workflow_only && usesDataSourcesPage(device, board))
+}
+
+export function historyDevices(devices: Device[], workflows: Workflow[]): Device[] {
+  const referenced = new Set(workflows.flatMap(workflow => [
+    ...workflow.draft.steps.map(step => step.device_id),
+    ...(workflow.published_device_ids ?? []),
+  ]))
+  return devices.filter(device => !device.workflow_only || referenced.has(device.id))
 }
 
 /** Status keys the backend reports alongside ports; never shown as values. */

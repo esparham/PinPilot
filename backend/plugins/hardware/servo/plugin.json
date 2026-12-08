@@ -1,0 +1,86 @@
+{
+  "protocol": 2,
+  "plugin_id": "gpiozero-servo",
+  "name": "Servo",
+  "version": "2.0.0",
+  "entry": "plugin.py",
+  "devices": [
+    {
+      "kind": "servo",
+      "name": "Servo",
+      "category": "hardware",
+      "description": "Servo signal output; use separate motor power.",
+      "direction": "output",
+      "interface": "pwm_gpio",
+      "pin_roles": [
+        "digital"
+      ],
+      "outputs": [
+        {
+          "name": "value",
+          "label": "Value",
+          "type": "number",
+          "nullable": true
+        }
+      ],
+      "options": [
+        {
+          "name": "min_pulse_width",
+          "label": "Minimum pulse width (seconds)",
+          "type": "number",
+          "default": 0.001,
+          "min": 0
+        },
+        {
+          "name": "max_pulse_width",
+          "label": "Maximum pulse width (seconds)",
+          "type": "number",
+          "default": 0.002,
+          "min": 0
+        }
+      ],
+      "events": [],
+      "actions": [
+        {
+          "name": "servo_up",
+          "label": "Step up",
+          "parameters": []
+        },
+        {
+          "name": "servo_down",
+          "label": "Step down",
+          "parameters": []
+        },
+        {
+          "name": "servo_min",
+          "label": "Move to minimum",
+          "parameters": []
+        },
+        {
+          "name": "servo_mid",
+          "label": "Move to middle",
+          "parameters": []
+        },
+        {
+          "name": "servo_max",
+          "label": "Move to maximum",
+          "parameters": []
+        },
+        {
+          "name": "set_position",
+          "label": "Set position",
+          "parameters": [
+            {
+              "name": "position",
+              "label": "Position (-1 to 1)",
+              "type": "number",
+              "default": 0,
+              "min": -1,
+              "max": 1
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

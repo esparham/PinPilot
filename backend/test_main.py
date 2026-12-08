@@ -119,7 +119,7 @@ class LifespanTests(unittest.IsolatedAsyncioTestCase):
         with (
             tempfile.TemporaryDirectory() as directory,
             patch.dict("os.environ", {"PINPILOT_DB_PATH": str(Path(directory) / "pinpilot.db")}),
-            patch.object(main.manager, "poll_due_devices", side_effect=poll),
+            patch.object(main.manager, "list_devices", side_effect=poll),
             patch.object(main.manager, "close", side_effect=lambda: order.append("devices closed")),
             patch.dict(main.v2.KINDS, clear=True),
         ):

@@ -102,7 +102,7 @@ async function addDevice() {
     closeDeviceModal()
   })
 }
-function deviceActions(device: Device) { return definitionFor(device)?.actions || [] }
+function deviceActions(device: Device) { return (definitionFor(device)?.actions || []).filter(action => !action.hidden) }
 function rgbHueActions(device: Device) {
   return deviceActions(device).filter(action => action.name === 'hue_up' || action.name === 'hue_down')
 }
@@ -389,7 +389,7 @@ function setRgb(device: Device, color: string) {
                 <button v-else-if="controlFor(device) === 'button' && gpioMode === 'mock'" class="device-action" @mousedown="simulate(device,true)" @mouseup="simulate(device,false)" @mouseleave="simulate(device,false)" @touchstart.prevent="simulate(device,true)" @touchend="simulate(device,false)">{{ $t('test') }}</button><input v-else-if="controlFor(device) === 'range'" type="range" :min="rangeSpec(device).min" :max="rangeSpec(device).max" :step="rangeSpec(device).step" class="w-24 accent-emerald-300" @change="setRange(device, Number(($event.target as HTMLInputElement).value))">
                 <input v-if="definitionFor(device)?.bundled && hasAction(device, 'set_color')"
                   :value="pendingRgb[device.id] ?? rgbHex(device)" type="color" class="size-7 cursor-pointer rounded border-0 bg-transparent"
-                  :aria-label="$t('setRgbColor', [device.name])" @input="setRgb(device, ($event.target as HTMLInputElement).value)"></div><PluginControls v-if="device.definition && !device.definition.bundled" :device="device" />
+                  :aria-label="$t('setRgbColor', [device.name])" @input="setRgb(device, ($event.target as HTMLInputElement).value)"></div><PluginControls v-if="device.definition" :device="device" />
                   <div v-if="device.kind === 'rgb_led' && rgbHueActions(device).length" class="mt-3 flex flex-wrap gap-2">
                     <button v-for="action in rgbHueActions(device)" :key="action.name" type="button" class="device-action"
                       @click="invokeDeviceAction(device, action)">{{ action.label }}</button>

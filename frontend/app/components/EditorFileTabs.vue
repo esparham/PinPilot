@@ -55,5 +55,6 @@ function finishRename(input: HTMLInputElement) {
     <button type="button" class="rounded-md px-3 py-1 text-base text-slate-300 hover:bg-white/10 disabled:opacity-40"
       :disabled="files.length >= limit" :aria-label="$t('scriptFiles.add')" :title="$t('scriptFiles.add')"
       @click="emit('add'); rename()">+</button>
+    <slot name="actions" />
   </div>
 </template>

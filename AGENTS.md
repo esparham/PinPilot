@@ -33,7 +33,7 @@ npm --prefix frontend ci
 
 ## Update Help before committing
 
-When the user asks to commit, treat the app changes included in that commit as final. Review that diff for changes to screens, UI labels, setup, commands, workflows, or plugin development. Update the affected English chapters under [PinPilot Help](frontend/app/help/en/README.md) before committing. Intermediate development edits can wait until this review.
+Wait for the user to explicitly ask for a commit before editing [PinPilot Help](frontend/app/help/en/README.md) or updating its screenshots. Once they ask, review the app changes going into that commit for changes to screens, UI labels, setup, commands, workflows, or plugin development. Update the affected English chapters before committing.
 
 Add a chapter for a new workspace section and update the guide index so the app includes it. Refresh any screenshot that no longer matches the documented UI or steps. Capture screenshots in the English UI with disposable mock data. Internal changes that leave the documented experience accurate need no Help edits.
 

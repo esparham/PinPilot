@@ -1,4 +1,4 @@
-export type StepKind = 'trigger' | 'action' | 'fields' | 'if' | 'show' | 'switch' | 'transform' | 'foreach'
+export type StepKind = 'trigger' | 'action' | 'fields' | 'if' | 'show' | 'switch' | 'transform' | 'foreach' | 'gap'
 export type Route = 'next' | 'true' | 'false' | 'each' | 'default' | `case_${number}`
 export type ConditionMode = 'comparison' | 'javascript' | 'all' | 'any'
 export interface SwitchCase { id: `case_${number}`; name: string }
@@ -16,6 +16,7 @@ export interface WorkflowStep {
 export interface WorkflowDraft { name: string; steps: WorkflowStep[]; pins: Record<string, Record<string, any>> }
 export interface Workflow {
   id: string; draft: WorkflowDraft; revision: number; published_revision: number | null
+  published_device_ids?: string[]
   enabled: boolean; manual_trigger: boolean; webhook_trigger: boolean
   next_run?: number | null; schedule_timezone?: string | null; schedule_interval_seconds?: number | null
 }
@@ -41,7 +42,7 @@ export function useWorkflowLabels() {
   function stepLabel(kind: StepKind) {
     const keys: Record<StepKind, string> = {
       trigger: 'deviceEvent', action: 'deviceAction', fields: 'editFields', if: 'if', show: 'showResult',
-      switch: 'switch', transform: 'transform', foreach: 'forEach',
+      switch: 'switch', transform: 'transform', foreach: 'forEach', gap: 'emptyWorkflowStep',
     }
     return t(keys[kind])
   }

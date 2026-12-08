@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import type { Binding, FieldChoice } from '~/utils/workflow'
+import { bindingKey, readDraggedOutput, type Binding, type FieldChoice } from '~/utils/workflow'
 
-defineProps<{
+const props = defineProps<{
   field: any
   choices: FieldChoice[]
   picked?: Binding | null
@@ -21,11 +21,22 @@ function clearValue() {
   model.value = undefined
   editorRevision.value++
 }
+function drop(event: DragEvent) {
+  if (!props.choices.length) return
+  event.preventDefault()
+  let binding
+  try { binding = readDraggedOutput(event) } catch { return }
+  if (!binding || !props.choices.some(item => item.value === bindingKey(binding))) return
+  model.value = binding
+  editorRevision.value++
+  const details = (event.currentTarget as HTMLElement).parentElement as HTMLDetailsElement
+  details.open = true
+}
 </script>
 
 <template>
   <details class="input-row" :open="open" @toggle="emit('toggle', $event)">
-    <summary class="input-summary">
+    <summary class="input-summary" @dragover="choices.length && $event.preventDefault()" @drop.stop="drop">
       <span class="min-w-0 break-words">
         {{ field.label || field.name }}
         <span v-if="inherited && model === undefined" class="mt-0.5 block break-all text-xs text-slate-400">{{ inherited }}</span>

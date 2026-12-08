@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import gpioZeroLicenseText from '~/assets/licenses/gpiozero.txt?raw'
+
 const { repositoryUrl, licenseText } = useAppConfig()
 const { data: health } = useLazyFetch<{ version?: string }>('/api/health', { server: false })
 </script>
@@ -21,6 +23,10 @@ const { data: health } = useLazyFetch<{ version?: string }>('/api/health', { ser
     <details class="text-sm">
       <summary class="cursor-pointer">MIT License</summary>
       <pre class="mt-3 max-h-56 overflow-auto whitespace-pre-wrap break-words text-xs leading-relaxed" tabindex="0">{{ licenseText }}</pre>
+    </details>
+    <details class="text-sm">
+      <summary class="cursor-pointer">GPIO Zero (BSD-3-Clause)</summary>
+      <pre class="mt-3 max-h-56 overflow-auto whitespace-pre-wrap break-words text-xs leading-relaxed" tabindex="0">{{ gpioZeroLicenseText }}</pre>
     </details>
   </div>
 </template>

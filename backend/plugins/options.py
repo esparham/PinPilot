@@ -42,6 +42,8 @@ def coerce_option_value(name: str, kind: str, value: Any) -> Any:
             return float(str(value).strip())
         except (TypeError, ValueError):
             raise ValueError(f"option '{name}' expects a number, got '{value}'") from None
+    if kind in {"array", "object"}:
+        return value
     if kind == "json":
         if isinstance(value, (list, dict)):
             return value

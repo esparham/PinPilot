@@ -71,7 +71,7 @@ class StepPosition(BaseModel):
 class Step(BaseModel):
     id: str = Field(min_length=1, max_length=80)
     name: str = Field(default="", max_length=100)
-    kind: Literal["trigger", "action", "fields", "if", "show", "switch", "transform", "foreach"]
+    kind: Literal["trigger", "action", "fields", "if", "show", "switch", "transform", "foreach", "gap"]
     after: str | None = None
     route: str = Field(default="next", pattern=r"^(next|true|false|default|each|case_[1-9][0-9]{0,5})$")
     device_id: str | None = None
@@ -188,6 +188,15 @@ def coerce_binding(port, value, target_type, *, allow_null=False):
     return value
 
 
+def resolve_action_input(field, entry, value):
+    if reference(entry):
+        value = coerce_binding(field["name"], value, field.get("type"),
+                               allow_null=field.get("nullable", False) or field.get("type") == "json")
+    if field.get("type") in TYPES:
+        field_value(field, value)
+    return value
+
+
 def reference(value):
     return isinstance(value, dict) and set(value) == {"$ref"}
 
@@ -233,6 +242,8 @@ def iteration_owners(step, steps):
 
 def graph(draft, *, check_bindings=True):
     steps = {step.id: step for step in draft.steps}
+    if check_bindings and any(step.kind == "gap" for step in draft.steps):
+        raise ValueError("Replace or remove empty workflow steps first")
     triggers = [step for step in draft.steps if step.kind == "trigger"]
     if len(steps) != len(draft.steps) or len(triggers) != 1:
         raise ValueError("A workflow needs one trigger and unique step IDs")
@@ -246,7 +257,7 @@ def graph(draft, *, check_bindings=True):
         if trigger.id not in chain:
             raise ValueError(f"Step '{step.name or step.id}' must connect to the trigger")
         parent = steps[step.after]
-        if step.route not in parent.routes():
+        if parent.kind != "gap" and step.route not in parent.routes():
             raise ValueError(f"Connect '{step_name(step)}' to an available branch on '{step_name(parent)}'")
         for group in (step.cases, step.rules):
             if len({entry.id for entry in group}) != len(group):
@@ -276,10 +287,12 @@ def _row(ident, db):
 def _public(row):
     schedule = trigger_config(row) if row["trigger_event"] == SCHEDULE else None
     next_run = next_occurrence(schedule, time.time()) if schedule and row["enabled"] else None
+    published_steps = json.loads(row["published_json"])["steps"] if row["published_json"] else []
     return {"id": row["id"], "draft": json.loads(row["draft_json"]), "revision": row["revision"], "next_run": next_run,
             "schedule_interval_seconds": interval_seconds(schedule) if schedule and schedule["mode"] == "interval" else None,
             "schedule_timezone": schedule["timezone"] if schedule and schedule["mode"] != "interval" else None,
             "published_revision": row["published_revision"], "enabled": bool(row["enabled"]),
+            "published_device_ids": sorted({step["device_id"] for step in published_steps if step.get("device_id")}),
             "webhook_trigger": row["trigger_event"] == WEBHOOK_TRIGGER,
             "manual_trigger": is_manual_trigger(row["trigger_device_id"], row["trigger_event"])}
 
@@ -572,6 +585,10 @@ class Workflows:
             trigger, steps = graph(request.draft, check_bindings=request.mode == "workflow")
             if request.mode != "workflow" and request.step_id not in steps:
                 raise ValueError("Select a workflow step")
+            if request.mode == "step" and any(
+                steps[ident].kind == "gap" for ident in [request.step_id, *ancestors(steps[request.step_id], steps)]
+            ):
+                raise ValueError("Replace or remove empty workflow steps on this path first")
             if request.mode == "step" and any(iteration_owners(steps[request.step_id], steps)):
                 raise ValueError("Run to here to test a step inside a For each loop")
             if request.mode == "workflow":
@@ -655,6 +672,8 @@ class Workflows:
                           and (step.id == selected or any(child.id in needed and child.route == "next"
                                                           for child in children.get(step.id, ())))}
             needed.update(ident for ident, owners in loop_scopes.items() if full_loops.intersection(owners))
+        if any(steps[ident].kind == "gap" for ident in needed):
+            raise ValueError("Replace or remove empty workflow steps on this path first")
 
         async def visit(step):
             nonlocal payload_bytes, executions
@@ -720,11 +739,8 @@ class Workflows:
                                 status["inputs"] = {**status["inputs"], name: "[redacted]"}
                             value = values.get(name)
                             try:
-                                if reference(step.inputs.get(name)):
-                                    values[name] = coerce_binding(name, value, field.get("type"),
-                                                                  allow_null=field.get("nullable", False) or field.get("type") == "json")
-                                if name in values and field.get("type") in TYPES:
-                                    field_value(field, values[name])
+                                if name in values:
+                                    values[name] = resolve_action_input(field, step.inputs.get(name), value)
                             except (ValueError, TypeError) as exc:
                                 status["input_errors"] = {name: str(exc)}
                                 raise ValueError(f"Input '{name}': {exc}") from exc

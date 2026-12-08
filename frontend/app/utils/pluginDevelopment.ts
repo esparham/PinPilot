@@ -6,7 +6,7 @@ const messageEntry = `class Message:
         self.options = options
         self.context = context
 
-    def invoke(self, name, parameters):
+    def run(self, name, parameters):
         result = {"message": self.options["message"]}
         self.context.publish(result)
         return result
@@ -24,16 +24,16 @@ const gpioEntry = `class Output:
         if not context.mock:
             from gpiozero import OutputDevice
             self.output = OutputDevice(context.pins[0], initial_value=self.enabled)
-        self.context.publish(self.poll())
+        self.context.publish(self.snapshot())
 
-    def poll(self):
+    def snapshot(self):
         return {"enabled": self.enabled}
 
-    def invoke(self, name, parameters):
+    def run(self, name, parameters):
         self.enabled = parameters["enabled"]
         if self.output is not None:
             self.output.value = self.enabled
-        result = self.poll()
+        result = self.snapshot()
         self.context.publish(result)
         self.context.emit("output_set", result)
         return result

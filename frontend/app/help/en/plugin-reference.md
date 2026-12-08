@@ -1,6 +1,6 @@
 # Plugin declaration reference
 
-Use this chapter to look up the predefined values for `plugin.json` and the Python declarations used by bundled drivers. For a working example, start with [Plugin development](plugin-development.md).
+Use this chapter to look up the predefined values for `plugin.json` for both bundled and installed plugins. For a working example, start with [Plugin development](plugin-development.md).
 
 ## Device categories, directions, and interfaces
 
@@ -19,7 +19,7 @@ If you omit `interface`, a package uses `gpio` when it declares pin roles and `v
 
 ## Pin roles
 
-In `plugin.json`, put the role strings in a `pin_roles` array in the order the driver expects. In a bundled Python declaration, use the corresponding `PinRole` members or supported string labels. The BCM numbers below are PinPilot's standard routes on the Raspberry Pi 40-pin header. Available pins depend on the selected board and driver.
+In `plugin.json`, put the role strings in a `pin_roles` array in the order the driver expects. The BCM numbers below are PinPilot's standard routes on the Raspberry Pi 40-pin header. Available pins depend on the selected board and driver.
 
 - `digital` (`PinRole.DIGITAL`) accepts an available GPIO line.
 - `software_pwm` (`PinRole.SOFTWARE_PWM`) selects a GPIO line that supports software PWM with the active driver.
@@ -81,15 +81,15 @@ PinPilot generates `value_changed` for devices with outputs and `completed_<acti
 
 The bus claims can also contain `lines` for shared signal pins and `exclusive` for dedicated pins. The driver still needs to open the corresponding hardware interface.
 
-The SDK defines `ResolveOverrides` for `outputs`, `actions`, `events`, `resources`, and `poll_interval_ms` returned by `resolve()`. `Context` supplies `instance_id`, `pins`, `resources`, `mock`, `publish()`, `emit()`, and `publish_reading()`. `publish_status()` is used by bundled devices. See [Plugin hardware, polling, and panels](plugin-runtime.md) for how to use these hooks.
+The SDK defines `ResolveOverrides` for `outputs`, `actions`, `events`, and `resources` returned by `resolve()`. `Context` supplies `instance_id`, `pins`, `resources`, `mock`, `publish()`, `emit()`, and `publish_reading()`. `publish_status()` is used by bundled devices. See [Plugin hardware, readings, and panels](plugin-runtime.md) for how to use these hooks.
 
 ## Bundled declarations and v2 manifests
 
-Built-in Python drivers can export a `DevicePlugin` with `plugin_id`, `name`, `version`, and `devices`. Each device is a `DeviceDefinition` with its own `kind`, display `name`, and catalog `description`. The helpers `option()`, `output()`, `action()`, and `event()` build those Python declarations. For an installable v2 package, declare the devices in `plugin.json` and export `open_device()` from the Python entry file. The manifest's `description` is optional.
+Declare each device in `plugin.json` and export `open_device()` from the Python entry file. The manifest’s `description` is optional.
 
 - The manifest uses `options` where `DeviceDefinition` uses `options_schema`. PinPilot computes the manifest device's pin count from `pin_roles`.
-- `factory`, `pin_constraints` such as `fixed_bcm`, `icon`, and `setup_editor` are attributes of bundled Python declarations. For a v2 package, use `open_device()` to create the instance, resources to declare fixed connections, and `panels` for custom UI.
-- `preview`, `panels`, and `poll_interval_ms` configure setup sampling, custom UI, and periodic polling. The [runtime guide](plugin-runtime.md) shows how the corresponding hooks work.
+- Use `open_device()` to create the instance and `run(name, parameters)` to execute its actions. Use `resources` to declare fixed connections and `panels` for custom UI.
+- `preview` and `panels` configure setup sampling and custom UI. A measurement action can declare `sample_interval_ms` as its minimum safe read interval for threshold-trigger sampling. The [runtime guide](plugin-runtime.md) shows how the corresponding hooks work.
 - A v2 package declares `protocol` as `2` at the package level. PinPilot populates the device's `protocol` and `bundled` values in the catalog.
 
 For the full set of package fields, identifiers, and wire messages, see the protocol reference. [V2 plugin protocol](https://github.com/esparham/PinPilot/blob/main/docs/plugin-protocol-v2.md)

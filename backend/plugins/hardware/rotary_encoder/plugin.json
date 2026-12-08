@@ -1,0 +1,100 @@
+{
+  "protocol": 2,
+  "plugin_id": "gpiozero-rotary_encoder",
+  "name": "Rotary encoder (KY-040)",
+  "version": "2.0.0",
+  "entry": "plugin.py",
+  "devices": [
+    {
+      "kind": "rotary_encoder",
+      "name": "Rotary encoder (KY-040)",
+      "category": "hardware",
+      "description": "Quadrature encoder; connect CLK and DT to GPIO inputs.",
+      "direction": "input",
+      "interface": "gpio",
+      "pin_roles": [
+        "digital",
+        "digital"
+      ],
+      "outputs": [
+        {
+          "name": "value",
+          "label": "Value",
+          "type": "integer",
+          "nullable": true
+        }
+      ],
+      "options": [
+        {
+          "name": "wrap",
+          "label": "Wrap steps",
+          "type": "boolean",
+          "default": false
+        },
+        {
+          "name": "max_steps",
+          "label": "Maximum steps",
+          "type": "integer",
+          "default": 0,
+          "min": 0
+        },
+        {
+          "name": "bounce_time",
+          "label": "Debounce (seconds)",
+          "type": "number",
+          "default": 0.0,
+          "min": 0
+        },
+        {
+          "name": "threshold_steps",
+          "label": "Step thresholds",
+          "type": "json",
+          "default": [
+            0,
+            0
+          ],
+          "help": "Enter [minimum, maximum], or one integer to use it for both thresholds."
+        }
+      ],
+      "events": [
+        {
+          "name": "clockwise",
+          "label": "Turned clockwise",
+          "payload": [
+            {
+              "name": "value",
+              "label": "Value",
+              "type": "integer",
+              "nullable": true
+            }
+          ]
+        },
+        {
+          "name": "counterclockwise",
+          "label": "Turned counterclockwise",
+          "payload": [
+            {
+              "name": "value",
+              "label": "Value",
+              "type": "integer",
+              "nullable": true
+            }
+          ]
+        },
+        {
+          "name": "rotated",
+          "label": "Rotated",
+          "payload": [
+            {
+              "name": "value",
+              "label": "Value",
+              "type": "integer",
+              "nullable": true
+            }
+          ]
+        }
+      ],
+      "actions": []
+    }
+  ]
+}

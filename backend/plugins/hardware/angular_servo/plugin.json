@@ -1,0 +1,84 @@
+{
+  "protocol": 2,
+  "plugin_id": "gpiozero-angular_servo",
+  "name": "Angular servo",
+  "version": "2.0.0",
+  "entry": "plugin.py",
+  "devices": [
+    {
+      "kind": "angular_servo",
+      "name": "Angular servo",
+      "category": "hardware",
+      "description": "Angular servo; configurable angle limits.",
+      "direction": "output",
+      "interface": "pwm_gpio",
+      "pin_roles": [
+        "digital"
+      ],
+      "outputs": [
+        {
+          "name": "value",
+          "label": "Value",
+          "type": "number",
+          "nullable": true
+        }
+      ],
+      "options": [
+        {
+          "name": "min_angle",
+          "label": "Minimum angle",
+          "type": "number",
+          "default": -90
+        },
+        {
+          "name": "max_angle",
+          "label": "Maximum angle",
+          "type": "number",
+          "default": 90
+        }
+      ],
+      "events": [],
+      "actions": [
+        {
+          "name": "servo_up",
+          "label": "Step up",
+          "parameters": []
+        },
+        {
+          "name": "servo_down",
+          "label": "Step down",
+          "parameters": []
+        },
+        {
+          "name": "servo_min",
+          "label": "Move to minimum",
+          "parameters": []
+        },
+        {
+          "name": "servo_mid",
+          "label": "Move to middle",
+          "parameters": []
+        },
+        {
+          "name": "servo_max",
+          "label": "Move to maximum",
+          "parameters": []
+        },
+        {
+          "name": "set_position",
+          "label": "Set position",
+          "parameters": [
+            {
+              "name": "position",
+              "label": "Position (-1 to 1)",
+              "type": "number",
+              "default": 0,
+              "min": -1,
+              "max": 1
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

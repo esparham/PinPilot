@@ -14,7 +14,7 @@ export default defineNuxtConfig({
     repositoryUrl: process.env.PINPILOT_REPOSITORY_URL || '',
     licenseText: readFileSync(new URL('../LICENSE', import.meta.url), 'utf8'),
   },
-  devtools: { enabled: false },
+  devtools: { enabled: process.env.NODE_ENV === 'development' },
   modules: ['@nuxtjs/i18n'],
   i18n: {
     strategy: 'no_prefix',

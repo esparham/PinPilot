@@ -32,14 +32,6 @@
               "label": "TEXT"
             }
           ]
-        },
-        {
-          "name": "poll_interval_ms",
-          "type": "integer",
-          "label": "Poll interval ms",
-          "default": 0,
-          "min": 0,
-          "max": 3600000
         }
       ],
       "outputs": [

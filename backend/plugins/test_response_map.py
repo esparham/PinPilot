@@ -237,10 +237,10 @@ def test_build_ports() -> None:
     check("js port", ports["tag_count"], 3)
     check("no errors", errors, {})
 
-    from backend.plugins.data_sources.http_json.plugin import PLUGIN
+    from backend.plugins import get_device_definition
 
     names = {"example": "user_names"}
-    renamed_options = coerce_options(PLUGIN.devices[0].options_schema, {"js_output_names": names})
+    renamed_options = coerce_options(get_device_definition("http_json_source").options_schema, {"js_output_names": names})
     code = "function transform(r){ return { example: r.tags }; }"
     ports, errors = build_ports(SAMPLE, {**options, "js_transform": code, **renamed_options})
     check("custom JS output name replaces the return key", ports, {"station": "north", "hottest": 26.5, "user_names": SAMPLE["tags"]})

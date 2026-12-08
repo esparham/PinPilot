@@ -5,9 +5,10 @@ const { branchLabel, runStatusLabel, stepLabel } = useWorkflowLabels()
 const props = defineProps<{
   steps: WorkflowStep[]; selected: string; results: Record<string, StepRun>
   label: (step: WorkflowStep) => string; pins: Record<string, unknown>; allowAdd?: boolean; triggerReady: boolean; disabled?: boolean
+  invalidBindings: ReadonlyMap<string, string[]>
 }>()
 const emit = defineEmits<{
-  select: [id: string]; append: [id: string]; insert: [id: string]; move: [id: string, position: StepPosition]
+  select: [id: string]; append: [id: string]; insert: [id: string]; skip: [id: string]; move: [id: string, position: StepPosition]
 }>()
 const viewport = ref<HTMLDivElement | null>(null)
 const width = 176
@@ -27,7 +28,7 @@ let scrollFrame = 0
 let suppressClick = false
 
 const symbols: Record<WorkflowStep['kind'], string> = {
-  trigger: '↯', action: '↗', fields: '≡', if: '⑂', show: '▤', switch: '⑃', transform: '{ }', foreach: '↻',
+  trigger: '↯', action: '↗', fields: '≡', if: '⑂', show: '▤', switch: '⑃', transform: '{ }', foreach: '↻', gap: '+',
 }
 const statusMarks: Record<StepRun['status'], string> = { succeeded: '✓', failed: '!', pinned: '◆', skipped: '–' }
 
@@ -80,6 +81,7 @@ const layout = computed(() => {
     const parent = step.after ? positions.get(step.after) : undefined
     return position ? [{
       step, ...position, parent, edge: parent && connector(parent, position),
+      canInsert: step.kind !== 'gap' && props.steps.find(item => item.id === step.after)?.kind !== 'gap',
       branch: branchLabel(props.steps.find(item => item.id === step.after), step.route),
     }] : []
   })
@@ -217,7 +219,7 @@ onBeforeUnmount(() => finishDrag())
       <template v-for="node in layout.nodes" :key="`edge-${node.step.id}`">
         <span v-if="node.edge && node.branch" class="workflow-edge-label absolute max-w-32 truncate text-[11px]"
           :style="{ left: `${node.edge.labelX}px`, top: `${node.edge.labelY}px` }" :title="node.branch">{{ node.branch }}</span>
-        <div v-if="node.edge && allowAdd" class="edge-target absolute"
+        <div v-if="node.edge && allowAdd && node.canInsert" class="edge-target absolute"
           :style="{ left: `${node.edge.x}px`, top: `${node.edge.y}px` }">
           <button type="button" class="step-plus" :aria-label="$t('insertAStepBeforeValue', [label(node.step)])"
             :title="$t('insertStep')" @click="emit('insert', node.step.id)">+</button>
@@ -227,7 +229,7 @@ onBeforeUnmount(() => finishDrag())
         :class="{ 'workflow-node-dragging': preview?.id === node.step.id }"
         :style="{ left: `${node.x}px`, top: `${node.y}px`, width: `${width}px` }">
         <button type="button" class="step-card" :data-kind="node.step.kind" :data-status="status(node.step.id)"
-          :class="{ 'step-empty': node.step.kind === 'trigger' && !triggerReady }"
+          :class="{ 'step-empty': node.step.kind === 'gap' || (node.step.kind === 'trigger' && !triggerReady) }"
           :aria-pressed="node.step.id === selected" :disabled="disabled" :title="$t('moveWorkflowStepHint')"
           :aria-description="$t('moveWorkflowStepHint')" aria-keyshortcuts="Shift+ArrowUp Shift+ArrowDown Shift+ArrowLeft Shift+ArrowRight"
           @pointerdown="startDrag($event, node.step.id, node)" @pointermove="trackDrag"
@@ -240,16 +242,22 @@ onBeforeUnmount(() => finishDrag())
             <span v-if="node.step.kind === 'trigger' || node.step.name" class="block truncate text-[10px] font-medium text-slate-400">
               {{ node.step.kind === 'trigger' ? $t('trigger') : stepLabel(node.step.kind) }}
             </span>
-            <span class="line-clamp-2 break-words leading-tight" :title="label(node.step)">{{ label(node.step) }}</span>
+            <span class="line-clamp-2 break-words leading-tight" :title="label(node.step)">{{ node.step.kind === 'gap' ? $t('replaceWorkflowStep') : label(node.step) }}</span>
           </span>
-          <span v-if="status(node.step.id)" class="step-status" :title="runStatusLabel(status(node.step.id)!)">
+          <span v-if="invalidBindings.has(node.step.id)" class="step-status text-amber-300!" :title="$t('reviewInvalidWorkflowBindings')">
+            <span aria-hidden="true">!</span>
+            <span class="sr-only">{{ $t('reviewInvalidWorkflowBindings') }}</span>
+          </span>
+          <span v-else-if="status(node.step.id)" class="step-status" :title="runStatusLabel(status(node.step.id)!)">
             <span aria-hidden="true">{{ statusMarks[status(node.step.id)!] }}</span>
             <span class="sr-only">{{ runStatusLabel(status(node.step.id)!) }}</span>
           </span>
         </button>
         <span v-if="allowAdd || outgoing.has(node.step.id)" class="step-port step-port-out" aria-hidden="true" />
         <span v-if="node.parent" class="step-port step-port-in" aria-hidden="true" />
-        <div v-if="allowAdd" class="step-tail" :class="{ 'step-tail-open': !outgoing.has(node.step.id) }">
+        <button v-if="node.step.kind === 'gap'" type="button" class="device-action absolute right-0 top-full mt-1 text-[11px]"
+          :disabled="disabled" @click="emit('skip', node.step.id)">{{ $t('removeWorkflowGap') }}</button>
+        <div v-else-if="allowAdd" class="step-tail" :class="{ 'step-tail-open': !outgoing.has(node.step.id) }">
           <button type="button" class="step-plus" :aria-label="$t('addStepAfterValue', [label(node.step)])"
             :title="$t('addStep')" @click="emit('append', node.step.id)">+</button>
         </div>

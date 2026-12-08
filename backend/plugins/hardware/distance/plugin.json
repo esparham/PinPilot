@@ -1,0 +1,57 @@
+{
+  "protocol": 2,
+  "plugin_id": "gpiozero-distance",
+  "name": "HC-SR04 distance sensor",
+  "version": "2.0.0",
+  "entry": "plugin.py",
+  "devices": [
+    {
+      "kind": "distance",
+      "name": "HC-SR04 distance sensor",
+      "category": "hardware",
+      "description": "Ultrasonic trigger and echo; use a voltage divider on 5V echo.",
+      "direction": "sensor",
+      "interface": "gpio",
+      "pin_roles": [
+        "digital",
+        "digital"
+      ],
+      "outputs": [
+        {
+          "name": "distance_m",
+          "label": "Distance",
+          "type": "number",
+          "unit": "m",
+          "nullable": true
+        }
+      ],
+      "options": [
+        {
+          "name": "max_distance",
+          "label": "Maximum distance (m)",
+          "type": "number",
+          "default": 4,
+          "min": 0.1,
+          "max": 20
+        }
+      ],
+      "events": [],
+      "actions": [
+        {
+          "name": "read",
+          "label": "Read sensor",
+          "result": [
+            {
+              "name": "distance_m",
+              "label": "Distance",
+              "type": "number",
+              "unit": "m",
+              "nullable": true
+            }
+          ],
+          "sample_interval_ms": 1000
+        }
+      ]
+    }
+  ]
+}

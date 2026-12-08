@@ -63,6 +63,11 @@ def fields(spec: Sequence[FieldSpec], values, *, partial=False):
     return result
 
 
+def action_inputs(spec, inputs):
+    return fields([{**field, "required": field.get("required", "default" not in field)}
+                   for field in spec.get("parameters", [])], inputs)
+
+
 def field_value(field: FieldValueSpec, value):
     if value is None and field.get("nullable"):
         return value
@@ -127,39 +132,42 @@ def merge_options(schema, saved, draft):
 
 
 def configuration_options(kind, options):
-    # Older script sources stored a sample input in their device configuration.
-    if kind == "script_source" and isinstance(options, dict) and "input" in options:
-        return {key: value for key, value in options.items() if key != "input"}
+    retired = {"script_source": "input", "http_json_source": "interval_seconds", "file_reader_v2": "poll_interval_ms"}
+    name = retired.get(kind)
+    if name and isinstance(options, dict) and name in options:
+        return {key: value for key, value in options.items() if key != name}
     return options
 
 
-def _named(items, schemas=()):
+def _named(items, location, schemas=()):
     if not isinstance(items, list):
-        raise ValueError("Expected a list of declarations")
+        raise ValueError(f"{location}: expected a list of declarations")
     seen = set()
     for entry in items:
         name = entry["name"]
-        if not FIELD.fullmatch(name) or name in seen:
-            raise ValueError(f"Invalid or duplicate declaration: {name}")
+        if not isinstance(name, str) or not FIELD.fullmatch(name):
+            raise ValueError(f"{location}: invalid declaration name {name!r}. Use 1–80 letters, digits or underscores, starting with a letter or underscore.")
+        if name in seen:
+            raise ValueError(f"{location}: duplicate declaration {name!r}")
         seen.add(name)
         for key in schemas:
-            _field_specs(entry.get(key, []))
+            _field_specs(entry.get(key, []), f"{location}.{name}.{key}")
     return items
 
 
-def _field_specs(items):
-    for field in _named(items):
-        _field_spec(field)
+def _field_specs(items, location):
+    for field in _named(items, location):
+        _field_spec(field, f"{location}.{field['name']}")
     return items
 
 
-def _field_spec(field):
+def _field_spec(field, location):
     if field["type"] not in TYPES:
         raise ValueError(f"Unknown field type: {field['type']}")
     if "fields" in field:
-        _field_specs(field["fields"])
+        _field_specs(field["fields"], f"{location}.fields")
     if "items" in field:
-        _field_spec(field["items"])
+        _field_spec(field["items"], f"{location}.items")
     if "default" in field:
         if field["type"] == "secret":
             raise ValueError("Secret fields cannot declare defaults")
@@ -196,9 +204,9 @@ def attribution(metadata, *, strict=False):
 
 
 class Package:
-    def __init__(self, root):
+    def __init__(self, root, *, builtin=False):
         self.root = root
-        self.builtin = False
+        self.builtin = builtin
         self.metadata = json.loads((root / "plugin.json").read_text())
         meta = self.metadata
         self.id = meta["plugin_id"]
@@ -211,14 +219,16 @@ class Package:
         self.lock = threading.RLock()
         for spec in meta["devices"]:
             kind = spec["kind"]
-            if not FIELD.fullmatch(kind) or kind.lower() != kind or kind in self.devices:
-                raise ValueError(f"Invalid or duplicate device kind: {kind}")
+            if not isinstance(kind, str) or not FIELD.fullmatch(kind) or kind.lower() != kind:
+                raise ValueError(f"Invalid device kind: {kind!r}. Use 1–80 lowercase letters, digits or underscores, starting with a letter or underscore.")
+            if kind in self.devices:
+                raise ValueError(f"Duplicate device kind: {kind!r}")
             runtime_kind = spec.get("runtime_kind", kind)
             if not isinstance(runtime_kind, str) or not FIELD.fullmatch(runtime_kind):
                 raise ValueError(f"Invalid runtime kind for {kind}")
             if spec["category"] not in {"hardware", "source"}:
                 raise ValueError("Category must be hardware or source")
-            _field_specs(spec.get("options", []))
+            _field_specs(spec.get("options", []), f"{kind}.options")
             for panel, asset in spec.get("panels", {}).items():
                 if panel not in {"setup", "live"} or not asset.endswith(".html") or not _path(root / "web", asset).is_file():
                     raise ValueError(f"Invalid panel: {asset}")
@@ -230,20 +240,38 @@ class Package:
     def contract(self, kind, *, spec=None, overrides=None):
         spec = spec if spec is not None else self.devices[kind]
         resolved = {**spec, **(overrides or {})}
-        interval = resolved.get("poll_interval_ms", 0)
-        if type(interval) is not int or not (interval == 0 or 100 <= interval <= 3_600_000):
-            raise ValueError("Invalid polling interval")
-        outputs = _field_specs(resolved.get("outputs", []))
+        if "poll_interval_ms" in resolved:
+            raise ValueError("Replace poll_interval_ms with a Schedule workflow and a read action")
+        if any(field.get("name") == "poll_interval_ms" for field in spec.get("options", [])):
+            raise ValueError("Remove the poll_interval_ms option and schedule the read action in Automations")
+        outputs = _field_specs(resolved.get("outputs", []), f"{kind}.outputs")
         if any(field.get("history_mode", "sampled") not in ("sampled", "published") for field in outputs):
             raise ValueError("Invalid output history mode")
-        actions = _named(resolved.get("actions", []), ("parameters", "result"))
-        events = list(_named(resolved.get("events", []), ("payload",)))
-        if outputs:
-            events.append({"name": VALUE_CHANGED, "label": "Value changed", "payload": outputs})
+        actions = _named(resolved.get("actions", []), f"{kind}.actions", ("parameters", "result"))
+        events = list(_named(resolved.get("events", []), f"{kind}.events", ("payload",)))
+        declared_events = {event["name"] for event in events}
+
+        def add_host_event(name, label, payload):
+            if name in declared_events:
+                raise ValueError(f"{kind}.events: {name!r} is generated by PinPilot. Remove it from the manifest.")
+            events.append({"name": name, "label": label, "payload": payload})
         for action in actions:
-            if "result" in action:
-                events.append({"name": f"completed_{action['name']}", "label": f"{action['label']} completed", "payload": [field for field in action["result"] if not field.get("workflow_only")]})
-        _named(events, ("payload",))
+            if action["name"] == READ_STATE:
+                raise ValueError(f"{READ_STATE} is reserved for the host")
+            interval = action.get("sample_interval_ms")
+            if interval is not None and (type(interval) is not int or not 100 <= interval <= 3_600_000
+                                         or any(f.get("required", "default" not in f) for f in action.get("parameters", []))):
+                raise ValueError("A measurement action needs an interval between 100 and 3600000 ms and no required inputs")
+        if sum("sample_interval_ms" in item for item in actions) > 1:
+            raise ValueError("Declare only one measurement action per device")
+        if not any(not action.get("hidden") for action in actions):
+            actions = [*actions, {"name": READ_STATE, "label": "Read current state", "result": outputs}]
+        if outputs and not any(action.get("publish_result") for action in actions):
+            add_host_event(VALUE_CHANGED, "Value changed", outputs)
+        for action in actions:
+            if "result" in action and action["name"] != READ_STATE and not action.get("inspection_only"):
+                add_host_event(f"completed_{action['name']}", f"{action['label']} completed",
+                               [field for field in action["result"] if not field.get("workflow_only")])
         pins = spec.get("pin_roles", [])
         raw_direction = spec.get("direction", DeviceDirection.BIDIRECTIONAL)
         try:
@@ -255,7 +283,11 @@ class Package:
             interface=spec.get("interface", DeviceInterface.GPIO if pins else DeviceInterface.VIRTUAL),
             pins=len(pins), pin_roles=tuple(pins),
             description=spec.get("description", ""), options_schema=tuple(spec.get("options", [])),
-            events=tuple(events), actions=tuple(actions), outputs=tuple(outputs), poll_interval_ms=interval,
+            events=tuple(events), actions=tuple(actions), outputs=tuple(outputs),
+            pin_constraints=spec.get("pin_constraints", {}), icon=spec.get("icon", ""),
+            bundled=self.builtin,
+            dynamic_outputs=bool(spec.get("dynamic_outputs")),
+            setup_editor=spec.get("setup_editor", ""),
             protocol=2, preview=spec.get("preview", False), panels={name: f"/api/plugin-assets/{self.id}/{asset}" for name, asset in spec.get("panels", {}).items()},
         )
 
@@ -264,7 +296,7 @@ class Package:
                             tuple(self.contract(kind) for kind in self.devices))
 
     def make_worker(self):
-        return Worker(self.root)
+        return Worker(self.root, gpio=any(spec.get("pin_roles") for spec in self.devices.values()))
 
     def public_schema(self, kind):
         return self.devices[kind].get("options", [])
@@ -278,19 +310,25 @@ class Package:
 
     def resolve(self, kind, raw, worker=None):
         schema = self.devices[kind].get("options", [])
-        options = fields(schema, configuration_options(kind, raw))
+        raw = configuration_options(kind, raw)
+        if self.builtin:
+            from backend.plugins.options import coerce_options
+
+            raw = coerce_options(schema, raw)
+        options = fields(schema, raw)
         try:
             call = worker.call if worker else self.call
             overrides: ResolveOverrides = call("resolve", kind=kind, options=options) or {}
         except (RuntimeError, ValueError) as exc:
             raise type(exc)(redact(schema, options, str(exc))) from None
-        if overrides.keys() - {"outputs", "actions", "events", "resources", "poll_interval_ms"}:
+        if overrides.keys() - {"outputs", "actions", "events", "resources"}:
             raise ValueError("Invalid instance definition override")
         contract = self.contract(kind, overrides=overrides)
         return options, contract, overrides.get("resources", self.devices[kind].get("resources", []))
 
     def operation_timeout(self, kind, options):
-        return 15
+        field = self.devices[kind].get("timeout_option")
+        return max(15, min(60, float(options[field])) + 3) if field in options else 15
 
     def preview(self, kind, raw, **preview_args):
         worker = self.make_worker()
@@ -310,7 +348,7 @@ class Package:
 
 
 class Worker:
-    def __init__(self, root, module=None, *, gpio=False, draft=False):
+    def __init__(self, root, *, gpio=False, draft=False):
         interpreter = root / ".venv" / "bin" / "python"
         env = {**os.environ, "PYTHONUNBUFFERED": "1", "PINPILOT_PLUGIN_WORKER": "1"}
         if draft:
@@ -324,7 +362,7 @@ class Worker:
             self.gpio_dir = tempfile.TemporaryDirectory(prefix="pinpilot-gpio-")
             env["LG_WD"] = self.gpio_dir.name
         self.process = subprocess.Popen(
-            [str(interpreter) if interpreter.exists() else sys.executable, "-m", "backend.plugins.worker", str(root), *([module] if module else [])],
+            [str(interpreter) if interpreter.exists() else sys.executable, "-m", "backend.plugins.worker", str(root)],
             cwd=PROJECT, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
             stderr=subprocess.PIPE if draft else None, env=env,
         )
@@ -413,6 +451,7 @@ class Worker:
 
 PACKAGES = {}
 KINDS = {}
+READ_STATE = "__read_state"
 
 
 def register(package):
@@ -425,7 +464,7 @@ def register(package):
     KINDS.update(dict.fromkeys(package.devices, package))
 
 
-def stage(root, archive):
+def extract_archive(root, archive):
     if len(archive) > 10_000_000:
         raise ValueError("Package exceeds 10 MB")
     with zipfile.ZipFile(io.BytesIO(archive)) as bundle:
@@ -440,6 +479,10 @@ def stage(root, archive):
                 target.parent.mkdir(parents=True, exist_ok=True)
                 with target.open("xb") as file:
                     file.write(bundle.read(entry))
+
+
+def stage(root, archive):
+    extract_archive(root, archive)
     return Package(root)
 
 
@@ -487,6 +530,7 @@ class Instance:
         self.callback = callback
         self.state = None
         self.state_at = None
+        self.observed_at = None
         self.status = {}
         self.worker = None
         self.worker_error = None
@@ -501,8 +545,11 @@ class Instance:
                 self.callback("__worker_stopped")()
             return
         try:
-            if "status" in message and self.definition.bundled:
-                self.status = redact(self.definition.options_schema, self.args["options"], message["status"])
+            if "status" in message:
+                status = {key: value for key, value in message["status"].items()
+                          if key in {"value", "available", "error", "status_code", "sampled_at", "ok", "field_errors", "unit", "event",
+                                     "steps", "brightness", "angle", "bus", "threshold", "channel", "light"}}
+                self.status = redact(self.definition.options_schema, self.args["options"], status)
             elif "reading" in message:
                 if self.callback and not DRAFT_ACTION.get():
                     readings = redact(self.definition.options_schema, self.args["options"], message["reading"])
@@ -518,9 +565,10 @@ class Instance:
                 previous = self.state
                 self.state = values
                 self.state_at = time.monotonic()
+                self.observed_at = time.time()
                 if previous is not None and previous != values:
                     self.emit(VALUE_CHANGED, values)
-            elif not message["event"].startswith("completed_"):
+            elif "event" in message and not message["event"].startswith("completed_"):
                 self.emit(message["event"], message.get("payload", {}))
         except (ValueError, KeyError, TypeError):
             import logging
@@ -528,7 +576,7 @@ class Instance:
 
     def event_values(self, schema, payload, *, allow_extra=False):
         clean = redact(self.definition.options_schema, self.args["options"], payload)
-        if isinstance(clean, dict) and (allow_extra or (self.definition.bundled and self.definition.setup_editor == "http")):
+        if isinstance(clean, dict) and (allow_extra or self.definition.dynamic_outputs):
             names = {field["name"] for field in schema}
             return {**fields(schema, {key: value for key, value in clean.items() if key in names}),
                     **{key: value for key, value in clean.items() if key not in names}}
@@ -570,10 +618,10 @@ class Instance:
         try:
             timeout = self.package.operation_timeout(self.definition.kind, self.args["options"])
             result = self.worker.call(method, id=self.args["id"], response_timeout=timeout, **args)
-            if method == "action":
+            if method == "run":
                 for message in result["notifications"]:
-                    if "reading" in message and action_schema:
-                        message = {**message, "reading": redact(action_schema, args["parameters"], message["reading"])}
+                    if action_schema:
+                        message = redact(action_schema, args["parameters"], message)
                     self.notification(message)
                 if "error" in result:
                     raise ValueError(result["error"])
@@ -585,37 +633,29 @@ class Instance:
             if diagnostics is not None:
                 diagnostics[start:] = redact(self.definition.options_schema, self.args["options"], diagnostics[start:])
 
-    def bundled_action(self, name, parameters):
-        with self.lock:
-            self.ensure_open()
-            return self.call("action", name=name, parameters=parameters)
-
     def pinpilot_action(self, name, parameters):
         with self.lock:
             spec = next((item for item in self.definition.actions if item["name"] == name), None)
             if spec is None:
                 raise ValueError(f"Unknown action: {name}")
-            parameters = fields([{**field, "required": field.get("required", "default" not in field)}
-                                 for field in spec.get("parameters", [])], parameters)
+            parameters = action_inputs(spec, parameters)
+            if name == READ_STATE:
+                return self.state
             self.ensure_open()
-            result = self.call("action", name=name, parameters=parameters, action_schema=spec.get("parameters", ()))
+            try:
+                result = self.call("run", name=name, parameters=parameters, action_schema=spec.get("parameters", ()))
+            except (ValueError, RuntimeError) as exc:
+                raise type(exc)(redact(spec.get("parameters", ()), parameters, str(exc))) from None
             if "result" in spec:
                 allow_extra = spec.get("dynamic_result", False)
+                result = redact(spec.get("parameters", ()), parameters, result)
                 values = self.event_values(spec["result"], result, allow_extra=allow_extra)
                 if spec.get("publish_result") and not DRAFT_ACTION.get():
                     self.state = self.event_values(self.definition.outputs, values, allow_extra=allow_extra)
                     self.state_at = time.monotonic()
+                    self.observed_at = time.time()
                 return values
             return None
-
-    def pinpilot_state(self):
-        with self.lock:
-            self.ensure_open()
-            if self.definition.poll_interval_ms:
-                state = self.call("poll")
-                if state is not None:
-                    self.notification({"state": state})
-            return self.state
 
     def close(self):
         with self.lock:

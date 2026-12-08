@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { usePinpilot, usesDataSourcesPage, exportedDevicePorts, publishedSourcePorts, statusText, type Device, type DeviceDefinition } from '~/composables/usePinpilot'
+import { usePinpilot, usesDataSourcesPage, standaloneSources, exportedDevicePorts, publishedSourcePorts, statusText, type Device, type DeviceDefinition } from '~/composables/usePinpilot'
 
 const { t } = useI18n()
 
@@ -18,7 +18,7 @@ const sourceDefinitions = computed(() =>
   (store.board?.devices || []).filter(definition => usesDataSourcesPage(definition)),
 )
 const { search: pluginSearch, matches: matchingSources } = usePluginSearch(sourceDefinitions)
-const sources = computed(() => store.devices.filter(device => usesDataSourcesPage(device, store.board) && !device.workflow_only))
+const sources = computed(() => standaloneSources(store.devices, store.board))
 const hardware = computed(() => store.devices.filter(device => !usesDataSourcesPage(device, store.board)))
 
 function openNew(definition: DeviceDefinition) {
@@ -165,7 +165,7 @@ function workflowsUsing(deviceId: string) {
           </div>
 
           <PluginControls v-if="device.definition && (device.definition.actions?.length || device.definition.panels?.live || device.sensor_error)"
-            :device="device" compact />
+            :device="device" />
 
           <details v-if="livePorts(device).length" class="mt-3 rounded-lg border border-white/[.08] p-3">
             <summary class="cursor-pointer text-xs font-medium text-slate-300 hover:text-emerald-200">

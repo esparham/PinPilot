@@ -56,7 +56,27 @@
           "items": { "type": "text" }
         }
       ],
-      "actions": [{ "name": "run", "label": "Run script" }],
+      "actions": [
+        {
+          "name": "run",
+          "label": "Run script",
+          "publish_result": true,
+          "dynamic_result": true,
+          "result": [],
+          "parameters": [
+            {
+              "name": "input",
+              "label": "Script input",
+              "type": "json",
+              "required": false,
+              "nullable": true,
+              "bind_entries": true,
+              "entry_label": "input field",
+              "help": "Leave empty to pass null."
+            }
+          ]
+        }
+      ],
       "events": [{ "name": "value_changed", "label": "Value changed", "payload": [] }]
     }
   ]

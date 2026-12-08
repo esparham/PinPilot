@@ -1,0 +1,71 @@
+{
+  "protocol": 2,
+  "plugin_id": "gpiozero-led_board",
+  "name": "LEDBoard (5 LEDs)",
+  "version": "2.0.0",
+  "entry": "plugin.py",
+  "devices": [
+    {
+      "kind": "led_board",
+      "name": "LEDBoard (5 LEDs)",
+      "category": "hardware",
+      "description": "GPIO Zero LEDBoard with PWM brightness support.",
+      "direction": "output",
+      "interface": "gpio",
+      "pin_roles": [
+        "digital",
+        "digital",
+        "digital",
+        "digital",
+        "digital"
+      ],
+      "outputs": [
+        {
+          "name": "value",
+          "label": "Value",
+          "type": "array",
+          "nullable": true
+        }
+      ],
+      "options": [
+        {
+          "name": "pwm",
+          "label": "PWM brightness",
+          "type": "boolean",
+          "default": true
+        }
+      ],
+      "events": [],
+      "actions": [
+        {
+          "name": "on",
+          "label": "Turn on",
+          "parameters": []
+        },
+        {
+          "name": "off",
+          "label": "Turn off",
+          "parameters": []
+        },
+        {
+          "name": "toggle",
+          "label": "Toggle",
+          "parameters": []
+        },
+        {
+          "name": "_power",
+          "label": "Set power",
+          "parameters": [
+            {
+              "name": "enabled",
+              "label": "Enabled",
+              "type": "boolean",
+              "default": false
+            }
+          ],
+          "hidden": true
+        }
+      ]
+    }
+  ]
+}

@@ -69,6 +69,10 @@ chmod 0755 "$package_dir/usr/bin/pinpilot"
 sed 's|/opt/pinpilot|/usr/lib/pinpilot|g' "$source_dir/deploy/pinpilot.service" > "$package_dir/usr/lib/systemd/system/pinpilot.service"
 install -m 0644 "$source_dir/deploy/deb/sysusers.conf" "$package_dir/usr/lib/sysusers.d/pinpilot.conf"
 install -m 0644 "$source_dir/LICENSE" "$package_dir/usr/share/doc/pinpilot/copyright"
+{
+  printf '\n%s\n\n' 'Bundled GPIO Zero (https://pypi.org/project/gpiozero/)'
+  cat "$source_dir/frontend/app/assets/licenses/gpiozero.txt"
+} >> "$package_dir/usr/share/doc/pinpilot/copyright"
 
 cat > "$package_dir/DEBIAN/control" <<EOF
 Package: pinpilot

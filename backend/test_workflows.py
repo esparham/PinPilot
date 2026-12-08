@@ -15,6 +15,29 @@ from backend.workflows import Draft, Workflows
 
 
 class WorkflowControlsTests(unittest.TestCase):
+    def test_workflow_gaps_block_only_tests_that_need_the_gap(self):
+        workflows = Workflows(None, None, Mock())
+        app = FastAPI()
+        app.include_router(workflows.router)
+        app.dependency_overrides[require_user] = lambda: None
+        draft = {"name": "Replace middle step", "steps": [
+            {"id": "start", "kind": "trigger", "capability": "manual"},
+            {"id": "before", "kind": "fields", "after": "start", "inputs": {"value": 1}},
+            {"id": "missing", "kind": "gap", "after": "before"},
+            {"id": "after", "kind": "fields", "after": "missing", "route": "true", "inputs": {"value": 2}},
+        ]}
+        with self.assertRaisesRegex(ValueError, "empty workflow steps"):
+            workflows.validate(Draft(**draft))
+        with TestClient(app) as client:
+            for mode in ("step", "through"):
+                with self.subTest(mode=mode):
+                    response = client.post("/api/workflows/test", json={"draft": draft, "mode": mode, "step_id": "after"})
+                    self.assertEqual(response.status_code, 422, response.text)
+                    self.assertIn("empty workflow steps", response.json()["detail"])
+            before = client.post("/api/workflows/test", json={"draft": draft, "mode": "through", "step_id": "before"})
+            self.assertEqual(before.status_code, 200, before.text)
+            self.assertEqual(before.json()["steps"]["before"]["output"], {"result": {"value": 1}})
+
     def test_saving_step_position_preserves_workflow_connections(self):
         workflows = Workflows(None, None, None)
         app = FastAPI()
@@ -93,7 +116,9 @@ class WorkflowControlsTests(unittest.TestCase):
             initialize_database()
             workflow = client.post("/api/workflows", json=draft).json()
             path = f"/api/workflows/{workflow['id']}"
-            self.assertEqual(client.post(f"{path}/publish", json={"revision": 1}).status_code, 200)
+            published = client.post(f"{path}/publish", json={"revision": 1})
+            self.assertEqual(published.status_code, 200)
+            self.assertEqual(published.json()["published_device_ids"], ["device"])
             result = client.post(f"{path}/run").json()
             self.assertEqual(result["status"], "succeeded", result)
             steps = result["steps"]

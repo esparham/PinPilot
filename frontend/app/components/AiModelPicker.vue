@@ -50,7 +50,7 @@ async function loadModels() {
 </script>
 
 <template>
-  <div class="grid gap-2">
+  <div class="grid min-w-0 grid-cols-1 gap-2">
     <label class="field-label">
       {{ $t('aiModelId') }}
       <input :value="model" type="text" maxlength="200" required class="field-control" autocomplete="off"
@@ -60,7 +60,7 @@ async function loadModels() {
       <button type="button" class="device-action" :disabled="!canLoad || loading" @click="loadModels">
         {{ loading ? $t('aiLoadingModels') : $t('aiLoadModels') }}
       </button>
-      <AppSelect v-if="models.length" :model-value="model || ''" v-model:search="search" class="min-w-48 flex-1"
+      <AppSelect v-if="models.length" :model-value="model || ''" v-model:search="search" class="min-w-0 max-w-full flex-[1_1_12rem]"
         :label="$t('aiAvailableModels')" :placeholder="$t('aiSearchModels')"
         :options="choices" :search-options="matches" :empty-search-label="$t('aiNoMatchingModels')"
         @update:model-value="model = $event" />

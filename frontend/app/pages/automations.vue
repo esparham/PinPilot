@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { definitionFor, usesDataSourcesPage, numericDevicePorts, publishedSourcePorts, usePinpilot, type Device } from '~/composables/usePinpilot'
+import { definitionFor, deviceNameTaken, usesDataSourcesPage, numericDevicePorts, publishedSourcePorts, usePinpilot, type Device, type DeviceDefinition } from '~/composables/usePinpilot'
 import { bindingFor, bindingKey, bindingValue, isManualTrigger, pathLabel, readDraggedOutput, useWorkflowLabels, workflowOutputDragType, type Binding, type ConditionMode, type FieldChoice, type OutputPath,
   type Route, type StepKind, type StepRun, type Workflow, type WorkflowDraft, type WorkflowRun, type WorkflowStep } from '~/utils/workflow'
 
@@ -14,15 +14,17 @@ const visibleWorkflows = computed(() => {
   return workflows.value.filter(item => item.draft.name.toLocaleLowerCase(locale.value).includes(query))
 })
 const route = useRoute()
+const router = useRouter()
 const current = ref<Workflow | null>(null)
 const draft = ref<WorkflowDraft | null>(null)
 const selectedId = ref('')
-const addAt = ref<{ parent: string; before?: string } | null>(null)
+const addAt = ref<{ parent: string; before?: string; gap?: string } | null>(null)
 const pickerSearch = ref('')
 const newRoute = ref<Route>('true')
 type Stage = 'trigger' | 'sample' | 'pick' | 'configure' | 'test' | 'review' | 'runs'
 const stage = ref<Stage>('review')
-const addingSourceKind = ref('')
+const pendingSource = ref<{ stepId: string; definition: DeviceDefinition; name: string; replacement?: { node: WorkflowStep; routes: Map<string, Route> } }>()
+const sourceBuilder = ref<{ save: () => Promise<boolean>; saving: boolean }>()
 const showSampleEditor = ref(false)
 const expandedFields = ref(new Set<string>())
 const conditionModes = computed(() => [
@@ -121,34 +123,20 @@ const stepOutput = computed(() => {
 })
 const stepMap = computed(() => new Map(draft.value?.steps.map(step => [step.id, step]) || []))
 const currentDevice = computed(() => store.devices.find(device => device.id === selected.value?.device_id))
-const scriptStep = computed(() => selected.value?.kind === 'action' && currentDevice.value?.kind === 'script_source')
-const aiStep = computed(() => selected.value?.kind === 'action' && selected.value.capability === 'generate'
-  && currentDevice.value?.kind === 'ai_source')
-const aiDefaultPrompt = computed(() => aiStep.value ? currentDevice.value?.options?.prompt?.trim() || undefined : undefined)
-const aiOutputTarget = ref('context')
-const aiOutputBinding = computed(() => {
-  const input = selected.value?.inputs[aiOutputTarget.value]
-  if (aiStep.value && bindingValue(input)) return input
-})
-const scriptInputBinding = computed(() => {
-  const input = selected.value?.inputs.input
-  if (scriptStep.value && bindingValue(input)) return input
-})
-const currentDefinition = computed(() => definitionFor(store.board, currentDevice.value))
-const httpSource = computed(() => selected.value?.kind === 'action' && selected.value.capability === 'request'
-  && currentDefinition.value?.setup_editor === 'http' ? currentDevice.value : undefined)
-const editableStepSource = computed(() => {
-  if (stage.value !== 'configure' || selected.value?.kind !== 'action') return
-  if (httpSource.value || (currentDefinition.value?.direction === 'source' && capability(selected.value)?.edit_source)) {
-    return currentDevice.value
-  }
-})
+const selectedSource = computed(() => pendingSource.value?.stepId === selectedId.value ? pendingSource.value : undefined)
+const currentDefinition = computed(() => selectedSource.value?.definition ?? definitionFor(store.board, currentDevice.value))
+const instanceSettingsPending = ref(false)
+const recordReading = '__record_reading'
+const recordingReading = computed(() => selected.value?.capability === recordReading)
+const usesPluginForm = computed(() => selected.value?.kind === 'action' && !!currentDefinition.value && !recordingReading.value)
+const pluginSettingsBlockRun = computed(() => usesPluginForm.value && instanceSettingsPending.value && !selectedSource.value)
 
 function capabilities(step: WorkflowStep | undefined) {
   if (!step) return []
   const device = store.devices.find(item => item.id === step.device_id)
   const definition = definitionFor(store.board, device)
   if (step.kind !== 'trigger') {
+    if (pendingSource.value?.stepId === step.id) return sourceActions(pendingSource.value.definition)
     if (step.capability === '__mqtt_publish') return [mqttAction.value]
     if (step.capability === webhookSend) return [webhookAction.value]
     return deviceActions(device)
@@ -196,7 +184,37 @@ function ancestors(step: WorkflowStep | undefined) {
   return lineage
 }
 const predecessors = computed(() => ancestors(selected.value))
-const inputSources = computed(() => predecessors.value.filter(step => !isManualTrigger(step)))
+const inputSources = computed(() => predecessors.value.filter(step => step.kind !== 'gap' && !isManualTrigger(step)))
+const hasGaps = computed(() => draft.value?.steps.some(step => step.kind === 'gap'))
+const hasGapOnPath = computed(() => predecessors.value.some(step => step.kind === 'gap'))
+function containsInvalidBinding(value: unknown, allowed: Set<string>): boolean {
+  if (bindingValue(value)) return !allowed.has(value.$ref.step)
+  return !!value && typeof value === 'object'
+    && Object.values(value).some(entry => containsInvalidBinding(entry, allowed))
+}
+function activeStepInputs(step: WorkflowStep) {
+  if (step.kind !== 'if') return Object.entries(step.inputs)
+  const grouped = (step.rules ?? []).flatMap(rule => [`${rule.id}_left`, `${rule.id}_right`])
+  const inactive = step.condition_mode === 'all' || step.condition_mode === 'any'
+    ? ['left', 'right', 'data'] : [...grouped, ...(step.condition_mode === 'javascript' ? ['left', 'right'] : ['data'])]
+  return Object.entries(step.inputs).filter(([key]) => !inactive.includes(key))
+}
+const invalidBindings = computed(() => {
+  const invalid = new Map<string, string[]>()
+  for (const step of draft.value?.steps ?? []) {
+    if (step.kind === 'trigger' || step.kind === 'gap') continue
+    const allowed = new Set(ancestors(step).filter(parent => parent.kind !== 'gap').map(parent => parent.id))
+    const fields = activeStepInputs(step).filter(([, value]) => containsInvalidBinding(value, allowed)).map(([key]) => key)
+    if (fields.length) invalid.set(step.id, fields)
+  }
+  return invalid
+})
+const invalidFields = computed(() => invalidBindings.value.get(selectedId.value) ?? [])
+const stepInputErrors = computed(() => ({
+  ...runResult.value?.input_errors,
+  ...Object.fromEntries(invalidFields.value.map(key => [key, t('chooseAFieldFromAnEarlierStep')])),
+}))
+const draftTestBlocked = computed(() => hasGaps.value || invalidBindings.value.size > 0)
 const nextSteps = computed(() => (draft.value?.steps ?? []).filter(step => step.after === selectedId.value))
 const nextStepOptions = computed(() => nextSteps.value.map(step => {
   const branch = branchLabel(selected.value, step.route)
@@ -210,11 +228,15 @@ const parentBranches = computed(() => branchOptions(stepMap.value.get(selected.v
 function numericPorts(device?: Device) {
   return numericDevicePorts(store.board, device)
 }
+function sourceActions(definition?: DeviceDefinition) {
+  return (definition?.actions ?? []).filter(action => !action.hidden)
+    .map(action => action.name === '__read_state' ? { ...action, label: t('readCurrentState') } : action)
+}
 function deviceActions(device?: Device) {
-  const actions = definitionFor(store.board, device)?.actions || []
+  const actions = sourceActions(definitionFor(store.board, device))
   const ports = numericPorts(device)
   return ports.length ? [...actions, {
-    name: '__record_reading', label: t('recordReading'), result: [{ name: 'value', type: 'number' }],
+    name: recordReading, label: t('recordReading'), result: [{ name: 'value', type: 'number' }],
     parameters: [{ name: 'port', label: t('numericPort'), type: 'text', required: true,
       options: ports.map(port => ({ value: port.name, label: port.label || port.name })) }],
   }] : actions
@@ -233,7 +255,6 @@ const webhookAction = computed(() => ({
     { name: 'credential_id', label: t('savedBearerToken'), type: 'text', saved_credential: true, literalOnly: true, required: false },
   ],
 }))
-const deviceOptions = computed(() => actionDevices.value.map(device => ({ value: device.id, label: device.name })))
 const numericDevices = computed(() => store.devices.filter(device => numericPorts(device).length))
 const thresholdPorts = computed(() => numericPorts(numericDevices.value.find(device => device.id === thresholdDevice.value)))
 const triggerDevices = computed(() => store.devices.filter(device => definitionFor(store.board, device)?.events?.length))
@@ -332,9 +353,7 @@ const bindingChoices = computed<FieldChoice[]>(() => {
     for (const [key, item] of entries) queue.push({ step, value: item, path: [...path, key] })
   }
   // Keep the selected tree field visible in the selector even past its list limit.
-  const boundInputs = aiStep.value
-    ? [selected.value?.inputs.context, selected.value?.inputs.prompt]
-    : [inspecting.value ? shownBinding.value : scriptInputBinding.value]
+  const boundInputs = Object.values(selected.value?.inputs ?? {})
   for (const bound of boundInputs.filter(bindingValue)) {
     if (choices.some(item => item.value === bindingKey(bound))) continue
     const source = inputSources.value.find(step => step.id === bound.$ref.step)
@@ -386,8 +405,6 @@ const buildingConditionData = computed(() => {
   return !!value && typeof value === 'object' && !Array.isArray(value) && !conditionBinding.value
 })
 const visibleBinding = computed(() => {
-  if (scriptStep.value) return scriptInputBinding.value
-  if (aiStep.value) return aiOutputBinding.value
   if (inspecting.value) return shownBinding.value
   if (scriptedStep.value) return conditionBinding.value
   if (choosingComparisonValue.value) return comparisonBinding.value
@@ -397,8 +414,6 @@ const visibleBindingSource = computed(() => inputSources.value.find(step => step
 const shownSource = computed(() => inputSources.value.find(step => step.id === shownBinding.value?.$ref.step))
 const observedStep = computed(() =>
   inputSources.value.find(step => step.id === inputSource.value)
-  ?? visibleBindingSource.value
-  ?? scriptPreview.value.target
   ?? inputSources.value.at(-1),
 )
 const observedOutput = computed(() => observedStep.value ? pickerOutput(observedStep.value) : undefined)
@@ -424,29 +439,9 @@ function outputAt(value: any, path: OutputPath) {
   }
   return value
 }
-function resolveScriptPreviewValue(value: unknown, missing: Set<string>): unknown {
-  if (bindingValue(value)) {
-    const source = predecessors.value.find(step => step.id === value.$ref.step)
-    const sample = boundSample(value, source)
-    if (sample === undefined && source && !draft.value?.pins[source.id] && !iterationPath.value.includes(source.id)) {
-      missing.add(source.id)
-    }
-    return sample === '[redacted]' ? undefined : sample
-  }
-  if (!value || typeof value !== 'object') return value
-  const entries = Object.entries(value).map(([key, item]) => [key, resolveScriptPreviewValue(item, missing)] as const)
-  if (entries.some(([, item]) => item === undefined)) return
-  return Array.isArray(value) ? entries.map(([, item]) => item) : Object.fromEntries(entries)
+function pluginInputSample(binding: Binding) {
+  return boundSample(binding, predecessors.value.find(step => step.id === binding.$ref.step))
 }
-const scriptPreview = computed<{ input?: { value: unknown } | null; target?: WorkflowStep }>(() => {
-  if (!scriptStep.value) return {}
-  const input = selected.value?.inputs.input
-  const missing = new Set<string>()
-  const value = resolveScriptPreviewValue(input, missing)
-  const target = predecessors.value.findLast(step => missing.has(step.id))
-    ?? inputSources.value.findLast(step => !draft.value?.pins[step.id])
-  return { input: value !== undefined ? { value } : input === undefined ? undefined : null, target }
-})
 const shownSample = computed(() => shownSource.value && shownBinding.value
   ? outputAt(pickerOutput(shownSource.value), shownBinding.value.$ref.path) : undefined)
 const conditionValueType = computed(() => {
@@ -456,6 +451,8 @@ const conditionValueType = computed(() => {
   if (value !== undefined) return typeof value
 })
 const showNeedsEarlierRun = computed(() => inspecting.value && !!shownSource.value && !pickerOutput(shownSource.value))
+const sourceTypes = computed(() => (store.board?.devices || []).filter(device =>
+  usesDataSourcesPage(device) && sourceActions(device).length > 0))
 const pickerSections = computed(() => {
   const builtins = [{ id: 'show', kind: 'show' as const, title: t('showResult'), detail: t('inspectAnEarlierOutput') },
     { id: 'fields', kind: 'fields' as const, title: t('editFields'), detail: t('buildAJsonObject') },
@@ -479,6 +476,12 @@ const pickerSections = computed(() => {
       })),
   })).filter(group => group.options.length)
   return [
+    { id: 'new-sources', title: t('availableSourceTypes'), groups: [{
+      id: 'new-sources',
+      options: sourceTypes.value
+        .filter(source => matchesPicker(source.name, source.description, ...sourceActions(source).map(action => action.label)))
+        .map(source => ({ id: source.kind, kind: 'source' as const, title: source.name, detail: source.description, source })),
+    }] },
     { id: 'integrations', title: t('integrations'), groups: [{ id: 'integrations', options: integrations.filter(option => matchesPicker(option.title, option.detail)) }] },
     { id: 'logic', title: t('logicAndData'), groups: [{ id: 'logic', options: builtins.filter(option => matchesPicker(option.title, option.detail)) }] },
     { id: 'devices', title: t('devices'), groups: deviceGroups.filter(group => !group.source) },
@@ -489,10 +492,6 @@ function matchesPicker(...words: string[]) {
   const searchable = words.join(' ').toLocaleLowerCase(locale.value)
   return pickerSearch.value.trim().toLocaleLowerCase(locale.value).split(/\s+/).every(word => searchable.includes(word))
 }
-const actionDevices = computed(() => store.devices.filter(device => deviceActions(device).length))
-const sourceTypes = computed(() => (store.board?.devices || []).filter(device =>
-  usesDataSourcesPage(device) && device.kind !== 'result_viewer' && device.actions?.length))
-const newSourceDefinition = computed(() => sourceTypes.value.find(device => device.kind === addingSourceKind.value))
 const manualTrigger = computed(() => isManualTrigger(trigger.value))
 const triggerReady = computed(() => manualTrigger.value || !!capability(trigger.value))
 const specialTrigger = computed(() => specialTriggers.includes(triggerChoice.value))
@@ -542,13 +541,7 @@ const sampleReady = computed(() => !!trigger.value && !!sampleOutput(trigger.val
 const inputFields = computed<any[]>(() => {
   const step = selected.value
   if (!step || step.kind === 'trigger' || step.kind === 'show') return []
-  if (step.kind === 'action') {
-    const fields = capability(step)?.parameters || []
-    if (!aiStep.value) return fields
-    return fields.map((field: any) => field.name === 'prompt'
-      ? { ...field, label: t('aiStepPrompt'), help: t('aiStepPromptHelp') }
-      : { ...field, label: t('aiPromptContext'), help: t('aiPromptContextHelp') })
-  }
+  if (step.kind === 'action') return capability(step)?.parameters || []
   if (scriptedStep.value) return [{ name: 'data', label: t('dataForJavascript'), type: 'json', raw_text: true, required: false }]
   if (groupedCondition.value) return (step.rules || []).flatMap((rule, index) => [
     { name: `${rule.id}_left`, label: t('valueToCheck'), type: 'json', raw_text: true, rule, number: index + 1 },
@@ -568,21 +561,16 @@ const stepNeedsInput = computed(() => inputFields.value.some(needsValue))
 const testNeedsEarlierSteps = computed(() => showNeedsEarlierRun.value || testThrough.value || !!conditionMissingSources.value.length)
 const canTestStep = computed(() => {
   const item = selected.value
-  return !!item && !stepNeedsInput.value
+  return !!item && !hasGapOnPath.value && !invalidFields.value.length && !stepNeedsInput.value
     && (item.kind !== 'fields' || !!inputFields.value.length)
     && (item.kind !== 'action' || !!capability(item))
+    && (selectedSource.value?.definition.setup_editor !== 'http' || !!item.inputs.url)
     && (item.kind !== 'show' || !!shownSource.value)
     && (!scriptedStep.value || !!item.condition_js?.trim())
 })
 const runOptions = computed(() => history.value.map(item => ({
   value: item.id, label: `${runStatusLabel(item.status)} · ${new Date(item.started_at * 1000).toLocaleString(locale.value)}`,
 })))
-const parentOptions = computed(() => {
-  const step = selected.value
-  if (!step) return []
-  return (draft.value?.steps || []).filter(item => item.id !== step.id && !ancestors(item).some(parent => parent.id === step.id))
-    .map(item => ({ value: item.id, label: label(item) }))
-})
 const stepsToRun = computed(() => selected.value
   ? [...ancestors(selected.value), selected.value].filter(item => item.kind !== 'trigger' && !draft.value?.pins[item.id])
   : [])
@@ -592,7 +580,6 @@ const hasEffects = computed(() => draft.value?.steps.some(item => item.kind === 
 function select(id: string) {
   selectedId.value = id
   picked.value = null
-  aiOutputTarget.value = 'context'
   inputSource.value = ''
   fieldName.value = ''
   expandedFields.value.clear()
@@ -600,6 +587,7 @@ function select(id: string) {
 function load(item: Workflow) {
   webhookConnection.value = undefined
   webhookDetailsOpen.value = false
+  pendingSource.value = undefined
   current.value = item
   draft.value = JSON.parse(JSON.stringify(item.draft))
   sampleText.value = triggerExample()
@@ -621,21 +609,24 @@ function load(item: Workflow) {
 function discardDraft() {
   return !dirty.value || ask({ title: t('discardWorkflowChanges'), description: t('changesSinceTheLastSaveWillBe'), action: t('discardChanges') })
 }
-async function open(item: Workflow) {
-  if (busy.value || !await discardDraft()) return
-  load(item)
-  announce('')
+function workflowLocation(id?: string) {
+  const query = { ...route.query }
+  if (id) query.workflow = id
+  else delete query.workflow
+  return { path: route.path, query, hash: route.hash }
 }
-async function closeWorkflow() {
-  if (busy.value || !await discardDraft()) return
+function clearWorkflow() {
   webhookConnection.value = undefined
   webhookDetailsOpen.value = false
   current.value = null
   draft.value = null
-  announce('')
 }
 function openStep(id: string) {
   select(id)
+  if (selected.value?.kind === 'gap') {
+    chooseAdd(selected.value.after!, undefined, workflowDialogOpen.value, id)
+    return
+  }
   if (selected.value?.kind === 'trigger') {
     pickerSearch.value = ''
     triggerChoice.value = triggerSelection(selected.value)
@@ -657,7 +648,7 @@ function selectTriggerDevice(value: string) {
   triggerEvent.value = triggerEvents.value.length === 1 ? triggerEvents.value[0]!.name : ''
   triggerSettings.value = value === '__schedule'
     ? { mode: 'interval', amount: 5, unit: 'minutes' }
-    : value === '__threshold' ? { port: '', direction: 'above', value: 30, reset: 28, seconds: 120 }
+    : value === '__threshold' ? { port: '', direction: 'above', value: 30, reset: 28, seconds: 120, sample_seconds: 1 }
       : value === '__mqtt_message' ? { topic: '', retained: false } : {}
   thresholdDevice.value = ''
 }
@@ -702,11 +693,11 @@ function applyTrigger() {
 }
 function openDefaultInputs() {
   expandedFields.value = new Set(inputFields.value.filter(field => {
-    if (runResult.value?.input_errors?.[field.name]) return true
+    if (stepInputErrors.value[field.name]) return true
     if (field.name === 'left' && choosingComparisonValue.value) {
       return selected.value?.inputs.left !== undefined && !comparisonBinding.value
     }
-    return !editableStepSource.value || inputFields.value.length === 1 || needsValue(field)
+    return inputFields.value.length === 1 || selected.value?.inputs[field.name] !== undefined || needsValue(field)
   }).map(field => field.name))
 }
 function setInputExpanded(name: string, event: Event) {
@@ -716,12 +707,23 @@ function setInputExpanded(name: string, event: Event) {
 function review() {
   const returningFromStep = workflowDialogOpen.value
   addAt.value = null
-  addingSourceKind.value = ''
   stage.value = 'review'
   if (returningFromStep) nextTick(() => workspace.value?.querySelector<HTMLElement>('.step-card[aria-pressed="true"]')?.focus())
 }
-function dismissWorkflowDialog() {
-  if (!busy.value) review()
+function jumpToWorkflowPane(id: string) {
+  const pane = document.getElementById(id)
+  pane?.focus({ preventScroll: true })
+  pane?.scrollIntoView({ block: 'start', inline: 'nearest' })
+}
+async function dismissWorkflowDialog() {
+  if (busy.value || sourceBuilder.value?.saving) return
+  if ((instanceSettingsPending.value || (selectedSource.value && Object.keys(selected.value?.inputs ?? {}).length)) && !await ask({
+    title: t('discardSourceChanges'),
+    description: t('changesSinceTheLastSaveWillBe'),
+    action: t('discardChanges'),
+  })) return
+  if (selectedSource.value) removeStep(false)
+  else review()
 }
 function appendAfterSelected() {
   if (selected.value) chooseAdd(selected.value.id, undefined, true)
@@ -753,6 +755,7 @@ async function start() {
     const row = await $fetch<Workflow>('/api/workflows', { method: 'POST', body: { name: t('untitledWorkflow'), steps: [step('trigger')], pins: {} } })
     upsert(row)
     load(row)
+    await router.push(workflowLocation(row.id))
   })
 }
 async function saveDraft() {
@@ -763,16 +766,15 @@ async function saveDraft() {
   draft.value = JSON.parse(JSON.stringify(row.draft))
   upsert(row)
 }
-async function save(saveSource?: () => boolean | Promise<boolean>) {
-  if (!draft.value) return
+async function save() {
+  if (!draft.value || busy.value || !await ensureSelectedSource()) return
   await requestWork(t('saving'), async () => {
-    if (saveSource && !await saveSource()) return
     if (dirty.value) await saveDraft()
     announce(t('draftSaved'))
   })
 }
 async function publish() {
-  if (!draft.value || !current.value) return
+  if (!draft.value || !current.value || draftTestBlocked.value) return
   await requestWork(t('publishing'), async () => {
     if (dirty.value) await saveDraft()
     const row = await $fetch<Workflow>(`/api/workflows/${current.value!.id}/publish`, {
@@ -818,8 +820,8 @@ async function removeWorkflow(item: Workflow) {
     await $fetch(`/api/workflows/${item.id}`, { method: 'DELETE' })
     workflows.value = workflows.value.filter(row => row.id !== item.id)
     if (current.value?.id === item.id) {
-      current.value = null
-      draft.value = null
+      clearWorkflow()
+      await router.replace(workflowLocation())
     }
     announce(t('workflowDeleted'))
   })
@@ -837,9 +839,7 @@ function stepSourceSaved(deviceId: string) {
     if (step.device_id === deviceId) invalidate(step.id)
   }
 }
-async function afterSourceDiscard(confirmDiscard: () => Promise<boolean>, update: () => void) {
-  if (await confirmDiscard()) update()
-}
+
 function setInput(key: string, value: any) {
   if (!selected.value) return
   if (value === undefined && selected.value.kind !== 'fields') delete selected.value.inputs[key]
@@ -859,12 +859,7 @@ function removeField(key: string) {
 }
 function pickOutput(binding: Binding) {
   if (busy.value) return
-  if (scriptStep.value || aiStep.value) {
-    const target = aiStep.value ? aiOutputTarget.value : 'input'
-    setInput(target, binding)
-    expandedFields.value.add(target)
-    picked.value = null
-  } else if (inspecting.value) setInput('value', binding)
+  if (inspecting.value) setInput('value', binding)
   else if (choosingComparisonValue.value) {
     setInput('left', binding)
     expandedFields.value.delete('left')
@@ -955,21 +950,13 @@ function removeRule(id: string) {
   delete node.inputs[`${id}_right`]
   invalidate(node.id)
 }
-function setDevice(value: string) {
+function setCapability(value: string) {
   const node = selected.value!
-  node.device_id = value
-  const choices = capabilities(node)
-  node.capability = choices.length === 1 ? choices[0]!.name : null
-  node.inputs = {}
+  const ports = value === recordReading ? numericPorts(currentDevice.value) : []
+  node.capability = value
+  node.inputs = ports.length === 1 ? { port: ports[0]!.name } : {}
   if (draft.value) delete draft.value.pins[node.id]
   invalidate(node.id)
-  openDefaultInputs()
-}
-function setCapability(value: string) {
-  selected.value!.capability = value
-  selected.value!.inputs = {}
-  if (draft.value) delete draft.value.pins[selected.value!.id]
-  invalidate(selected.value!.id)
   openDefaultInputs()
 }
 function togglePin() {
@@ -980,35 +967,58 @@ function togglePin() {
     invalidate(id)
   } else if (stepOutput.value) draft.value.pins[id] = JSON.parse(JSON.stringify(stepOutput.value))
 }
-function chooseAdd(parent: string, before?: string, fromDialog = false) {
+function chooseAdd(parent: string, before?: string, fromDialog = false, gap?: string) {
   if (!triggerReady.value && trigger.value) {
     openStep(trigger.value.id)
     return
   }
   pickerSearch.value = ''
   newRoute.value = branchOptions(stepMap.value.get(parent))[0]?.value || 'next'
-  addAt.value = { parent, before }
+  addAt.value = { parent, before, gap }
   stage.value = 'pick'
   if (fromDialog) nextTick(() => {
     pickerOpener = null
     pickerInput.value?.focus()
   })
 }
-function sourceCreated(deviceId: string) {
-  addingSourceKind.value = ''
-  pickerSearch.value = store.devices.find(device => device.id === deviceId)?.name || ''
-  nextTick(() => pickerInput.value?.focus())
+function sourceSaved(deviceId: string) {
+  if (selectedSource.value && selected.value) {
+    selected.value.device_id = deviceId
+    pendingSource.value = undefined
+    instanceSettingsPending.value = false
+  }
+  stepSourceSaved(deviceId)
 }
-function insertStep(option: { kind: 'action'; device: string; action: string } | { kind: 'fields' | 'if' | 'switch' | 'transform' | 'foreach' | 'show' }) {
-  if (!draft.value || draft.value.steps.length >= 50 || !addAt.value) return
+async function ensureSelectedSource() {
+  return !selectedSource.value || !!await sourceBuilder.value?.save()
+}
+async function runSelectedStep(through = false) {
+  if (busy.value || !canTestStep.value || !await ensureSelectedSource() || !canTestStep.value) return
+  await run(through || testNeedsEarlierSteps.value ? 'through' : 'step')
+}
+function insertStep(option: { kind: 'source'; source: DeviceDefinition } | { kind: 'action'; device: string; action: string } | { kind: 'fields' | 'if' | 'switch' | 'transform' | 'foreach' | 'show' }) {
+  if (!draft.value || !addAt.value || (!addAt.value.gap && draft.value.steps.length >= 50)) return
   const parent = stepMap.value.get(addAt.value.parent)
   const before = addAt.value.before ? stepMap.value.get(addAt.value.before) : undefined
+  const gap = addAt.value.gap ? stepMap.value.get(addAt.value.gap) : undefined
   if (!parent) return
-  const node = step(option.kind, parent.id, before?.route || newRoute.value)
-  if (option.kind === 'action') {
+  const node = step(option.kind === 'source' ? 'action' : option.kind, parent.id, gap?.route ?? before?.route ?? newRoute.value)
+  const children = gap ? draft.value.steps.filter(child => child.after === gap.id) : []
+  if (gap) {
+    node.id = gap.id
+    node.position = gap.position
+  }
+  if (option.kind === 'source') {
+    const base = option.source.name.slice(0, 94)
+    let name = base
+    for (let suffix = 2; deviceNameTaken(store.devices, name); suffix++) name = `${base} ${suffix}`
+    node.capability = sourceActions(option.source)[0]!.name
+    pendingSource.value = { stepId: node.id, definition: option.source, name,
+      replacement: gap && { node: gap, routes: new Map(children.map(child => [child.id, child.route])) } }
+  } else if (option.kind === 'action') {
     node.device_id = option.device === '__integration' ? null : option.device
     node.capability = option.action
-    if (option.action === '__record_reading') node.inputs.port = numericPorts(store.devices.find(device => device.id === option.device))[0]?.name
+    if (option.action === recordReading) node.inputs.port = numericPorts(store.devices.find(device => device.id === option.device))[0]?.name
   }
   if (inspectsOutput(node) && !isManualTrigger(parent)) {
     node.inputs.value = bindingFor(parent.id, [parent.kind === 'trigger' ? 'payload' : 'result'])
@@ -1017,38 +1027,51 @@ function insertStep(option: { kind: 'action'; device: string; action: string } |
   if (node.kind === 'transform' && !isManualTrigger(parent)) {
     node.inputs.data = bindingFor(parent.id, [parent.kind === 'trigger' ? 'payload' : 'result'])
   }
-  draft.value.steps.push(node)
+  const defaultChildRoute = node.kind === 'if' ? 'true' : node.kind === 'switch' ? 'default' : 'next'
+  if (gap) {
+    draft.value.steps = draft.value.steps.map(item => item.id === gap.id ? node : item)
+    const routes = branchOptions(node).map(option => option.value)
+    for (const child of children) {
+      if (!routes.includes(child.route)) child.route = defaultChildRoute
+      invalidate(child.id)
+    }
+  } else draft.value.steps.push(node)
   if (before) {
     before.after = node.id
-    before.route = node.kind === 'if' ? 'true' : node.kind === 'switch' ? 'default' : 'next'
+    before.route = defaultChildRoute
     invalidate(before.id)
   }
   addAt.value = null
   openStep(node.id)
-}
-function changeParent(id: string) {
-  const node = selected.value!
-  node.after = id
-  node.route = branchOptions(stepMap.value.get(id))[0]?.value || 'next'
-  invalidate(node.id)
 }
 function changeBranch(route: Route) {
   if (!selected.value) return
   selected.value.route = route
   invalidate(selected.value.id)
 }
-function removeStep() {
-  const node = selected.value
-  if (!draft.value || !node || !node.after) return
-  for (const child of draft.value.steps.filter(item => item.after === node.id)) {
-    child.after = node.after
-    child.route = node.route
-    invalidate(child.id)
+function removeStep(leaveGap = true, id = selectedId.value) {
+  const node = stepMap.value.get(id)
+  if (busy.value || !draft.value || !node?.after) return
+  const pending = pendingSource.value?.stepId === id ? pendingSource.value : undefined
+  const children = draft.value.steps.filter(child => child.after === id)
+  const replacement = pending?.replacement
+  const gap = replacement?.node ?? (leaveGap && !pending && children.length
+    ? { ...step('gap', node.after, node.route), position: node.position } : undefined)
+
+  if (!pending) {
+    // A pin can hide a broken binding or use the old branch's output.
+    for (const item of draft.value.steps) {
+      if (item.id === id || ancestors(item).some(parent => parent.id === id)) delete draft.value.pins[item.id]
+    }
   }
-  delete draft.value.pins[node.id]
-  invalidate(node.id)
-  draft.value.steps = draft.value.steps.filter(item => item.id !== node.id)
-  select(node.after)
+  invalidate(id)
+  for (const child of children) {
+    child.after = gap?.id ?? node.after
+    child.route = replacement?.routes.get(child.id) ?? (gap ? child.route : node.route)
+  }
+  if (pending) pendingSource.value = undefined
+  draft.value.steps = draft.value.steps.flatMap(item => item.id === id ? (gap ? [gap] : []) : [item])
+  select(gap?.id ?? node.after)
   review()
 }
 function addField() {
@@ -1092,7 +1115,8 @@ async function capture() {
 }
 async function run(mode: 'step' | 'through' | 'workflow', targetId = selectedId.value) {
   const stepId = mode === 'workflow' ? trigger.value?.id : targetId
-  if (!draft.value || !stepId) return
+  if (!draft.value || !stepId || (mode === 'workflow' && draftTestBlocked.value)
+    || (pluginSettingsBlockRun.value && stepId === selectedId.value)) return
   const testDraft = draft.value
   await requestWork(t('running'), async () => {
     const sample = parseSample()
@@ -1246,20 +1270,28 @@ watch([stage, choosingTrigger], () => {
   if (stage.value === 'trigger') (choosingTrigger.value ? pickerInput.value : pickerHeading.value)?.focus()
 }, { flush: 'post' })
 watch([stage, selectedId], () => {
-  if (workflowDialogOpen.value && !editableStepSource.value) dialogHeading.value?.focus({ preventScroll: true })
+  if (workflowDialogOpen.value) dialogHeading.value?.focus({ preventScroll: true })
   else if (stage.value === 'runs') stageHeading.value?.focus()
 }, { flush: 'post' })
-watch(() => route.query.workflow, id => {
-  const match = workflows.value.find(item => item.id === id)
-  if (match && current.value?.id !== id) open(match)
+onBeforeRouteUpdate(async (to, from) => {
+  if (to.query.workflow === from.query.workflow || to.query.workflow === current.value?.id) return
+  if (busy.value || !await discardDraft()) return false
 })
+
+function loadWorkflowFromRoute() {
+  const match = workflows.value.find(item => item.id === route.query.workflow)
+  if (match?.id === current.value?.id) return
+  if (match) load(match)
+  else clearWorkflow()
+  announce('')
+}
+watch(() => route.query.workflow, loadWorkflowFromRoute)
 
 onMounted(async () => {
   webhookOrigin.value = window.location.origin
   await requestWork(t('loading'), async () => {
     await store.load()
-    const initial = workflows.value.find(item => item.id === route.query.workflow)
-    if (initial) load(initial)
+    loadWorkflowFromRoute()
   })
   scheduleTimer = setInterval(async () => {
     const selected = current.value
@@ -1308,14 +1340,14 @@ onBeforeUnmount(() => clearInterval(scheduleTimer))
         </div>
         <p v-if="!visibleWorkflows.length" class="px-5 py-8 text-sm text-slate-400" role="status">{{ $t('noMatchingWorkflows') }}</p>
         <article v-for="item in visibleWorkflows" :key="item.id" class="workflow-list-row">
-          <button type="button" class="workflow-list-open" :disabled="!!busy" @click="open(item)">
+          <NuxtLink class="workflow-list-open" :to="workflowLocation(item.id)">
             <span aria-hidden="true" class="workflow-list-icon">⇄</span>
             <span class="min-w-0">
               <span class="block truncate font-semibold">{{ item.draft.name }}</span>
               <small class="text-xs text-slate-400">{{ $t('stepCount', item.draft.steps.length) }}</small>
             </span>
             <span aria-hidden="true" class="ml-auto text-lg text-slate-400">›</span>
-          </button>
+          </NuxtLink>
           <div class="workflow-list-actions">
             <span class="workflow-status" :class="{ 'workflow-status-running': item.enabled }" :title="item.enabled && !item.manual_trigger ? $t('listeningForTriggerEvents') : undefined">{{ workflowStatus(item) }}</span>
             <button v-if="item.enabled && item.manual_trigger" type="button" class="workflow-button workflow-button-accent"
@@ -1336,7 +1368,7 @@ onBeforeUnmount(() => clearInterval(scheduleTimer))
       <header class="workflow-editor-header">
         <div class="workflow-editor-bar">
           <div class="flex min-w-0 flex-wrap items-center gap-2">
-            <button type="button" class="workflow-button" :disabled="!!busy" @click="closeWorkflow">{{ $t('workflows2') }}</button>
+            <NuxtLink class="workflow-button" :to="workflowLocation()">{{ $t('workflows2') }}</NuxtLink>
             <span class="workflow-status" :class="{ 'workflow-status-running': current.enabled }" :title="current.enabled && !current.manual_trigger ? $t('listeningForTriggerEvents') : undefined">{{ workflowStatus(current) }}</span>
             <span v-if="current.next_run" class="text-xs text-slate-400">
               {{ $t('nextScheduledRun', [formatNextRun(current)]) }}<span v-if="current.schedule_timezone"> · {{ current.schedule_timezone }}</span>
@@ -1357,9 +1389,9 @@ onBeforeUnmount(() => clearInterval(scheduleTimer))
           </div>
           <div class="flex flex-wrap items-center gap-2">
             <span v-if="dirty" class="mr-1 text-xs text-amber-200">{{ $t('unsavedChanges') }}</span>
-            <button type="button" class="workflow-button" :disabled="!!busy || !triggerReady || !hasActions" @click="run('workflow')">{{ $t('testWholeWorkflow') }}</button>
+            <button type="button" class="workflow-button" :disabled="!!busy || !triggerReady || !hasActions || draftTestBlocked" @click="run('workflow')">{{ $t('testWholeWorkflow') }}</button>
             <button type="button" class="workflow-button" :disabled="!!busy || !dirty || !draft.name.trim()" @click="save()">{{ $t('saveDraft') }}</button>
-            <button type="button" class="primary" :disabled="!!busy || !draft.name.trim() || !triggerReady || !hasActions || (current.published_revision === current.revision && !dirty)"
+            <button type="button" class="primary" :disabled="!!busy || !draft.name.trim() || !triggerReady || !hasActions || draftTestBlocked || (current.published_revision === current.revision && !dirty)"
               @click="publish">{{ current.enabled ? $t('publishChanges') : manualTrigger ? $t('publish') : $t('publishStart') }}</button>
           </div>
         </div>
@@ -1412,6 +1444,8 @@ onBeforeUnmount(() => clearInterval(scheduleTimer))
       <div v-if="stage !== 'runs'" class="workflow-board-bar">
         <div class="min-w-0">
           <h2 class="text-base font-semibold text-white">{{ $t('workflowCanvas') }}</h2>
+          <p v-if="hasGaps" class="mt-1 text-xs text-amber-200">{{ $t('resolveWorkflowGaps') }}</p>
+          <p v-if="invalidBindings.size" class="mt-1 text-xs text-amber-200">{{ $t('reviewInvalidWorkflowBindings') }}</p>
           <p v-if="hasEffects" class="mt-1 text-xs text-slate-400">{{ $t('testsExecuteDeviceActionsAndCanSend') }}</p>
         </div>
         <div class="flex flex-wrap gap-2">
@@ -1423,8 +1457,8 @@ onBeforeUnmount(() => clearInterval(scheduleTimer))
       <section v-if="stage !== 'runs'" ref="workspace" class="workflow-workspace" :class="{ 'workflow-workspace-picker': pickerOpen }">
         <div class="min-w-0">
           <WorkflowCanvas :steps="draft.steps" :selected="selectedId" :results="results" :label="label" :pins="draft.pins"
-            :disabled="!!busy" :trigger-ready="triggerReady" :allow-add="triggerReady && !busy && draft.steps.length < 50"
-            @select="openStep" @append="chooseAdd" @insert="id => chooseAdd(stepMap.get(id)!.after!, id)"
+            :invalid-bindings="invalidBindings" :disabled="!!busy" :trigger-ready="triggerReady" :allow-add="triggerReady && !busy && draft.steps.length < 50"
+            @select="openStep" @skip="removeStep(false, $event)" @append="chooseAdd" @insert="id => chooseAdd(stepMap.get(id)!.after!, id)"
             @move="(id, position) => { if (stepMap.get(id)) stepMap.get(id)!.position = position }" />
           <details class="workflow-log" :open="runLogOpen" @toggle="runLogOpen = ($event.currentTarget as HTMLDetailsElement).open">
             <summary>
@@ -1469,7 +1503,7 @@ onBeforeUnmount(() => clearInterval(scheduleTimer))
           <header class="picker-header">
             <div class="min-w-0">
               <h2 id="workflow-picker-title" ref="pickerHeading" tabindex="-1" class="text-base font-semibold">
-                {{ stage === 'pick' ? $t(addAt?.before ? 'insertStep' : 'addStep') : choosingTrigger ? $t('chooseATrigger') : triggerChoiceLabel }}
+                {{ stage === 'pick' ? $t(addAt?.gap ? 'replaceWorkflowStep' : addAt?.before ? 'insertStep' : 'addStep') : choosingTrigger ? $t('chooseATrigger') : triggerChoiceLabel }}
               </h2>
               <p v-if="stage === 'pick' && stepMap.get(addAt?.parent || '')" class="mt-1 break-words text-xs text-slate-400">
                 {{ $t('runsAfter') }} {{ label(stepMap.get(addAt!.parent)!) }}
@@ -1554,6 +1588,7 @@ onBeforeUnmount(() => clearInterval(scheduleTimer))
                     </div>
                     <label class="field-label">{{ $t('thresholdValue') }}<input v-model.number="triggerSettings.value" type="number" step="any" class="field-control"></label>
                     <label class="field-label">{{ $t('thresholdReset') }}<input v-model.number="triggerSettings.reset" type="number" step="any" class="field-control"></label>
+                    <label class="field-label">{{ $t('thresholdSampleInterval') }}<input  :value="triggerSettings.sample_seconds ?? 1" @input="triggerSettings.sample_seconds = ($event.target as HTMLInputElement).valueAsNumber" class="field-control" type="number" min="1" max="3600" /></label>
                     <label class="field-label">{{ $t('thresholdDuration') }}<input v-model.number="triggerSettings.seconds" type="number" min="0" max="86400" step="any" class="field-control"></label>
                   </div>
                 </template>
@@ -1587,7 +1622,7 @@ onBeforeUnmount(() => clearInterval(scheduleTimer))
           <div v-else-if="addAt" class="picker-content space-y-4">
             <input ref="pickerInput" v-model="pickerSearch" type="search" class="field-control"
               :aria-label="$t('searchSteps')" :placeholder="$t('searchSteps')">
-            <div v-if="addBranches.length && !addAt.before" class="field-label">{{ $t('branch') }}
+            <div v-if="addBranches.length && !addAt.before && !addAt.gap" class="field-label">{{ $t('branch') }}
               <AppSelect :label="$t('branch')" :model-value="newRoute" :options="addBranches" @update:model-value="newRoute = $event as Route" />
             </div>
             <section v-for="section in pickerSections" :key="section.id">
@@ -1609,12 +1644,6 @@ onBeforeUnmount(() => clearInterval(scheduleTimer))
               </div>
             </section>
             <p v-if="!pickerSections.length" class="text-sm text-slate-400">{{ $t('noMatchingSteps') }}</p>
-            <details v-if="sourceTypes.length" class="detail">
-              <summary>{{ $t('createDataSource') }}</summary>
-              <AppSelect class="mt-2" :model-value="addingSourceKind" :label="$t('sourceType')" :placeholder="$t('chooseASourceType')"
-                :options="sourceTypes.map(device => ({ value: device.kind, label: device.name }))"
-                :disabled="!!busy" @update:model-value="addingSourceKind = $event" />
-            </details>
           </div>
         </aside>
       </section>
@@ -1635,19 +1664,20 @@ onBeforeUnmount(() => clearInterval(scheduleTimer))
         </div>
       </AppModal>
 
-      <AppModal v-if="draft && current && workflowDialogOpen && !editableStepSource"
-        class="h-[min(52rem,calc(100dvh-1.5rem))] w-full rounded-2xl border border-slate-400/20 bg-dialog text-slate-200 shadow-2xl"
-        :class="stage === 'configure' ? 'max-w-[84rem]' : 'max-w-[44rem]'" aria-labelledby="workflow-dialog-title"
+      <AppModal v-if="draft && current && workflowDialogOpen"
+        class="w-full rounded-2xl border border-slate-400/20 bg-dialog text-slate-200 shadow-2xl"
+        :class="stage === 'configure' ? 'h-[min(68rem,calc(100dvh-1.5rem))] max-w-[110rem]' : 'h-[min(52rem,calc(100dvh-1.5rem))] max-w-[44rem]'"
+        aria-labelledby="workflow-dialog-title"
         @dismiss="dismissWorkflowDialog">
         <div class="workflow-dialog-shell">
           <header class="workflow-dialog-header">
-            <div class="min-w-0">
-              <h2 id="workflow-dialog-title" ref="dialogHeading" data-modal-focus tabindex="-1" class="text-xl font-semibold text-white focus:outline-none">{{ selected && stage !== 'sample' ? label(selected) : $t('getASample') }}</h2>
-              <p v-if="selected && currentDevice && stage === 'configure' && currentDevice.name !== label(selected)" class="mt-1 break-words text-sm text-slate-400">{{ currentDevice.name }}</p>
+            <div class="min-w-0 flex-1">
+              <h2 id="workflow-dialog-title" ref="dialogHeading" data-modal-focus tabindex="-1" class="wrap-anywhere text-xl font-semibold text-white focus:outline-none">{{ selected && stage !== 'sample' ? label(selected) : $t('getASample') }}</h2>
+              <p v-if="selected && (currentDevice || selectedSource) && stage === 'configure' && (currentDevice?.name || selectedSource?.name) !== label(selected)" class="mt-1 break-words text-sm text-slate-400">{{ currentDevice?.name || selectedSource?.name }}</p>
             </div>
             <div class="flex shrink-0 items-center gap-3">
-              <button v-if="stage !== 'sample'" type="button" class="primary" :disabled="!!busy || !canTestStep"
-                @click="run(testNeedsEarlierSteps ? 'through' : 'step')">
+              <button v-if="stage !== 'sample'" type="button" class="primary" :disabled="!!busy || sourceBuilder?.saving || pluginSettingsBlockRun || !canTestStep"
+                @click="runSelectedStep()">
                 {{ testNeedsEarlierSteps ? $t('runToHere') : $t('runStep') }}
               </button>
               <button type="button" class="rounded-lg px-2 py-1 text-xl text-slate-400 hover:bg-white/5" :aria-label="$t('closeWorkflowStep')" :disabled="!!busy" @click="dismissWorkflowDialog">×</button>
@@ -1688,9 +1718,14 @@ onBeforeUnmount(() => clearInterval(scheduleTimer))
           </template>
 
           <template v-else-if="selected">
+            <nav v-if="stage === 'configure'" class="workflow-pane-links" :aria-label="$t('workflowStepSections')">
+              <button type="button" class="device-action" aria-controls="workflow-input-pane" @click="jumpToWorkflowPane('workflow-input-pane')">{{ $t('inputData') }}</button>
+              <button type="button" class="device-action" aria-controls="workflow-settings-pane" @click="jumpToWorkflowPane('workflow-settings-pane')">{{ $t('settings') }}</button>
+              <button type="button" class="device-action" aria-controls="workflow-output-pane" @click="jumpToWorkflowPane('workflow-output-pane')">{{ $t('output') }}</button>
+            </nav>
             <div class="workflow-dialog-setup" :class="{ 'workflow-dialog-split': stage === 'configure' }">
               <template v-if="stage === 'configure'">
-                <section aria-labelledby="workflow-input-data" class="workflow-dialog-inputs space-y-3">
+                <section id="workflow-input-pane" tabindex="-1" aria-labelledby="workflow-input-data" class="workflow-dialog-inputs space-y-3">
                   <h3 id="workflow-input-data" class="step-pane-title">{{ inspecting ? $t('chooseOutputToShow') : choosingComparisonValue ? $t('valueToCheck') : scriptedStep && !buildingConditionData ? $t('chooseDataForJavascript') : $t('inputData') }}</h3>
                   <template v-if="observedStep">
                     <AppSelect v-if="inputSources.length > 1" :label="$t('earlierStep')" :model-value="observedStep.id"
@@ -1716,14 +1751,27 @@ onBeforeUnmount(() => clearInterval(scheduleTimer))
                   </template>
                   <p v-else class="text-sm text-slate-400">{{ $t('noEarlierOutput') }}</p>
                 </section>
-                <div class="workflow-dialog-body space-y-4">
-                  <h3 class="step-pane-title">{{ $t('stepParameters') }}</h3>
+                <section id="workflow-settings-pane" tabindex="-1" :aria-label="$t('settings')" class="workflow-dialog-settings workflow-dialog-body space-y-4">
+                  <SourceBuilder v-if="selected.kind === 'action' && currentDefinition" v-show="usesPluginForm"
+                    ref="sourceBuilder" :key="selected.id" :device="currentDevice" :kind="currentDefinition.kind"
+                    :initial-name="selectedSource?.name" :workflow-source="!!selectedSource"
+                    :kind-name="currentDefinition.name" :kind-description="currentDefinition.description"
+                    :definition="currentDefinition" :workflow-output="stepOutput" :disabled="!!busy" embedded
+                    :action-fields="inputFields" :action-inputs="selected.inputs" :input-errors="stepInputErrors"
+                    :binding-choices="bindingChoices" :picked="picked" :resolve-sample="pluginInputSample" :can-run="canTestStep"
+                    @input="setInput" @run="runSelectedStep()"
+                    @settings-pending="instanceSettingsPending = $event" @saved="sourceSaved" />
+                  <h3 v-if="!usesPluginForm" class="step-pane-title">{{ $t('stepParameters') }}</h3>
+                  <p v-if="recordingReading" class="text-xs text-slate-400">{{ $t('recordCurrentReadingHint') }}</p>
+                  <p v-if="hasGapOnPath" class="text-xs text-amber-200">{{ $t('resolveWorkflowGaps') }}</p>
+                  <p v-if="invalidFields.length" role="status" class="text-xs text-amber-200">{{ $t('reviewInvalidWorkflowBindings') }}</p>
+                  <p v-if="pluginSettingsBlockRun" class="text-xs text-amber-200">{{ $t('savePluginSettingsBeforeRunning') }}</p>
                   <div v-if="selected.kind === 'if'" class="field-label">{{ $t('evaluateTheConditionWith') }}
                     <AppSelect :label="$t('conditionType')" :model-value="selected.condition_mode || 'comparison'"
                       :options="conditionModes" :disabled="!!busy" @update:model-value="setConditionMode($event as ConditionMode)" />
                   </div>
 
-                  <fieldset class="min-w-0 space-y-4" :disabled="!!busy">
+                  <fieldset class="min-w-0 space-y-4" :disabled="!!busy || sourceBuilder?.saving">
                     <template v-if="selected.kind === 'show'">
                       <div class="field-label rounded-lg border border-dashed border-slate-600 px-3 py-2"
                         @dragover="allowShownOutputDrop" @drop="dropShownOutput">
@@ -1734,7 +1782,7 @@ onBeforeUnmount(() => clearInterval(scheduleTimer))
                         <p v-if="bindingChoices.length" class="mt-1 text-xs font-normal text-slate-400">{{ $t('dropAnEarlierOutputHere') }}</p>
                       </div>
                     </template>
-                    <section v-if="inputFields.length" class="space-y-2" :aria-label="$t('inputs')">
+                    <section v-if="inputFields.length && !usesPluginForm" class="space-y-2" :aria-label="$t('inputs')">
                       <h4 v-if="!inspecting && selected.kind !== 'if'" class="text-sm font-semibold text-slate-100">{{ $t('inputs') }}</h4>
                       <template v-for="field in inputFields" :key="`${selected.id}-${selected.capability}-${field.name}`">
                         <div v-if="field.case || field.rule" class="flex items-center justify-between gap-2 border-t border-slate-700/60 pt-2">
@@ -1750,7 +1798,8 @@ onBeforeUnmount(() => clearInterval(scheduleTimer))
                             :aria-label="$t('removeRuleValue', [field.number])" @click="removeRule(field.rule.id)">{{ $t('remove') }}</button>
                         </div>
                         <WorkflowInputRow :field="field" :model-value="selected.inputs[field.name]" :choices="field.literalOnly ? [] : bindingChoices" :picked="field.literalOnly ? null : picked"
-                          :open="expandedFields.has(field.name)" :error="runResult?.input_errors?.[field.name]"
+                          :open="expandedFields.has(field.name)" :error="stepInputErrors[field.name]"
+                          :clear-label="selected.kind === 'action' && field.required === false ? $t('resetInput') : undefined"
                           :required="needsValue(field) && !(choosingComparisonValue && field.name === 'left')"
                           :hide-state="choosingComparisonValue && field.name === 'left'" :removable="selected.kind === 'fields'"
                           @toggle="setInputExpanded(field.name, $event)" @update:model-value="setInput(field.name, $event)" @remove="removeField(field.name)" />
@@ -1769,7 +1818,7 @@ onBeforeUnmount(() => clearInterval(scheduleTimer))
                       </template>
                       <p v-if="selected.kind === 'foreach'" class="text-xs text-slate-400"><i18n-t scope="global" keypath="loopBranchHint"><template #each><strong>{{ $t('forEveryItem') }}</strong></template><template #next><strong>{{ $t('afterTheLoop') }}</strong></template></i18n-t></p>
                     </section>
-                    <p v-else-if="selected.kind === 'action' && capability(selected)" class="text-sm text-slate-400">{{ $t('thisActionHasNoInputs') }}</p>
+                    <p v-else-if="selected.kind === 'action' && !currentDefinition && capability(selected)" class="text-sm text-slate-400">{{ $t('thisActionHasNoInputs') }}</p>
                     <div v-if="scriptedStep" class="space-y-2">
                       <h4 class="text-sm font-semibold">{{ transformStep ? $t('javascriptTransform') : $t('javascriptCondition') }}</h4>
                       <p v-if="conditionBinding && visibleBindingSource" class="break-words text-xs text-emerald-200">
@@ -1788,14 +1837,14 @@ onBeforeUnmount(() => clearInterval(scheduleTimer))
                       <input v-model="fieldName" :aria-label="$t('newOutputFieldName')" class="field-control" :placeholder="$t('fieldName')" @keydown.enter.prevent="addField">
                       <button type="button" class="device-action whitespace-nowrap" @click="addField">{{ $t('addField') }}</button>
                     </div>
-                    <WorkflowStepSettings :step="selected" :label="label(selected)" :parents="parentOptions" :branches="parentBranches"
-                      :devices="deviceOptions" :actions="actionOptions"
-                      @rename="selected.name = $event" @parent="changeParent" @branch="changeBranch" @device="setDevice" @action="setCapability" />
+                    <WorkflowStepSettings :step="selected" :label="label(selected)" :branches="parentBranches"
+                      :actions="actionOptions"
+                      @rename="selected.name = $event" @branch="changeBranch" @action="setCapability" />
                   </fieldset>
-                </div>
+                </section>
               </template>
 
-              <section class="workflow-dialog-body workflow-dialog-output space-y-3" :aria-label="$t('output')"
+              <section id="workflow-output-pane" tabindex="-1" class="workflow-dialog-body workflow-dialog-output space-y-3" :aria-label="$t('output')"
                 @dragover="allowShownOutputDrop" @drop="dropShownOutput">
                 <div class="flex flex-wrap items-center justify-between gap-2">
                   <h3 class="step-pane-title">{{ $t('output') }}</h3>
@@ -1809,7 +1858,7 @@ onBeforeUnmount(() => clearInterval(scheduleTimer))
                   <ol class="my-2 list-inside list-decimal text-sm text-slate-400">
                     <li v-for="item in stepsToRun" :key="item.id">{{ label(item) }}</li>
                   </ol>
-                  <button type="button" class="device-action" :disabled="!!busy || !canTestStep" @click="run('through')">{{ $t('runToHere') }}</button>
+                  <button type="button" class="device-action" :disabled="!!busy || sourceBuilder?.saving || pluginSettingsBlockRun || !canTestStep" @click="runSelectedStep(true)">{{ $t('runToHere') }}</button>
                 </details>
                 <div v-if="runResult || stepOutput || inspectionResult !== undefined" class="space-y-3">
                   <p v-if="draft.pins[selected.id]" class="text-xs text-emerald-200">{{ $t('pinnedForDraftTests') }}</p>
@@ -1850,91 +1899,30 @@ onBeforeUnmount(() => clearInterval(scheduleTimer))
             <div class="stage-footer workflow-dialog-footer">
               <div class="flex flex-wrap items-center gap-2">
                 <button v-if="selected.after" type="button" class="device-action text-rose-300! hover:text-rose-200! disabled:opacity-40"
-                  :disabled="!!busy" @click="removeStep">{{ $t('removeStep') }}</button>
+                  :disabled="!!busy || sourceBuilder?.saving || (instanceSettingsPending && !selectedSource)" @click="removeStep()">{{ $t('removeStep') }}</button>
                 <button v-if="stage === 'test'" type="button" class="device-action disabled:opacity-40" :disabled="!!busy"
                   @click="stage = 'configure'; openDefaultInputs()">{{ $t('back') }}</button>
-                <button v-else type="button" class="device-action disabled:opacity-40" :disabled="!!busy" @click="review">{{ $t('backToWorkflow') }}</button>
+                <button v-else type="button" class="device-action disabled:opacity-40" :disabled="!!busy" @click="dismissWorkflowDialog">{{ $t('backToWorkflow') }}</button>
               </div>
               <div class="ml-auto flex min-w-0 flex-wrap items-center justify-end gap-2">
-                <button type="button" class="device-action disabled:opacity-40" :disabled="!!busy || draft.steps.length >= 50" @click="appendAfterSelected">
+                <button type="button" class="device-action disabled:opacity-40" :disabled="!!busy || instanceSettingsPending || !!selectedSource || draft.steps.length >= 50" @click="appendAfterSelected">
                   {{ $t('addNextStep') }}
                 </button>
-                <button v-if="nextSteps.length === 1" type="button" class="primary" :disabled="!!busy" @click="openStep(nextSteps[0]!.id)">
+                <button v-if="nextSteps.length === 1" type="button" class="primary" :disabled="!!busy || instanceSettingsPending || !!selectedSource" @click="openStep(nextSteps[0]!.id)">
                   {{ $t('goToNextStep') }}
                 </button>
                 <AppSelect v-else-if="nextSteps.length > 1" model-value="" :label="$t('goToNextStep')" :placeholder="$t('goToNextStep')"
-                  :options="nextStepOptions" :disabled="!!busy" class="mt-0! w-52! max-w-full" @update:model-value="openStep" />
+                  :options="nextStepOptions" :disabled="!!busy || instanceSettingsPending || !!selectedSource" class="mt-0! w-52! max-w-full" @update:model-value="openStep" />
                 <button type="button" class="device-action device-action-on disabled:opacity-40"
-                  :disabled="!!busy || !dirty || !draft.name.trim()" @click="save()">{{ $t('saveDraft') }}</button>
+                  :disabled="!!busy || sourceBuilder?.saving || !dirty || !draft.name.trim()" @click="save()">{{ $t('saveDraft') }}</button>
               </div>
             </div>
           </template>
         </div>
       </AppModal>
-        <SourceBuilder v-if="stage === 'pick' && newSourceDefinition" :kind="newSourceDefinition.kind"
-          :kind-name="newSourceDefinition.name" :kind-description="newSourceDefinition.description"
-          :definition="newSourceDefinition" workflow-source @close="addingSourceKind = ''" @saved="sourceCreated" />
-        <SourceBuilder v-if="editableStepSource && currentDefinition && selected" :key="`${selected.id}:${editableStepSource.id}:${selected.capability}`"
-          :device="editableStepSource" :kind="editableStepSource.kind" :kind-name="currentDefinition.name"
-          :kind-description="currentDefinition.description" :definition="currentDefinition" in-workflow :test-disabled="!!busy || stepNeedsInput"
-          :script-preview-input="scriptPreview.input"
-          @close="dismissWorkflowDialog" @saved="stepSourceSaved" @test="stage = 'test'">
-          <template #footer-start="{ confirmDiscard, busy: sourceBusy }">
-            <button v-if="selected.after" type="button" class="device-action text-rose-300! hover:text-rose-200! disabled:opacity-40"
-              :disabled="!!busy || sourceBusy"
-              @click="afterSourceDiscard(confirmDiscard, removeStep)">{{ $t('removeStep') }}</button>
-            <p v-if="message" role="status" class="text-xs" :class="error ? 'text-rose-200' : 'text-slate-300'">{{ message }}</p>
-          </template>
-          <template #footer-actions="{ saveSource, sourceDirty, canSave }">
-            <button type="button" class="device-action device-action-on disabled:opacity-40"
-              :disabled="!!busy || !canSave || (!dirty && !sourceDirty) || !draft?.name.trim()"
-              @click="save(saveSource)">{{ $t('saveDraft') }}</button>
-          </template>
-          <template #workflow-inputs>
-            <fieldset class="min-w-0 space-y-3" :disabled="!!busy">
-              <section v-if="observedStep" class="space-y-2 rounded-lg border border-slate-700/60 p-3" :aria-label="$t('earlierStepOutput')">
-                <AppSelect v-if="inputSources.length > 1" :label="$t('earlierStep')" :model-value="observedStep.id"
-                  :options="inputSources.map(item => ({ value: item.id, label: label(item) }))"
-                  @update:model-value="inputSource = $event; picked = null" />
-                <p v-else class="text-xs text-slate-400">{{ $t('outputFrom') }} {{ label(observedStep) }}</p>
-                <WorkflowEarlierRun v-model="sampleText" :label="earlierRunLabel || ''" :busy="busy" :edit-sample="canEditEarlierSample"
-                  :capture-sample="canCaptureEarlierSample" :skipped="results[observedStep.id]?.status === 'skipped'"
-                  @run="runEarlierOutput(observedStep)" @capture="capture" @update:model-value="trigger && invalidate(trigger.id)" />
-                <div v-if="aiStep" class="field-label">
-                  {{ $t('aiBindOutputTo') }}
-                  <AppSelect v-model="aiOutputTarget" :label="$t('aiBindOutputTo')"
-                    :options="[{ value: 'context', label: $t('aiPromptContext') }, { value: 'prompt', label: $t('aiStepPrompt') }]" />
-                </div>
-                <WorkflowOutput :key="observedStep.id" :step="observedStep.id"
-                  :value="observedOutput ?? declaredOutput(observedStep)" :fields-only="!observedOutput"
-                  :selected-binding="aiOutputBinding ? bindingKey(aiOutputBinding) : scriptInputBinding ? bindingKey(scriptInputBinding) : undefined"
-                  map @pick="pickOutput" />
-                <p v-if="picked" class="break-words text-xs text-emerald-200">{{ $t('selectUseSelectedOutputInTheInput') }}</p>
-              </section>
-              <details v-if="inputFields.length" class="detail" :open="!httpSource || inputFields.some(field => !!runResult?.input_errors?.[field.name]) || undefined">
-                <summary>{{ httpSource ? $t('stepOverrides') : $t('stepInputs') }}</summary>
-                <div class="mt-3 space-y-3">
-                  <WorkflowInputRow v-for="field in inputFields" :key="field.name" :field="field"
-                    :model-value="selected.inputs[field.name]" :choices="bindingChoices" :picked="picked"
-                    :inherited="aiStep ? (field.name === 'prompt' ? aiDefaultPrompt : undefined) : scriptStep ? undefined : ''"
-                    :clear-label="aiStep ? $t(field.name === 'context' ? 'aiClearContext' : aiDefaultPrompt ? 'aiUseDefaultPrompt' : 'aiClearPrompt') : undefined"
-                    :hide-state="(scriptStep || (aiStep && (field.name === 'context' || !aiDefaultPrompt))) && selected.inputs[field.name] === undefined"
-                    :open="expandedFields.has(field.name)" :error="runResult?.input_errors?.[field.name]" :required="needsValue(field)"
-                    @toggle="setInputExpanded(field.name, $event)" @update:model-value="setInput(field.name, $event)" />
-                </div>
-              </details>
-            </fieldset>
-          </template>
-          <template #workflow-settings="{ confirmDiscard }">
-            <fieldset class="min-w-0 space-y-3" :disabled="!!busy">
-              <WorkflowStepSettings :step="selected" :label="label(selected)" :parents="parentOptions" :branches="parentBranches"
-                :devices="deviceOptions" :actions="actionOptions"
-                @rename="selected.name = $event" @parent="changeParent" @branch="changeBranch"
-                @device="value => value !== selected?.device_id && afterSourceDiscard(confirmDiscard, () => setDevice(value))"
-                @action="value => value !== selected?.capability && afterSourceDiscard(confirmDiscard, () => setCapability(value))" />
-            </fieldset>
-          </template>
-        </SourceBuilder>
+
+
+
   </section>
 </template>
 
@@ -1975,8 +1963,7 @@ onBeforeUnmount(() => clearInterval(scheduleTimer))
   display: flex; min-width: 0; align-items: center; gap: .75rem;
   border-radius: .65rem; padding: .42rem .6rem; text-align: left;
 }
-.workflow-list-open:hover:not(:disabled) { background: rgb(var(--brand-rgb) / .075); color: var(--active-ink); }
-.workflow-list-open:disabled { opacity: .46; }
+.workflow-list-open:hover { background: rgb(var(--brand-rgb) / .075); color: var(--active-ink); }
 .workflow-list-icon {
   display: grid; width: 2.25rem; height: 2.25rem; flex: none; place-items: center;
   border: 1px solid rgb(var(--brand-rgb) / .18); border-radius: .6rem;
@@ -2083,11 +2070,11 @@ onBeforeUnmount(() => clearInterval(scheduleTimer))
 }
 .stage-footer > .primary:last-child { margin-left: auto; }
 .workflow-dialog-shell {
-  --dialog-padding: clamp(.85rem, 3vw, 1.5rem);
+  --dialog-padding: clamp(.75rem, 1.6vw, 1.5rem);
   display: flex;
   flex-direction: column;
   height: 100%;
-  overflow: hidden;
+  overflow: clip;
   border-radius: inherit;
 }
 .workflow-dialog-header {
@@ -2115,33 +2102,87 @@ onBeforeUnmount(() => clearInterval(scheduleTimer))
   overflow: auto;
   overscroll-behavior: contain;
 }
+.workflow-dialog-setup, .workflow-dialog-setup > section {
+  scrollbar-width: thin;
+  scrollbar-color: var(--color-slate-600) transparent;
+}
+.workflow-dialog-setup > section:focus-visible {
+  outline: 1px solid rgb(var(--brand-rgb) / .45);
+  outline-offset: -2px;
+}
 .workflow-dialog-shell > .workflow-dialog-body,
 .workflow-dialog-shell > .workflow-dialog-setup { flex: 1; }
 .workflow-dialog-setup > .workflow-dialog-body { overflow: visible; }
-.workflow-dialog-inputs, .workflow-dialog-output {
+.workflow-dialog-settings :deep(.scrollable-preview) {
+  max-height: none;
+  overflow: visible;
+}
+.workflow-dialog-settings :deep(pre.scrollable-preview) {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+@supports (field-sizing: content) {
+  .workflow-dialog-settings :deep(textarea.field-control) {
+    field-sizing: content;
+    min-height: 6rem;
+    resize: none;
+  }
+}
+.workflow-dialog-inputs, .workflow-dialog-settings {
   border-bottom: 1px solid rgb(71 85 105 / .55);
+}
+.workflow-dialog-inputs, .workflow-dialog-output {
   background: rgb(2 6 23 / .16);
 }
+.workflow-pane-links {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  flex: none;
+  gap: .35rem;
+  padding: .5rem var(--dialog-padding);
+  border-bottom: 1px solid rgb(71 85 105 / .55);
+}
+.workflow-pane-links > button { justify-content: center; min-width: 0; white-space: normal; }
 .workflow-dialog-footer {
   flex: none;
   flex-wrap: wrap;
   padding: .8rem var(--dialog-padding);
   background: rgb(var(--overlay-rgb) / .025);
 }
-@media (min-width: 60rem) {
+@media (min-width: 48rem) {
   .workflow-dialog-split {
     display: grid;
-    grid-template-columns: minmax(0, 2fr) minmax(0, 3fr) minmax(0, 2fr);
+    grid-template-columns: minmax(11rem, 26%) minmax(0, 1fr);
+    grid-template-areas: 'inputs settings' 'inputs output';
+    grid-template-rows: max-content max-content;
+    align-content: start;
+  }
+  .workflow-dialog-inputs {
+    grid-area: inputs;
+    border-bottom: 0;
+    border-right: 1px solid rgb(71 85 105 / .55);
+  }
+  .workflow-dialog-settings { grid-area: settings; }
+  .workflow-dialog-split > .workflow-dialog-output { grid-area: output; }
+}
+@media (min-width: 72rem) {
+  .workflow-pane-links { display: none; }
+  .workflow-dialog-split {
+    grid-template-columns: clamp(13rem, 18vw, 19rem) minmax(0, 1fr) clamp(13rem, 18vw, 19rem);
+    grid-template-areas: 'inputs settings output';
     grid-template-rows: minmax(0, 1fr);
-    overflow: hidden;
+    overflow: clip;
   }
   .workflow-dialog-split > .workflow-dialog-body, .workflow-dialog-split > .workflow-dialog-inputs {
     overflow: auto;
     overscroll-behavior: contain;
   }
-  .workflow-dialog-inputs, .workflow-dialog-output { border-bottom: 0; }
-  .workflow-dialog-inputs { border-right: 1px solid rgb(71 85 105 / .55); }
+  .workflow-dialog-settings { border-bottom: 0; }
   .workflow-dialog-output { border-left: 1px solid rgb(71 85 105 / .55); }
+}
+@media (max-width: 31rem) {
+  .workflow-dialog-footer { padding-block: .5rem; }
+  .workflow-dialog-footer > div { margin-left: 0; justify-content: flex-start; }
 }
 .detail { border: 1px solid rgb(71 85 105 / .55); border-radius: .5rem; padding: .6rem .75rem; }
 .detail summary { cursor: pointer; font-size: .8rem; color: var(--color-slate-300); }

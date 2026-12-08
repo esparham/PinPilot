@@ -6,9 +6,9 @@ Use the [Plugin declaration reference](plugin-reference.md#field-types) to look 
 
 ## Choose where a value belongs
 
-- **Options** are saved settings for each configured device. PinPilot passes them to `open_device(kind, options, context)`. Use them for a label, polling setting, or connection address that stays with the device.
-- **Outputs** are the live values shown on a device and available as ports in Automations. Declare them in the manifest and publish them with `context.publish(values)` or return them from `poll()`.
-- **Action parameters** are inputs for a single call. PinPilot passes them to `invoke(name, parameters)`. An automation can fill them with literal values or bind them from earlier steps.
+- **Options** are saved settings for each configured device. PinPilot passes them to `open_device(kind, options, context)`. Use them for a label or connection address that stays with the device.
+- **Outputs** are the live values shown on a device and available as ports in Automations. Declare them in the manifest and publish them with `context.publish(values)`.
+- **Action parameters** are inputs for a single call. PinPilot passes them to `run(name, parameters)`. An automation can fill them with literal values or bind them from earlier steps.
 - **Action results** are fields the action returns to its caller. Later steps can bind to them as **From a step → result**. Declare and publish an output separately when the same value should also be visible on a device.
 - **Event payloads** are values attached to a trigger. Declare the event and its payload in the manifest, then call `context.emit(name, payload)`.
 
@@ -63,7 +63,7 @@ class Message:
     def read_uppercase(self, prefix):
         return prefix + self.options["message"].upper()
 
-    def invoke(self, name, parameters):
+    def run(self, name, parameters):
         if name == "read":
             message = self.options["message"]
         elif name == "read_uppercase":
@@ -200,7 +200,7 @@ class OSInfo:
         self.context.publish(result)
         return result
 
-    def invoke(self, name, parameters):
+    def run(self, name, parameters):
         if name != "read":
             raise ValueError(f"Unknown action: {name}")
         return self.read()

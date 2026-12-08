@@ -5,8 +5,8 @@ from urllib.parse import quote, urlsplit
 
 import httpx
 
-from backend.plugins.base import DeviceDefinition, DevicePlugin, FieldType, action, option, output
 from backend.plugins.data_sources.http_json.request import request_sample
+from backend.plugins.driver_runtime import manifest_spec, source_hooks
 
 PROVIDERS = {
     "openai": "OpenAI",
@@ -27,11 +27,6 @@ MODEL_ENDPOINTS = {
     "google": ENDPOINTS["google"].rstrip("/"),
     "openrouter": "https://openrouter.ai/api/v1/models",
 }
-RESULT = (
-    output("text", "Generated text", FieldType.TEXT),
-    output("json", "Parsed JSON", FieldType.JSON),
-    output("model", "Model", FieldType.TEXT),
-)
 
 
 def local_base_url(value):
@@ -114,9 +109,12 @@ def list_models(provider: str, credential_id: str, base_url: str) -> list[str]:
     raise ValueError(f"{PROVIDERS[provider]} returned too many pages of models")
 
 
+OPTION_DEFAULTS = {field["name"]: field["default"] for field in manifest_spec(__file__)["options"] if "default" in field}
+
+
 class AiSource:
     def __init__(self, options):
-        self.options = {**{field["name"]: field["default"] for field in PLUGIN.devices[0].options_schema}, **options}
+        self.options = {**OPTION_DEFAULTS, **options}
         self.provider = self.options["provider"]
         self.model = self.options["model"].strip()
         if self.provider not in PROVIDERS:
@@ -134,7 +132,7 @@ class AiSource:
             self.url += quote(self.model.removeprefix("models/"), safe="") + ":generateContent"
 
     def pinpilot_action(self, name, parameters):
-        prompt = parameters.get("prompt", "").strip() or self.options["prompt"].strip()
+        prompt = parameters.get("prompt", self.options["prompt"]).strip()
         if not prompt:
             raise ValueError("Enter a prompt in the source or supply one in the workflow step")
         if parameters.get("context") is not None:
@@ -189,43 +187,8 @@ def create_ai(*, pins, options, on_event):
     return AiSource(options)
 
 
-def preview(kind, options):
-    return AiSource(options).pinpilot_action("generate", {})
+def preview(kind, options, parameters=None):
+    return AiSource(options).pinpilot_action("generate", parameters or {})
 
 
-PLUGIN = DevicePlugin(
-    plugin_id="pinpilot-ai",
-    name="AI generation source",
-    version="1.0.0",
-    devices=(DeviceDefinition(
-        kind="ai_source",
-        name="AI generation",
-        direction="source",
-        interface="virtual",
-        pins=0,
-        description="Generate text on demand with a cloud or local model. Use the result in later workflow steps.",
-        icon="✦",
-        preview=True,
-        poll_interval_ms=0,
-        options_schema=(
-            option("provider", "Provider", FieldType.SELECT, "openai",
-                   options=[{"value": key, "label": label} for key, label in PROVIDERS.items()]),
-            option("base_url", "API base URL", FieldType.TEXT, "http://127.0.0.1:11434/v1",
-                   show_if={"field": "provider", "equals": "local"}),
-            option("credential_id", "API key", FieldType.TEXT, "", saved_credential=True),
-            option("model", "Model ID", FieldType.TEXT, "", required=True),
-            option("system_prompt", "System instructions", FieldType.TEXT, "", multiline=True),
-            option("prompt", "Default prompt", FieldType.TEXT, "", multiline=True,
-                   help="Used for previews and when a workflow step leaves its prompt empty."),
-            option("max_tokens", "Maximum output tokens", FieldType.INTEGER, 1024, min=1, max=32768),
-            option("timeout_seconds", "Timeout (seconds)", FieldType.INTEGER, 30, min=1, max=60),
-        ),
-        actions=({**action("generate", "Generate with AI", (
-            {"name": "prompt", "label": "Prompt", "type": FieldType.TEXT, "required": False, "multiline": True},
-            {"name": "context", "label": "Context for the prompt", "type": FieldType.JSON,
-             "required": False, "nullable": True, "raw_text": True, "bind_entries": True},
-        )), "result": list(RESULT), "publish_result": True, "edit_source": True},),
-        outputs=RESULT,
-        factory=create_ai,
-    ),),
-)
+resolve, open_device = source_hooks(__file__, create_ai)

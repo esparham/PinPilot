@@ -1,0 +1,105 @@
+{
+  "protocol": 2,
+  "plugin_id": "gpiozero-i2c_custom",
+  "name": "Custom I²C device",
+  "version": "2.0.0",
+  "entry": "plugin.py",
+  "devices": [
+    {
+      "kind": "i2c_custom",
+      "name": "Custom I²C device",
+      "category": "hardware",
+      "description": "Configure an I²C address and issue register reads/writes.",
+      "direction": "bus",
+      "interface": "i2c",
+      "pin_roles": [
+        "i2c_sda",
+        "i2c_scl"
+      ],
+      "pin_constraints": {
+        "fixed_bcm": [
+          2,
+          3
+        ]
+      },
+      "options": [
+        {
+          "name": "bus",
+          "label": "I²C bus",
+          "type": "integer",
+          "default": 1,
+          "min": 0
+        },
+        {
+          "name": "address",
+          "label": "7-bit address",
+          "type": "integer",
+          "default": 72,
+          "min": 3,
+          "max": 119
+        }
+      ],
+      "events": [],
+      "actions": [
+        {
+          "name": "read_register",
+          "label": "Read register",
+          "parameters": [
+            {
+              "name": "register",
+              "label": "Register",
+              "type": "integer",
+              "default": 0,
+              "min": 0,
+              "max": 255
+            },
+            {
+              "name": "length",
+              "label": "Length",
+              "type": "integer",
+              "default": 1,
+              "min": 1,
+              "max": 32
+            }
+          ],
+          "result": [
+            {
+              "name": "data",
+              "label": "Data",
+              "type": "array"
+            }
+          ]
+        },
+        {
+          "name": "write_register",
+          "label": "Write register",
+          "parameters": [
+            {
+              "name": "register",
+              "label": "Register",
+              "type": "integer",
+              "default": 0,
+              "min": 0,
+              "max": 255
+            },
+            {
+              "name": "value",
+              "label": "Value",
+              "type": "integer",
+              "default": 0,
+              "min": 0,
+              "max": 255
+            }
+          ],
+          "result": [
+            {
+              "name": "written",
+              "label": "Written",
+              "type": "integer"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

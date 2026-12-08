@@ -1,12 +1,12 @@
 <script setup lang="ts">
-import { usePinpilot, statusText, rgbHex, isSource, type Device } from '~/composables/usePinpilot'
+import { usePinpilot, statusText, rgbHex, standaloneSources, usesDataSourcesPage, type Device } from '~/composables/usePinpilot'
 
 const { t } = useI18n()
 
 const store = usePinpilot()
 
-const hardware = computed(() => store.devices.filter((device: Device) => !isSource(device)))
-const sources = computed(() => store.devices.filter((device: Device) => isSource(device)))
+const hardware = computed(() => store.devices.filter(device => !usesDataSourcesPage(device, store.board)))
+const sources = computed(() => standaloneSources(store.devices, store.board))
 const enabledWorkflows = computed(() => store.workflows.filter(item => item.enabled).length)
 const outputs = computed(() => hardware.value.filter((device: Device) => {
   const definition = store.board?.devices.find((item: any) => item.kind === device.kind)
@@ -122,7 +122,7 @@ async function toggle(device: Device) {
                 <i class="mt-1 size-2 shrink-0 rounded-full" :class="device.available === false ? 'bg-rose-400' : 'bg-emerald-300'" />
               </div>
               <p class="mt-5 truncate text-lg font-semibold" :class="device.error || device.sensor_error ? 'text-rose-300' : device.value ? 'text-emerald-200' : 'text-slate-200'" :title="device.error || device.sensor_error || undefined">{{ statusText($t, device, store.board) }}</p>
-              <PluginControls v-if="device.definition && !device.definition.bundled" :device="device" />
+              <PluginControls v-if="device.definition" :device="device" />
               <div v-else class="mt-4 flex justify-end">
                 <button
                   v-if="['led','relay','buzzer','led_board','led_bar_graph','led_char_display','traffic_lights','motor','robot'].includes(device.kind)"

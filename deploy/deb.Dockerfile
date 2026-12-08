@@ -24,6 +24,7 @@ RUN export DEBIAN_FRONTEND=noninteractive \
 COPY LICENSE /src/LICENSE
 COPY backend /src/backend
 COPY deploy /src/deploy
+COPY frontend/app/assets/licenses/gpiozero.txt /src/frontend/app/assets/licenses/gpiozero.txt
 COPY --from=frontend /src/frontend/.output/public /dashboard
 ARG VERSION
 WORKDIR /packages

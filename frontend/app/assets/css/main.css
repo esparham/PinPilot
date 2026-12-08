@@ -190,84 +190,41 @@ html:has([data-app-modal]) { overflow: hidden; }
   .flow-node-pulse rect, .flow-wire-pulse { animation: none; }
 }
 
-/* ---- Code editor ----
-   A transparent textarea sits exactly on top of a highlighted <pre>. Every
-   metric that affects glyph position (font, size, line-height, padding, border,
-   tab-size, wrapping) is declared once on the wrapper so the two layers cannot
-   drift apart and misalign the caret. */
+/* ---- Code editor ---- */
 .js-editor {
-  position: relative;
-  --js-font: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-  --js-size: 11px;
   --js-leading: 20px;
-  --js-pad: .7rem .75rem;
-  border: 1px solid rgb(var(--overlay-rgb) / .09);
-  border-radius: .7rem;
-  background: var(--color-control);
-  overflow: hidden;
-}
-.js-editor:focus-within { border-color: rgb(var(--accent-rgb) / .45); box-shadow: 0 0 0 3px rgb(var(--accent-deep-rgb) / .07); }
-.js-editor-highlight,
-.js-editor-input {
-  margin: 0;
-  border: 0;
-  padding: var(--js-pad);
-  font-family: var(--js-font);
-  font-size: var(--js-size);
-  line-height: var(--js-leading);
-  letter-spacing: normal;
-  tab-size: 2;
-  white-space: pre;
-  overflow-wrap: normal;
-  word-break: normal;
-}
-.js-editor-highlight {
-  position: absolute;
-  inset: 0;
-  overflow: auto;
-  pointer-events: none;
-  color: var(--field-ink);
-  scrollbar-width: none;
-}
-.js-editor-highlight::-webkit-scrollbar { display: none; }
-.js-editor-highlight code { font: inherit; }
-.js-editor-input {
-  position: relative;
-  display: block;
-  width: 100%;
   height: calc(var(--js-leading) * var(--js-rows, 10) + 1.4rem);
   min-height: calc(var(--js-leading) * 6 + 1.4rem);
   resize: vertical;
-  background: transparent;
-  color: transparent;
-  caret-color: var(--color-emerald-300);
-  outline: none;
-}
-.js-editor-input::placeholder { color: var(--placeholder-ink); }
-.js-editor-input::selection { background: rgb(var(--accent-rgb) / .25); }
-
-/* Token colours */
-.js-keyword { color: var(--color-violet-300); }
-.js-string { color: var(--syntax-string); }
-.js-number { color: var(--syntax-number); }
-.js-comment { color: var(--syntax-comment); }
-.js-call { color: var(--color-sky-300); }
-.js-key { color: var(--color-amber-300); }
-.js-literal { color: var(--color-fuchsia-300); }
-.js-bracket-0 { color: var(--color-amber-300); }
-.js-bracket-1 { color: var(--color-sky-300); }
-.js-bracket-2 { color: var(--color-violet-300); }
-.js-bracket-match {
+  overflow: hidden;
+  border: 1px solid rgb(var(--overlay-rgb) / .09);
+  border-radius: .7rem;
+  background: var(--color-control);
   color: var(--field-ink);
-  background: rgb(var(--accent-rgb) / .2);
-  box-shadow: inset 0 0 0 1px rgb(var(--accent-rgb) / .8);
+}
+.js-editor:focus-within { border-color: rgb(var(--accent-rgb) / .45); box-shadow: 0 0 0 3px rgb(var(--accent-deep-rgb) / .07); }
+.js-editor .cm-editor { height: 100%; font-size: .75rem; }
+.js-editor .cm-editor.cm-focused { outline: none; }
+.js-editor .cm-scroller { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; line-height: var(--js-leading); }
+.js-editor .cm-content { padding-block: .7rem; }
+.js-editor .cm-content,
+.js-editor .cm-line { padding-inline: .5rem; }
+.js-editor .cm-gutters,
+.js-editor .cm-tooltip,
+.js-editor .cm-panel { color: var(--field-ink); background: var(--color-panel); border-color: rgb(var(--overlay-rgb) / .12); }
+.js-editor .cm-activeLine,
+.js-editor .cm-activeLineGutter { background: rgb(var(--overlay-rgb) / .06); }
+.js-editor .cm-editor .cm-selectionBackground,
+.js-editor .cm-editor.cm-focused .cm-selectionBackground,
+.js-editor .cm-editor .cm-tooltip-autocomplete ul li[aria-selected] { background: rgb(var(--accent-rgb) / .25); color: var(--field-ink); }
+.js-editor .cm-editor.cm-focused .cm-matchingBracket {
   border-radius: 2px;
+  background: var(--field-ink);
+  color: var(--color-control);
 }
-.js-bracket-unmatched {
-  color: var(--color-rose-300);
-  text-decoration: underline wavy;
-  text-underline-offset: 3px;
-}
+.js-editor .cm-content { caret-color: var(--field-ink); }
+.js-editor .cm-cursor { border-left-color: var(--field-ink); }
+.js-editor .cm-placeholder { color: var(--placeholder-ink); }
 
 :root[data-ui-size="large"] { font-size: 112.5%; }
 :root[data-ui-size="extra-large"] { font-size: 125%; }

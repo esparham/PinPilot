@@ -22,14 +22,14 @@ def _json_option(options: dict[str, Any], name: str, default: Any) -> Any:
     return value
 
 
-def request_options(options: dict[str, Any]) -> dict[str, Any]:
+def request_options(options: dict[str, Any], *, method=None) -> dict[str, Any]:
     url = str(options.get("url", "")).strip()
     parsed = urlparse(url)
-    if (url or float(options.get("interval_seconds", 10)) != 0) and (
+    if url and (
         parsed.scheme not in {"http", "https"} or not parsed.hostname
     ):
         raise ValueError("URL must use http:// or https:// and include a host")
-    method = str(options.get("method", "GET")).upper()
+    method = str(method if method is not None else options.get("method", "GET")).upper()
     if method not in {"GET", "HEAD", "POST", "PUT", "PATCH", "DELETE"}:
         raise ValueError("Method must be GET, HEAD, POST, PUT, PATCH, or DELETE")
     headers = _json_option(options, "headers_json", {})
@@ -76,8 +76,8 @@ def request_options(options: dict[str, Any]) -> dict[str, Any]:
 
 
 def request_sample(options: dict[str, Any], inputs: dict[str, Any] | None = None) -> dict[str, Any]:
-    request = request_options(options)
     inputs = inputs or {}
+    request = request_options(options, method=inputs.get("method"))
     if token := inputs.get("bearer_token"):
         inputs = {**inputs, "headers": {
             **{name: value for name, value in inputs.get("headers", {}).items() if name.lower() != "authorization"},

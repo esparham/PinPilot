@@ -1,12 +1,10 @@
 """PinPilot virtual source: Raspberry Pi CPU temperature."""
 from pathlib import Path
 
-from backend.plugins.base import DeviceDefinition, DeviceDirection, DeviceInterface, DevicePlugin, FieldType, action, option, output
+from backend.plugins.driver_runtime import source_hooks
+
 
 TEMPERATURE_C = "temperature_c"
-
-TEMPERATURE = output(TEMPERATURE_C, "Temperature", FieldType.NUMBER, "°C")
-
 
 class CpuTemperatureSource:
     def __init__(self, options):
@@ -34,22 +32,8 @@ def create_cpu_temperature(*, pins, options, on_event):
     return CpuTemperatureSource(options)
 
 
-PLUGIN = DevicePlugin(
-    plugin_id="pinpilot-cpu-temperature",
-    name="CPU temperature source",
-    version="2.0.0",
-    devices=(DeviceDefinition(
-        kind="cpu_temperature",
-        name="CPU temperature",
-        direction=DeviceDirection.SOURCE,
-        interface=DeviceInterface.VIRTUAL,
-        pins=0,
-        description="Reads CPU temperature from Linux thermal or hwmon sensor files.",
-        options_schema=(option("path", "Temperature file (optional override)", FieldType.TEXT, "/sys/class/thermal/thermal_zone0/temp"),),
-        outputs=(TEMPERATURE,),
-        actions=({**action("read", "Read temperature"), "result": [TEMPERATURE]},),
-        poll_interval_ms=2000,
-        icon="🌡",
-        factory=create_cpu_temperature,
-    ),),
-)
+def preview(kind, options):
+    return CpuTemperatureSource(options).pinpilot_state()
+
+
+resolve, open_device = source_hooks(__file__, create_cpu_temperature)

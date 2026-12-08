@@ -1,0 +1,114 @@
+{
+  "protocol": 2,
+  "plugin_id": "gpiozero-rgb_led",
+  "name": "RGB LED",
+  "version": "2.0.0",
+  "entry": "plugin.py",
+  "devices": [
+    {
+      "kind": "rgb_led",
+      "name": "RGB LED",
+      "category": "hardware",
+      "description": "Common anode or cathode RGB LED.",
+      "direction": "output",
+      "interface": "gpio",
+      "pin_roles": [
+        "software_pwm",
+        "software_pwm",
+        "software_pwm"
+      ],
+      "outputs": [
+        {
+          "name": "value",
+          "label": "Value",
+          "type": "array",
+          "nullable": true
+        }
+      ],
+      "options": [
+        {
+          "name": "active_high",
+          "label": "Active high",
+          "type": "boolean",
+          "default": true,
+          "help": "Enable for a common cathode wired to ground. Disable for a common anode wired to 3.3 V."
+        },
+        {
+          "name": "initial_value",
+          "label": "Initial RGB values",
+          "type": "json",
+          "default": [
+            0,
+            0,
+            0
+          ],
+          "help": "Enter three numbers between 0 and 1 in red, green, blue order."
+        }
+      ],
+      "events": [],
+      "actions": [
+        {
+          "name": "on",
+          "label": "Turn on",
+          "parameters": []
+        },
+        {
+          "name": "off",
+          "label": "Turn off",
+          "parameters": []
+        },
+        {
+          "name": "toggle",
+          "label": "Toggle",
+          "parameters": []
+        },
+        {
+          "name": "hue_up",
+          "label": "Shift hue forward",
+          "parameters": []
+        },
+        {
+          "name": "hue_down",
+          "label": "Shift hue backward",
+          "parameters": []
+        },
+        {
+          "name": "set_color",
+          "label": "Set color",
+          "parameters": [
+            {
+              "name": "color",
+              "label": "Color (hex)",
+              "type": "text",
+              "default": "#ffffff"
+            }
+          ]
+        },
+        {
+          "name": "_power",
+          "label": "Set power",
+          "parameters": [
+            {
+              "name": "enabled",
+              "label": "Enabled",
+              "type": "boolean",
+              "default": false
+            }
+          ],
+          "hidden": true
+        },
+        {
+          "name": "_rgb",
+          "label": "Set color channels",
+          "parameters": [
+            {
+              "name": "value",
+              "type": "array"
+            }
+          ],
+          "hidden": true
+        }
+      ]
+    }
+  ]
+}

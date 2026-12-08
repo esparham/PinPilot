@@ -1,7 +1,7 @@
 """Contracts for PinPilot device plugins."""
 from dataclasses import dataclass, field
 from enum import Enum
-from typing import TYPE_CHECKING, Any, Callable, Literal, Sequence, TypedDict
+from typing import TYPE_CHECKING, Any, Literal, Sequence, TypedDict
 
 if TYPE_CHECKING:
     from typing_extensions import Unpack
@@ -131,7 +131,8 @@ class ActionSpec(_Capability, total=False):
     dynamic_result: bool
     publish_result: bool
     inspection_only: bool
-    edit_source: bool
+    hidden: bool
+    sample_interval_ms: int
 
 
 class EventSpec(_Capability, total=False):
@@ -152,8 +153,7 @@ class DeviceDefinition:
     events: tuple[EventSpec, ...] = ()
     actions: tuple[ActionSpec, ...] = ()
     outputs: tuple[FieldSpec, ...] = ()
-    poll_interval_ms: int = 2000
-    factory: Callable[..., Any] | None = None
+    dynamic_outputs: bool = False
     #: A short glyph the UI shows for this device. Optional: the frontend falls
     #: back to a generic mark, so a plugin never needs a frontend edit to appear.
     icon: str = ""
@@ -182,7 +182,7 @@ class DeviceDefinition:
                 "pin_roles": list(self.pin_roles), "options_schema": list(self.options_schema),
                 "pin_constraints": self.pin_constraints,
                 "events": list(self.events), "actions": list(self.actions),
-                "outputs": list(self.outputs), "poll_interval_ms": self.poll_interval_ms,
+                "outputs": list(self.outputs),
                 "icon": self.icon, "virtual": self.pins == 0,
                 "protocol": self.protocol, "bundled": self.bundled, "preview": self.preview, "panels": self.panels, "setup_editor": self.setup_editor}
 

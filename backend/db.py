@@ -156,6 +156,7 @@ def initialize_database() -> None:
                             WHERE published_revision IS NOT NULL AND published_json IS NOT NULL
                             AND NOT EXISTS (SELECT 1 FROM workflow_revisions WHERE workflow_id=workflows.id)""")
         migrate_http_reference(connection)
+        retire_plugin_timers(connection)
 
 
 def migrate_http_reference(connection: sqlite3.Connection) -> None:
@@ -189,3 +190,37 @@ def migrate_http_reference(connection: sqlite3.Connection) -> None:
 if __name__ == "__main__":
     initialize_database()
     print(f"PinPilot database initialized at {get_db_path()}")
+
+
+def retire_plugin_timers(connection: sqlite3.Connection) -> None:
+    """Save an upgrade report and strip the old cadence from device options."""
+    key = "retired_plugin_timers"
+    if connection.execute("SELECT 1 FROM settings WHERE key=?", (key,)).fetchone():
+        return
+    defaults = {
+        "http_json_source": ("request", 10), "file_reader_v2": ("read", 0),
+        "system_clock": ("read", 1), "cpu_temperature": ("read", 2),
+        "dht22": ("read", 2), "distance": ("read", 1), "light_sensor": ("read", 1),
+        "mcp3008": ("read", 1),
+    }
+    report = []
+    columns = {row["name"] for row in connection.execute("PRAGMA table_info(devices)")}
+    name = "name" if "name" in columns else "id AS name"
+    for row in connection.execute(f"SELECT id, {name}, kind, config_json FROM devices").fetchall():
+        if row["kind"] not in defaults:
+            continue
+        action, interval = defaults[row["kind"]]
+        config = json.loads(row["config_json"])
+        options = config.get("options", {})
+        if row["kind"] == "http_json_source":
+            interval = options.pop("interval_seconds", interval)
+        elif row["kind"] == "file_reader_v2":
+            interval = options.pop("poll_interval_ms", 0)
+        try:
+            interval = float(interval) / (1000 if row["kind"] == "file_reader_v2" else 1)
+        except (ValueError, TypeError):
+            interval = 0
+        if interval > 0:
+            report.append({"id": row["id"], "name": row["name"], "interval_seconds": interval, "action": action})
+        connection.execute("UPDATE devices SET config_json=? WHERE id=?", (json.dumps(config), row["id"]))
+    connection.execute("INSERT INTO settings (key, value) VALUES (?, ?)", (key, json.dumps(report)))

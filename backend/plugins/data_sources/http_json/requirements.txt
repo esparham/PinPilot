@@ -1,0 +1,4 @@
+httpx>=0.27,<1
+cryptography>=44,<50
+fastapi>=0.115,<1
+quickjs>=1.19,<2
