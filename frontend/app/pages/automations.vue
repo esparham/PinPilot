@@ -112,9 +112,11 @@ const weekdays = computed(() => {
     label: format.format(Date.UTC(2024, 0, 1 + index)),
   }))
 })
-const removedDeviceIds = reactive(new Set<string>())
-const dirty = computed(() => !!current.value && (removedDeviceIds.size > 0
+const createdDeviceIds = reactive(new Set<string>())
+const dirty = computed(() => !!current.value && (createdDeviceIds.size > 0
   || JSON.stringify(current.value.draft) !== JSON.stringify(draft.value)))
+const draftIsPublished = computed(() => !!current.value?.published_revision
+  && current.value.published_revision === current.value.revision && !dirty.value)
 const runResult = computed(() => inspectsOutput(selected.value)
   ? displayedResults.value[selectedId.value] : results.value[selectedId.value])
 const stepOutput = computed(() => {
@@ -591,7 +593,7 @@ function select(id: string) {
   expandedFields.value.clear()
 }
 function load(item: Workflow) {
-  removedDeviceIds.clear()
+  createdDeviceIds.clear()
   webhookConnection.value = undefined
   webhookDetailsOpen.value = false
   pendingSource.value = undefined
@@ -613,8 +615,19 @@ function load(item: Workflow) {
   select(triggerReady.value ? trigger.value!.id : '')
   review()
 }
-function discardDraft() {
-  return !dirty.value || ask({ title: t('discardWorkflowChanges'), description: t('changesSinceTheLastSaveWillBe'), action: t('discardChanges') })
+async function discardDraft() {
+  if (busy.value || sourceBuilder.value?.saving) return false
+  if (!dirty.value) return true
+  if (!await ask({ title: t('discardWorkflowChanges'), description: t('changesSinceTheLastSaveWillBe'), action: t('discardChanges') })) return false
+  if (busy.value || sourceBuilder.value?.saving) return false
+  if (createdDeviceIds.size) {
+    await requestWork(t('deleting'), async () => {
+      await $fetch('/api/workflows/cleanup-sources', { method: 'POST', body: [...createdDeviceIds] })
+      createdDeviceIds.clear()
+    })
+    if (createdDeviceIds.size) return false
+  }
+  return true
 }
 function workflowLocation(id?: string) {
   const query = { ...route.query }
@@ -623,7 +636,7 @@ function workflowLocation(id?: string) {
   return { path: route.path, query, hash: route.hash }
 }
 function clearWorkflow() {
-  removedDeviceIds.clear()
+  createdDeviceIds.clear()
   webhookConnection.value = undefined
   webhookDetailsOpen.value = false
   current.value = null
@@ -765,19 +778,24 @@ async function start() {
 }
 async function saveDraft() {
   const row = await $fetch<Workflow>(`/api/workflows/${current.value!.id}`, {
-    method: 'PUT', body: { ...draft.value, revision: current.value!.revision, removed_device_ids: [...removedDeviceIds] },
+    method: 'PUT', body: { ...draft.value, revision: current.value!.revision, removed_device_ids: [...createdDeviceIds] },
   })
-  removedDeviceIds.clear()
+  createdDeviceIds.clear()
   current.value = row
   draft.value = JSON.parse(JSON.stringify(row.draft))
   upsert(row)
 }
 async function save() {
   if (!draft.value || busy.value || sourceBuilder.value?.saving) return
-  if (needsSourceSave.value && !await sourceBuilder.value?.save()) return
+  const savingSource = needsSourceSave.value
+  if (savingSource && !await sourceBuilder.value?.save()) return
   await requestWork(t('saving'), async () => {
-    if (dirty.value) await saveDraft()
-    announce(t('draftSaved'))
+    if (dirty.value) {
+      await saveDraft()
+      announce(t('draftSaved'))
+    } else if (savingSource) {
+      announce(t('sharedSourceSettingsSaved'))
+    }
   })
 }
 async function publish() {
@@ -821,10 +839,13 @@ async function runManual(item: Workflow) {
   })
 }
 async function removeWorkflow(item: Workflow) {
+  if (sourceBuilder.value?.saving) return
   const name = current.value?.id === item.id ? draft.value?.name : item.draft.name
   if (!await ask({ title: t('deleteValue2', [name]), description: t('theWorkflowAndItsRunHistoryWill'), action: t('deleteWorkflow') })) return
   await requestWork(t('deleting'), async () => {
-    await $fetch(`/api/workflows/${item.id}`, { method: 'DELETE' })
+    await $fetch(`/api/workflows/${item.id}`, {
+      method: 'DELETE', body: current.value?.id === item.id ? [...createdDeviceIds] : undefined,
+    })
     workflows.value = workflows.value.filter(row => row.id !== item.id)
     if (current.value?.id === item.id) {
       clearWorkflow()
@@ -990,6 +1011,7 @@ function chooseAdd(parent: string, before?: string, fromDialog = false, gap?: st
 }
 function sourceSaved(deviceId: string) {
   if (selectedSource.value && selected.value) {
+    createdDeviceIds.add(deviceId)
     selected.value.device_id = deviceId
     pendingSource.value = undefined
     instanceSettingsPending.value = false
@@ -1060,10 +1082,6 @@ function removeStep(leaveGap = true, id = selectedId.value) {
   const node = stepMap.value.get(id)
   if (busy.value || !draft.value || !node?.after) return
   const pending = pendingSource.value?.stepId === id ? pendingSource.value : undefined
-  if (node.device_id && store.devices.some(device => device.id === node.device_id && device.workflow_only)
-    && !current.value?.draft.steps.some(step => step.device_id === node.device_id)) {
-    removedDeviceIds.add(node.device_id)
-  }
   const children = draft.value.steps.filter(child => child.after === id)
   const replacement = pending?.replacement
   const gap = replacement?.node ?? (leaveGap && !pending && children.length
@@ -1282,8 +1300,9 @@ watch([stage, selectedId], () => {
 }, { flush: 'post' })
 onBeforeRouteUpdate(async (to, from) => {
   if (to.query.workflow === from.query.workflow || to.query.workflow === current.value?.id) return
-  if (busy.value || !await discardDraft()) return false
+  return await discardDraft()
 })
+onBeforeRouteLeave(() => !store.authenticated || discardDraft())
 
 function loadWorkflowFromRoute() {
   const match = workflows.value.find(item => item.id === route.query.workflow)
@@ -1398,7 +1417,8 @@ onBeforeUnmount(() => clearInterval(scheduleTimer))
             <span v-if="dirty" class="mr-1 text-xs text-amber-200">{{ $t('unsavedChanges') }}</span>
             <button type="button" class="workflow-button" :disabled="!!busy || !triggerReady || !hasActions || draftTestBlocked" @click="run('workflow')">{{ $t('testWholeWorkflow') }}</button>
             <button type="button" class="workflow-button" :disabled="!!busy || !dirty || !draft.name.trim()" @click="save()">{{ $t('saveDraft') }}</button>
-            <button type="button" class="primary" :disabled="!!busy || !draft.name.trim() || !triggerReady || !hasActions || draftTestBlocked || (current.published_revision === current.revision && !dirty)"
+            <span v-if="draftIsPublished" class="text-xs text-slate-400">{{ $t('published') }}</span>
+            <button v-else type="button" class="primary" :disabled="!!busy || !draft.name.trim() || !triggerReady || !hasActions || draftTestBlocked"
               @click="publish">{{ current.enabled ? $t('publishChanges') : manualTrigger ? $t('publish') : $t('publishStart') }}</button>
           </div>
         </div>

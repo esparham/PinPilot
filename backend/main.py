@@ -30,7 +30,7 @@ from backend.auth import (
 from backend.activity import activity
 from backend.board import BOARD_MODELS, board_info
 from backend.db import connect, device_name_keys, initialize_database
-from backend.diagnostics import DiagnosticHandler, router as diagnostics_router, scrub
+from backend.diagnostics import DiagnosticHandler, flush_logs, persist_logs, record_log, router as diagnostics_router, scrub
 from backend.hardware import HardwareManager
 from backend.plugins import configured_outputs, device_catalog, get_device_definition, plugin_errors, plugin_summaries
 from backend.plugins import REJECTED_PACKAGES, check_package, package_directory, refresh_plugins
@@ -184,6 +184,8 @@ def log_activity(
         kind, message, level=level, device_id=device_id, device_name=device_name,
         detail=detail,
     )
+    record_log(at=entry["at"], level={"info": "INFO", "warn": "WARNING", "error": "ERROR"}[entry["level"]],
+               logger=f"backend.activity.{kind}", message=entry["message"])
     loop = getattr(sio, "_pinpilot_loop", None)
     if loop and loop.is_running():
         asyncio.run_coroutine_threadsafe(emit_activity(entry), loop)
@@ -307,6 +309,7 @@ async def schedule_loop(stopping: asyncio.Event) -> None:
 @asynccontextmanager
 async def lifespan(_: FastAPI):
     initialize_database()
+    await workflows.cleanup_devices()
     board_model = get_setting("board_model")
     if board_model:
         manager.set_board(board_model)
@@ -324,6 +327,7 @@ async def lifespan(_: FastAPI):
     mqtt.start(workflows.dispatch)
     poller = asyncio.create_task(telemetry_loop(stopping))
     scheduler = asyncio.create_task(schedule_loop(stopping))
+    log_writer = asyncio.create_task(persist_logs(stopping))
     logger.info("PinPilot started; GPIO mode=%s, board=%s", "mock" if manager.mock else "real", manager.board["name"])
     try:
         yield
@@ -331,12 +335,16 @@ async def lifespan(_: FastAPI):
         # Cancelling the task would leave an in-flight poll running in its thread.
         stopping.set()
         try:
+            await log_writer
             await asyncio.gather(poller, scheduler)
         finally:
-            await asyncio.to_thread(mqtt.close)
-            await asyncio.to_thread(manager.close)
-            for package in set(v2.KINDS.values()):
-                await asyncio.to_thread(package.close)
+            try:
+                await asyncio.to_thread(mqtt.close)
+                await asyncio.to_thread(manager.close)
+                for package in set(v2.KINDS.values()):
+                    await asyncio.to_thread(package.close)
+            finally:
+                await asyncio.to_thread(flush_logs)
 
 
 version_file = Path(__file__).with_name("VERSION")
@@ -874,6 +882,10 @@ async def detach_device(device_id: str) -> None:
     await sio.emit("device_removed", {"id": device_id})
 
 
+async def emit_device_rename(device_id: str, name: str) -> None:
+    await sio.emit("device_state", {"device": {"id": device_id, "name": name}})
+
+
 @api.post("/api/devices/{device_id}/output", dependencies=[Depends(require_user)])
 async def control_output(device_id: str, command: DeviceCommand) -> dict[str, Any]:
     value = command.value
@@ -1084,7 +1096,8 @@ class PinPilotStaticFiles(StaticFiles):
 
 
 workflows = Workflows(lambda device_id: manager.definition(device_id), invoke_workflow_action,
-                      log_activity, detach_device=detach_device, device_lock=package_lock)
+                      log_activity, detach_device=detach_device, device_lock=package_lock,
+                      on_device_renamed=emit_device_rename)
 api.include_router(workflows.router)
 
 

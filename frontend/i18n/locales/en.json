@@ -1,6 +1,7 @@
 {
   "sharedPluginSettings": "Shared plugin settings",
   "sharedPluginSettingsHelp": "Saved settings apply to every use of this device. Set workflow inputs above.",
+  "sharedSourceSettingsSaved": "Source settings saved. They apply immediately to every workflow that uses this source.",
   "workflowMappingSample": "Run the workflow step to get a response sample, or enter field paths below.",
   "savePluginSettingsBeforeRunning": "Save the shared plugin settings before running this step.",
   "resetInput": "Clear input",
@@ -1012,6 +1013,8 @@
   "diagnosticsUnavailable": "Could not load diagnostics.",
   "pauseLogTail": "Pause live updates",
   "resumeLogTail": "Resume live updates",
+  "logTailPaused": "Paused",
+  "loadOlderLogs": "Load older logs",
   "logSeverity": "Severity",
   "logLogger": "Logger",
   "allLogEntries": "All entries",

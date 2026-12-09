@@ -17,6 +17,7 @@ from fastapi.testclient import TestClient
 
 from backend import main
 from backend.db import connect, initialize_database
+from backend.diagnostics import MAX_ENTRIES, RETENTION_SECONDS
 from backend.hardware import HardwareManager
 from backend.sensor_history import SensorHistory
 from backend.timed_triggers import TimedTriggers, next_occurrence, validate_schedule
@@ -49,11 +50,22 @@ class RoadmapTests(unittest.TestCase):
         ]})
         return self.request("POST", f"/api/workflows/{draft['id']}/publish", {"revision": draft["revision"]})
 
+    def wait_for_log(self, message, path="/api/diagnostics/logs"):
+        deadline = time.monotonic() + 5
+        while time.monotonic() < deadline:
+            feed = self.request("GET", path)
+            if any(entry["message"] == message for entry in feed["entries"]):
+                return feed
+            time.sleep(0.05)
+        self.fail(f"Diagnostics did not receive {message!r}")
+
     def test_logs_and_script_output_are_bounded_and_separate(self):
         logging.getLogger("backend.test.fixture").warning("token=fixture-secret")
-        logs = self.request("GET", "/api/diagnostics/logs")
-        self.assertIn("token=[redacted]", str(logs["entries"]))
-        self.assertNotIn("fixture-secret", str(logs["entries"]))
+        self.wait_for_log("token=[redacted]")
+        with closing(connect()) as db:
+            self.assertEqual(db.execute(
+                "SELECT message FROM diagnostic_logs WHERE logger = 'backend.test.fixture' ORDER BY id DESC LIMIT 1"
+            ).fetchone()[0], "token=[redacted]")
         self.assertEqual(self.request("GET", "/api/diagnostics/runtimes")["python"], "available")
         runtimes = [("python", "def run(data):\n    print('from Python')\n    return {'value': 3}", "from Python")]
         if shutil.which("node"):
@@ -68,6 +80,43 @@ class RoadmapTests(unittest.TestCase):
                 self.assertEqual(step["status"], "succeeded", step)
                 self.assertEqual(step["output"]["result"], {"value": 3})
                 self.assertIn(expected, step["script_output"])
+
+    def test_activity_appears_in_diagnostics_log_tail(self):
+        path = "/api/diagnostics/logs"
+        logging.getLogger("backend.test.fixture").warning("Diagnostics cursor")
+        previous = self.wait_for_log("Diagnostics cursor")
+        cursor = previous["entries"][-1]["id"]
+        with patch.object(logging.getLogger(), "level", logging.ERROR):
+            entry = main.log_activity("workflow", "Workflow warning token=fixture-secret", level="warn")
+
+        updates = self.wait_for_log("Workflow warning token=[redacted]",
+                                    f"{path}?stream={previous['stream']}&after={cursor}")
+        activity_log, = [item for item in updates["entries"] if item["logger"] == "backend.activity.workflow"]
+        self.assertEqual(activity_log["at"], entry["at"])
+        self.assertEqual(activity_log["level"], "WARNING")
+        self.assertEqual(activity_log["message"], "Workflow warning token=[redacted]")
+
+    def test_diagnostics_prunes_by_age_and_count_and_pages_older_logs(self):
+        insert = """INSERT INTO diagnostic_logs (at, level, logger, message, traceback)
+                    VALUES (?, 'INFO', 'backend.test.fixture', ?, '')"""
+        now = time.time()
+        with closing(connect()) as db, db:
+            db.executemany(insert, ((now, f"Fixture {index}") for index in range(MAX_ENTRIES + 2)))
+            db.execute(insert, (now - RETENTION_SECONDS - 60, "Expired fixture"))
+        main.log_activity("workflow", "Retention check")
+        self.wait_for_log("Retention check")
+
+        with closing(connect()) as db:
+            self.assertEqual(db.execute("SELECT COUNT(*) FROM diagnostic_logs").fetchone()[0], MAX_ENTRIES)
+            self.assertIsNone(db.execute("SELECT id FROM diagnostic_logs WHERE message = 'Expired fixture'").fetchone())
+            oldest = db.execute("SELECT id FROM diagnostic_logs ORDER BY id LIMIT 1").fetchone()[0]
+
+        latest = self.request("GET", "/api/diagnostics/logs?limit=1")
+        self.assertEqual(latest["oldest_id"], oldest)
+        cursor = latest["entries"][0]["id"]
+        older = self.request("GET", f"/api/diagnostics/logs?limit=1&before={cursor}")
+        self.assertLess(older["entries"][0]["id"], cursor)
+        self.assertEqual(older["entries"][0]["message"], f"Fixture {MAX_ENTRIES + 1}")
 
     def test_script_helpers_in_preview_and_saved_workflow(self):
         runtimes = [
@@ -370,6 +419,7 @@ class ScheduleClockTests(unittest.TestCase):
             initialize_database()
             initialize_database()
             with closing(connect()) as db:
+                self.assertEqual(db.execute("SELECT COUNT(*) FROM diagnostic_logs").fetchone()[0], 0)
                 self.assertEqual(db.execute("SELECT trigger_armed_at FROM workflows").fetchone()[0], 0)
                 self.assertEqual(db.execute("SELECT revision FROM workflow_revisions").fetchone()[0], 2)
                 self.assertEqual(tuple(db.execute("SELECT enabled, interval_seconds FROM sensor_recording").fetchone()), (1, 60))

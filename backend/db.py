@@ -100,6 +100,15 @@ def initialize_database() -> None:
                 interval_seconds INTEGER NOT NULL DEFAULT 60,
                 PRIMARY KEY(device_id, port)
             );
+            CREATE TABLE IF NOT EXISTS diagnostic_logs (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                at REAL NOT NULL,
+                level TEXT NOT NULL,
+                logger TEXT NOT NULL,
+                message TEXT NOT NULL,
+                traceback TEXT NOT NULL
+            );
+            CREATE INDEX IF NOT EXISTS idx_diagnostic_logs_at ON diagnostic_logs(at);
             CREATE TABLE IF NOT EXISTS users (
                 id TEXT PRIMARY KEY,
                 username TEXT NOT NULL UNIQUE,

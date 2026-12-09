@@ -15,7 +15,7 @@ from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
 
 from backend.auth import require_user
-from backend.db import connect
+from backend.db import connect, device_name_keys
 from backend.javascript import JS_MAX_SOURCE_CHARS, run_js_function
 from backend.plugins.v2 import TYPES, field_value, redact as redact_options
 from backend.sensor_history import RECORD, RECORD_SPEC, numeric_ports
@@ -329,19 +329,21 @@ def validate_logic(step, inputs):
 
 
 class Workflows:
-    def __init__(self, definition, invoke, activity, detach_device=None, device_lock=None):
+    def __init__(self, definition, invoke, activity, detach_device=None, device_lock=None, on_device_renamed=None):
         self.definition = definition
         self.invoke = invoke
         self.activity = activity
         self.captures = {}
         self.running = 0
         self.detach_device = detach_device
+        self.on_device_renamed = on_device_renamed
         self.device_lock = device_lock if device_lock is not None else asyncio.Lock()
         self.pending_cleanup: set[str] = set()
         self.router = APIRouter(prefix="/api/workflows", dependencies=[Depends(require_user)])
         for path, handler, method in (
             ("", self.list, "GET"), ("", self.create, "POST"), ("/test", self.test, "POST"),
             ("/batch", self.create_batch, "POST"),
+            ("/cleanup-sources", self.discard_sources, "POST"),
             ("/capture", self.capture, "GET"), ("/{workflow_id}", self.save, "PUT"),
             ("/{workflow_id}/publish", self.publish, "POST"), ("/{workflow_id}/pause", self.pause, "POST"),
             ("/{workflow_id}/resume", self.resume, "POST"),
@@ -492,32 +494,75 @@ class Workflows:
             db.executemany("INSERT INTO workflows(id,draft_json) VALUES(?,?)", payloads)
             return [_public(_row(ident, db)) for ident, _ in payloads]
 
-    async def cleanup_devices(self, candidates):
+    async def discard_sources(self, device_ids: list[str]):
+        await self.cleanup_devices(device_ids)
+
+    async def cleanup_devices(self, candidates=None):
+        if candidates is None:
+            with closing(connect()) as db:
+                candidates = [row["id"] for row in db.execute(
+                    "SELECT id FROM devices WHERE json_extract(config_json, '$.workflow_only') = 1"
+                )]
         self.pending_cleanup.update(candidates)
-        if not self.pending_cleanup or self.running:
+        if not self.pending_cleanup:
             return
         async with self.device_lock:
-            if not self.pending_cleanup or self.running:
+            if not self.pending_cleanup:
                 return
             with closing(connect()) as db, db:
                 db.execute("BEGIN IMMEDIATE")
                 unused = self.pending_cleanup.copy()
                 for (snapshot,) in db.execute("""SELECT draft_json FROM workflows
-                                                 UNION ALL SELECT published_json FROM workflows
-                                                 UNION ALL SELECT draft_json FROM workflow_revisions"""):
+                                                 UNION ALL SELECT published_json FROM workflows"""):
                     unused.difference_update(device_ids(snapshot))
                     if not unused:
                         break
+                archived = set()
+                if unused:
+                    for (snapshot,) in db.execute("SELECT draft_json FROM workflow_revisions"):
+                        archived.update(unused.intersection(device_ids(snapshot)))
+                        if archived == unused:
+                            break
+                unreferenced = unused - archived
+                deferred = unreferenced if self.running else set()
                 removed = []
-                for ident in unused:
+                for ident in unreferenced - deferred:
                     row = db.execute("""DELETE FROM devices WHERE id=?
                                         AND json_extract(config_json, '$.workflow_only') = 1 RETURNING id""", (ident,)).fetchone()
                     if row:
                         removed.append(row["id"])
-            self.pending_cleanup.clear()
+                renamed = self.archive_device_names(db, archived)
+            self.pending_cleanup = deferred
+            if self.on_device_renamed:
+                for ident, name in renamed:
+                    await self.on_device_renamed(ident, name)
             if self.detach_device:
                 for ident in removed:
                     await self.detach_device(ident)
+
+    def archive_device_names(self, db, candidates):
+        if not candidates:
+            return []
+        names = device_name_keys(db)
+        renamed = []
+        for ident in sorted(candidates):
+            row = db.execute("""SELECT name FROM devices WHERE id=?
+                                AND json_extract(config_json, '$.workflow_only') = 1""", (ident,)).fetchone()
+            suffix = f" (archived {ident[:8]})"
+            if row is None or row["name"].endswith(suffix):
+                continue
+            # Revision snapshots refer to the device ID, so its original name can be reused.
+            base = row["name"].strip()
+            name = base[:100 - len(suffix)] + suffix
+            number = 2
+            while name.lower() in names:
+                counter = f" {number}"
+                name = base[:100 - len(suffix) - len(counter)] + counter + suffix
+                number += 1
+            db.execute("UPDATE devices SET name=?, updated_at=CURRENT_TIMESTAMP WHERE id=?", (name, ident))
+            names.add(name.lower())
+            renamed.append((ident, name))
+        return renamed
 
     def save(self, workflow_id: str, draft: SaveDraft, background_tasks: BackgroundTasks):
         payload = self.draft_json(Draft(name=draft.name, steps=draft.steps, pins=draft.pins))
@@ -613,13 +658,14 @@ class Workflows:
             db.execute("UPDATE workflows SET enabled=1,trigger_armed_at=? WHERE id=?", (time.time(), workflow_id))
             return _public(_row(workflow_id, db))
 
-    def delete(self, workflow_id: str, background_tasks: BackgroundTasks):
+    def delete(self, workflow_id: str, background_tasks: BackgroundTasks, device_ids_to_discard: list[str] | None = None):
         with connect() as db:
             db.execute("BEGIN IMMEDIATE")
             row = _row(workflow_id, db)
             archived = db.execute("SELECT draft_json FROM workflow_revisions WHERE workflow_id=?", (workflow_id,))
             candidates = device_ids(row["draft_json"]) | device_ids(row["published_json"])
             candidates.update(ident for (snapshot,) in archived for ident in device_ids(snapshot))
+            candidates.update(device_ids_to_discard or ())
             db.execute("DELETE FROM workflows WHERE id=?", (workflow_id,))
             if candidates:
                 background_tasks.add_task(self.cleanup_devices, candidates)
@@ -696,7 +742,7 @@ class Workflows:
                                        replay=replay)
         finally:
             self.running -= 1
-            if self.pending_cleanup:
+            if self.pending_cleanup and not self.running:
                 await self.cleanup_devices(())
 
     async def _execute(self, draft, trigger, steps, payload, *, mode, selected, previous,

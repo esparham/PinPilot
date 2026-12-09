@@ -315,9 +315,10 @@ corresponding step. Keep credentials out of `print()` and `console.log()`.
   configuration. Review the file before sharing it, especially inline code
   and free-form text. On import, remap devices or pins and re-enter credentials
   as needed. Published workflows arrive paused.
-- **Diagnostics → Backend logs** shows recent PinPilot messages from the
-  current process. For earlier messages or when the UI is unavailable, use
-  `sudo journalctl -u pinpilot -n 50 --no-pager`.
+- **Diagnostics → Backend logs** keeps up to 5,000 redacted entries from the
+  last seven days in the PinPilot database. The logs survive service restarts.
+  Use **Load older logs** to see earlier retained entries. For service output
+  when the UI is unavailable, use `sudo journalctl -u pinpilot -n 50 --no-pager`.
 
 ## Use webhooks in Automations
 
