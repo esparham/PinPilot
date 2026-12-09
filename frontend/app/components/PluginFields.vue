@@ -3,7 +3,7 @@ import { useId } from 'vue'
 
 const { t } = useI18n()
 const fieldId = useId()
-const props = defineProps<{ schema: any[]; editorRows?: number; compactJsonLabel?: string }>()
+const props = defineProps<{ schema: any[]; editorRows?: number; compactJsonLabel?: string; configuredSecrets?: string[] }>()
 const model = defineModel<Record<string, any>>({ required: true })
 const errors = ref<Record<string, string>>({})
 
@@ -111,7 +111,9 @@ function changeInput(field: any, input: HTMLInputElement) {
           :aria-label="compactJsonLabel" :class="compactJsonLabel && 'mt-0! min-h-9! py-1.5! [field-sizing:content]'"
           :rows="compactJsonLabel ? 1 : editorRows ? 8 : undefined"
           :value="value(field) === undefined ? '' : JSON.stringify(value(field), null, 2)" @change="changeJson(field, $event.target as HTMLTextAreaElement)" />
-        <input v-else :type="field.type === 'secret' ? 'password' : ['integer', 'number'].includes(field.type) ? 'number' : 'text'" :min="field.min" :max="field.max" :step="field.step ?? (field.type === 'integer' ? 1 : 'any')" :value="value(field) ?? ''" :required="field.required" class="field-control" autocomplete="off" @input="changeInput(field, $event.target as HTMLInputElement)">
+        <input v-else :type="field.type === 'secret' ? 'password' : ['integer', 'number'].includes(field.type) ? 'number' : 'text'" :min="field.min" :max="field.max" :step="field.step ?? (field.type === 'integer' ? 1 : 'any')" :value="value(field) ?? ''"
+          :required="field.required && !configuredSecrets?.includes(field.name)" class="field-control" autocomplete="off" @input="changeInput(field, $event.target as HTMLInputElement)">
+        <span v-if="field.type === 'secret' && configuredSecrets?.includes(field.name)" class="text-xs text-slate-400">{{ $t('keepSavedSecret') }}</span>
         <span v-if="errors[field.name]" class="text-rose-300">{{ errors[field.name] }}</span>
         <span v-if="field.help" class="mt-1 block font-normal text-slate-400">{{ field.help }}</span>
       </label>

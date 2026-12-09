@@ -40,6 +40,7 @@ const transactionOutput = ref<Record<string, string>>({})
 const pendingRgb = ref<Record<string, string>>({})
 const busy = ref(false)
 const flash = ref('')
+const saveError = ref('')
 const validPanel = ref(true)
 const deviceActionValues = ref<Record<string, any>>({})
 const DIRECTIONAL_ACTIONS = ['forward', 'backward', 'reverse']
@@ -92,15 +93,22 @@ watch(kind, () => { validPanel.value = true })
 const duplicateName = computed(() => deviceNameTaken(store.devices, name.value, editingDeviceId.value))
 
 async function addDevice() {
-  if (!validPanel.value || duplicateName.value || !name.value.trim() || pinsCount.value !== chosenDevice.value?.pins) return
-  await run(async () => {
+  if (busy.value || !validPanel.value || duplicateName.value || !name.value.trim() || pinsCount.value !== chosenDevice.value?.pins) return
+  busy.value = true
+  saveError.value = ''
+  try {
     let options: object
     try { options = { ...JSON.parse(optionsText.value), ...pluginOptions.value } } catch { throw new Error(t('advancedOptionsMustBeValidJson')) }
     const payload = { name: name.value.trim(), kind: kind.value, ...(chosenDevice.value?.pins === 0 ? {} : pinsCount.value === 1 ? { pin: selectedPins.value[0] } : { pins: selectedPins.value }), options }
     if (editingDeviceId.value) await store.updateDevice(editingDeviceId.value, payload)
     else await store.createDevice(payload)
     closeDeviceModal()
-  })
+  } catch (error: any) {
+    const detail = error?.data?.detail
+    saveError.value = typeof detail === 'string' && detail ? detail : error?.message || t('actionFailed')
+  } finally {
+    busy.value = false
+  }
 }
 function deviceActions(device: Device) { return (definitionFor(device)?.actions || []).filter(action => !action.hidden) }
 function rgbHueActions(device: Device) {
@@ -159,7 +167,7 @@ function setBrightness(device: Device, value: number) {
   void run(() => store.executeAction(device, 'set_brightness', { brightness: value }))
 }
 function deviceFormActions(device: Device) {
-  if (!definitionFor(device)?.bundled) return []
+  if (!definitionFor(device)?.bundled || device.kind === 'rc522') return []
   const actions = deviceActions(device)
   return controlFor(device) === 'generic' ? actions : actions.filter(action => action.name === 'write_text')
 }
@@ -196,6 +204,7 @@ function openPin(bcm: number) {
   const assigned = usedBy(bcm)
   if (assigned) { openEdit(assigned); return }
   editingDeviceId.value = null
+  saveError.value = ''
   if (!chosenDevice.value?.pins || usesDataSourcesPage(chosenDevice.value)) {
     kind.value = componentTypes.value.find(component => component.pins > 0)?.kind || 'led'
   }
@@ -207,13 +216,14 @@ function openPin(bcm: number) {
   deviceModalOpen.value = true
 }
 function openEdit(device: Device) {
+  saveError.value = ''
   editingDeviceId.value = device.id; kind.value = device.kind; name.value = device.name
   pinText.value = (device.pins || [device.pin]).join(', ')
   const details = (device as any).options || {}
   pluginOptions.value = defaultsFor(kind.value, details)
   optionsText.value = JSON.stringify(Object.fromEntries(Object.entries(details).filter(([key]) => !(chosenDevice.value?.options_schema || []).some(field => field.name === key))), null, 2); deviceModalOpen.value = true
 }
-function closeDeviceModal() { deviceModalOpen.value = false; deviceSearch.value = ''; editingDeviceId.value = null; name.value = ''; pinText.value = ''; optionsText.value = '{}'; pluginOptions.value = {} }
+function closeDeviceModal() { deviceModalOpen.value = false; deviceSearch.value = ''; editingDeviceId.value = null; name.value = ''; pinText.value = ''; optionsText.value = '{}'; pluginOptions.value = {}; saveError.value = '' }
 function defaultsFor(deviceKind: string, current: Record<string, any> = {}) {
   const spec = deviceKinds.value.find(device => device.kind === deviceKind)
   return Object.fromEntries((spec?.options_schema || []).map((field: any) => [field.name, current[field.name] ?? field.default]))
@@ -419,12 +429,14 @@ function setRgb(device: Device, color: string) {
 <PluginPanel v-if="chosenDevice?.panels?.setup" :key="kind + (editingDeviceId || '')" :url="chosenDevice.panels.setup"
   :kind="kind" mode="setup" :device="devices.find(device => device.id === editingDeviceId)" :options="pluginOptions"
   @draft="pluginOptions = $event" @valid="validPanel = $event" />
-<PluginFields v-else-if="chosenDevice" v-model="pluginOptions" :schema="chosenDevice.options_schema || []" />
+<PluginFields v-else-if="chosenDevice" v-model="pluginOptions" :schema="chosenDevice.options_schema || []"
+  :configured-secrets="editingDevice?.configured_secret_options" />
 <details v-if="chosenDevice?.bundled" class="rounded-xl border border-white/[.08] p-3">
   <summary class="cursor-pointer text-xs font-medium text-slate-300">{{ $t('advancedDeviceOptions') }}</summary>
   <textarea v-model="optionsText" rows="4" spellcheck="false" class="mt-3 w-full rounded-lg border border-white/[.06] bg-canvas p-2 font-mono text-xs text-slate-200" placeholder="{}" />
   <p class="mt-2 text-[10px] leading-relaxed text-slate-500">{{ $t('advancedDeviceOptionsHelp', { empty: '{}' }) }}</p>
 </details>
+<p v-if="saveError" role="alert" class="wrap-anywhere rounded-xl border border-rose-400/25 bg-rose-400/[.07] px-4 py-3 text-sm text-rose-200">{{ saveError }}</p>
 <div class="flex justify-end gap-3"><button type="button" class="rounded-xl border border-white/10 px-4 py-3 text-sm text-slate-300" @click="closeDeviceModal">{{ $t('cancel') }}</button><button :disabled="busy || !validPanel || duplicateName || !name.trim() || pinsCount !== (chosenDevice?.pins ?? 1)" class="rounded-xl bg-emerald-300 px-5 py-3 text-sm font-bold text-slate-950 disabled:cursor-not-allowed disabled:opacity-40">{{ editingDeviceId ? $t('saveChanges') : $t('addComponent') }}</button></div></form></section></div>
 
 </template>

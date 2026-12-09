@@ -449,8 +449,8 @@ def open_device(kind, options, context):
 
         adc = self.device("mcp3008", pins=[10, 9, 11, 8], options={"channel": 2})
         sensor = self.device("dht22", pins=[22])
-        self.assertFalse(main.manager.describe(adc)["ports"])
-        self.assertFalse(main.manager.describe(sensor)["ports"])
+        self.wait_for(lambda: main.manager.describe(adc)["ports"].get("channel") == 2)
+        self.wait_for(lambda: main.manager.describe(sensor)["ports"].get("temperature_c") == 22.0)
         self.assertEqual(self.action(adc, "read")["action_result"]["channel"], 2)
         self.assertEqual(self.action(sensor, "read")["action_result"]["temperature_c"], 22.0)
 

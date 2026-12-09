@@ -1,4 +1,6 @@
 {
+  "keepSavedSecret": "Wert gespeichert. Lass das Feld leer, um ihn beizubehalten.",
+  "waitingForTag": "Warte auf einen Tag",
   "sharedPluginSettings": "Gemeinsame Plugin-Einstellungen",
   "sharedPluginSettingsHelp": "Gespeicherte Einstellungen gelten für jede Verwendung dieses Geräts. Lege die Eingaben der Automation oben fest.",
   "sharedSourceSettingsSaved": "Quelleneinstellungen gespeichert. Sie gelten sofort für alle Automationen, die diese Quelle verwenden.",

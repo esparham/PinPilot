@@ -1,0 +1,312 @@
+{
+  "protocol": 2,
+  "plugin_id": "pinpilot-rc522",
+  "name": "RC522 RFID reader",
+  "version": "2.0.0",
+  "entry": "plugin.py",
+  "devices": [
+    {
+      "kind": "rc522",
+      "icon": "◉",
+      "name": "RC522 RFID reader",
+      "category": "hardware",
+      "description": "Scans ISO 14443-A tags and reads or writes MIFARE Classic data blocks over SPI0 CE0. Connect SDA to CE0 and RST to BCM 25.",
+      "direction": "sensor",
+      "interface": "spi",
+      "pin_roles": [
+        "spi_mosi",
+        "spi_miso",
+        "spi_sclk",
+        "spi_ce0",
+        "digital"
+      ],
+      "pin_constraints": {
+        "fixed_bcm": [
+          10,
+          9,
+          11,
+          8,
+          25
+        ]
+      },
+      "options": [
+        {
+          "name": "key",
+          "label": "MIFARE Classic key (12 hex digits)",
+          "type": "secret",
+          "help": "Enter the key for the card sector you want to access. For a factory-default MIFARE Classic tag, use FFFFFFFFFFFF with Key A."
+        },
+        {
+          "name": "key_type",
+          "label": "MIFARE Classic key type",
+          "type": "text",
+          "default": "A",
+          "options": [
+            {
+              "value": "A",
+              "label": "Key A"
+            },
+            {
+              "value": "B",
+              "label": "Key B"
+            }
+          ]
+        }
+      ],
+      "outputs": [
+        {
+          "name": "uid",
+          "label": "Tag UID",
+          "type": "text",
+          "nullable": true
+        }
+      ],
+      "events": [
+        {
+          "name": "tag_scanned",
+          "label": "Tag scanned",
+          "payload": [
+            {
+              "name": "uid",
+              "label": "Tag UID",
+              "type": "text"
+            }
+          ]
+        }
+      ],
+      "actions": [
+        {
+          "name": "scan_tag",
+          "label": "Scan tag",
+          "sample_interval_ms": 200,
+          "result": [
+            {
+              "name": "uid",
+              "label": "Tag UID",
+              "type": "text",
+              "nullable": true
+            }
+          ]
+        },
+        {
+          "name": "read_blocks",
+          "label": "Read data blocks",
+          "parameters": [
+            {
+              "name": "uid",
+              "label": "Tag UID",
+              "type": "text"
+            },
+            {
+              "name": "block",
+              "label": "First data block",
+              "type": "integer",
+              "default": 1,
+              "min": 1,
+              "max": 254
+            },
+            {
+              "name": "count",
+              "label": "Data block count",
+              "type": "integer",
+              "default": 1,
+              "min": 1,
+              "max": 215
+            }
+          ],
+          "result": [
+            {
+              "name": "uid",
+              "label": "Tag UID",
+              "type": "text"
+            },
+            {
+              "name": "blocks",
+              "label": "Blocks read",
+              "type": "array",
+              "items": {
+                "type": "integer"
+              }
+            },
+            {
+              "name": "data_hex",
+              "label": "Data (hex)",
+              "type": "text"
+            },
+            { "name": "text", "label": "Text (UTF-8)", "type": "text", "nullable": true }
+          ]
+        },
+        {
+          "name": "write_blocks",
+          "label": "Write data blocks",
+          "parameters": [
+            {
+              "name": "uid",
+              "label": "Tag UID",
+              "type": "text"
+            },
+            {
+              "name": "block",
+              "label": "First data block",
+              "type": "integer",
+              "default": 1,
+              "min": 1,
+              "max": 254
+            },
+            {
+              "name": "text",
+              "label": "Text (UTF-8)",
+              "type": "text",
+              "required": false,
+              "help": "Text is padded to fill the final block. Fill either Text or Data (hex)."
+            },
+            {
+              "name": "data_hex",
+              "label": "Data (hex)",
+              "type": "text",
+              "required": false,
+              "help": "Use 16 bytes of hex per block."
+            }
+          ],
+          "result": [
+            {
+              "name": "uid",
+              "label": "Tag UID",
+              "type": "text"
+            },
+            {
+              "name": "blocks",
+              "label": "Blocks written",
+              "type": "array",
+              "items": {
+                "type": "integer"
+              }
+            },
+            {
+              "name": "data_hex",
+              "label": "Data (hex)",
+              "type": "text"
+            }
+          ]
+        },
+        {
+          "name": "read_presented_blocks",
+          "label": "Read from presented tag",
+          "parameters": [
+            { "name": "block", "label": "First data block", "type": "integer", "default": 1, "min": 1, "max": 254 },
+            { "name": "count", "label": "Data block count", "type": "integer", "default": 1, "min": 1, "max": 215 }
+          ],
+          "result": [
+            { "name": "uid", "label": "Tag UID", "type": "text" },
+            { "name": "blocks", "label": "Blocks read", "type": "array", "items": { "type": "integer" } },
+            { "name": "data_hex", "label": "Data (hex)", "type": "text" },
+            { "name": "text", "label": "Text (UTF-8)", "type": "text", "nullable": true }
+          ]
+        },
+        {
+          "name": "write_presented_blocks",
+          "label": "Write to presented tag",
+          "parameters": [
+            { "name": "block", "label": "First data block", "type": "integer", "default": 1, "min": 1, "max": 254 },
+            { "name": "text", "label": "Text (UTF-8)", "type": "text", "required": false, "help": "Text is padded to fill the final block. Fill either Text or Data (hex)." },
+            { "name": "data_hex", "label": "Data (hex)", "type": "text", "required": false, "help": "Use 16 bytes of hex per block." }
+          ],
+          "result": [
+            { "name": "uid", "label": "Tag UID", "type": "text" },
+            { "name": "blocks", "label": "Blocks written", "type": "array", "items": { "type": "integer" } },
+            { "name": "data_hex", "label": "Data (hex)", "type": "text" }
+          ]
+        },
+        {
+          "name": "clear_blocks",
+          "label": "Clear data blocks",
+          "parameters": [
+            {
+              "name": "uid",
+              "label": "Tag UID",
+              "type": "text"
+            },
+            {
+              "name": "block",
+              "label": "First data block",
+              "type": "integer",
+              "default": 1,
+              "min": 1,
+              "max": 254
+            },
+            {
+              "name": "count",
+              "label": "Data block count",
+              "type": "integer",
+              "default": 1,
+              "min": 1,
+              "max": 215
+            }
+          ],
+          "result": [
+            {
+              "name": "uid",
+              "label": "Tag UID",
+              "type": "text"
+            },
+            {
+              "name": "blocks",
+              "label": "Blocks cleared",
+              "type": "array",
+              "items": {
+                "type": "integer"
+              }
+            },
+            {
+              "name": "data_hex",
+              "label": "Data (hex)",
+              "type": "text"
+            }
+          ]
+        },
+        {
+          "name": "reset_reader",
+          "label": "Reset reader",
+          "result": [
+            {
+              "name": "antenna_enabled",
+              "label": "Antenna enabled",
+              "type": "boolean"
+            }
+          ]
+        },
+        {
+          "name": "set_antenna",
+          "label": "Set antenna",
+          "parameters": [
+            {
+              "name": "enabled",
+              "label": "Antenna enabled",
+              "type": "boolean"
+            }
+          ],
+          "result": [
+            {
+              "name": "antenna_enabled",
+              "label": "Antenna enabled",
+              "type": "boolean"
+            }
+          ]
+        },
+        {
+          "name": "_simulate_tag",
+          "label": "Simulate a tag",
+          "hidden": true,
+          "parameters": [
+            {
+              "name": "uid",
+              "type": "text",
+              "required": true,
+              "nullable": true
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

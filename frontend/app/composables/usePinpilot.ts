@@ -5,6 +5,7 @@ export interface Device {
   id: string; name: string; kind: string; direction?: string; pin: number | null; pins?: number[]; shared_i2c_pins?: number[]
   value: any; ports?: Record<string, any>; mock: boolean; available?: boolean; workflow_only?: boolean
   error?: string; options?: Record<string, any>; field_errors?: Record<string, string>
+  configured_secret_options?: string[]
   state_at?: number | null
   last_read_at?: number | null
   status_code?: number | null; ok?: boolean
@@ -413,6 +414,7 @@ export function statusText(t: Translate, device: Device, board: Board | null = n
   if (device.kind === 'led') return t('brightnessValue', [Math.round(Number(device.value || 0) * 100)])
   if (['relay', 'buzzer'].includes(device.kind)) return device.value ? t('on') : t('off')
   if (device.kind === 'button') return device.value ? t('pressed') : t('released')
+  if (device.kind === 'rc522') return device.sensor_error || device.error || device.ports?.uid || t('waitingForTag')
   if (device.kind === 'pir') {
     const error = device.sensor_error || device.error
     if (error) return error

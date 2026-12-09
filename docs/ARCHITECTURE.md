@@ -17,7 +17,7 @@ Use the running backend's `/docs` or `/openapi.json` for request and response sc
 | --- | --- |
 | `GET /api/health`, `GET /api/auth/session` | Check health and retrieve auth/setup status. `POST /api/auth/{setup,login,logout}` manages the browser session. |
 | `GET` / `PUT /api/board` | Return the selected board with pin capabilities and the device catalog, or select a board model. |
-| `GET` / `POST /api/devices`, `PUT` / `DELETE /api/devices/{device_id}` | List and configure devices by kind, name, pins, and options. Responses include availability, current state, and `shared_i2c_pins` for devices claiming I²C bus lines. |
+| `GET` / `POST /api/devices`, `PUT` / `DELETE /api/devices/{device_id}` | List and configure devices by kind, name, pins, and options. Responses include availability, current state, and `shared_i2c_pins` for devices claiming I²C bus lines. The device listing includes `configured_secret_options`, the names of populated top-level secret options. |
 | `POST /api/devices/{device_id}/{output,actions,simulate,transaction}` | Set a value, invoke a named action with `parameters`, simulate an input, or perform a supported bus transaction. |
 | `GET /api/plugins`, `POST /api/plugin-packages`, `DELETE /api/plugins/{plugin_id}` | List the plugin catalog and errors, upload a v2 package as a raw ZIP body, or uninstall a package. |
 | `GET /api/plugin-assets/{plugin_id}/{asset:path}` | Serve sandboxed panel assets from the package's `web/` directory. This read route is public and applies a restrictive Content Security Policy. |
