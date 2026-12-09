@@ -100,9 +100,12 @@ def device_listing() -> list[dict[str, Any]]:
         # is configured. Ship them with the listing so the automation builder can
         # offer them without a second round trip.
         package = v2.KINDS.get(row["kind"])
+        schema = package.public_schema(row["kind"]) if package else ()
         result.append({**state, "name": row["name"], "direction": direction,
                        "workflow_only": config.get("workflow_only", False),
-                       "options": v2.public_options(package.public_schema(row["kind"]), options) if package else {},
+                       "options": v2.public_options(schema, options) if package else {},
+                       "configured_secret_options": [field["name"] for field in schema
+                                                     if field["type"] == "secret" and options.get(field["name"])],
                        "configured_outputs": state["configured_outputs"] if "configured_outputs" in state else configured_outputs(row["kind"], options)})
     return result
 
@@ -252,11 +255,11 @@ async def telemetry_loop(stopping: asyncio.Event) -> None:
 
     async def read(device_id, action):
         try:
-            await run_device_action(device_id, action, {})
+            await run_device_action(device_id, action, {}, background=True)
             failures.discard(device_id)
         except (KeyError, ValueError, TypeError, OSError, RuntimeError) as exc:
             if device_id not in failures:
-                log_activity("plugin", f"Threshold read failed: {exc}", level="error", device_id=device_id)
+                log_activity("plugin", f"Background read failed: {exc}", level="error", device_id=device_id)
             failures.add(device_id)
 
     try:
@@ -264,22 +267,26 @@ async def telemetry_loop(stopping: asyncio.Event) -> None:
             devices = await asyncio.to_thread(manager.list_devices)
             now = time.monotonic()
             watched = triggers.threshold_devices()
+            sampling = set()
             for device in devices:
                 ident = device["id"]
-                if ident not in watched:
-                    next_read.pop(ident, None)
+                definition = device["definition"]
+                if definition["direction"] == "source" and ident not in watched:
                     continue
-                measurement = next((action for action in device["definition"]["actions"]
+                measurement = next((action for action in definition["actions"]
                                     if action.get("sample_interval_ms")), None)
                 if measurement is None:
                     continue
-                cadence = max(watched[ident], measurement["sample_interval_ms"] / 1000)
+                sampling.add(ident)
+                cadence = max(watched.get(ident, 0), measurement["sample_interval_ms"] / 1000, 0.2)
                 device["threshold_cadence"] = cadence
                 task = readings.get(ident)
                 if now >= next_read.get(ident, 0) and (task is None or task.done()) and ident not in action_counts:
                     next_read[ident] = now + cadence
                     readings[ident] = asyncio.create_task(read(ident, measurement["name"]))
             readings = {ident: task for ident, task in readings.items() if not task.done()}
+            next_read = {ident: scheduled for ident, scheduled in next_read.items() if ident in sampling}
+            failures.intersection_update(sampling)
             sensor_history.poll(devices, time.time())
             for row, payload in triggers.sensor_events(
                 [device for device in devices if device["id"] not in failures], now
@@ -802,6 +809,7 @@ async def create_device(payload: DeviceCreate) -> dict[str, Any]:
         with connect() as db:
             db.execute("INSERT INTO devices(id,name,kind,config_json,state_json) VALUES(?,?,?,?,?)", (device_id, name, payload.kind, json.dumps(config), json.dumps(state)))
     except (ValueError, OSError, ImportError, RuntimeError, TypeError, KeyError) as exc:
+        logger.warning("Could not add device %r (%s): %s", name, payload.kind, scrub(str(exc)))
         await asyncio.to_thread(manager.remove, device_id)
         raise HTTPException(status_code=409, detail=str(exc)) from exc
     state.update(name=name, workflow_only=config.get("workflow_only", False))
@@ -844,11 +852,13 @@ async def update_device(device_id: str, payload: DeviceCreate) -> dict[str, Any]
             await asyncio.to_thread(package.resolve, payload.kind, config["options"])
     except (ValueError, RuntimeError, TypeError, KeyError) as exc:
         detail = v2.redact(package.public_schema(payload.kind), config["options"], str(exc)) if package else str(exc)
+        logger.warning("Could not configure device %r (%s): %s", name, payload.kind, scrub(detail))
         raise HTTPException(status_code=422, detail=detail) from exc
     callback = lambda event: button_callback(device_id, event)
     try:
         state = await asyncio.to_thread(manager.add_device, device_id, payload.kind, config, callback)
     except (ValueError, OSError, ImportError, RuntimeError, TypeError, KeyError) as exc:
+        logger.warning("Could not update device %r (%s): %s", name, payload.kind, scrub(str(exc)))
         try:
             await asyncio.to_thread(manager.add_device, device_id, row["kind"], old_config, callback)
             restore_errors.pop(device_id, None)
@@ -909,7 +919,7 @@ async def control_output(device_id: str, command: DeviceCommand) -> dict[str, An
         raise HTTPException(status_code=404, detail=str(exc)) from exc
 
 
-async def run_device_action(device_id, action, parameters, chain=None, path=(), draft=False):
+async def run_device_action(device_id, action, parameters, chain=None, path=(), draft=False, *, background=False):
     definition = manager.definition(device_id)
     action_spec = next((item for item in definition.actions if item.get("name") == action), None)
     if action_spec is None:
@@ -925,7 +935,9 @@ async def run_device_action(device_id, action, parameters, chain=None, path=(), 
         finally:
             v2.DRAFT_ACTION.reset(draft_token)
             v2.ACTION_TRACE.reset(trace_token)
-        result = await publish_action(device_id, action, state, chain, path, draft=draft)
+        result = state.pop("action_result", None) if background else await publish_action(
+            device_id, action, state, chain, path, draft=draft,
+        )
     return state, result, action_spec
 
 
