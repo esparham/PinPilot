@@ -24,7 +24,7 @@ const newRoute = ref<Route>('true')
 type Stage = 'trigger' | 'sample' | 'pick' | 'configure' | 'test' | 'review' | 'runs'
 const stage = ref<Stage>('review')
 const pendingSource = ref<{ stepId: string; definition: DeviceDefinition; name: string; replacement?: { node: WorkflowStep; routes: Map<string, Route> } }>()
-const sourceBuilder = ref<{ save: () => Promise<boolean>; saving: boolean }>()
+const sourceBuilder = ref<{ save: () => Promise<boolean>; canSave: boolean; saving: boolean }>()
 const showSampleEditor = ref(false)
 const expandedFields = ref(new Set<string>())
 const conditionModes = computed(() => [
@@ -131,6 +131,7 @@ const instanceSettingsPending = ref(false)
 const recordReading = '__record_reading'
 const recordingReading = computed(() => selected.value?.capability === recordReading)
 const usesPluginForm = computed(() => selected.value?.kind === 'action' && !!currentDefinition.value && !recordingReading.value)
+const needsSourceSave = computed(() => usesPluginForm.value && (instanceSettingsPending.value || !!selectedSource.value))
 const pluginSettingsBlockRun = computed(() => usesPluginForm.value && instanceSettingsPending.value && !selectedSource.value)
 
 function capabilities(step: WorkflowStep | undefined) {
@@ -783,7 +784,8 @@ async function saveDraft() {
   upsert(row)
 }
 async function save() {
-  if (!draft.value || busy.value || !await ensureSelectedSource()) return
+  if (!draft.value || busy.value || sourceBuilder.value?.saving) return
+  if (needsSourceSave.value && !await sourceBuilder.value?.save()) return
   await requestWork(t('saving'), async () => {
     if (dirty.value) await saveDraft()
     announce(t('draftSaved'))
@@ -1474,7 +1476,7 @@ onBeforeUnmount(() => clearInterval(scheduleTimer))
           <button type="button" class="workflow-button" :disabled="!!busy" @click="showHistory">{{ $t('runHistory') }}</button>
         </div>
       </div>
-      <section v-if="stage !== 'runs'" ref="workspace" class="workflow-workspace" :class="{ 'workflow-workspace-picker': pickerOpen }">
+      <section v-if="stage !== 'runs'" ref="workspace" class="workflow-workspace">
         <div class="min-w-0">
           <WorkflowCanvas :steps="draft.steps" :selected="selectedId" :results="results" :label="label" :icon="stepIcon" :pins="draft.pins"
             :invalid-bindings="invalidBindings" :disabled="!!busy" :trigger-ready="triggerReady" :allow-add="triggerReady && !busy && draft.steps.length < 50"
@@ -1517,7 +1519,9 @@ onBeforeUnmount(() => clearInterval(scheduleTimer))
             <p v-else class="p-5 text-sm text-slate-400">{{ $t('noTestResults') }}</p>
           </details>
         </div>
+      </section>
 
+      <Teleport to="body">
         <aside v-if="pickerOpen" class="workflow-picker" data-select-overlay aria-labelledby="workflow-picker-title"
           @keydown.esc.stop="dismissWorkflowDialog">
           <header class="picker-header">
@@ -1668,7 +1672,7 @@ onBeforeUnmount(() => clearInterval(scheduleTimer))
             <p v-if="!pickerSections.length" class="text-sm text-slate-400">{{ $t('noMatchingSteps') }}</p>
           </div>
         </aside>
-      </section>
+      </Teleport>
     </template>
 
       <AppModal v-if="webhookDetailsOpen && current" aria-labelledby="webhook-dialog-title"
@@ -1938,7 +1942,9 @@ onBeforeUnmount(() => clearInterval(scheduleTimer))
                 <AppSelect v-else-if="nextSteps.length > 1" model-value="" :label="$t('goToNextStep')" :placeholder="$t('goToNextStep')"
                   :options="nextStepOptions" :disabled="!!busy || instanceSettingsPending || !!selectedSource" class="mt-0! w-52! max-w-full" @update:model-value="openStep" />
                 <button type="button" class="device-action device-action-on disabled:opacity-40"
-                  :disabled="!!busy || sourceBuilder?.saving || !dirty || !draft.name.trim()" @click="save()">{{ $t('saveDraft') }}</button>
+                  :disabled="!!busy || sourceBuilder?.saving || !draft.name.trim()
+                    || !(dirty || needsSourceSave) || (needsSourceSave && !sourceBuilder?.canSave)"
+                  @click="save()">{{ $t(usesPluginForm ? 'saveChanges' : 'saveDraft') }}</button>
               </div>
             </div>
           </template>
@@ -2018,23 +2024,27 @@ onBeforeUnmount(() => clearInterval(scheduleTimer))
   background: var(--color-dialog);
 }
 .workflow-picker {
+  position: fixed;
+  inset: 0 0 0 auto;
+  z-index: 50;
   display: flex;
   flex-direction: column;
-  min-width: 0;
-  max-height: 34rem;
-  order: -1;
-  border-bottom: 1px solid var(--color-slate-700);
+  width: min(100%, clamp(17rem, 27vw, 22rem));
+  border-left: 1px solid var(--color-slate-700);
+  background: var(--color-dialog);
+  box-shadow: var(--shadow-2xl);
 }
 .picker-header {
   display: flex;
+  flex: none;
   align-items: flex-start;
   justify-content: space-between;
   gap: .5rem;
   padding: .9rem 1rem;
   border-bottom: 1px solid var(--color-slate-700);
 }
-.picker-content { min-height: 0; overflow: auto; overscroll-behavior: contain; padding: 1rem; }
-.picker-footer { padding: .75rem 1rem; flex-wrap: wrap; }
+.picker-content { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; padding: 1rem; }
+.picker-footer { flex: none; padding: .75rem 1rem; flex-wrap: wrap; }
 .picker-group-label, .step-pane-title {
   color: var(--color-slate-300);
   font-size: .75rem;
@@ -2070,17 +2080,6 @@ onBeforeUnmount(() => clearInterval(scheduleTimer))
 .workflow-log-list { max-height: 14rem; overflow: auto; }
 .workflow-log-data { min-width: 0; max-height: 22rem; overflow: auto; padding: .85rem; }
 @media (min-width: 48rem) {
-  .workflow-workspace-picker {
-    grid-template-columns: minmax(0, 1fr) clamp(17rem, 27vw, 22rem);
-    grid-template-rows: minmax(0, 1fr);
-  }
-  .workflow-picker {
-    order: 0;
-    max-height: none;
-    contain: size;
-    border-bottom: 0;
-    border-left: 1px solid var(--color-slate-700);
-  }
   .workflow-log-body { display: grid; grid-template-columns: minmax(10rem, 1fr) minmax(0, 2fr); }
   .workflow-log-list { max-height: 22rem; border-right: 1px solid var(--color-slate-700); }
 }

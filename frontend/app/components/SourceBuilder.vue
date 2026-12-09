@@ -56,8 +56,10 @@ const fieldByName = computed(() => Object.fromEntries((props.actionFields ?? [])
 const actionPrompt = computed(() => isAi.value ? fieldByName.value.prompt : undefined)
 const otherActionFields = computed(() => (props.actionFields ?? []).filter(field => !(isAi.value && field.name === 'prompt')))
 function actionBinding(field: any) {
+  const scriptInput = props.kind === 'script_source' && field.name === 'input'
   return {
-    field,
+    field: scriptInput ? { ...field, label: t('scriptInput'), help: t('scriptInputHelp') } : field,
+    preferObject: scriptInput,
     modelValue: props.actionInputs?.[field.name],
     choices: field.literalOnly ? [] : props.bindingChoices ?? [],
     picked: field.literalOnly ? null : props.picked,
@@ -471,7 +473,7 @@ async function save() {
   }
 }
 
-defineExpose({ save, saving: busy })
+defineExpose({ save, canSave, saving: busy })
 
 async function confirmDiscard() {
   return !busy.value && (!dirty.value || await ask({ title: t('discardSourceChanges'), description: t('changesSinceTheLastSaveWillBe'), action: t('discardChanges') }))
@@ -749,7 +751,7 @@ function portType(name: string, value: any): string {
                 <div class="flex gap-2"><dt class="w-24 shrink-0 text-slate-500">{{ $t('transform') }}</dt><dd class="text-slate-200">{{ options.js_transform?.trim() ? $t('yes') : $t('none') }}</dd></div>
               </dl>
               <p class="mt-3 text-[11px] leading-relaxed text-slate-500">
-                {{ $t('sourceReviewHint', [device ? $t('saveChanges') : $t('createSource'), $t('back')]) }}
+                {{ $t('sourceReviewHint', [embedded || device ? $t('saveChanges') : $t('createSource'), $t('back')]) }}
               </p>
             </section>
           </div>
@@ -851,7 +853,7 @@ function portType(name: string, value: any): string {
         </template>
       </div>
 
-      <footer class="flex shrink-0 flex-wrap items-center justify-between gap-3 border-t border-white/[.08]"
+      <footer v-if="!embedded || isHttp" class="flex shrink-0 flex-wrap items-center justify-between gap-3 border-t border-white/[.08]"
         :class="embedded ? 'pt-3' : 'p-3 sm:p-5'">
         <p class="text-[11px] text-slate-500">
           <span v-if="advanceHint" class="text-amber-200/80">{{ advanceHint }}</span>
@@ -867,8 +869,9 @@ function portType(name: string, value: any): string {
           <!-- One primary action that walks the flow. It only writes on the last
                step, so a half-configured source can never be saved by accident. -->
           <button
+            v-if="!embedded || !isLastStep"
             class="rounded-xl bg-emerald-300 px-4 py-2.5 text-xs font-semibold text-slate-950 disabled:opacity-40"
-            :disabled="busy || previewLoading || !canAdvance || (embedded && device && isLastStep && !dirty)"
+            :disabled="busy || previewLoading || !canAdvance"
             @click="nextStep"
           >{{ busy ? $t('saving2') : previewLoading ? $t('requesting') : !isLastStep ? nextLabel
             : device ? $t('saveChanges') : $t('createSource') }}</button>

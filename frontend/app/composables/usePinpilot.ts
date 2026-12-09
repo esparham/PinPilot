@@ -401,13 +401,13 @@ function sourceStatusText(t: Translate, device: Device, board: Board | null): st
 }
 
 export function statusText(t: Translate, device: Device, board: Board | null = null): string {
-  if (isSource(device)) return sourceStatusText(t, device, board)
   if (device.kind === 'file_logger') {
     if (device.available === false) return t('unavailableOnThisHost')
     if (device.error || device.sensor_error) return t('logError')
     const count = device.ports?.line_count ?? device.value?.line_count
     return typeof count === 'number' ? t('linesLogged', count) : t('waitingForLogStatus')
   }
+  if (isSource(device)) return sourceStatusText(t, device, board)
   if (device.kind === 'dht22' && device.value && typeof device.value === 'object') return t('valueCValueRh', [device.value.temperature_c ?? '—', device.value.humidity_percent ?? '—'])
   if (device.kind === 'distance') return `${device.value ?? '—'} ${device.unit || 'm'}`
   if (device.kind === 'led') return t('brightnessValue', [Math.round(Number(device.value || 0) * 100)])

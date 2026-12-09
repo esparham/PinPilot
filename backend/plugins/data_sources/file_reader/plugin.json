@@ -11,6 +11,7 @@
       "category": "source",
       "preview": true,
       "name": "File reader",
+      "description": "Read a local file as JSON or plain text and use its contents in a workflow.",
       "options": [
         {
           "name": "path",
