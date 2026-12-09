@@ -7,6 +7,11 @@
   "devices": [
     {
       "kind": "spi_custom",
+      "controls": [
+        {
+          "action": "transfer_register"
+        }
+      ],
       "icon": "⇄",
       "name": "Custom SPI device",
       "category": "hardware",
@@ -79,7 +84,8 @@
               "default": null,
               "min": 0,
               "max": 255,
-              "nullable": true
+              "nullable": true,
+              "help": "Leave blank to send only the register byte."
             }
           ],
           "result": [

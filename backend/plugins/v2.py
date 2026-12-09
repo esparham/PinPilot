@@ -218,6 +218,57 @@ def _status_spec(status, outputs, location):
     return status
 
 
+def _control_specs(controls, actions, outputs, location):
+    if not isinstance(controls, list):
+        raise ValueError(f"{location}: expected a list of controls")
+    for control in controls:
+        if not isinstance(control, dict):
+            raise ValueError(f"{location}: expected a control object")
+        kind = control.get("type", "action")
+        if kind not in ("action", "toggle", "hold", "range", "color"):
+            raise ValueError(f"{location}: unknown control type")
+        action = next((item for item in actions if item["name"] == control.get("action")), None)
+        if action is None:
+            raise ValueError(f"{location}: control must reference a declared action")
+        if kind in ("toggle", "range", "color"):
+            output = next((item for item in outputs if item["name"] == control.get("output")), None)
+            if output is None or output["type"] == "secret" or output.get("hidden") or output.get("workflow_only"):
+                raise ValueError(f"{location}: control must reference a visible output")
+        if kind == "action":
+            continue
+        parameter = control.get("parameter")
+        if kind == "toggle" and parameter is None:
+            off = next((item for item in actions if item["name"] == control.get("off_action")), None)
+            if off is None:
+                raise ValueError(f"{location}: toggle needs a boolean parameter or an off action")
+            action_inputs(off, {})
+        else:
+            expected = {"toggle": ("boolean",), "hold": ("boolean",),
+                        "range": ("number", "integer"), "color": ("text", "string")}[kind]
+            field = next((item for item in action.get("parameters", []) if item["name"] == parameter), None)
+            if field is None or field["type"] not in expected:
+                raise ValueError(f"{location}: control parameter must have type {' or '.join(expected)}")
+        if any(field.get("required", "default" not in field) for field in action.get("parameters", [])
+               if field["name"] != parameter):
+            raise ValueError(f"{location}: quick control cannot supply extra required parameters")
+    return tuple(controls)
+
+
+def _pin_ui(spec, count, location):
+    if not isinstance(spec, dict):
+        raise ValueError(f"{location}: expected an object")
+    labels = spec.get("labels", [])
+    if not isinstance(labels, list) or len(labels) > count or any(not isinstance(label, str) for label in labels):
+        raise ValueError(f"{location}: expected a label list in pin order")
+    if "hint" in spec and not isinstance(spec["hint"], str):
+        raise ValueError(f"{location}: hint must be text")
+    warnings = spec.get("warnings", {})
+    if not isinstance(warnings, dict) or any(not pin.isdecimal() or not isinstance(label, str)
+                                            for pin, label in warnings.items()):
+        raise ValueError(f"{location}: warnings must map BCM pin numbers to text")
+    return spec
+
+
 def _path(root, name):
     path = PurePosixPath(name)
     if path.is_absolute() or ".." in path.parts or "\\" in name or not path.parts:
@@ -293,6 +344,7 @@ class Package:
         if any(field.get("history_mode", "sampled") not in ("sampled", "published") for field in outputs):
             raise ValueError("Invalid output history mode")
         actions = _named(resolved.get("actions", []), f"{kind}.actions", ("parameters", "result"))
+        controls = _control_specs(spec.get("controls", []), actions, outputs, f"{kind}.controls")
         events = list(_named(resolved.get("events", []), f"{kind}.events", ("payload",)))
         declared_events = {event["name"] for event in events}
 
@@ -334,6 +386,7 @@ class Package:
             dynamic_outputs=bool(spec.get("dynamic_outputs")),
             setup_editor=spec.get("setup_editor", ""),
             status=status,
+            controls=controls, pin_ui=_pin_ui(spec.get("pin_ui", {}), len(pins), f"{kind}.pin_ui"),
             protocol=2, preview=spec.get("preview", False), panels={name: f"/api/plugin-assets/{self.id}/{asset}" for name, asset in spec.get("panels", {}).items()},
         )
 

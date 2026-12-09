@@ -7,6 +7,11 @@
   "devices": [
     {
       "kind": "dht22",
+      "controls": [
+        {
+          "action": "read"
+        }
+      ],
       "status": {
         "outputs": [
           { "output": "temperature_c", "format": "text" },

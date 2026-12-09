@@ -37,6 +37,16 @@ type DeviceStatus = (StatusOutput | { outputs: Array<string | StatusOutput> }) &
   waiting?: string
   error?: string
 }
+export interface DeviceControl {
+  type?: 'action' | 'toggle' | 'hold' | 'range' | 'color'
+  action: string
+  parameter?: string
+  output?: string
+  off_action?: string
+  label?: string
+  off_label?: string
+  mock_only?: boolean
+}
 export interface DeviceDefinition {
   kind: string; name: string; direction: string; interface: string; pins: number
   virtual?: boolean; description: string; icon?: string
@@ -45,6 +55,8 @@ export interface DeviceDefinition {
   actions?: Array<{ name: string; label: string; parameters?: any[]; result?: PortDefinition[]; publish_result?: boolean; dynamic_result?: boolean; hidden?: boolean; sample_interval_ms?: number }>
   outputs?: PortDefinition[]
   status?: DeviceStatus
+  controls?: DeviceControl[]
+  pin_ui?: { labels?: string[]; hint?: string; warnings?: Record<string, string> }
   options_schema?: any[]
   pin_roles?: string[]; pin_constraints?: Record<string, any>
 }
@@ -240,7 +252,6 @@ export function usePinpilot() {
       await store.load()
     },
     async deleteDevice(id: string) { await $fetch(`/api/devices/${id}`, { method: 'DELETE', credentials: 'include' }); await store.load() },
-    async setOutput(device: Device, value: any) { await $fetch(`/api/devices/${device.id}/output`, { method: 'POST', body: { value }, credentials: 'include' }) },
     async executeAction(device: Device, action: string, parameters: Record<string, any> = {}) {
       const previous = store.devices.find(item => item.id === device.id)
       const response = await $fetch<Device & { action_result?: unknown; execution_output?: { result: unknown; state: Record<string, unknown> } }>(`/api/devices/${device.id}/actions`, { method: 'POST', body: { action, parameters }, credentials: 'include' })
@@ -253,8 +264,6 @@ export function usePinpilot() {
       }
       return response
     },
-    async simulate(device: Device, value: boolean) { await $fetch(`/api/devices/${device.id}/simulate`, { method: 'POST', body: { value }, credentials: 'include' }) },
-    async transact(device: Device, payload: object) { return await $fetch(`/api/devices/${device.id}/transaction`, { method: 'POST', body: payload, credentials: 'include' }) },
 
     async previewHttpSource(options: Record<string, any>, instanceId?: string) {
       return await $fetch<PreviewResult>('/api/sources/http/preview', {
@@ -414,10 +423,18 @@ function sourceStatusText(t: Translate, device: Device, board: Board | null): st
 
 const statusTranslation = { missingWarn: false, fallbackWarn: false }
 
+export function outputStateLabel(t: Translate, status: DeviceStatus | undefined, name: string, value: unknown) {
+  if (!status || typeof value !== 'boolean') return
+  const entries = 'outputs' in status ? status.outputs : [status]
+  const output = entries.find((entry): entry is StatusOutput => typeof entry !== 'string' && entry.output === name)
+  const label = output?.labels?.[value ? 'true' : 'false']
+  return label ? t(label, [], statusTranslation) : undefined
+}
+
 function formatStatusReading(t: Translate, value: unknown, output: StatusOutput, unit: string | undefined, hasMessage: boolean): string {
   if (value === undefined || value === null) return '—'
-  const label = typeof value === 'boolean' ? output.labels?.[value ? 'true' : 'false'] : undefined
-  if (label) return t(label, [], statusTranslation)
+  const label = outputStateLabel(t, output, output.output, value)
+  if (label) return label
   if (output.format === 'percent' && typeof value === 'number') {
     const percent = Math.round(value * 100)
     return hasMessage ? String(percent) : `${percent}%`
@@ -458,12 +475,12 @@ export function statusText(t: Translate, device: Device, board: Board | null = n
     : undefined)
   if (status) return configuredStatusText(t, device, board, status)
   if (isSource(device)) return sourceStatusText(t, device, board)
-  if (device.kind === 'traffic_lights') return [t('red'), t('amber'), t('green')].filter((_, i) => device.value?.[i]).join(' + ') || t('allOff')
   if (device.value !== undefined) return typeof device.value === 'string' ? device.value : JSON.stringify(device.value)
   return device.error || t('ready')
 }
 
 export function rgbHex(reading: unknown): string {
+  if (typeof reading === 'string' && /^#[\da-f]{6}$/i.test(reading)) return reading
   const value = Array.isArray(reading) ? reading : []
   const channels = [0, 1, 2].map(index => {
     const channel = Number(value[index])
@@ -473,5 +490,7 @@ export function rgbHex(reading: unknown): string {
   return `#${channels.join('')}`.toUpperCase()
 }
 
-export const TOGGLEABLE = ['led', 'relay', 'buzzer', 'led_board', 'led_bar_graph', 'led_char_display', 'traffic_lights', 'motor', 'robot']
-export const SENSORS = ['button', 'pir', 'light_sensor', 'mcp3008', 'rotary_encoder', 'dht22', 'distance']
+export function controlActive(device: Device, control: DeviceControl): boolean {
+  const value = control.output ? device.ports?.[control.output] : undefined
+  return Array.isArray(value) ? value.some(Boolean) : Boolean(value)
+}

@@ -7,6 +7,20 @@
   "devices": [
     {
       "kind": "motor",
+      "controls": [
+        {
+          "action": "forward"
+        },
+        {
+          "action": "backward"
+        },
+        {
+          "action": "reverse"
+        },
+        {
+          "action": "stop"
+        }
+      ],
       "icon": "⛭",
       "name": "DC motor driver",
       "category": "hardware",

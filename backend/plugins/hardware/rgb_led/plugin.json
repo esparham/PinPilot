@@ -7,6 +7,37 @@
   "devices": [
     {
       "kind": "rgb_led",
+      "controls": [
+        {
+          "type": "toggle",
+          "action": "on",
+          "off_action": "off",
+          "output": "value",
+          "label": "on",
+          "off_label": "off"
+        },
+        {
+          "type": "color",
+          "action": "set_color",
+          "parameter": "color",
+          "output": "value",
+          "label": "setRgbColor"
+        },
+        {
+          "action": "hue_up"
+        },
+        {
+          "action": "hue_down"
+        }
+      ],
+      "pin_ui": {
+        "labels": [
+          "red",
+          "green",
+          "blue"
+        ],
+        "hint": "selectRgbPinsInOrder"
+      },
       "status": {
         "output": "value",
         "format": "rgb",

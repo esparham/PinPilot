@@ -7,6 +7,16 @@
   "devices": [
     {
       "kind": "buzzer",
+      "controls": [
+        {
+          "type": "toggle",
+          "action": "on",
+          "off_action": "off",
+          "output": "value",
+          "label": "on",
+          "off_label": "off"
+        }
+      ],
       "status": {
         "output": "value",
         "labels": {

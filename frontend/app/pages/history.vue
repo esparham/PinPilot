@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { useI18n } from '#imports'
-import { excludeUnusedWorkflowDevices, exportedDevicePorts, usePinpilot } from '~/composables/usePinpilot'
+import { definitionFor, excludeUnusedWorkflowDevices, exportedDevicePorts, outputStateLabel, usePinpilot } from '~/composables/usePinpilot'
 
 type Sample = { id: number; at: number; value: unknown; unit: string | null; interval_seconds: number | null; published: 0 | 1 }
 type RecordingSettings = { enabled: boolean; interval_seconds: number; mode: 'sampled' | 'published' }
@@ -80,9 +80,9 @@ const timestamp = computed(() => new Intl.DateTimeFormat(locale.value, {
 }))
 const date = (at: number) => timestamp.value.format(at * 1000)
 const value = (reading: unknown) => {
-  if (selected.value?.kind === 'pir' && selectedPort.value === 'value' && typeof reading === 'boolean') {
-    return t(reading ? 'motionDetected' : 'noMotion')
-  }
+  const status = definitionFor(store.board, selected.value)?.status
+  const label = outputStateLabel(t, status, selectedPort.value, reading)
+  if (label) return label
   if (typeof reading === 'number') return reading.toLocaleString(locale.value, { maximumSignificantDigits: 10 })
   return typeof reading === 'string' ? reading : JSON.stringify(reading)
 }

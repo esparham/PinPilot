@@ -7,6 +7,11 @@
   "devices": [
     {
       "kind": "distance",
+      "controls": [
+        {
+          "action": "read"
+        }
+      ],
       "status": {
         "output": "distance_m"
       },

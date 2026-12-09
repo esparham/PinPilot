@@ -7,6 +7,29 @@
   "devices": [
     {
       "kind": "led",
+      "controls": [
+        {
+          "type": "toggle",
+          "action": "on",
+          "off_action": "off",
+          "output": "value",
+          "label": "on",
+          "off_label": "off"
+        },
+        {
+          "type": "range",
+          "action": "set_brightness",
+          "parameter": "brightness",
+          "output": "value",
+          "label": "valueBrightness"
+        }
+      ],
+      "pin_ui": {
+        "warnings": {
+          "2": "ledFixedPullUp",
+          "3": "ledFixedPullUp"
+        }
+      },
       "status": {
         "output": "value",
         "format": "percent",
@@ -82,7 +105,8 @@
               "type": "number",
               "default": 0.5,
               "min": 0,
-              "max": 1
+              "max": 1,
+              "step": 0.05
             }
           ]
         },

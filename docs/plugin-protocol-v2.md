@@ -37,10 +37,12 @@ PinPilot installs third-party plugins as v2 ZIP packages. Devices using retired 
 | `direction` | For a hardware device, one of `input`, `output`, `sensor`, `bus`, `source`, or `bidirectional`. Defaults to `bidirectional`. A source category always uses `source`. |
 | `interface` | Optional string such as `gpio`, `pwm_gpio`, `i2c`, `spi`, or `virtual`. Defaults to `gpio` for devices with pin roles and `virtual` otherwise. Custom labels are also accepted. |
 | `pin_roles` | Ordered roles for GPIO selected by the user |
+| `pin_ui` | Optional pin-picker labels, hint, and warnings |
 | `resources` | Extra, configuration-dependent resource claims |
 | `options`, `outputs` | Arrays of field declarations |
 | `status` | Optional status display driven by one or more published outputs |
 | `actions` | Named commands with `label`, optional `parameters`, optional `result`, and optional `sample_interval_ms` on a measurement action |
+| `controls` | Optional Hardware card controls bound to declared actions and outputs |
 | `events` | Named occurrences with `label` and optional `payload` |
 | `preview`, `panels` | Enable the generated preview button and optionally set `setup` and `live` HTML paths relative to `web/` |
 
@@ -68,6 +70,20 @@ Use `status.outputs` in place of `status.output` to display several readings tog
 PinPilot joins the readings with ` · ` by default. A `message` can lay them out using placeholders such as `{0}` and `{1}` in display order. A missing reading shows a dash when another reading is available. If every selected reading is missing, PinPilot shows the waiting label, which you can override with `waiting`.
 
 Optional formats include `percent` for a 0–1 reading, `rgb` for three 0–1 color channels, and `text` for a plain string without the declared unit. A single-output status also supports `count` for pluralizing a message. A percent message receives the rounded number and supplies its own percent sign. PinPilot displays device errors and unavailability before readings. Use `error` to supply a short error label for a device that reports an error while available. Status labels and messages can reference a PinPilot translation key.
+
+Set `pin_ui.labels` in the same order as `pin_roles` to name signals in the pin picker. Use `pin_ui.hint` for wiring instructions and `pin_ui.warnings` to map selected BCM numbers to warnings, such as `{"2": "This signal requires an external pull-down."}`.
+
+Declare `controls` in the order they should appear on the device card. Every entry names a declared `action`.
+
+| `type` | Behavior |
+| --- | --- |
+| `action` (default) | Runs an action with a button and generates a form when it takes parameters. |
+| `toggle` | Reads `output` and sends the opposite state to a boolean `parameter`. For separate commands, use `action` to turn on and `off_action` to turn off. An array output is active when any entry is truthy. |
+| `hold` | Sends true to a boolean `parameter` on press and false on release. |
+| `range` | Sets a numeric `parameter` using its declared `min`, `max`, and `step`, and reads the current value from `output`. |
+| `color` | Sends a hex color to a text `parameter`. Its `output` can publish a hex string or three 0–1 color channels. |
+
+Use `mock_only: true` to show a control in mock mode. The action still enforces its own runtime restrictions. Labels default to the action label. Set `label` to override it and `off_label` to label the action shown when a toggle is active. Pin hints, pin labels, warnings, and control labels can use literal text or PinPilot translation keys.
 
 ## Python hooks
 

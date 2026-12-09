@@ -163,6 +163,8 @@ class DeviceDefinition:
     setup_editor: str = ""
     panels: dict[str, str] = field(default_factory=dict)
     status: dict[str, Any] | None = None
+    controls: tuple[dict[str, Any], ...] = ()
+    pin_ui: dict[str, Any] = field(default_factory=dict)
 
     def __post_init__(self) -> None:
         # Treat a bare string as one pin role, rather than a tuple of characters.
@@ -186,7 +188,9 @@ class DeviceDefinition:
                 "outputs": list(self.outputs),
                 "icon": self.icon, "virtual": self.pins == 0,
                 "protocol": self.protocol, "bundled": self.bundled, "preview": self.preview, "panels": self.panels, "setup_editor": self.setup_editor,
-                **({"status": self.status} if self.status is not None else {})}
+                **({"status": self.status} if self.status is not None else {}),
+                **({"controls": list(self.controls)} if self.controls else {}),
+                **({"pin_ui": self.pin_ui} if self.pin_ui else {})}
 
 
 @dataclass(frozen=True)

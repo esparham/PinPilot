@@ -7,6 +7,15 @@
   "devices": [
     {
       "kind": "button",
+      "controls": [
+        {
+          "type": "hold",
+          "action": "_simulate",
+          "parameter": "pressed",
+          "label": "test",
+          "mock_only": true
+        }
+      ],
       "status": {
         "output": "value",
         "labels": {

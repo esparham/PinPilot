@@ -7,6 +7,14 @@
   "devices": [
     {
       "kind": "i2c_custom",
+      "controls": [
+        {
+          "action": "read_register"
+        },
+        {
+          "action": "write_register"
+        }
+      ],
       "icon": "⇄",
       "name": "Custom I²C device",
       "category": "hardware",

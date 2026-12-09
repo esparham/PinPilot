@@ -7,6 +7,11 @@
   "devices": [
     {
       "kind": "light_sensor",
+      "controls": [
+        {
+          "action": "read"
+        }
+      ],
       "status": {
         "outputs": [
           { "output": "light", "labels": { "true": "light", "false": "dark" } },

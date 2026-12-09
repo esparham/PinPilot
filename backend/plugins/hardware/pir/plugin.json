@@ -7,6 +7,17 @@
   "devices": [
     {
       "kind": "pir",
+      "controls": [
+        {
+          "type": "toggle",
+          "action": "_simulate",
+          "parameter": "pressed",
+          "output": "value",
+          "mock_only": true,
+          "label": "simulateMotion",
+          "off_label": "clearSimulatedMotion"
+        }
+      ],
       "status": {
         "output": "value",
         "labels": {
