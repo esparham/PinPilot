@@ -7,6 +7,7 @@
   "devices": [
     {
       "kind": "mcp3008",
+      "icon": "∿",
       "name": "Analog input (MCP3008)",
       "category": "hardware",
       "description": "SPI ADC; fixed SPI0 route and channel 0–7.",

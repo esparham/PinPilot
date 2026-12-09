@@ -7,6 +7,7 @@
   "devices": [
     {
       "kind": "button_v2",
+      "icon": "↯",
       "category": "hardware",
       "direction": "input",
       "name": "Button (v2)",
@@ -56,6 +57,7 @@
     },
     {
       "kind": "led_v2",
+      "icon": "↯",
       "category": "hardware",
       "direction": "output",
       "name": "LED (v2)",

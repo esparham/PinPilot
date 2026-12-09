@@ -7,6 +7,7 @@
   "devices": [
     {
       "kind": "dht22",
+      "icon": "℃",
       "name": "DHT22 temperature/humidity",
       "category": "hardware",
       "description": "Single-wire timing based digital sensor.",

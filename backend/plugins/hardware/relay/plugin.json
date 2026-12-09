@@ -7,6 +7,7 @@
   "devices": [
     {
       "kind": "relay",
+      "icon": "⎋",
       "name": "Relay module",
       "category": "hardware",
       "description": "Relay module logic input; never drive a coil directly.",

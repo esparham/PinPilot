@@ -7,6 +7,7 @@
   "devices": [
     {
       "kind": "led_bar_graph",
+      "icon": "▥",
       "name": "LED bar graph (5 LEDs)",
       "category": "hardware",
       "description": "Five-segment LED bar graph.",

@@ -1,4 +1,17 @@
 export type StepKind = 'trigger' | 'action' | 'fields' | 'if' | 'show' | 'switch' | 'transform' | 'foreach' | 'gap'
+
+const stepIcons: Record<StepKind, string> = {
+  trigger: '↯', action: '↗', fields: '≡', if: '⑂', show: '▤', switch: '⑃', transform: '{ }', foreach: '↻', gap: '+',
+}
+const capabilityIcons = new Map([
+  ['manual', '▶'], ['__schedule', '◷'], ['__threshold', '≥'], ['__mqtt_message', '⇄'], ['__mqtt_publish', '⇄'],
+  ['__webhook_received', '↙'], ['__webhook_send', '↗'], ['__record_reading', '▥'],
+])
+
+export function workflowIcon(kind: StepKind, capability?: string | null, pluginIcon?: string) {
+  return pluginIcon || capabilityIcons.get(capability ?? '') || stepIcons[kind]
+}
+
 export type Route = 'next' | 'true' | 'false' | 'each' | 'default' | `case_${number}`
 export type ConditionMode = 'comparison' | 'javascript' | 'all' | 'any'
 export interface SwitchCase { id: `case_${number}`; name: string }

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { usePinpilot, usesDataSourcesPage, standaloneSources, exportedDevicePorts, publishedSourcePorts, statusText, type Device, type DeviceDefinition } from '~/composables/usePinpilot'
+import { usePinpilot, usesDataSourcesPage, standaloneSources, exportedDevicePorts, publishedSourcePorts, statusText, type DeviceDefinition } from '~/composables/usePinpilot'
 
 const { t } = useI18n()
 
@@ -19,7 +19,6 @@ const sourceDefinitions = computed(() =>
 )
 const { search: pluginSearch, matches: matchingSources } = usePluginSearch(sourceDefinitions)
 const sources = computed(() => standaloneSources(store.devices, store.board))
-const hardware = computed(() => store.devices.filter(device => !usesDataSourcesPage(device, store.board)))
 
 function openNew(definition: DeviceDefinition) {
   pickerOpen.value = false
@@ -55,25 +54,13 @@ async function removeSource(device: any) {
   }
 }
 
-/** Ports a source is actually publishing right now. */
-function livePorts(device: Device) {
-  return publishedSourcePorts(device).map(([name, value]) => ({ name, value }))
-}
-
-function portPreview(value: any): string {
-  if (value === null || value === undefined) return '—'
-  if (Array.isArray(value)) return `[${value.slice(0, 4).map(item => JSON.stringify(item)).join(', ')}${value.length > 4 ? ', …' : ''}]`
-  if (typeof value === 'object') return JSON.stringify(value).slice(0, 80)
-  return String(value)
-}
-
 /**
  * Glyph for a source. The plugin declares its own icon; anything that does not
  * gets a neutral mark, so a third-party plugin never renders as a broken icon
  * and adding a built-in never needs a frontend edit.
  */
 function sourceIcon(kind: string): string {
-  const definition = sourceDefinitions.value.find((item: any) => item.kind === kind)
+  const definition = sourceDefinitions.value.find(item => item.kind === kind)
   return definition?.icon || '⌁'
 }
 
@@ -129,7 +116,7 @@ function workflowsUsing(deviceId: string) {
       </div>
 
       <div v-if="sources.length" class="space-y-3">
-        <article v-for="device in sources" :key="device.id" class="rounded-2xl border border-white/[.08] bg-white/[.025] p-4">
+        <article v-for="device in sources" :key="device.id" class="group relative rounded-2xl border border-white/[.08] bg-white/[.025] p-4 transition hover:border-emerald-300/25 hover:bg-emerald-300/[.025] focus-within:border-emerald-300/25">
           <div class="flex flex-wrap items-start justify-between gap-3">
             <div class="flex min-w-0 items-start gap-3">
               <div class="device-icon" :class="device.error ? 'border-rose-400/30 text-rose-300' : 'device-icon-on'">
@@ -137,7 +124,10 @@ function workflowsUsing(deviceId: string) {
               </div>
               <div class="min-w-0">
                 <div class="flex flex-wrap items-center gap-2">
-                  <p class="truncate font-semibold">{{ device.name }}</p>
+                  <NuxtLink :to="{ path: '/sources/detail', query: { id: device.id } }"
+                    class="wrap-anywhere font-semibold after:absolute after:inset-0 after:rounded-2xl group-hover:text-emerald-200 focus-visible:text-emerald-200">
+                    {{ device.name }} <span aria-hidden="true" class="ml-1 text-emerald-300">→</span>
+                  </NuxtLink>
                   <span class="rounded bg-violet-200/[.08] px-1.5 py-0.5 text-[9px] uppercase tracking-wider text-violet-100">
                     {{ sourceTag(device.kind) }}
                   </span>
@@ -150,9 +140,12 @@ function workflowsUsing(deviceId: string) {
                 <p v-if="!device.error" class="mt-1 break-words text-xs text-slate-400">
                   {{ sourceTag(device.kind) === 'HTTP' && device.status_code ? `HTTP ${device.status_code}` : statusText($t, device, store.board) }}
                 </p>
+                <p v-if="publishedSourcePorts(device).length" class="mt-1 text-xs text-slate-400">
+                  {{ $t('publishedOutputCount', publishedSourcePorts(device).length) }}
+                </p>
               </div>
             </div>
-            <div class="flex flex-wrap items-center gap-2">
+            <div class="flex flex-wrap items-center gap-2 [&_.device-action]:relative">
               <span v-if="workflowsUsing(device.id)" class="rounded-lg bg-emerald-300/[.08] px-2 py-1 text-[10px] text-emerald-200">
                 {{ $t('automationCount', workflowsUsing(device.id)) }}
               </span>
@@ -163,22 +156,6 @@ function workflowsUsing(deviceId: string) {
               <button class="device-action hover:text-rose-300" @click="removeSource(device)">{{ $t('remove') }}</button>
             </div>
           </div>
-
-          <PluginControls v-if="device.definition && (device.definition.actions?.length || device.definition.panels?.live || device.sensor_error)"
-            :device="device" />
-
-          <details v-if="livePorts(device).length" class="mt-3 rounded-lg border border-white/[.08] p-3">
-            <summary class="cursor-pointer text-xs font-medium text-slate-300 hover:text-emerald-200">
-              {{ $t('publishedOutputCount', livePorts(device).length) }}
-            </summary>
-            <div class="mt-2 grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
-              <div v-for="port in livePorts(device)" :key="port.name" class="min-w-0 rounded-lg bg-inset/20 px-3 py-2">
-                <p class="wrap-anywhere font-mono text-[11px] font-semibold text-emerald-100">{{ port.name }}</p>
-                <ResultValue v-if="device.kind === 'result_viewer'" class="mt-1" :value="port.value" />
-                <p v-else class="mt-0.5 break-all font-mono text-[10px] text-slate-400">{{ portPreview(port.value) }}</p>
-              </div>
-            </div>
-          </details>
 
           <p v-if="device.error" class="mt-3 rounded-lg border border-rose-400/20 bg-rose-400/[.05] px-3 py-2 text-[11px] text-rose-200">
             {{ device.error }}

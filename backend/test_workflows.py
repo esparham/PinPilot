@@ -15,6 +15,61 @@ from backend.workflows import Draft, Workflows
 
 
 class WorkflowControlsTests(unittest.TestCase):
+    def test_removed_workflow_sources_are_deleted_after_their_last_reference(self):
+        detach = AsyncMock()
+        definition = SimpleNamespace(actions=[{"name": "read"}])
+        workflows = Workflows(lambda _: definition, None, None, detach_device=detach)
+        app = FastAPI()
+        app.include_router(workflows.router)
+        app.dependency_overrides[require_user] = lambda: None
+        trigger = {"id": "start", "kind": "trigger", "capability": "manual"}
+        fallback = {"id": "finish", "kind": "fields", "after": "start", "inputs": {"ok": True}}
+
+        def action(device_id):
+            return {"id": device_id, "kind": "action", "after": "start", "device_id": device_id, "capability": "read"}
+
+        def device_ids():
+            with connect() as db:
+                return {row["id"] for row in db.execute("SELECT id FROM devices")}
+
+        with tempfile.TemporaryDirectory() as directory, patch.dict(
+            "os.environ", {"PINPILOT_DB_PATH": str(Path(directory) / "test.db")},
+        ), TestClient(app) as client:
+            initialize_database()
+            with connect() as db:
+                db.executemany("INSERT INTO devices(id,name,kind,config_json) VALUES(?,?, 'source',?)", [
+                    ("private", "Private", '{"workflow_only":true}'),
+                    ("tested", "Created while testing", '{"workflow_only":true}'),
+                    ("shared", "Shared", '{"workflow_only":true}'),
+                    ("published", "Published", '{"workflow_only":true}'),
+                    ("standalone", "Standalone", '{}'),
+                ])
+            route = "/api/workflows"
+            original = {"name": "Cleanup", "steps": [trigger, action("published")]}
+            flow = client.post(route, json=original).json()
+            path = f"{route}/{flow['id']}"
+            self.assertEqual(client.post(f"{path}/publish", json={"revision": 1}).status_code, 200)
+            shared = client.post(route, json={"name": "Shared", "steps": [trigger, action("shared")]}).json()
+            edited = {"name": "Cleanup", "steps": [trigger, action("private"), action("shared"), action("standalone")]}
+            self.assertEqual(client.put(path, json={**edited, "revision": 1}).status_code, 200)
+            without_sources = {"name": "Cleanup", "steps": [trigger, fallback]}
+            removal = {**without_sources, "removed_device_ids": ["tested"]}
+            self.assertEqual(client.put(path, json={**removal, "revision": 1}).status_code, 409)
+            self.assertEqual(device_ids(), {"private", "tested", "shared", "published", "standalone"})
+            saved = client.put(path, json={**removal, "revision": 2})
+            self.assertEqual(saved.status_code, 200)
+            self.assertEqual(set(saved.json()["draft"]), {"name", "steps", "pins"})
+            self.assertEqual(device_ids(), {"shared", "published", "standalone"})
+            self.assertCountEqual([call.args[0] for call in detach.await_args_list], ["private", "tested"])
+
+            self.assertEqual(client.delete(f"{route}/{shared['id']}").status_code, 200)
+            for revision in range(3, 13):
+                if revision != 3:
+                    self.assertEqual(client.put(path, json={**without_sources, "revision": revision - 1}).status_code, 200)
+                self.assertEqual(client.post(f"{path}/publish", json={"revision": revision}).status_code, 200)
+                self.assertEqual(device_ids(), {"published", "standalone"} if revision < 12 else {"standalone"})
+            self.assertEqual([call.args[0] for call in detach.await_args_list[-2:]], ["shared", "published"])
+
     def test_workflow_gaps_block_only_tests_that_need_the_gap(self):
         workflows = Workflows(None, None, Mock())
         app = FastAPI()

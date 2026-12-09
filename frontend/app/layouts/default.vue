@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { exportedDevicePorts, historyDevices, standaloneSources, usePinpilot } from '~/composables/usePinpilot'
+import { excludeUnusedWorkflowDevices, exportedDevicePorts, standaloneSources, usePinpilot } from '~/composables/usePinpilot'
 
 const { t } = useI18n()
 const { gpioModeLabel } = useGpioModeLabel()
@@ -12,7 +12,7 @@ const sourceCount = computed(() => standaloneSources(store.devices, store.board)
 const workflowCount = computed(() => store.workflows.length)
 const hardwareCount = computed(() => store.devices.filter((device: any) => (device.pins || []).length > 0).length)
 const recordingCount = computed(() => {
-  const devices = new Map(historyDevices(store.devices, store.workflows).map(device => [device.id, device]))
+  const devices = new Map(excludeUnusedWorkflowDevices(store.devices, store.workflows).map(device => [device.id, device]))
   return store.recordings?.filter(recording =>
     exportedDevicePorts(store.board, devices.get(recording.device_id)).some(port => port.name === recording.port),
   ).length ?? 0

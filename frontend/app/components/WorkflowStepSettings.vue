@@ -12,8 +12,8 @@ const emit = defineEmits<{ rename: [string]; branch: [Route]; action: [string] }
 </script>
 
 <template>
-  <details class="rounded-lg border border-slate-700/60 px-3 py-2.5" :open="step.kind === 'action' && !actions.some(option => option.value === step.capability) || undefined">
-    <summary class="cursor-pointer text-xs text-slate-300">{{ $t('stepSettings') }}</summary>
+  <details class="rounded-lg border border-slate-700/60 px-3 py-2" :open="step.kind === 'action' && !actions.some(option => option.value === step.capability) || undefined">
+    <summary class="cursor-pointer text-sm font-medium text-slate-200">{{ $t('stepSettings') }}</summary>
     <div class="mt-3 space-y-3">
       <label class="field-label">{{ $t('stepName') }}
         <input :value="step.name" maxlength="100" :placeholder="label" class="field-control" @input="emit('rename', ($event.target as HTMLInputElement).value)">

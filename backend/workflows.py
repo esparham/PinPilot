@@ -6,11 +6,12 @@ import asyncio
 import json
 import operator
 import time
+from contextlib import closing
 from typing import Any, Literal
 from urllib.parse import urlsplit
 from uuid import uuid4
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
 
 from backend.auth import require_user
@@ -112,6 +113,7 @@ class Draft(BaseModel):
 
 class SaveDraft(Draft):
     revision: int = Field(ge=1)
+    removed_device_ids: list[str] = Field(default_factory=list)
 
 
 class Publish(BaseModel):
@@ -284,15 +286,19 @@ def _row(ident, db):
     return row
 
 
+def device_ids(snapshot):
+    steps = json.loads(snapshot)["steps"] if snapshot else []
+    return {step["device_id"] for step in steps if step.get("device_id")}
+
+
 def _public(row):
     schedule = trigger_config(row) if row["trigger_event"] == SCHEDULE else None
     next_run = next_occurrence(schedule, time.time()) if schedule and row["enabled"] else None
-    published_steps = json.loads(row["published_json"])["steps"] if row["published_json"] else []
     return {"id": row["id"], "draft": json.loads(row["draft_json"]), "revision": row["revision"], "next_run": next_run,
             "schedule_interval_seconds": interval_seconds(schedule) if schedule and schedule["mode"] == "interval" else None,
             "schedule_timezone": schedule["timezone"] if schedule and schedule["mode"] != "interval" else None,
             "published_revision": row["published_revision"], "enabled": bool(row["enabled"]),
-            "published_device_ids": sorted({step["device_id"] for step in published_steps if step.get("device_id")}),
+            "published_device_ids": sorted(device_ids(row["published_json"])),
             "webhook_trigger": row["trigger_event"] == WEBHOOK_TRIGGER,
             "manual_trigger": is_manual_trigger(row["trigger_device_id"], row["trigger_event"])}
 
@@ -323,12 +329,15 @@ def validate_logic(step, inputs):
 
 
 class Workflows:
-    def __init__(self, definition, invoke, activity):
+    def __init__(self, definition, invoke, activity, detach_device=None, device_lock=None):
         self.definition = definition
         self.invoke = invoke
         self.activity = activity
         self.captures = {}
         self.running = 0
+        self.detach_device = detach_device
+        self.device_lock = device_lock if device_lock is not None else asyncio.Lock()
+        self.pending_cleanup: set[str] = set()
         self.router = APIRouter(prefix="/api/workflows", dependencies=[Depends(require_user)])
         for path, handler, method in (
             ("", self.list, "GET"), ("", self.create, "POST"), ("/test", self.test, "POST"),
@@ -483,17 +492,48 @@ class Workflows:
             db.executemany("INSERT INTO workflows(id,draft_json) VALUES(?,?)", payloads)
             return [_public(_row(ident, db)) for ident, _ in payloads]
 
-    def save(self, workflow_id: str, draft: SaveDraft):
-        payload = self.draft_json(Draft(**draft.model_dump(exclude={"revision"})))
+    async def cleanup_devices(self, candidates):
+        self.pending_cleanup.update(candidates)
+        if not self.pending_cleanup or self.running:
+            return
+        async with self.device_lock:
+            if not self.pending_cleanup or self.running:
+                return
+            with closing(connect()) as db, db:
+                db.execute("BEGIN IMMEDIATE")
+                unused = self.pending_cleanup.copy()
+                for (snapshot,) in db.execute("""SELECT draft_json FROM workflows
+                                                 UNION ALL SELECT published_json FROM workflows
+                                                 UNION ALL SELECT draft_json FROM workflow_revisions"""):
+                    unused.difference_update(device_ids(snapshot))
+                    if not unused:
+                        break
+                removed = []
+                for ident in unused:
+                    row = db.execute("""DELETE FROM devices WHERE id=?
+                                        AND json_extract(config_json, '$.workflow_only') = 1 RETURNING id""", (ident,)).fetchone()
+                    if row:
+                        removed.append(row["id"])
+            self.pending_cleanup.clear()
+            if self.detach_device:
+                for ident in removed:
+                    await self.detach_device(ident)
+
+    def save(self, workflow_id: str, draft: SaveDraft, background_tasks: BackgroundTasks):
+        payload = self.draft_json(Draft(name=draft.name, steps=draft.steps, pins=draft.pins))
         with connect() as db:
-            _row(workflow_id, db)
+            db.execute("BEGIN IMMEDIATE")
+            previous = _row(workflow_id, db)
             changed = db.execute("UPDATE workflows SET draft_json=?, revision=revision+1 WHERE id=? AND revision=?",
                                  (payload, workflow_id, draft.revision))
             if not changed.rowcount:
                 raise HTTPException(status_code=409, detail="This draft changed elsewhere. Reload it before saving.")
+            removed = (device_ids(previous["draft_json"]) | set(draft.removed_device_ids)) - {step.device_id for step in draft.steps}
+            if removed:
+                background_tasks.add_task(self.cleanup_devices, removed)
             return _public(_row(workflow_id, db))
 
-    def publish(self, workflow_id: str, payload: Publish):
+    def publish(self, workflow_id: str, payload: Publish, background_tasks: BackgroundTasks):
         with connect() as db:
             db.execute("BEGIN IMMEDIATE")
             row = _row(workflow_id, db)
@@ -504,7 +544,10 @@ class Workflows:
                 trigger, _ = self.validate(draft)
             except ValueError as exc:
                 raise HTTPException(status_code=422, detail=str(exc)) from exc
-            self.store_published(db, workflow_id, draft, trigger, row["revision"], True)
+            expired = self.store_published(db, workflow_id, draft, trigger, row["revision"], True)
+            candidates = device_ids(row["published_json"]) - {step.device_id for step in draft.steps}
+            if candidates or expired:
+                background_tasks.add_task(self.cleanup_devices, candidates | expired)
             return _public(_row(workflow_id, db))
 
     def store_published(self, db, workflow_id, draft, trigger, revision, enabled):
@@ -514,9 +557,10 @@ class Workflows:
                       trigger_device_id=?,trigger_event=?,trigger_armed_at=? WHERE id=?""",
                    (snapshot, revision, enabled, trigger.device_id, trigger.capability, now, workflow_id))
         db.execute("INSERT OR REPLACE INTO workflow_revisions VALUES(?,?,?,?)", (workflow_id, revision, now, snapshot))
-        db.execute("""DELETE FROM workflow_revisions WHERE workflow_id=? AND revision NOT IN
-                      (SELECT revision FROM workflow_revisions WHERE workflow_id=? ORDER BY revision DESC LIMIT 10)""",
-                   (workflow_id, workflow_id))
+        expired = db.execute("""DELETE FROM workflow_revisions WHERE workflow_id=? AND revision NOT IN
+                                (SELECT revision FROM workflow_revisions WHERE workflow_id=? ORDER BY revision DESC LIMIT 10)
+                                RETURNING draft_json""", (workflow_id, workflow_id))
+        return {ident for (snapshot,) in expired for ident in device_ids(snapshot)}
 
     def revisions(self, workflow_id: str):
         with connect() as db:
@@ -524,7 +568,7 @@ class Workflows:
             return [dict(row) for row in db.execute("""SELECT revision,published_at FROM workflow_revisions
                         WHERE workflow_id=? ORDER BY revision DESC""", (workflow_id,))]
 
-    def restore_revision(self, workflow_id: str, revision: int, payload: Publish):
+    def restore_revision(self, workflow_id: str, revision: int, payload: Publish, background_tasks: BackgroundTasks):
         with connect() as db:
             db.execute("BEGIN IMMEDIATE")
             row = _row(workflow_id, db)
@@ -541,7 +585,10 @@ class Workflows:
                 raise HTTPException(status_code=422, detail=str(exc)) from exc
             new_revision = max(row["revision"], row["published_revision"] or 0) + 1
             db.execute("UPDATE workflows SET revision=? WHERE id=?", (new_revision + 1, workflow_id))
-            self.store_published(db, workflow_id, draft, trigger, new_revision, bool(row["enabled"]))
+            expired = self.store_published(db, workflow_id, draft, trigger, new_revision, bool(row["enabled"]))
+            candidates = device_ids(row["published_json"]) - {step.device_id for step in draft.steps}
+            if candidates or expired:
+                background_tasks.add_task(self.cleanup_devices, candidates | expired)
             return _public(_row(workflow_id, db))
 
     def pause(self, workflow_id: str):
@@ -566,10 +613,16 @@ class Workflows:
             db.execute("UPDATE workflows SET enabled=1,trigger_armed_at=? WHERE id=?", (time.time(), workflow_id))
             return _public(_row(workflow_id, db))
 
-    def delete(self, workflow_id: str):
+    def delete(self, workflow_id: str, background_tasks: BackgroundTasks):
         with connect() as db:
-            _row(workflow_id, db)
+            db.execute("BEGIN IMMEDIATE")
+            row = _row(workflow_id, db)
+            archived = db.execute("SELECT draft_json FROM workflow_revisions WHERE workflow_id=?", (workflow_id,))
+            candidates = device_ids(row["draft_json"]) | device_ids(row["published_json"])
+            candidates.update(ident for (snapshot,) in archived for ident in device_ids(snapshot))
             db.execute("DELETE FROM workflows WHERE id=?", (workflow_id,))
+            if candidates:
+                background_tasks.add_task(self.cleanup_devices, candidates)
         return {"deleted": workflow_id}
 
     def runs(self, workflow_id: str, limit: int = Query(default=30, ge=1, le=30)):
@@ -643,6 +696,8 @@ class Workflows:
                                        replay=replay)
         finally:
             self.running -= 1
+            if self.pending_cleanup:
+                await self.cleanup_devices(())
 
     async def _execute(self, draft, trigger, steps, payload, *, mode, selected, previous,
                        workflow_id, revision, chain, path, replay):

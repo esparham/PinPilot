@@ -7,6 +7,7 @@
   "devices": [
     {
       "kind": "i2c_custom",
+      "icon": "⇄",
       "name": "Custom I²C device",
       "category": "hardware",
       "description": "Configure an I²C address and issue register reads/writes.",

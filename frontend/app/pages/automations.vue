@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { definitionFor, deviceNameTaken, usesDataSourcesPage, numericDevicePorts, publishedSourcePorts, usePinpilot, type Device, type DeviceDefinition } from '~/composables/usePinpilot'
-import { bindingFor, bindingKey, bindingValue, isManualTrigger, pathLabel, readDraggedOutput, useWorkflowLabels, workflowOutputDragType, type Binding, type ConditionMode, type FieldChoice, type OutputPath,
+import { definitionFor, deviceNameTaken, excludeUnusedWorkflowDevices, usesDataSourcesPage, numericDevicePorts, publishedSourcePorts, usePinpilot, type Device, type DeviceDefinition } from '~/composables/usePinpilot'
+import { bindingFor, bindingKey, bindingValue, isManualTrigger, pathLabel, readDraggedOutput, useWorkflowLabels, workflowIcon, workflowOutputDragType, type Binding, type ConditionMode, type FieldChoice, type OutputPath,
   type Route, type StepKind, type StepRun, type Workflow, type WorkflowDraft, type WorkflowRun, type WorkflowStep } from '~/utils/workflow'
 
 const { locale, t } = useI18n()
@@ -113,7 +113,9 @@ const weekdays = computed(() => {
     label: format.format(Date.UTC(2024, 0, 1 + index)),
   }))
 })
-const dirty = computed(() => !!current.value && JSON.stringify(current.value.draft) !== JSON.stringify(draft.value))
+const removedDeviceIds = reactive(new Set<string>())
+const dirty = computed(() => !!current.value && (removedDeviceIds.size > 0
+  || JSON.stringify(current.value.draft) !== JSON.stringify(draft.value)))
 const runResult = computed(() => inspectsOutput(selected.value)
   ? displayedResults.value[selectedId.value] : results.value[selectedId.value])
 const stepOutput = computed(() => {
@@ -159,6 +161,12 @@ function inspectsOutput(step: WorkflowStep | undefined) {
 function label(step: WorkflowStep) {
   if (isManualTrigger(step)) return step.name || t('manual')
   return step.name || capability(step)?.label || (step.kind === 'trigger' ? t('chooseATrigger') : stepLabel(step.kind))
+}
+function stepIcon(step: WorkflowStep) {
+  const device = store.devices.find(item => item.id === step.device_id)
+  const definition = pendingSource.value?.stepId === step.id
+    ? pendingSource.value.definition : definitionFor(store.board, device)
+  return workflowIcon(step.kind, step.capability, definition?.icon)
 }
 function announce(text: string, failed = false) { message.value = text; error.value = failed }
 watch([message, error], ([text, failed], _, onCleanup) => {
@@ -267,12 +275,13 @@ const triggerChoiceLabel = computed(() => {
   return specialLabel ? t(specialLabel) : triggerDevices.value.find(device => device.id === choice)?.name
 })
 const triggerGroups = computed(() => [
-  { title: t('manual'), options: [{ value: 'manual', label: t('manual'), detail: '' }] },
-  { title: t('timeAndThresholds'), options: ['__schedule', '__threshold'].map(value => ({ value, label: t(specialLabels[value]!), detail: '' })) },
-  { title: t('integrations'), options: ['__mqtt_message', webhookTrigger].map(value => ({ value, label: t(specialLabels[value]!), detail: '' })) },
+  { title: t('manual'), options: [{ value: 'manual', label: t('manual'), detail: '', icon: workflowIcon('trigger', 'manual') }] },
+  { title: t('timeAndThresholds'), options: ['__schedule', '__threshold'].map(value => ({ value, label: t(specialLabels[value]!), detail: '', icon: workflowIcon('trigger', value) })) },
+  { title: t('integrations'), options: ['__mqtt_message', webhookTrigger].map(value => ({ value, label: t(specialLabels[value]!), detail: '', icon: workflowIcon('trigger', value) })) },
   { title: t('deviceEvents'), options: triggerDevices.value.map(device => {
     const definition = definitionFor(store.board, device)
-    return { value: device.id, label: device.name, detail: definition?.name || '', events: definition?.events || [] }
+    return { value: device.id, label: device.name, detail: definition?.name || '', events: definition?.events || [],
+      icon: workflowIcon('trigger', undefined, definition?.icon) }
   }) },
 ].map(group => ({
   ...group,
@@ -464,7 +473,7 @@ const pickerSections = computed(() => {
     { id: webhookSend, kind: 'action' as const, title: webhookAction.value.label, detail: 'HTTP POST', device: '__integration', action: webhookSend },
     { id: '__mqtt_publish', kind: 'action' as const, title: mqttAction.value.label, detail: 'MQTT', device: '__integration', action: '__mqtt_publish' },
   ]
-  const deviceGroups = store.devices.map(device => ({
+  const deviceGroups = excludeUnusedWorkflowDevices(store.devices, workflows.value, draft.value).map(device => ({
     id: device.id,
     name: device.name,
     source: usesDataSourcesPage(device, store.board),
@@ -473,6 +482,7 @@ const pickerSections = computed(() => {
       .filter(action => matchesPicker(action.label, device.name, definitionFor(store.board, device)?.name || ''))
       .map(action => ({
         id: action.name, kind: 'action' as const, title: action.label, device: device.id, action: action.name,
+        icon: workflowIcon('action', action.name, definitionFor(store.board, device)?.icon),
       })),
   })).filter(group => group.options.length)
   return [
@@ -480,10 +490,13 @@ const pickerSections = computed(() => {
       id: 'new-sources',
       options: sourceTypes.value
         .filter(source => matchesPicker(source.name, source.description, ...sourceActions(source).map(action => action.label)))
-        .map(source => ({ id: source.kind, kind: 'source' as const, title: source.name, detail: source.description, source })),
+        .map(source => ({ id: source.kind, kind: 'source' as const, title: source.name, detail: source.description, source,
+          icon: workflowIcon('action', undefined, source.icon) })),
     }] },
-    { id: 'integrations', title: t('integrations'), groups: [{ id: 'integrations', options: integrations.filter(option => matchesPicker(option.title, option.detail)) }] },
-    { id: 'logic', title: t('logicAndData'), groups: [{ id: 'logic', options: builtins.filter(option => matchesPicker(option.title, option.detail)) }] },
+    { id: 'integrations', title: t('integrations'), groups: [{ id: 'integrations', options: integrations.filter(option => matchesPicker(option.title, option.detail))
+      .map(option => ({ ...option, icon: workflowIcon(option.kind, option.action) })) }] },
+    { id: 'logic', title: t('logicAndData'), groups: [{ id: 'logic', options: builtins.filter(option => matchesPicker(option.title, option.detail))
+      .map(option => ({ ...option, icon: workflowIcon(option.kind) })) }] },
     { id: 'devices', title: t('devices'), groups: deviceGroups.filter(group => !group.source) },
     { id: 'sources', title: t('dataSources'), groups: deviceGroups.filter(group => group.source) },
   ].filter(section => section.groups.some(group => group.options.length))
@@ -585,6 +598,7 @@ function select(id: string) {
   expandedFields.value.clear()
 }
 function load(item: Workflow) {
+  removedDeviceIds.clear()
   webhookConnection.value = undefined
   webhookDetailsOpen.value = false
   pendingSource.value = undefined
@@ -616,6 +630,7 @@ function workflowLocation(id?: string) {
   return { path: route.path, query, hash: route.hash }
 }
 function clearWorkflow() {
+  removedDeviceIds.clear()
   webhookConnection.value = undefined
   webhookDetailsOpen.value = false
   current.value = null
@@ -760,8 +775,9 @@ async function start() {
 }
 async function saveDraft() {
   const row = await $fetch<Workflow>(`/api/workflows/${current.value!.id}`, {
-    method: 'PUT', body: { ...draft.value, revision: current.value!.revision },
+    method: 'PUT', body: { ...draft.value, revision: current.value!.revision, removed_device_ids: [...removedDeviceIds] },
   })
+  removedDeviceIds.clear()
   current.value = row
   draft.value = JSON.parse(JSON.stringify(row.draft))
   upsert(row)
@@ -1053,6 +1069,10 @@ function removeStep(leaveGap = true, id = selectedId.value) {
   const node = stepMap.value.get(id)
   if (busy.value || !draft.value || !node?.after) return
   const pending = pendingSource.value?.stepId === id ? pendingSource.value : undefined
+  if (node.device_id && store.devices.some(device => device.id === node.device_id && device.workflow_only)
+    && !current.value?.draft.steps.some(step => step.device_id === node.device_id)) {
+    removedDeviceIds.add(node.device_id)
+  }
   const children = draft.value.steps.filter(child => child.after === id)
   const replacement = pending?.replacement
   const gap = replacement?.node ?? (leaveGap && !pending && children.length
@@ -1456,7 +1476,7 @@ onBeforeUnmount(() => clearInterval(scheduleTimer))
       </div>
       <section v-if="stage !== 'runs'" ref="workspace" class="workflow-workspace" :class="{ 'workflow-workspace-picker': pickerOpen }">
         <div class="min-w-0">
-          <WorkflowCanvas :steps="draft.steps" :selected="selectedId" :results="results" :label="label" :pins="draft.pins"
+          <WorkflowCanvas :steps="draft.steps" :selected="selectedId" :results="results" :label="label" :icon="stepIcon" :pins="draft.pins"
             :invalid-bindings="invalidBindings" :disabled="!!busy" :trigger-ready="triggerReady" :allow-add="triggerReady && !busy && draft.steps.length < 50"
             @select="openStep" @skip="removeStep(false, $event)" @append="chooseAdd" @insert="id => chooseAdd(stepMap.get(id)!.after!, id)"
             @move="(id, position) => { if (stepMap.get(id)) stepMap.get(id)!.position = position }" />
@@ -1521,7 +1541,8 @@ onBeforeUnmount(() => clearInterval(scheduleTimer))
                   <div class="picker-options">
                     <button v-for="option in group.options" :key="option.value"
                       type="button" class="picker-row" :aria-pressed="triggerChoice === option.value" @click="selectTriggerDevice(option.value)">
-                      <span>{{ option.label }}<small v-if="option.detail" class="block text-slate-400">{{ option.detail }}</small></span>
+                      <span class="picker-icon" aria-hidden="true">{{ option.icon }}</span>
+                      <span class="min-w-0 flex-1 break-words">{{ option.label }}<small v-if="option.detail" class="block text-slate-400">{{ option.detail }}</small></span>
                       <span v-if="triggerChoice === option.value" aria-hidden="true">✓</span>
                     </button>
                   </div>
@@ -1634,7 +1655,8 @@ onBeforeUnmount(() => clearInterval(scheduleTimer))
                   </h4>
                   <button v-for="option in group.options" :key="option.id" type="button" class="picker-row"
                     :disabled="!!busy" @click="insertStep(option)">
-                    <span class="min-w-0">
+                    <span class="picker-icon" aria-hidden="true">{{ option.icon }}</span>
+                    <span class="min-w-0 flex-1">
                       <span class="block break-words">{{ option.title }}</span>
                       <span v-if="'detail' in option" class="mt-0.5 block break-words text-xs font-normal text-slate-400">{{ option.detail }}</span>
                     </span>
@@ -1672,10 +1694,10 @@ onBeforeUnmount(() => clearInterval(scheduleTimer))
         <div class="workflow-dialog-shell">
           <header class="workflow-dialog-header">
             <div class="min-w-0 flex-1">
-              <h2 id="workflow-dialog-title" ref="dialogHeading" data-modal-focus tabindex="-1" class="wrap-anywhere text-xl font-semibold text-white focus:outline-none">{{ selected && stage !== 'sample' ? label(selected) : $t('getASample') }}</h2>
-              <p v-if="selected && (currentDevice || selectedSource) && stage === 'configure' && (currentDevice?.name || selectedSource?.name) !== label(selected)" class="mt-1 break-words text-sm text-slate-400">{{ currentDevice?.name || selectedSource?.name }}</p>
+              <h2 id="workflow-dialog-title" ref="dialogHeading" data-modal-focus tabindex="-1" class="wrap-anywhere text-base font-semibold leading-tight text-white focus:outline-none">{{ selected && stage !== 'sample' ? label(selected) : $t('getASample') }}</h2>
+              <p v-if="selected && (currentDevice || selectedSource) && stage === 'configure' && (currentDevice?.name || selectedSource?.name) !== label(selected)" class="mt-0.5 break-words text-xs text-slate-400">{{ currentDevice?.name || selectedSource?.name }}</p>
             </div>
-            <div class="flex shrink-0 items-center gap-3">
+            <div class="flex shrink-0 items-center gap-2">
               <button v-if="stage !== 'sample'" type="button" class="primary" :disabled="!!busy || sourceBuilder?.saving || pluginSettingsBlockRun || !canTestStep"
                 @click="runSelectedStep()">
                 {{ testNeedsEarlierSteps ? $t('runToHere') : $t('runStep') }}
@@ -1752,6 +1774,11 @@ onBeforeUnmount(() => clearInterval(scheduleTimer))
                   <p v-else class="text-sm text-slate-400">{{ $t('noEarlierOutput') }}</p>
                 </section>
                 <section id="workflow-settings-pane" tabindex="-1" :aria-label="$t('settings')" class="workflow-dialog-settings workflow-dialog-body space-y-4">
+                  <fieldset class="min-w-0" :disabled="!!busy || sourceBuilder?.saving">
+                    <WorkflowStepSettings :key="selected.id" :step="selected" :label="label(selected)" :branches="parentBranches"
+                      :actions="actionOptions"
+                      @rename="selected.name = $event" @branch="changeBranch" @action="setCapability" />
+                  </fieldset>
                   <SourceBuilder v-if="selected.kind === 'action' && currentDefinition" v-show="usesPluginForm"
                     ref="sourceBuilder" :key="selected.id" :device="currentDevice" :kind="currentDefinition.kind"
                     :initial-name="selectedSource?.name" :workflow-source="!!selectedSource"
@@ -1837,9 +1864,6 @@ onBeforeUnmount(() => clearInterval(scheduleTimer))
                       <input v-model="fieldName" :aria-label="$t('newOutputFieldName')" class="field-control" :placeholder="$t('fieldName')" @keydown.enter.prevent="addField">
                       <button type="button" class="device-action whitespace-nowrap" @click="addField">{{ $t('addField') }}</button>
                     </div>
-                    <WorkflowStepSettings :step="selected" :label="label(selected)" :branches="parentBranches"
-                      :actions="actionOptions"
-                      @rename="selected.name = $event" @branch="changeBranch" @action="setCapability" />
                   </fieldset>
                 </section>
               </template>
@@ -2035,6 +2059,7 @@ onBeforeUnmount(() => clearInterval(scheduleTimer))
   font-size: .85rem;
   font-weight: 550;
 }
+.picker-icon { flex: none; width: 1.5rem; color: var(--active-ink); text-align: center; font-size: 1rem; line-height: 1; }
 .picker-row + .picker-row { border-top: 1px solid var(--color-slate-700); }
 .picker-row:hover:not(:disabled), .picker-row[aria-pressed="true"] { background: var(--color-raised); color: var(--color-emerald-300); }
 .picker-row:disabled { opacity: .45; cursor: not-allowed; }
@@ -2070,7 +2095,7 @@ onBeforeUnmount(() => clearInterval(scheduleTimer))
 }
 .stage-footer > .primary:last-child { margin-left: auto; }
 .workflow-dialog-shell {
-  --dialog-padding: clamp(.75rem, 1.6vw, 1.5rem);
+  --dialog-padding: clamp(.75rem, 1.2vw, 1.125rem);
   display: flex;
   flex-direction: column;
   height: 100%;
@@ -2082,15 +2107,15 @@ onBeforeUnmount(() => clearInterval(scheduleTimer))
   display: flex;
   flex-wrap: wrap;
   justify-content: space-between;
-  align-items: flex-start;
-  gap: .5rem 1rem;
-  padding: var(--dialog-padding);
+  align-items: center;
+  gap: .35rem .75rem;
+  padding: .375rem var(--dialog-padding);
   border-bottom: 1px solid rgb(71 85 105 / .55);
   background: rgb(var(--overlay-rgb) / .025);
 }
 .workflow-dialog-status {
   flex: none;
-  padding: .65rem var(--dialog-padding);
+  padding: .375rem var(--dialog-padding);
   border-bottom: 1px solid rgb(71 85 105 / .55);
 }
 .workflow-dialog-body, .workflow-dialog-inputs {
@@ -2146,7 +2171,7 @@ onBeforeUnmount(() => clearInterval(scheduleTimer))
 .workflow-dialog-footer {
   flex: none;
   flex-wrap: wrap;
-  padding: .8rem var(--dialog-padding);
+  padding: .5rem var(--dialog-padding);
   background: rgb(var(--overlay-rgb) / .025);
 }
 @media (min-width: 48rem) {
@@ -2181,7 +2206,6 @@ onBeforeUnmount(() => clearInterval(scheduleTimer))
   .workflow-dialog-output { border-left: 1px solid rgb(71 85 105 / .55); }
 }
 @media (max-width: 31rem) {
-  .workflow-dialog-footer { padding-block: .5rem; }
   .workflow-dialog-footer > div { margin-left: 0; justify-content: flex-start; }
 }
 .detail { border: 1px solid rgb(71 85 105 / .55); border-radius: .5rem; padding: .6rem .75rem; }

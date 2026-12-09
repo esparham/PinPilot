@@ -32,7 +32,7 @@ export default defineNuxtConfig({
       '/socket.io': { target: process.env.NUXT_DEV_BACKEND_URL || 'http://localhost:8000', changeOrigin: false, ws: true },
     } },
   },
-  nitro: { prerender: { routes: ['/hardware', '/sources', '/automations', '/plugins', '/plugin-development', '/settings', '/help', ...helpRoutes] } },
+  nitro: { prerender: { routes: ['/hardware', '/sources', '/sources/detail', '/automations', '/plugins', '/plugin-development', '/settings', '/help', ...helpRoutes] } },
   app: {
     head: {
       title: 'PinPilot · Hardware Automation',

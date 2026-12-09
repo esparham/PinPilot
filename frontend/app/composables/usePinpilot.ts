@@ -1,5 +1,5 @@
 import { io, type Socket } from 'socket.io-client'
-import type { Workflow } from '~/utils/workflow'
+import type { Workflow, WorkflowDraft } from '~/utils/workflow'
 
 export interface Device {
   id: string; name: string; kind: string; direction?: string; pin: number | null; pins?: number[]; shared_i2c_pins?: number[]
@@ -28,7 +28,7 @@ export interface PortDefinition {
 }
 export interface DeviceDefinition {
   kind: string; name: string; direction: string; interface: string; pins: number
-  virtual?: boolean; description: string
+  virtual?: boolean; description: string; icon?: string
   protocol?: number; bundled?: boolean; setup_editor?: string; panels?: { setup?: string; live?: string }; preview?: boolean
   events?: Array<{ name: string; label: string; payload?: PortDefinition[] }>
   actions?: Array<{ name: string; label: string; parameters?: any[]; result?: PortDefinition[]; publish_result?: boolean; dynamic_result?: boolean; hidden?: boolean; sample_interval_ms?: number }>
@@ -325,11 +325,14 @@ export function standaloneSources(devices: Device[], board: Board | null): Devic
   return devices.filter(device => !device.workflow_only && usesDataSourcesPage(device, board))
 }
 
-export function historyDevices(devices: Device[], workflows: Workflow[]): Device[] {
-  const referenced = new Set(workflows.flatMap(workflow => [
-    ...workflow.draft.steps.map(step => step.device_id),
-    ...(workflow.published_device_ids ?? []),
-  ]))
+export function excludeUnusedWorkflowDevices(devices: Device[], workflows: Workflow[], currentDraft?: WorkflowDraft | null): Device[] {
+  const referenced = new Set([
+    ...workflows.flatMap(workflow => [
+      ...workflow.draft.steps.map(step => step.device_id),
+      ...(workflow.published_device_ids ?? []),
+    ]),
+    ...(currentDraft?.steps.map(step => step.device_id) ?? []),
+  ])
   return devices.filter(device => !device.workflow_only || referenced.has(device.id))
 }
 

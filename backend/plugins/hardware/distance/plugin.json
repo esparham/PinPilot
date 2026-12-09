@@ -7,6 +7,7 @@
   "devices": [
     {
       "kind": "distance",
+      "icon": "↔",
       "name": "HC-SR04 distance sensor",
       "category": "hardware",
       "description": "Ultrasonic trigger and echo; use a voltage divider on 5V echo.",

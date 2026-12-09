@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { useI18n } from '#imports'
-import { exportedDevicePorts, historyDevices, usePinpilot } from '~/composables/usePinpilot'
+import { excludeUnusedWorkflowDevices, exportedDevicePorts, usePinpilot } from '~/composables/usePinpilot'
 
 type Sample = { id: number; at: number; value: unknown; unit: string | null; interval_seconds: number | null; published: 0 | 1 }
 type RecordingSettings = { enabled: boolean; interval_seconds: number; mode: 'sampled' | 'published' }
@@ -25,7 +25,7 @@ let refreshing = false
 
 const historyPath = (device: string, port: string) =>
   `/api/sensors/${encodeURIComponent(device)}/${encodeURIComponent(port)}/history`
-const sensors = computed(() => historyDevices(store.devices, store.workflows).flatMap(device => {
+const sensors = computed(() => excludeUnusedWorkflowDevices(store.devices, store.workflows).flatMap(device => {
   const ports = exportedDevicePorts(store.board, device).map(port => ({
     value: port.name,
     label: port.label || port.name,

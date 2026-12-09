@@ -7,6 +7,7 @@
   "devices": [
     {
       "kind": "rotary_encoder",
+      "icon": "⟳",
       "name": "Rotary encoder (KY-040)",
       "category": "hardware",
       "description": "Quadrature encoder; connect CLK and DT to GPIO inputs.",

@@ -7,6 +7,7 @@
   "devices": [
     {
       "kind": "spi_custom",
+      "icon": "⇄",
       "name": "Custom SPI device",
       "category": "hardware",
       "description": "Standard SPI0 MOSI/MISO/SCLK/CE0 route.",

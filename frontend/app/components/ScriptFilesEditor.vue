@@ -10,7 +10,6 @@ const props = defineProps<{
 const main = defineModel<string>({ required: true })
 const files = defineModel<HelperFile[]>('files', { required: true })
 const { t } = useI18n()
-const formatTarget = useTemplateRef<HTMLElement>('formatTarget')
 const selected = ref(0)
 const activeFile = computed(() => files.value[selected.value - 1])
 const mainLabel = computed(() => t('scriptFiles.main'))
@@ -39,16 +38,14 @@ function removeFile() {
 <template>
   <div class="grid min-w-0 gap-3">
     <EditorFileTabs v-model="selected" :files="[mainLabel, ...files.map(file => file.name)]" :locked="[0]" :limit="11"
-      @add="addFile" @rename="editFile({ name: $event })" @remove="removeFile">
-      <template #actions><div ref="formatTarget" class="ml-auto empty:hidden" /></template>
-    </EditorFileTabs>
+      @add="addFile" @rename="editFile({ name: $event })" @remove="removeFile" />
     <template v-if="activeFile">
       <p class="text-xs text-slate-400">{{ $t('scriptFiles.' + runtime) }}</p>
       <JsCodeEditor :key="selected" :label="$t('scriptFiles.code')" :language="language" :runtime="runtime"
-        :model-value="activeFile.code" :max-length="maxLength" :rows="rows" :format-target="formatTarget"
+        :model-value="activeFile.code" :max-length="maxLength" :rows="rows"
         @update:model-value="editFile({ code: $event })" />
     </template>
     <JsCodeEditor v-else v-model="main" :label="mainLabel" :language="language" :runtime="runtime"
-      :max-length="maxLength" :rows="rows" :format-target="formatTarget" />
+      :max-length="maxLength" :rows="rows" />
   </div>
 </template>

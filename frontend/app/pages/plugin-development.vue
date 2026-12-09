@@ -23,7 +23,6 @@ const storageError = ref(false)
 const status = ref('')
 const busy = ref(false)
 const editor = ref<{ goToLine: (line: number) => void }>()
-const formatTarget = useTemplateRef<HTMLElement>('formatTarget')
 const kind = ref('')
 const operation = ref('action')
 const action = ref('')
@@ -370,9 +369,7 @@ async function execute(task: 'validate' | 'export' | 'test' | 'install' | 'resol
         <section class="panel min-w-0 space-y-4">
           <EditorFileTabs :key="selected" v-model="fileIndex" :files="fileNames" :locked="[0]"
             :non-removable="[fileNames.indexOf(entryFile)]" :limit="128" :max-length="160"
-            @add="addFile" @rename="renameFile" @remove="deleteFile">
-            <template #actions><div ref="formatTarget" class="ml-auto empty:hidden" /></template>
-          </EditorFileTabs>
+            @add="addFile" @rename="renameFile" @remove="deleteFile" />
           <div v-if="file === 'plugin.json' && manifest" class="grid gap-3 sm:grid-cols-3">
             <label v-for="field in metadataFields" :key="field.key" class="field-label min-w-0">
               {{ $t(`pluginDevelopment.${field.label}`) }}
@@ -383,7 +380,7 @@ async function execute(task: 'validate' | 'export' | 'test' | 'install' | 'resol
           </div>
           <p v-if="isBinaryFile" class="rounded-lg bg-well p-4 text-sm text-slate-400">{{ $t('pluginDevelopment.binaryFile') }}</p>
           <JsCodeEditor v-else :key="selected + ':' + file" ref="editor" v-model="source" :label="file"
-            :language="editorLanguage" :complete="complete" :rows="21" :format-target="formatTarget" />
+            :language="editorLanguage" :complete="complete" :rows="21" />
           <div class="flex flex-wrap gap-2">
             <button type="button" :class="buttonClass" @click="execute('validate')">{{ $t('pluginDevelopment.validate') }}</button>
             <button type="button" :class="buttonClass" :disabled="overwritesOriginal" @click="execute('export')">{{ $t('pluginDevelopment.download') }}</button>

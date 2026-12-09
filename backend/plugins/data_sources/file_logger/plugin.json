@@ -7,6 +7,7 @@
   "devices": [
     {
       "kind": "file_logger",
+      "icon": "≣",
       "name": "File logger",
       "category": "hardware",
       "description": "Append automation results to a text file. Bind any source port to the log action and each event writes one line, with optional rotation so the file cannot grow without limit.",

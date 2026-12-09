@@ -7,6 +7,7 @@
   "devices": [
     {
       "kind": "button",
+      "icon": "⊙",
       "name": "Push button",
       "category": "hardware",
       "description": "Momentary switch with software pull-up or pull-down.",

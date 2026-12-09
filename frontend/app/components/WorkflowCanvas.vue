@@ -4,7 +4,7 @@ import { useWorkflowLabels, type StepPosition, type WorkflowStep, type StepRun }
 const { branchLabel, runStatusLabel, stepLabel } = useWorkflowLabels()
 const props = defineProps<{
   steps: WorkflowStep[]; selected: string; results: Record<string, StepRun>
-  label: (step: WorkflowStep) => string; pins: Record<string, unknown>; allowAdd?: boolean; triggerReady: boolean; disabled?: boolean
+  label: (step: WorkflowStep) => string; icon: (step: WorkflowStep) => string; pins: Record<string, unknown>; allowAdd?: boolean; triggerReady: boolean; disabled?: boolean
   invalidBindings: ReadonlyMap<string, string[]>
 }>()
 const emit = defineEmits<{
@@ -27,9 +27,6 @@ let pointerY = 0
 let scrollFrame = 0
 let suppressClick = false
 
-const symbols: Record<WorkflowStep['kind'], string> = {
-  trigger: '↯', action: '↗', fields: '≡', if: '⑂', show: '▤', switch: '⑃', transform: '{ }', foreach: '↻', gap: '+',
-}
 const statusMarks: Record<StepRun['status'], string> = { succeeded: '✓', failed: '!', pinned: '◆', skipped: '–' }
 
 const automaticPositions = computed(() => {
@@ -236,7 +233,7 @@ onBeforeUnmount(() => finishDrag())
           @pointerup="finishDrag" @pointercancel="finishDrag" @lostpointercapture="finishDrag"
           @keydown="moveWithKeys($event, node.step.id, node)"
           @click="($event.detail === 0 || !suppressClick) && emit('select', node.step.id)">
-          <span class="step-icon" aria-hidden="true">{{ node.step.kind === 'trigger' && !triggerReady ? '+' : symbols[node.step.kind] }}</span>
+          <span class="step-icon" aria-hidden="true">{{ node.step.kind === 'trigger' && !triggerReady ? '+' : icon(node.step) }}</span>
           <span v-if="node.step.kind === 'trigger' && !triggerReady">{{ $t('addTrigger') }}</span>
           <span v-else class="min-w-0">
             <span v-if="node.step.kind === 'trigger' || node.step.name" class="block truncate text-[10px] font-medium text-slate-400">

@@ -7,6 +7,7 @@
   "devices": [
     {
       "kind": "motor",
+      "icon": "⛭",
       "name": "DC motor driver",
       "category": "hardware",
       "description": "H-bridge inputs; never connect a motor directly to GPIO.",

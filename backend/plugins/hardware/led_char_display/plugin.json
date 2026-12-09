@@ -7,6 +7,7 @@
   "devices": [
     {
       "kind": "led_char_display",
+      "icon": "▣",
       "name": "Seven-segment character display",
       "category": "hardware",
       "description": "Seven segment pins plus decimal point.",

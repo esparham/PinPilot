@@ -7,6 +7,7 @@
   "devices": [
     {
       "kind": "result_viewer",
+      "icon": "▣",
       "name": "Result Viewer",
       "category": "source",
       "description": "Publish the latest value sent by a live automation and show it in the step result and run history.",

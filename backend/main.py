@@ -862,7 +862,14 @@ async def delete_device(device_id: str) -> None:
     with connect() as db:
         cursor = db.execute("DELETE FROM devices WHERE id=?", (device_id,))
     if cursor.rowcount == 0: raise HTTPException(status_code=404, detail="Device not found")
-    await asyncio.to_thread(manager.remove, device_id)
+    await detach_device(device_id)
+
+
+async def detach_device(device_id: str) -> None:
+    try:
+        await asyncio.to_thread(manager.remove, device_id)
+    except Exception:
+        logger.exception("Could not close deleted device %s", device_id)
     restore_errors.pop(device_id, None)
     await sio.emit("device_removed", {"id": device_id})
 
@@ -1077,7 +1084,7 @@ class PinPilotStaticFiles(StaticFiles):
 
 
 workflows = Workflows(lambda device_id: manager.definition(device_id), invoke_workflow_action,
-                      log_activity)
+                      log_activity, detach_device=detach_device, device_lock=package_lock)
 api.include_router(workflows.router)
 
 

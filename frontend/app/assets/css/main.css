@@ -38,6 +38,7 @@ button, input, select { font: inherit; }
 .board-led i { width: 5px; height: 5px; border-radius: 50%; background: #7aff9e; box-shadow: 0 0 10px #7aff9e; }
 .device-card { min-width: 0; border: 1px solid rgb(var(--overlay-rgb) / .07); border-radius: .95rem; background: rgb(var(--overlay-rgb) / .02); padding: 1rem; transition: border-color .18s, background .18s; }
 .device-card:hover { border-color: rgb(var(--brand-rgb) / .2); background: rgb(var(--overlay-rgb) / .035); }
+.device-icon, .step-icon, .picker-icon { font-variant-emoji: text; }
 .device-icon { display: grid; width: 2.3rem; height: 2.3rem; flex: 0 0 auto; place-items: center; border: 1px solid rgb(var(--overlay-rgb) / .07); border-radius: .75rem; background: rgb(var(--overlay-rgb) / .04); color: var(--icon-ink); }
 .device-icon-on { border-color: rgb(var(--brand-rgb) / .15); background: rgb(var(--brand-rgb) / .1); color: var(--active-ink); box-shadow: 0 0 20px rgb(var(--brand-rgb) / .06); }
 .device-action { border: 1px solid rgb(var(--overlay-rgb) / .1); border-radius: .6rem; background: rgb(var(--overlay-rgb) / .04); padding: .4rem .65rem; color: var(--action-ink); font-size: .65rem; transition: .15s; }
