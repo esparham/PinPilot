@@ -1,14 +1,21 @@
 {
   "protocol": 2,
   "plugin_id": "gpiozero-dht22",
-  "name": "DHT22 temperature/humidity",
+  "name": "DHT11 / DHT22 temperature/humidity",
   "version": "2.0.0",
   "entry": "plugin.py",
   "devices": [
     {
       "kind": "dht22",
+      "status": {
+        "outputs": [
+          { "output": "temperature_c", "format": "text" },
+          { "output": "humidity_percent", "format": "text" }
+        ],
+        "message": "valueCValueRh"
+      },
       "icon": "℃",
-      "name": "DHT22 temperature/humidity",
+      "name": "DHT11 / DHT22 temperature/humidity",
       "category": "hardware",
       "description": "Single-wire timing based digital sensor.",
       "direction": "sensor",
@@ -32,7 +39,18 @@
           "nullable": true
         }
       ],
-      "options": [],
+      "options": [
+        {
+          "name": "model",
+          "label": "Sensor model",
+          "type": "text",
+          "default": "DHT22",
+          "options": [
+            { "value": "DHT11", "label": "DHT11" },
+            { "value": "DHT22", "label": "DHT22" }
+          ]
+        }
+      ],
       "events": [],
       "actions": [
         {

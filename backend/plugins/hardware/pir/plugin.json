@@ -7,6 +7,13 @@
   "devices": [
     {
       "kind": "pir",
+      "status": {
+        "output": "value",
+        "labels": {
+          "true": "motionDetected",
+          "false": "noMotion"
+        }
+      },
       "icon": "◉",
       "name": "Motion sensor (PIR)",
       "category": "hardware",

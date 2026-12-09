@@ -7,6 +7,13 @@
   "devices": [
     {
       "kind": "button",
+      "status": {
+        "output": "value",
+        "labels": {
+          "true": "pressed",
+          "false": "released"
+        }
+      },
       "icon": "⊙",
       "name": "Push button",
       "category": "hardware",

@@ -7,6 +7,13 @@
   "devices": [
     {
       "kind": "mcp3008",
+      "status": {
+        "outputs": [
+          "channel",
+          { "output": "level", "format": "percent" }
+        ],
+        "message": "channelValueValue"
+      },
       "icon": "∿",
       "name": "Analog input (MCP3008)",
       "category": "hardware",

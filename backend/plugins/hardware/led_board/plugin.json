@@ -7,6 +7,11 @@
   "devices": [
     {
       "kind": "led_board",
+      "status": {
+        "output": "value",
+        "format": "text",
+        "waiting": "off"
+      },
       "icon": "⠿",
       "name": "LEDBoard (5 LEDs)",
       "category": "hardware",

@@ -61,7 +61,7 @@ Keep the configured key with database backups. It signs sessions, derives webhoo
 
 ## Plugins and hardware
 
-[`board.py`](../backend/board.py) maps physical header positions to BCM lines and validates pin capabilities. [`hardware.py`](../backend/hardware.py) handles device lifecycle and resource ownership. Pins are addressed by BCM number. GPIO lines and OS device paths can be claimed exclusively. I²C devices can share a bus at distinct addresses, and SPI devices can share a bus at distinct chip selects when their line mappings are compatible. GPIO Zero uses a mock factory in `mock` mode or an installed hardware factory on a Pi. Linux integrations use `smbus2` for I²C, `spidev` for SPI, and the Adafruit DHT driver for DHT22. The Pi SSH helper uses `lgpio` for real GPIO.
+[`board.py`](../backend/board.py) maps physical header positions to BCM lines and validates pin capabilities. [`hardware.py`](../backend/hardware.py) handles device lifecycle and resource ownership. Pins are addressed by BCM number. GPIO lines and OS device paths can be claimed exclusively. I²C devices can share a bus at distinct addresses, and SPI devices can share a bus at distinct chip selects when their line mappings are compatible. GPIO Zero uses a mock factory in `mock` mode or an installed hardware factory on a Pi. Linux integrations use `smbus2` for I²C, `spidev` for SPI, and the Adafruit DHT driver for DHT11 and DHT22. The Pi SSH helper uses `lgpio` for real GPIO.
 
 Built-in plugins live in [`backend/plugins/hardware/`](../backend/plugins/hardware/) and [`backend/plugins/data_sources/`](../backend/plugins/data_sources/). All built-in and installed plugins are discovered through their `plugin.json` package manifest.
 

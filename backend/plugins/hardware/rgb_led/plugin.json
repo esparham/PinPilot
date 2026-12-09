@@ -7,6 +7,11 @@
   "devices": [
     {
       "kind": "rgb_led",
+      "status": {
+        "output": "value",
+        "format": "rgb",
+        "message": "colorValue"
+      },
       "icon": "◒",
       "name": "RGB LED",
       "category": "hardware",

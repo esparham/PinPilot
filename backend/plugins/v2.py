@@ -174,6 +174,50 @@ def _field_spec(field, location):
         field_value(field, field["default"])
 
 
+def _status_output(spec, outputs, location, *, plural=False):
+    if not isinstance(spec, dict) or spec.keys() - {"output", "labels", "format"}:
+        raise ValueError(f"{location}: expected an output name or an output declaration")
+    output = next((field for field in outputs if field["name"] == spec.get("output")), None)
+    if output is None or output["type"] == "secret" or output.get("hidden") or output.get("workflow_only"):
+        raise ValueError(f"{location}: output must name a visible output")
+    labels = spec.get("labels", {})
+    if (not isinstance(labels, dict) or labels.keys() - {"true", "false"}
+            or any(not isinstance(value, str) or not value.strip() for value in labels.values())):
+        raise ValueError(f"{location}: labels must map true and false to non-empty text")
+    if "labels" in spec and output["type"] != "boolean":
+        raise ValueError(f"{location}: labels require a boolean output")
+    format_name = spec.get("format", "text")
+    if format_name not in ("percent", "rgb", "text", "count") or (format_name == "count" and not plural):
+        raise ValueError(f"{location}: invalid format")
+    if format_name in ("percent", "count") and output["type"] not in ("number", "integer"):
+        raise ValueError(f"{location}: percent and count require a numeric output")
+    if format_name == "rgb" and output["type"] != "array":
+        raise ValueError(f"{location}: rgb requires an array output")
+    return output["name"]
+
+
+def _status_spec(status, outputs, location):
+    if not isinstance(status, dict):
+        raise ValueError(f"{location}: invalid status declaration")
+    text_keys = {"message", "waiting", "error"}
+    texts = [status[key] for key in status.keys() & text_keys]
+    if any(not isinstance(text, str) or not text.strip() for text in texts):
+        raise ValueError(f"{location}: status text must be a non-empty string")
+    if "outputs" in status:
+        entries = status["outputs"]
+        if status.keys() - text_keys - {"outputs"} or not isinstance(entries, list) or not entries:
+            raise ValueError(f"{location}: outputs must be a non-empty list and replace the single-output fields")
+        names = [
+            _status_output({"output": entry} if isinstance(entry, str) else entry, outputs, f"{location}.outputs[{index}]")
+            for index, entry in enumerate(entries)
+        ]
+        if len(set(names)) != len(names):
+            raise ValueError(f"{location}: outputs must be unique")
+    else:
+        _status_output({key: value for key, value in status.items() if key not in text_keys}, outputs, location, plural=True)
+    return status
+
+
 def _path(root, name):
     path = PurePosixPath(name)
     if path.is_absolute() or ".." in path.parts or "\\" in name or not path.parts:
@@ -245,6 +289,7 @@ class Package:
         if any(field.get("name") == "poll_interval_ms" for field in spec.get("options", [])):
             raise ValueError("Remove the poll_interval_ms option and schedule the read action in Automations")
         outputs = _field_specs(resolved.get("outputs", []), f"{kind}.outputs")
+        status = _status_spec(spec["status"], outputs, f"{kind}.status") if "status" in spec else None
         if any(field.get("history_mode", "sampled") not in ("sampled", "published") for field in outputs):
             raise ValueError("Invalid output history mode")
         actions = _named(resolved.get("actions", []), f"{kind}.actions", ("parameters", "result"))
@@ -288,6 +333,7 @@ class Package:
             bundled=self.builtin,
             dynamic_outputs=bool(spec.get("dynamic_outputs")),
             setup_editor=spec.get("setup_editor", ""),
+            status=status,
             protocol=2, preview=spec.get("preview", False), panels={name: f"/api/plugin-assets/{self.id}/{asset}" for name, asset in spec.get("panels", {}).items()},
         )
 

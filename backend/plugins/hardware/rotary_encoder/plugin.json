@@ -7,6 +7,11 @@
   "devices": [
     {
       "kind": "rotary_encoder",
+      "status": {
+        "output": "value",
+        "format": "count",
+        "message": "stepCount"
+      },
       "icon": "⟳",
       "name": "Rotary encoder (KY-040)",
       "category": "hardware",

@@ -19,7 +19,7 @@ Add `--check-runtime` to install the archive's optional `requirements.txt` into 
 
 All shipped hardware and data source plugins run through v2 workers. Their existing device kinds, pin settings, HTTP mappings, stock controls, and automation connections carry over. The built-in HTTP source exposes **Send request completed** with its configured outputs. Built-in I²C and SPI tools also expose typed register actions and completion events. I²C instances can share the standard bus at distinct addresses.
 
-The DHT22 plugin uses the Adafruit CircuitPython DHT driver on Linux. Mock mode supplies fixed readings for development. Raspberry Pi hardware behavior depends on the board and driver. [Adafruit DHT documentation](https://docs.circuitpython.org/projects/dht/en/latest/)
+The DHT11 / DHT22 plugin uses the Adafruit CircuitPython DHT driver on Linux. Choose DHT11 or DHT22 in the device's **Sensor model** setting. Saved devices with no model setting default to DHT22. Mock mode supplies fixed readings for development. [Adafruit DHT documentation](https://docs.circuitpython.org/projects/dht/en/latest/)
 
 PinPilot installs third-party plugins as v2 ZIP packages. Devices using retired single-file plugins need a v2 package that exposes the same device kind and accepts their saved options. Replacing a v2 package preserves IDs and validates saved device configurations. The host validates the candidate before swapping device instances. If opening a candidate instance fails, it reopens the previous package's instances with their saved settings.
 
@@ -39,6 +39,7 @@ PinPilot installs third-party plugins as v2 ZIP packages. Devices using retired 
 | `pin_roles` | Ordered roles for GPIO selected by the user |
 | `resources` | Extra, configuration-dependent resource claims |
 | `options`, `outputs` | Arrays of field declarations |
+| `status` | Optional status display driven by one or more published outputs |
 | `actions` | Named commands with `label`, optional `parameters`, optional `result`, and optional `sample_interval_ms` on a measurement action |
 | `events` | Named occurrences with `label` and optional `payload` |
 | `preview`, `panels` | Enable the generated preview button and optionally set `setup` and `live` HTML paths relative to `web/` |
@@ -46,6 +47,27 @@ PinPilot installs third-party plugins as v2 ZIP packages. Devices using retired 
 Fields have a stable `name` and a `type` of `boolean`, `integer`, `number`, `text`, `string`, `array`, `object`, `json`, or `secret`. They can have a `label`, `help`, `default`, `required`, `nullable`, numeric `min` and `max`, choices in `options` as `{value,label}`, and `show_if` as `{field,equals}` for a sibling field. Use `fields` for an object group and `items` for an array's item schema. Saved secret options are omitted from public configuration. Leaving a secret blank in the generated edit form preserves its saved value.
 
 An output can declare `"history_mode": "published"` to record individual readings. Outputs default to `"sampled"` and keep the interval control. Set the mode on each output in the manifest or in the outputs returned by `resolve()`.
+
+To display a particular reading on the dashboard or device list, set `status.output` to the name of a visible, non-secret output. PinPilot displays its live value and declared unit. For a boolean output, `labels` can supply text for either state.
+
+```json
+"status": {
+  "output": "motion",
+  "labels": { "true": "Motion detected", "false": "No motion" }
+}
+```
+
+Use `status.outputs` in place of `status.output` to display several readings together, in manifest order. Each list entry can be an output name or an object with `output` and optional `labels` or `format`.
+
+```json
+"status": {
+  "outputs": ["temperature_c", "humidity_percent"]
+}
+```
+
+PinPilot joins the readings with ` · ` by default. A `message` can lay them out using placeholders such as `{0}` and `{1}` in display order. A missing reading shows a dash when another reading is available. If every selected reading is missing, PinPilot shows the waiting label, which you can override with `waiting`.
+
+Optional formats include `percent` for a 0–1 reading, `rgb` for three 0–1 color channels, and `text` for a plain string without the declared unit. A single-output status also supports `count` for pluralizing a message. A percent message receives the rounded number and supplies its own percent sign. PinPilot displays device errors and unavailability before readings. Use `error` to supply a short error label for a device that reports an error while available. Status labels and messages can reference a PinPilot translation key.
 
 ## Python hooks
 

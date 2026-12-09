@@ -7,6 +7,10 @@
   "devices": [
     {
       "kind": "rc522",
+      "status": {
+        "output": "uid",
+        "waiting": "waitingForTag"
+      },
       "icon": "◉",
       "name": "RC522 RFID reader",
       "category": "hardware",

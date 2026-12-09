@@ -7,6 +7,9 @@
   "devices": [
     {
       "kind": "distance",
+      "status": {
+        "output": "distance_m"
+      },
       "icon": "↔",
       "name": "HC-SR04 distance sensor",
       "category": "hardware",

@@ -7,6 +7,11 @@
   "devices": [
     {
       "kind": "led_char_display",
+      "status": {
+        "output": "value",
+        "format": "text",
+        "waiting": "off"
+      },
       "icon": "▣",
       "name": "Seven-segment character display",
       "category": "hardware",

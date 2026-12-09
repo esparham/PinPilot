@@ -1,4 +1,36 @@
-"""Built-in PinPilot device plugin: DHT22 temperature/humidity."""
-from backend.plugins.driver_runtime import gpio_hooks
+"""Read DHT11 and DHT22 sensors through Adafruit CircuitPython DHT."""
 
-resolve, open_device = gpio_hooks(__file__)
+from backend.plugins.gpio_identifiers import HUMIDITY_PERCENT, TEMPERATURE_C
+
+
+class DHTSensor:
+    def __init__(self, model, context):
+        self.context = context
+        self.sensor = None
+        if not context.mock:
+            import adafruit_dht
+            import board
+
+            driver = {"DHT11": adafruit_dht.DHT11, "DHT22": adafruit_dht.DHT22}[model]
+            pin = getattr(board, f"D{context.pins[0]}")
+            self.sensor = driver(pin, use_pulseio=False)
+
+    def run(self, operation, inputs):
+        if operation != "read":
+            raise ValueError(f"Unknown DHT operation: {operation}")
+        if self.sensor is None:
+            temperature, humidity = 22.0, 50.0
+        else:
+            temperature, humidity = self.sensor.temperature, self.sensor.humidity
+        reading = {TEMPERATURE_C: temperature, HUMIDITY_PERCENT: humidity}
+        self.context.publish_status({"value": reading})
+        self.context.publish(reading)
+        return reading
+
+    def close(self):
+        if self.sensor is not None:
+            self.sensor.exit()
+
+
+def open_device(kind, options, context):
+    return DHTSensor(options["model"], context)

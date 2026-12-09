@@ -7,6 +7,12 @@
   "devices": [
     {
       "kind": "light_sensor",
+      "status": {
+        "outputs": [
+          { "output": "light", "labels": { "true": "light", "false": "dark" } },
+          { "output": "level", "format": "percent" }
+        ]
+      },
       "icon": "☼",
       "name": "Light sensor (LDR + RC)",
       "category": "hardware",
@@ -23,6 +29,11 @@
           "type": "number",
           "unit": "ratio",
           "nullable": true
+        },
+        {
+          "name": "light",
+          "label": "Light detected",
+          "type": "boolean"
         }
       ],
       "options": [
@@ -88,6 +99,11 @@
               "type": "number",
               "unit": "ratio",
               "nullable": true
+            },
+            {
+              "name": "light",
+              "label": "Light detected",
+              "type": "boolean"
             }
           ],
           "sample_interval_ms": 1000

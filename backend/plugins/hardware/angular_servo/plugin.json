@@ -7,6 +7,10 @@
   "devices": [
     {
       "kind": "angular_servo",
+      "status": {
+        "output": "value",
+        "message": "positionValue"
+      },
       "icon": "∠",
       "name": "Angular servo",
       "category": "hardware",

@@ -181,7 +181,7 @@ first visit.
 
 The control panel includes a selectable/detected board profile and BCM-to-
 physical-header map. The current GPIO driver catalog supports LEDs, RGB LEDs,
-buttons, relay modules, active buzzers, PIR motion sensors, DHT22, HC-SR04,
+buttons, relay modules, active buzzers, PIR motion sensors, DHT11/DHT22, HC-SR04,
 servos, custom I²C register reads/writes, and custom SPI transfers. Digital
 pin ownership is exclusive. The I²C custom driver requires BCM2/3, and the SPI
 driver uses the standard SPI0 MOSI/MISO/SCLK/CE0 route; unsupported pin/bus

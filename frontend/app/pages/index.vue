@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { usePinpilot, statusText, rgbHex, standaloneSources, usesDataSourcesPage, type Device } from '~/composables/usePinpilot'
+import { usePinpilot, statusText, standaloneSources, usesDataSourcesPage, type Device } from '~/composables/usePinpilot'
 
 const { t } = useI18n()
 
@@ -121,7 +121,10 @@ async function toggle(device: Device) {
                 </div>
                 <i class="mt-1 size-2 shrink-0 rounded-full" :class="device.available === false ? 'bg-rose-400' : 'bg-emerald-300'" />
               </div>
-              <p class="mt-5 truncate text-lg font-semibold" :class="device.error || device.sensor_error ? 'text-rose-300' : device.value ? 'text-emerald-200' : 'text-slate-200'" :title="device.error || device.sensor_error || undefined">{{ statusText($t, device, store.board) }}</p>
+              <p class="mt-5 text-lg font-semibold" :class="[
+                device.definition?.status && 'outputs' in device.definition.status ? 'wrap-anywhere' : 'truncate',
+                device.error || device.sensor_error ? 'text-rose-300' : device.value ? 'text-emerald-200' : 'text-slate-200',
+              ]" :title="device.error || device.sensor_error || undefined">{{ statusText($t, device, store.board) }}</p>
               <PluginControls v-if="device.definition" :device="device" />
               <div v-else class="mt-4 flex justify-end">
                 <button

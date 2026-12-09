@@ -7,6 +7,11 @@
   "devices": [
     {
       "kind": "led_bar_graph",
+      "status": {
+        "output": "value",
+        "format": "text",
+        "waiting": "off"
+      },
       "icon": "▥",
       "name": "LED bar graph (5 LEDs)",
       "category": "hardware",

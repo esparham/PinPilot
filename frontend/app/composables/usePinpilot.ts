@@ -27,6 +27,16 @@ export interface ActivityEntry {
 export interface PortDefinition {
   name: string; label: string; type: string; unit?: string; hidden?: boolean; workflow_only?: boolean
 }
+interface StatusOutput {
+  output: string
+  labels?: Partial<Record<'true' | 'false', string>>
+  format?: 'percent' | 'rgb' | 'text' | 'count'
+}
+type DeviceStatus = (StatusOutput | { outputs: Array<string | StatusOutput> }) & {
+  message?: string
+  waiting?: string
+  error?: string
+}
 export interface DeviceDefinition {
   kind: string; name: string; direction: string; interface: string; pins: number
   virtual?: boolean; description: string; icon?: string
@@ -34,6 +44,7 @@ export interface DeviceDefinition {
   events?: Array<{ name: string; label: string; payload?: PortDefinition[] }>
   actions?: Array<{ name: string; label: string; parameters?: any[]; result?: PortDefinition[]; publish_result?: boolean; dynamic_result?: boolean; hidden?: boolean; sample_interval_ms?: number }>
   outputs?: PortDefinition[]
+  status?: DeviceStatus
   options_schema?: any[]
   pin_roles?: string[]; pin_constraints?: Record<string, any>
 }
@@ -401,48 +412,59 @@ function sourceStatusText(t: Translate, device: Device, board: Board | null): st
   return `${shown.join(' · ')}${names.length > 3 ? t('valueMore', [names.length - 3]) : ''}`
 }
 
+const statusTranslation = { missingWarn: false, fallbackWarn: false }
+
+function formatStatusReading(t: Translate, value: unknown, output: StatusOutput, unit: string | undefined, hasMessage: boolean): string {
+  if (value === undefined || value === null) return '—'
+  const label = typeof value === 'boolean' ? output.labels?.[value ? 'true' : 'false'] : undefined
+  if (label) return t(label, [], statusTranslation)
+  if (output.format === 'percent' && typeof value === 'number') {
+    const percent = Math.round(value * 100)
+    return hasMessage ? String(percent) : `${percent}%`
+  }
+  if (output.format === 'rgb') return rgbHex(value)
+  if (output.format === 'text') return String(value)
+  return formatPort(t, value, unit)
+}
+
+function configuredStatusText(t: Translate, device: Device, board: Board | null, status: DeviceStatus): string {
+  const error = device.sensor_error || device.error
+  if (error && !status.error) return error
+  if (device.available === false) return t('unavailableOnThisHost')
+  if (error && status.error) return t(status.error, [], statusTranslation)
+
+  const entries = 'outputs' in status ? status.outputs : [status]
+  const outputs = entries.map(entry => typeof entry === 'string' ? { output: entry } : entry)
+  const values = outputs.map(output => device.ports?.[output.output])
+  if (values.every(value => value === undefined || value === null)) {
+    return t(status.waiting ?? 'waitingForFirstReading', [], statusTranslation)
+  }
+  const messageOptions = { ...statusTranslation, default: true }
+  if ('output' in status && status.format === 'count' && status.message && typeof values[0] === 'number') {
+    return t(status.message, values[0], messageOptions)
+  }
+  const declared = exportedDevicePorts(board, device)
+  const readings = outputs.map((output, index) => {
+    const unit = declared.find(port => port.name === output.output)?.unit
+    return formatStatusReading(t, values[index], output, unit, Boolean(status.message))
+  })
+  return status.message ? t(status.message, readings, messageOptions) : readings.join(' · ')
+}
+
 export function statusText(t: Translate, device: Device, board: Board | null = null): string {
-  if (device.kind === 'file_logger') {
-    if (device.available === false) return t('unavailableOnThisHost')
-    if (device.error || device.sensor_error) return t('logError')
-    const count = device.ports?.line_count ?? device.value?.line_count
-    return typeof count === 'number' ? t('linesLogged', count) : t('waitingForLogStatus')
-  }
+  const definition = definitionFor(board, device)
+  const status = definition?.status ?? (device.available === false
+    ? board?.devices.find(item => item.kind === device.kind)?.status
+    : undefined)
+  if (status) return configuredStatusText(t, device, board, status)
   if (isSource(device)) return sourceStatusText(t, device, board)
-  if (device.kind === 'dht22' && device.value && typeof device.value === 'object') return t('valueCValueRh', [device.value.temperature_c ?? '—', device.value.humidity_percent ?? '—'])
-  if (device.kind === 'distance') return `${device.value ?? '—'} ${device.unit || 'm'}`
-  if (device.kind === 'led') return t('brightnessValue', [Math.round(Number(device.value || 0) * 100)])
-  if (['relay', 'buzzer'].includes(device.kind)) return device.value ? t('on') : t('off')
-  if (device.kind === 'button') return device.value ? t('pressed') : t('released')
-  if (device.kind === 'rc522') return device.sensor_error || device.error || device.ports?.uid || t('waitingForTag')
-  if (device.kind === 'pir') {
-    const error = device.sensor_error || device.error
-    if (error) return error
-    if (device.available === false) return t('unavailableOnThisHost')
-    const motion = device.ports?.value ?? device.value
-    if (typeof motion !== 'boolean') return t('waitingForFirstReading')
-    return t(motion ? 'motionDetected' : 'noMotion')
-  }
-  if (device.kind === 'light_sensor') {
-    const error = device.sensor_error || device.error
-    if (error) return error
-    if (device.available === false) return t('unavailableOnThisHost')
-    const level = device.ports?.level ?? device.value
-    if (!Number.isFinite(level)) return t('waitingForFirstReading')
-    return `${device.light ? t('light') : t('dark')} · ${Math.round(level * 100)}%`
-  }
-  if (device.kind === 'mcp3008') return t('channelValueValue', [device.channel, Math.round(Number(device.value || 0) * 100)])
-  if (device.kind === 'rotary_encoder') return t('stepCount', Number(device.steps ?? device.value ?? 0))
-  if (['servo', 'angular_servo'].includes(device.kind)) return t('positionValue', [device.value ?? '—'])
   if (device.kind === 'traffic_lights') return [t('red'), t('amber'), t('green')].filter((_, i) => device.value?.[i]).join(' + ') || t('allOff')
-  if (['led_board', 'led_bar_graph', 'led_char_display'].includes(device.kind)) return String(device.value ?? t('off'))
-  if (device.kind === 'rgb_led') return t('colorValue', [rgbHex(device)])
   if (device.value !== undefined) return typeof device.value === 'string' ? device.value : JSON.stringify(device.value)
   return device.error || t('ready')
 }
 
-export function rgbHex(device: Device): string {
-  const value = Array.isArray(device.value) ? device.value : []
+export function rgbHex(reading: unknown): string {
+  const value = Array.isArray(reading) ? reading : []
   const channels = [0, 1, 2].map(index => {
     const channel = Number(value[index])
     const byte = Number.isFinite(channel) ? Math.round(Math.max(0, Math.min(1, channel)) * 255) : 0

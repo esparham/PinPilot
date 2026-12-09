@@ -7,6 +7,11 @@
   "devices": [
     {
       "kind": "led",
+      "status": {
+        "output": "value",
+        "format": "percent",
+        "message": "brightnessValue"
+      },
       "icon": "◈",
       "name": "LED",
       "category": "hardware",
