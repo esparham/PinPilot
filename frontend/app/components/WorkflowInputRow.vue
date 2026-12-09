@@ -5,11 +5,11 @@ const props = defineProps<{
   field: any
   choices: FieldChoice[]
   picked?: Binding | null
+  bindingLabel?: (binding: Binding) => string | undefined
   error?: string
   required?: boolean
   inherited?: string
   clearLabel?: string
-  hideState?: boolean
   removable?: boolean
   open: boolean
 }>()
@@ -43,11 +43,11 @@ function drop(event: DragEvent) {
       </span>
       <span v-if="error" class="input-state text-rose-300">{{ $t('error') }}</span>
       <span v-else-if="required" class="input-state text-amber-200">{{ $t('required') }}</span>
-      <span v-else-if="!hideState" class="input-state text-slate-400">{{ model === undefined ? (inherited === undefined ? $t('default') : $t('fromSource')) : $t('configured') }}</span>
+      <span v-else class="input-state text-slate-400">{{ model === undefined ? (inherited === undefined ? $t('default') : $t('fromSource')) : $t('configured') }}</span>
     </summary>
     <div class="space-y-2 border-t border-slate-700/60 px-3 py-3">
       <CredentialPicker v-if="field.saved_credential" v-model="model" :label="field.label" />
-      <WorkflowValue v-else :key="editorRevision" v-model="model" embedded :field="field" :choices="choices" :picked="picked" :error="error" />
+      <WorkflowValue v-else :key="editorRevision" v-model="model" embedded :field="field" :choices="choices" :picked="picked" :binding-label="bindingLabel" :error="error" />
       <button v-if="(clearLabel || inherited !== undefined) && model !== undefined" type="button" class="device-action text-xs"
         @click="clearValue">{{ clearLabel || $t('useSourceSetting') }}</button>
       <button v-if="removable" type="button" class="secondary" @click="emit('remove')">{{ $t('removeField') }}</button>

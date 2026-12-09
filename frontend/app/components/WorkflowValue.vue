@@ -3,7 +3,7 @@ import { bindingKey, bindingValue, readDraggedOutput, type Binding, type FieldCh
 
 const { t } = useI18n()
 
-const props = defineProps<{ field: any; choices: FieldChoice[]; picked?: Binding | null; depth?: number; path?: string; error?: string; embedded?: boolean; native?: boolean; clearable?: boolean; preferObject?: boolean; resolveSample?: (binding: Binding) => unknown }>()
+const props = defineProps<{ field: any; choices: FieldChoice[]; picked?: Binding | null; bindingLabel?: (binding: Binding) => string | undefined; depth?: number; path?: string; error?: string; embedded?: boolean; native?: boolean; clearable?: boolean; preferObject?: boolean; resolveSample?: (binding: Binding) => unknown }>()
 const model = defineModel<any>()
 type ValueMode = 'fixed' | 'reference' | 'object'
 function containsBinding(value: unknown): boolean {
@@ -23,11 +23,12 @@ const renamedRows = new Map<string, symbol>()
 const draftName = ref('')
 const message = ref('')
 const binding = computed(() => bindingValue(model.value) ? bindingKey(model.value) : '')
+const currentBindingLabel = computed(() => bindingValue(model.value) ? props.bindingLabel?.(model.value) : undefined)
 const sample = computed(() => bindingValue(model.value) ? props.resolveSample?.(model.value) : undefined)
 const fieldPath = computed(() => props.path || props.field.label || props.field.name)
 const modes = computed(() => [
   { value: 'fixed', label: t('fixedValue') },
-  { value: 'reference', label: t('fromAStep'), disabled: !props.choices.length },
+  { value: 'reference', label: t('fromPreviousStep'), disabled: !props.choices.length },
   ...(canBuild.value || mode.value === 'object' ? [{ value: 'object', label: t('buildObject') }] : []),
 ])
 
@@ -50,7 +51,7 @@ function select(key: string) {
 
 function applyBinding(value: Binding) {
   if (!props.choices.some(option => option.value === bindingKey(value))) {
-    message.value = t('chooseAFieldFromAnEarlierStep')
+    message.value = t('chooseAFieldFromPreviousStep')
     return
   }
   message.value = ''
@@ -115,15 +116,15 @@ function remove(key: string) {
     </div>
     <template v-if="mode === 'reference'">
       <AppSelect :label="$t('outputFieldForValue', [fieldPath])" :model-value="binding" :options="choices" :disabled="!choices.length"
-        :placeholder="choices.length ? $t('chooseAnOutputField') : $t('noEarlierOutputs')" @update:model-value="select" />
+        :placeholder="currentBindingLabel || (choices.length ? $t('chooseAnOutputField') : $t('noPreviousStepOutputs'))" @update:model-value="select" />
       <ResultValue v-if="sample !== undefined && type !== 'secret'" :value="sample" />
-      <p v-if="binding && !choices.some(item => item.value === binding)" class="text-xs text-amber-200">{{ $t('thisBindingIsUnavailableInTheCurrent') }}</p>
+      <p v-if="binding && !currentBindingLabel && !choices.some(item => item.value === binding)" class="text-xs text-amber-200">{{ $t('thisBindingIsUnavailableInTheCurrent') }}</p>
     </template>
     <template v-else-if="mode === 'object'">
       <div class="space-y-2 rounded-lg border border-slate-700/60 bg-well p-2" role="group" :aria-label="fieldPath">
         <WorkflowValue v-for="[key, value] in entries" :key="renamedRows.get(key) ?? key"
           class="rounded-md border border-white/10 bg-inset/20 p-2"
-          embedded :field="entryField" :model-value="value" :choices="choices" :picked="picked"
+          embedded :field="entryField" :model-value="value" :choices="choices" :picked="picked" :binding-label="bindingLabel"
           :resolve-sample="resolveSample" :depth="depth + 1" :path="`${fieldPath}.${key}`"
           @update:model-value="model = { ...model, [key]: $event }">
           <template #heading>

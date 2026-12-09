@@ -31,6 +31,7 @@ const props = defineProps<{
   inputErrors?: Record<string, string>
   bindingChoices?: FieldChoice[]
   picked?: Binding | null
+  bindingLabel?: (binding: Binding) => string | undefined
   resolveSample?: (binding: Binding) => unknown
   canRun?: boolean
 }>()
@@ -63,6 +64,7 @@ function actionBinding(field: any) {
     modelValue: props.actionInputs?.[field.name],
     choices: field.literalOnly ? [] : props.bindingChoices ?? [],
     picked: field.literalOnly ? null : props.picked,
+    bindingLabel: props.bindingLabel,
     error: props.inputErrors?.[field.name],
     clearable: field.required === false,
     resolveSample: props.resolveSample,
@@ -75,8 +77,7 @@ function reviewRequestValue(name: 'url' | 'method') {
   const input = props.actionInputs?.[name]
   if (!bindingValue(input)) return input ?? options.value[name]
   return props.resolveSample?.(input)
-    ?? props.bindingChoices?.find(choice => choice.binding.$ref.step === input.$ref.step
-      && JSON.stringify(choice.binding.$ref.path) === JSON.stringify(input.$ref.path))?.label
+    ?? props.bindingLabel?.(input)
     ?? t('fromAStep')
 }
 function textInput(name: string, value: string) {
