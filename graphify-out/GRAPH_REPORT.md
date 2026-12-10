@@ -6,12 +6,12 @@
 - Unclassified: 9 file(s) not represented in the graph (top: (none) 3, .example 1, .Dockerfile 1)
 
 ## Summary
-- 2365 nodes · 4637 edges · 154 communities (112 shown, 42 thin omitted)
-- Extraction: 94% EXTRACTED · 6% INFERRED · 0% AMBIGUOUS · INFERRED: 271 edges (avg confidence: 0.87)
+- 2365 nodes · 4641 edges · 154 communities (112 shown, 42 thin omitted)
+- Extraction: 94% EXTRACTED · 6% INFERRED · 0% AMBIGUOUS · INFERRED: 275 edges (avg confidence: 0.87)
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `301ed190`
+- Built from commit: `bffd0adb`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
@@ -642,17 +642,17 @@ Nodes (3): deviceLabelHeight(), deviceLabelTextY(), deviceLabelTop()
 ## Suggested Questions
 _Questions this graph is uniquely positioned to answer:_
 
-- **Why does `@codemirror/autocomplete` connect `package.json` to `JsCodeEditor.vue`, `plugin-development.vue`?**
-  _High betweenness centrality (0.029) - this node is a cross-community bridge._
+- **Why does `connect()` connect `connect` to `main.py`, `PluginV2Tests`, `RoadmapTests`, `os`, `json`, `Any`, `credentials.py`, `Workflows`, `test_v2.py`, `plugins/__init__.py`, `auth.py`, `login`, `.validate`, `projects.py`, `workflows.py`, `Draft`, `ai/plugin.py`, `timed_triggers.py`, `cli.py`, `migrate_http_reference`, `.execute_published`?**
+  _High betweenness centrality (0.030) - this node is a cross-community bridge._
 - **Are the 6 inferred relationships involving `HardwareManager` (e.g. with `DeviceDirection` and `Instance`) actually correct?**
   _`HardwareManager` has 6 INFERRED edges - model-reasoned connections that need verification._
 - **What connects `PATH`, `PINPILOT_GPIO_MODE`, `PINPILOT_ENABLE_NODE_SCRIPTS` to the rest of the system?**
   _7 weakly-connected nodes found - possible missing edges._
 - **Should `automations.vue` be split into smaller, more focused modules?**
   _Cohesion score 0.01639344262295082 - nodes in this community are weakly interconnected._
-- **Why does `connect()` connect `connect` to `main.py`, `PluginV2Tests`, `RoadmapTests`, `os`, `json`, `Any`, `credentials.py`, `Workflows`, `test_v2.py`, `plugins/__init__.py`, `auth.py`, `login`, `.validate`, `projects.py`, `workflows.py`, `Draft`, `ai/plugin.py`, `timed_triggers.py`, `cli.py`, `migrate_http_reference`, `.execute_published`?**
-  _High betweenness centrality (0.013) - this node is a cross-community bridge._
+- **Why does `HardwareManager` connect `HardwareManager` to `main.py`, `test_v2.py`, `PluginV2Tests`, `test_hardware.py`, `run_test`, `RoadmapTests`, `test_response_map.py`, `base.py`?**
+  _High betweenness centrality (0.024) - this node is a cross-community bridge._
 - **Should `SourceBuilder.vue` be split into smaller, more focused modules?**
   _Cohesion score 0.031746031746031744 - nodes in this community are weakly interconnected._
-- **Why does `PluginV2Tests` connect `PluginV2Tests` to `json`, `test_v2.py`, `HardwareManager`, `test_response_map.py`?**
-  _High betweenness centrality (0.013) - this node is a cross-community bridge._
+- **Why does `ask()` connect `ask` to `invalidate`, `requestWork`, `emit`, `ProjectTransfer.vue`?**
+  _High betweenness centrality (0.018) - this node is a cross-community bridge._
