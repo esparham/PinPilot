@@ -2,6 +2,13 @@
 
 PinPilot is a self-hosted Raspberry Pi and Linux automation app. FastAPI and Socket.IO run devices and workflows in one Python service backed by SQLite. Nuxt supplies the control panel and builds static assets that FastAPI serves in production.
 
+## Graphify workflow
+
+- Read [the graph report](graphify-out/GRAPH_REPORT.md) for architectural orientation before scanning directories.
+- If `graphify-out/graph.json` is missing, run `graphify extract . --code-only` from the repository root to build the shared frontend and backend graph locally.
+- Use `graphify query`, `graphify path`, and `graphify explain` from the root before searching raw files. For frontend and backend API contracts, query both sides and match route or event names in source when the graph has no direct edge.
+- Run `graphify update .` from the root after structural code changes that are still uncommitted.
+
 ## Stack and map
 
 - `backend/` contains the Python 3.10+ API (`main.py`), SQLite setup and upgrades (`db.py`), automation engine (`workflows.py` and `timed_triggers.py`), and board and device management (`board.py` and `hardware.py`). Dependencies are in `backend/requirements.txt`.

@@ -9,3 +9,7 @@ frontend/.output/
 .env
 .DS_Store
 /pinpilot_*.deb
+
+# Graphify generated artifacts (keep GRAPH_REPORT.md tracked)
+graphify-out/*
+!graphify-out/GRAPH_REPORT.md
