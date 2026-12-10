@@ -122,6 +122,7 @@ const runResult = computed(() => inspectsOutput(selected.value)
 const stepOutput = computed(() => {
   const id = selectedId.value
   if (showingLiveRun.value && inspectsOutput(selected.value)) return runResult.value?.output
+  if (selected.value?.kind === 'trigger') return sampleOutput(selected.value)
   return draft.value?.pins[id] ?? runResult.value?.output ?? outputs.value[id]
 })
 const stepMap = computed(() => new Map(draft.value?.steps.map(step => [step.id, step]) || []))
@@ -306,7 +307,15 @@ async function toggleWebhookToken(workflowId: string) {
 
 function sampleOutput(step: WorkflowStep) {
   if (iterationPath.value.includes(step.id)) return
-  return draft.value?.pins[step.id] ?? outputs.value[step.id]
+  const pinned = draft.value?.pins[step.id]
+  if (pinned !== undefined) return pinned
+  const sample = outputs.value[step.id]
+  if (step.kind === 'trigger' && !Object.keys(sample?.payload ?? {}).length
+    && !sampleText.value.trim() && capability(step)?.sample_from_outputs === true) {
+    const payload = latestTriggerReading()
+    if (Object.keys(payload).length) return { payload }
+  }
+  return sample
 }
 const conditionMissingSources = computed(() => {
   if (!scriptedStep.value) return []
@@ -1117,15 +1126,18 @@ function latestTriggerReading() {
   const ports = device?.ports
   if (!device || !ports || device.available === false || device.sensor_error) return {}
   const definition = definitionFor(store.board, device)
-  if (!definition?.actions?.some(action => action.sample_interval_ms
+  const event = definition?.events?.find(event => event.name === step?.capability)
+  const useOutputs = event?.sample_from_outputs === true
+  if (!useOutputs && !definition?.actions?.some(action => action.sample_interval_ms
     && (step?.capability === 'value_changed' || step?.capability === `completed_${action.name}`))) return {}
-  const fields = definition.events?.find(event => event.name === step?.capability)?.payload ?? []
-  return Object.fromEntries(fields.filter(field => Object.hasOwn(ports, field.name))
+  const fields = event?.payload ?? []
+  return Object.fromEntries(fields.filter(field => Object.hasOwn(ports, field.name)
+    && (!useOutputs || field.nullable || ports[field.name] !== null))
     .map(field => [field.name, ports[field.name]]))
 }
 const samplePlaceholder = computed(() => JSON.stringify(latestTriggerReading(), null, 2))
 function parseSample() {
-  if (!sampleText.value.trim()) return latestTriggerReading()
+  if (!sampleText.value.trim()) return
   const sample = JSON.parse(sampleText.value)
   if (!sample || Array.isArray(sample) || typeof sample !== 'object') throw new Error(t('triggerSamplesMustBeAJsonObject'))
   return sample
@@ -1163,8 +1175,9 @@ async function run(mode: 'step' | 'through' | 'workflow') {
   const testDraft = draft.value
   await requestWork(t('running'), async () => {
     const sample = parseSample()
+    const fallback_sample = sample === undefined ? latestTriggerReading() : undefined
     const result = await $fetch<WorkflowRun>('/api/workflows/test', {
-      method: 'POST', body: { draft: testDraft, mode, step_id: stepId, sample },
+      method: 'POST', body: { draft: testDraft, mode, step_id: stepId, sample, fallback_sample },
     })
     showingLiveRun.value = false
     if (result.steps[inspectionPreviewId.value]) inspectionPreviewId.value = ''
@@ -1784,6 +1797,8 @@ onBeforeUnmount(() => clearInterval(scheduleTimer))
                     <button v-if="canCapturePreviousSample" type="button" class="device-action text-xs" :disabled="!!busy" @click="capture">
                       {{ $t('captureNextEvent') }}
                     </button>
+                    <p v-if="canCapturePreviousSample && capability(previousInputStep)?.sample_from_outputs
+                      && !previousOutput && !sampleText.trim()" class="text-xs text-slate-400">{{ $t('captureOrEnterTriggerSample') }}</p>
                     <p v-if="results[previousInputStep.id]?.status === 'skipped'" class="text-xs text-slate-400">{{ $t('thisSampleTookADifferentBranchThe') }}</p>
                     <div>
                       <WorkflowOutput :key="previousInputStep.id" :step="previousInputStep.id"

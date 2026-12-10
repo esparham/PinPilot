@@ -1,0 +1,39 @@
+{
+  "protocol": 2,
+  "plugin_id": "pinpilot-infrared-receiver",
+  "name": "Infrared remote receiver",
+  "version": "1.0.0",
+  "entry": "plugin.py",
+  "devices": [
+    {
+      "kind": "infrared_receiver",
+      "name": "Infrared remote receiver",
+      "category": "hardware",
+      "description": "Receives NEC infrared remote button codes from an active-low 38 kHz receiver module.",
+      "direction": "input",
+      "pin_roles": ["digital_in"],
+      "pin_ui": {
+        "labels": ["OUT"],
+        "hint": "Connect the receiver’s 3.3 V-compatible OUT to the selected GPIO and GND to Pi ground. Use the supply voltage specified by the module."
+      },
+      "status": {
+        "output": "code",
+        "format": "text",
+        "waiting": "Waiting for a remote button press"
+      },
+      "outputs": [
+        {"name": "code", "label": "Last code", "type": "string", "nullable": true}
+      ],
+      "events": [
+        {
+          "name": "button_pressed",
+          "label": "Button pressed",
+          "sample_from_outputs": true,
+          "payload": [
+            {"name": "code", "label": "Remote code", "type": "string"}
+          ]
+        }
+      ]
+    }
+  ]
+}

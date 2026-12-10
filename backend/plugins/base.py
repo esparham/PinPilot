@@ -137,6 +137,7 @@ class ActionSpec(_Capability, total=False):
 
 class EventSpec(_Capability, total=False):
     payload: Sequence[FieldSpec]
+    sample_from_outputs: bool
 
 
 @dataclass(frozen=True)

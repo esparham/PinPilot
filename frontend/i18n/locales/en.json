@@ -252,6 +252,7 @@
   "calling": "Calling…",
   "cancel": "Cancel",
   "captureNextEvent": "Capture next event",
+  "captureOrEnterTriggerSample": "Capture an event or enter a sample to test with trigger data.",
   "case": "Case",
   "caseName": "Case {0} name",
   "caseValue": "Case {0}",
