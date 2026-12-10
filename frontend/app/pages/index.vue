@@ -116,7 +116,7 @@ const recentWorkflows = computed(() => store.workflows.slice(0, 4).map(item => (
                 <i class="mt-1 size-2 shrink-0 rounded-full" :class="device.available === false ? 'bg-rose-400' : 'bg-emerald-300'" />
               </div>
               <p class="mt-5 text-lg font-semibold" :class="[
-                device.definition?.status && 'outputs' in device.definition.status ? 'whitespace-pre-wrap wrap-anywhere' : 'truncate',
+                'outputs' in (hardwareDefinition(device)?.status ?? {}) ? 'whitespace-pre-wrap wrap-anywhere' : 'truncate',
                 device.error || device.sensor_error ? 'text-rose-300' : device.value ? 'text-emerald-200' : 'text-slate-200',
               ]" :title="device.error || device.sensor_error || undefined">{{ statusText($t, device, store.board) }}</p>
               <PluginControls v-if="device.definition" :device="device" />

@@ -36,6 +36,7 @@ from backend.plugins import configured_outputs, device_catalog, get_device_defin
 from backend.plugins import REJECTED_PACKAGES, check_package, package_directory, refresh_plugins
 from backend.plugins import v2
 from backend.plugins import development
+from backend.plugins.base import SAMPLED_READING
 from backend.plugins.response_map import MappingError, build_ports, run_js_transform
 from backend.plugins.sdk import PUBLISHED_READING, script_output
 from backend.workflows import MAX_BYTES, WEBHOOK_SEND, WEBHOOK_TRIGGER, Workflows, coerce_binding, recorded, redact as redact_workflow_data
@@ -253,25 +254,32 @@ async def telemetry_loop(stopping: asyncio.Event) -> None:
     next_read = {}
     failures = set()
 
-    async def read(device_id, action):
+    async def read(device_id, action, reading_event):
         try:
-            await run_device_action(device_id, action, {}, background=True)
+            state, result, _ = await run_device_action(device_id, action, {}, background=True)
             failures.discard(device_id)
         except (KeyError, ValueError, TypeError, OSError, RuntimeError) as exc:
             if device_id not in failures:
                 log_activity("plugin", f"Background read failed: {exc}", level="error", device_id=device_id)
             failures.add(device_id)
+        else:
+            if reading_event and result and state.get("available", True) and not state.get("sensor_error"):
+                payload = {field["name"]: result[field["name"]] for field in reading_event["payload"] if field["name"] in result}
+                if payload:
+                    enqueue_event(device_id, SAMPLED_READING, payload)
 
     try:
         while not stopping.is_set():
             devices = await asyncio.to_thread(manager.list_devices)
             now = time.monotonic()
-            watched = triggers.threshold_devices()
+            watched, sampled = triggers.measurement_devices()
+            sampled.update(source for source, event, future in workflows.captures.values()
+                           if event == SAMPLED_READING and not future.done())
             sampling = set()
             for device in devices:
                 ident = device["id"]
                 definition = device["definition"]
-                if definition["direction"] == "source" and ident not in watched:
+                if definition["direction"] == "source" and ident not in watched and ident not in sampled:
                     continue
                 measurement = next((action for action in definition["actions"]
                                     if action.get("sample_interval_ms")), None)
@@ -283,7 +291,10 @@ async def telemetry_loop(stopping: asyncio.Event) -> None:
                 task = readings.get(ident)
                 if now >= next_read.get(ident, 0) and (task is None or task.done()) and ident not in action_counts:
                     next_read[ident] = now + cadence
-                    readings[ident] = asyncio.create_task(read(ident, measurement["name"]))
+                    reading_event = None
+                    if ident in sampled:
+                        reading_event = next((event for event in definition["events"] if event["name"] == SAMPLED_READING), None)
+                    readings[ident] = asyncio.create_task(read(ident, measurement["name"], reading_event))
             readings = {ident: task for ident, task in readings.items() if not task.done()}
             next_read = {ident: scheduled for ident, scheduled in next_read.items() if ident in sampling}
             failures.intersection_update(sampling)

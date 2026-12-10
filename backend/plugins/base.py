@@ -7,6 +7,7 @@ if TYPE_CHECKING:
     from typing_extensions import Unpack
 
 VALUE_CHANGED = "value_changed"
+SAMPLED_READING = "__sampled_reading"
 
 
 class DeviceDirection(str, Enum):

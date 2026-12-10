@@ -11,6 +11,7 @@ from sys import float_info
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from backend.db import connect
+from backend.plugins.base import SAMPLED_READING
 
 SCHEDULE = "__schedule"
 THRESHOLD = "__threshold"
@@ -132,14 +133,18 @@ class TimedTriggers:
         self.last_tick = max(self.last_tick, now)
         return ready
 
-    def threshold_devices(self):
+    def measurement_devices(self):
         cadence = {}
+        sampled = set()
         with closing(connect()) as db:
-            for row in db.execute("SELECT * FROM workflows WHERE enabled=1 AND trigger_event=?", (THRESHOLD,)):
+            for row in db.execute("SELECT * FROM workflows WHERE enabled=1 AND trigger_event IN (?,?)", (THRESHOLD, SAMPLED_READING)):
                 ident = row["trigger_device_id"]
+                if row["trigger_event"] == SAMPLED_READING:
+                    sampled.add(ident)
+                    continue
                 seconds = trigger_config(row).get("sample_seconds", 1)
                 cadence[ident] = min(cadence.get(ident, seconds), seconds)
-        return cadence
+        return cadence, sampled
 
     def sensor_events(self, devices, monotonic):
         if not devices:
