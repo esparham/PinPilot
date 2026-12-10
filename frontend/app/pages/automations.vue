@@ -65,7 +65,7 @@ const loggedStep = computed(() => logEntries.value.find(step => step.id === logS
 const loggedResult = computed(() => loggedStep.value ? displayedResults.value[loggedStep.value.id] : undefined)
 const loggedInspection = computed(() => inspectionValue(loggedStep.value, loggedResult.value?.output))
 const picked = ref<Binding | null>(null)
-const sampleText = ref('{}')
+const sampleText = ref('')
 const fieldName = ref('')
 const outputs = ref<Record<string, Record<string, any>>>({})
 const results = ref<Record<string, StepRun>>({})
@@ -691,8 +691,8 @@ function triggerExample() {
   const example = trigger.value?.capability === '__schedule' ? { scheduled_at: new Date().toISOString() }
     : trigger.value?.capability === '__threshold' ? { value: settings.value, threshold: settings.value, port: settings.port, unit: null }
       : trigger.value?.capability === webhookTrigger ? { value: true }
-        : trigger.value?.capability === '__mqtt_message' ? { topic: settings.topic, text: '', json: null, retained: false } : {}
-  return JSON.stringify(example, null, 2)
+        : trigger.value?.capability === '__mqtt_message' ? { topic: settings.topic, text: '', json: null, retained: false } : undefined
+  return example ? JSON.stringify(example, null, 2) : ''
 }
 function applyTrigger() {
   if (!trigger.value || !draft.value || !triggerChoiceReady.value) return
@@ -1111,7 +1111,21 @@ function addField() {
   expandedFields.value.add(name)
   fieldName.value = ''
 }
+function latestTriggerReading() {
+  const step = trigger.value
+  const device = store.devices.find(item => item.id === step?.device_id)
+  const ports = device?.ports
+  if (!device || !ports || device.available === false || device.sensor_error) return {}
+  const definition = definitionFor(store.board, device)
+  if (!definition?.actions?.some(action => action.sample_interval_ms
+    && (step?.capability === 'value_changed' || step?.capability === `completed_${action.name}`))) return {}
+  const fields = definition.events?.find(event => event.name === step?.capability)?.payload ?? []
+  return Object.fromEntries(fields.filter(field => Object.hasOwn(ports, field.name))
+    .map(field => [field.name, ports[field.name]]))
+}
+const samplePlaceholder = computed(() => JSON.stringify(latestTriggerReading(), null, 2))
 function parseSample() {
+  if (!sampleText.value.trim()) return latestTriggerReading()
   const sample = JSON.parse(sampleText.value)
   if (!sample || Array.isArray(sample) || typeof sample !== 'object') throw new Error(t('triggerSamplesMustBeAJsonObject'))
   return sample
@@ -1736,7 +1750,7 @@ onBeforeUnmount(() => clearInterval(scheduleTimer))
               </div>
               <div v-if="showSampleEditor" class="space-y-2">
                 <label class="field-label">{{ $t('eventPayload') }}
-                  <textarea v-model="sampleText" rows="5" class="field-control font-mono text-xs" spellcheck="false"
+                  <textarea v-model="sampleText" :placeholder="samplePlaceholder" rows="5" class="field-control font-mono text-xs" spellcheck="false"
                     :disabled="!!busy" @input="trigger && invalidate(trigger.id)" />
                 </label>
                 <button type="button" class="device-action" :disabled="!!busy" @click="run('step')">{{ $t('useSample') }}</button>
@@ -1763,7 +1777,7 @@ onBeforeUnmount(() => clearInterval(scheduleTimer))
                     <details v-if="canEditPreviousSample" class="detail">
                       <summary>{{ $t('enterSampleJson') }}</summary>
                       <label class="field-label mt-2">{{ $t('eventPayload') }}
-                        <textarea v-model="sampleText" rows="5" class="field-control font-mono text-xs" spellcheck="false"
+                        <textarea v-model="sampleText" :placeholder="samplePlaceholder" rows="5" class="field-control font-mono text-xs" spellcheck="false"
                           :disabled="!!busy" @input="trigger && invalidate(trigger.id)" />
                       </label>
                     </details>

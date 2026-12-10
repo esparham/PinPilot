@@ -147,6 +147,7 @@
   "aboutPinPilotLicense": "PinPilot ist Open Source und steht unter der MIT-Lizenz.",
   "aboutPinPilotVersion": "Version {version}",
   "accountCreatedButTheSessionCookieWas": "Das Konto wurde erstellt, aber der Browser hat das Sitzungscookie abgelehnt. Öffnen Sie PinPilot über dieselbe Adresse wie bei der Einrichtung und melden Sie sich an.",
+  "accelerationAxes": "X {0} · Y {1} · Z {2}",
   "account": "Konto",
   "action": "Aktion",
   "actionFailed": "Aktion fehlgeschlagen",

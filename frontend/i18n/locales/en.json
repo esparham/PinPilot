@@ -147,6 +147,7 @@
   "aboutPinPilotLicense": "PinPilot is open source under the MIT License.",
   "aboutPinPilotVersion": "Version {version}",
   "accountCreatedButTheSessionCookieWas": "Account created, but the session cookie was not accepted. Open PinPilot from the same address used for setup and try signing in.",
+  "accelerationAxes": "X {0} · Y {1} · Z {2}",
   "account": "Account",
   "action": "Action",
   "actionFailed": "Action failed",

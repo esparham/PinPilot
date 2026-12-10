@@ -1,0 +1,154 @@
+{
+  "protocol": 2,
+  "plugin_id": "pinpilot-mpu6050",
+  "name": "MPU6050",
+  "version": "2.0.0",
+  "entry": "plugin.py",
+  "devices": [
+    {
+      "kind": "mpu6050",
+      "name": "MPU6050",
+      "category": "hardware",
+      "description": "Three-axis accelerometer, gyroscope, and die temperature sensor on I²C bus 1.",
+      "direction": "sensor",
+      "interface": "i2c",
+      "icon": "∿",
+      "pin_roles": [
+        "i2c_sda",
+        "i2c_scl"
+      ],
+      "pin_constraints": {
+        "fixed_bcm": [
+          2,
+          3
+        ]
+      },
+      "controls": [
+        {
+          "action": "read"
+        }
+      ],
+      "status": {
+        "outputs": [
+          "accel_x_g",
+          "accel_y_g",
+          "accel_z_g"
+        ],
+        "message": "accelerationAxes"
+      },
+      "options": [
+        {
+          "name": "address",
+          "label": "7-bit address",
+          "type": "integer",
+          "default": 104,
+          "options": [
+            {
+              "value": 104,
+              "label": "0x68 (AD0 low)"
+            },
+            {
+              "value": 105,
+              "label": "0x69 (AD0 high)"
+            }
+          ]
+        }
+      ],
+      "outputs": [
+        {
+          "name": "accel_x_g",
+          "label": "Acceleration X",
+          "type": "number",
+          "unit": "g"
+        },
+        {
+          "name": "accel_y_g",
+          "label": "Acceleration Y",
+          "type": "number",
+          "unit": "g"
+        },
+        {
+          "name": "accel_z_g",
+          "label": "Acceleration Z",
+          "type": "number",
+          "unit": "g"
+        },
+        {
+          "name": "gyro_x_dps",
+          "label": "Angular velocity X",
+          "type": "number",
+          "unit": "°/s"
+        },
+        {
+          "name": "gyro_y_dps",
+          "label": "Angular velocity Y",
+          "type": "number",
+          "unit": "°/s"
+        },
+        {
+          "name": "gyro_z_dps",
+          "label": "Angular velocity Z",
+          "type": "number",
+          "unit": "°/s"
+        },
+        {
+          "name": "temperature_c",
+          "label": "Die temperature",
+          "type": "number",
+          "unit": "°C"
+        }
+      ],
+      "actions": [
+        {
+          "name": "read",
+          "label": "Read sensor",
+          "sample_interval_ms": 1000,
+          "result": [
+            {
+              "name": "accel_x_g",
+              "label": "Acceleration X",
+              "type": "number",
+              "unit": "g"
+            },
+            {
+              "name": "accel_y_g",
+              "label": "Acceleration Y",
+              "type": "number",
+              "unit": "g"
+            },
+            {
+              "name": "accel_z_g",
+              "label": "Acceleration Z",
+              "type": "number",
+              "unit": "g"
+            },
+            {
+              "name": "gyro_x_dps",
+              "label": "Angular velocity X",
+              "type": "number",
+              "unit": "°/s"
+            },
+            {
+              "name": "gyro_y_dps",
+              "label": "Angular velocity Y",
+              "type": "number",
+              "unit": "°/s"
+            },
+            {
+              "name": "gyro_z_dps",
+              "label": "Angular velocity Z",
+              "type": "number",
+              "unit": "°/s"
+            },
+            {
+              "name": "temperature_c",
+              "label": "Die temperature",
+              "type": "number",
+              "unit": "°C"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
