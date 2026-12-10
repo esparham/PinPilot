@@ -275,7 +275,10 @@ function removeDevice(device: Device) { void run(() => store.deleteDevice(device
             <section class="panel"><div class="section-head"><div><p class="eyebrow">{{ $t('attachedHardware') }}</p><h3 class="section-title">{{ $t('deviceLibrary') }} <span class="ml-2 text-sm font-normal text-slate-500">{{ devices.length }}</span></h3></div></div>
               <div v-if="devices.length" class="grid gap-3 md:grid-cols-2 2xl:grid-cols-3"><article v-for="device in devices" :key="device.id" class="device-card"><div class="flex items-start justify-between gap-2"><div class="min-w-0"><p class="truncate text-sm font-semibold">{{ device.name }}</p><p class="mt-1 text-[10px] uppercase tracking-wider text-slate-500">{{ definitionFor(device)?.name || $t('hardware') }} · {{ device.pins?.length ? `BCM ${(device.pins || [device.pin]).join(', ')}` : definitionFor(device)?.interface.toUpperCase() || $t('hardware') }}</p></div><div class="flex gap-3"><button class="text-[10px] text-emerald-200 hover:text-emerald-100" @click="openEdit(device)">{{ $t('edit') }}</button><button class="text-[10px] text-slate-500 hover:text-rose-300" @click="removeDevice(device)">{{ $t('remove') }}</button></div></div><SharedI2cPins v-if="definitionFor(device)?.interface === 'i2c' && !device.pins?.length" :device="device" class="mt-3" />
                 <div class="mt-5 flex items-center justify-between gap-2"><span class="min-w-0 wrap-anywhere text-sm"
-                  :class="device.error || device.sensor_error ? 'text-rose-300' : (device.ports?.value ?? device.value) ? 'text-emerald-200' : 'text-slate-300'">{{ statusText($t, device, store.board) }}</span></div>
+                  :class="[
+                    device.definition?.status && 'outputs' in device.definition.status && 'whitespace-pre-wrap',
+                    device.error || device.sensor_error ? 'text-rose-300' : (device.ports?.value ?? device.value) ? 'text-emerald-200' : 'text-slate-300',
+                  ]">{{ statusText($t, device, store.board) }}</span></div>
                 <div v-if="definitionFor(device)?.controls?.length" class="mt-3 flex flex-wrap items-start gap-2">
                   <PluginQuickControl v-for="(control, index) in definitionFor(device)?.controls"
                     :key="index" :device="device" :control="control" />

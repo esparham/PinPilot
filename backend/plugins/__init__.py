@@ -129,6 +129,9 @@ def load_packages():
         except (ValueError, OSError):
             logger.exception("Could not read package activation %s", pointer)
     for path, builtin in locations:
+        installed = PACKAGES.get(installed_ids.get(path))
+        if not builtin and installed and installed.builtin:
+            continue
         try:
             package = Package(path.parent, builtin=builtin)
             check_package(package)
