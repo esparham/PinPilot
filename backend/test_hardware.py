@@ -5,8 +5,9 @@ from __future__ import annotations
 import json
 import unittest
 from queue import Queue
+from struct import pack
 from types import SimpleNamespace
-from unittest.mock import Mock, PropertyMock, patch
+from unittest.mock import Mock, PropertyMock, call, patch
 
 from gpiozero import Device
 from gpiozero.pins.mock import MockFactory, MockPWMPin
@@ -17,6 +18,9 @@ from backend.plugins import device_catalog
 from backend.plugins.base import FieldType, PinRole, option, output
 from backend.plugins.data_sources.http_json.plugin import HttpJsonSource
 from backend.plugins.gpiozero_factory import LGPIOLightSensor, create_driver
+from backend.plugins.hardware.dht22.plugin import open_device as open_dht
+from backend.plugins.hardware.mpu6050.plugin import MPU6050
+from backend.plugins.hardware.rc522.plugin import RC522
 
 
 class PluginDeclarationTests(unittest.TestCase):
@@ -32,6 +36,98 @@ class PluginDeclarationTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "does not support spi_mosi"):
             validate_pin_use(board, 17, PinRole.SPI_MOSI)
         validate_pin_use(board, 17, "signal")
+
+
+class DHTTests(unittest.TestCase):
+    def test_selected_model_reads_bcm_pin_and_releases_driver(self):
+        pin = object()
+        for model in ("DHT11", "DHT22"):
+            sensor = Mock(temperature=21.5, humidity=48.0)
+            drivers = SimpleNamespace(DHT11=Mock(return_value=sensor), DHT22=Mock(return_value=sensor))
+            context = Mock(mock=False, pins=[22])
+            with self.subTest(model=model), patch.dict("sys.modules", {
+                "adafruit_dht": drivers,
+                "board": SimpleNamespace(D22=pin),
+            }):
+                device = open_dht("dht22", {"model": model}, context)
+                getattr(drivers, model).assert_called_once_with(pin, use_pulseio=False)
+                reading = {"temperature_c": 21.5, "humidity_percent": 48.0}
+                self.assertEqual(device.run("read", {}), reading)
+                context.publish.assert_called_once_with(reading)
+                context.publish_status.assert_called_once_with({"value": reading})
+                device.close()
+                sensor.exit.assert_called_once_with()
+
+
+class MPU6050Tests(unittest.TestCase):
+    @patch("backend.plugins.hardware.mpu6050.plugin.sleep")
+    @patch("backend.plugins.hardware.mpu6050.plugin.SMBus")
+    def test_reads_signed_axes_at_alternate_address_and_closes_bus(self, open_bus, _sleep):
+        context = Mock(mock=False)
+        bus = open_bus.return_value
+        bus.read_byte_data.return_value = 0x68
+        bus.read_i2c_block_data.return_value = list(pack(">7h", -16_384, 8_192, 16_384, -3_400, -164, 82, 328))
+
+        device = MPU6050(0x69, context)
+        open_bus.assert_called_once_with(1)
+        bus.read_byte_data.assert_called_once_with(0x69, 0x75)
+        self.assertEqual(bus.write_byte_data.call_args_list, [
+            call(0x69, 0x6B, 0x80), call(0x69, 0x6B, 0x01), call(0x69, 0x1A, 4),
+            call(0x69, 0x19, 19), call(0x69, 0x1B, 0x18), call(0x69, 0x1C, 0),
+        ])
+        reading = {
+            "accel_x_g": -1.0, "accel_y_g": 0.5, "accel_z_g": 1.0,
+            "gyro_x_dps": -10.0, "gyro_y_dps": 5.0, "gyro_z_dps": 20.0, "temperature_c": 26.53,
+        }
+        self.assertEqual(device.run("read", {}), reading)
+        bus.read_i2c_block_data.assert_called_once_with(0x69, 0x3B, 14)
+        context.publish.assert_called_once_with(reading)
+        device.close()
+        bus.close.assert_called_once_with()
+
+    @patch("backend.plugins.hardware.mpu6050.plugin.SMBus")
+    def test_closes_bus_without_configuring_an_unrecognized_chip(self, open_bus):
+        bus = open_bus.return_value
+        bus.read_byte_data.return_value = 0x70
+        with self.assertRaisesRegex(ValueError, "got device ID 0x70"):
+            MPU6050(0x68, Mock(mock=False))
+        bus.write_byte_data.assert_not_called()
+        bus.close.assert_called_once_with()
+
+
+class RC522Tests(unittest.TestCase):
+    def test_reads_cascade_uid_without_checksum_or_cascade_marker(self):
+        chip = object.__new__(RC522)
+        first = bytes.fromhex("88041234AA")
+        second = bytes.fromhex("56789ABC08")
+        chip.transceive = Mock(side_effect=[
+            b"\x00\x44", first, b"\x04\x00\x00", second, b"\x00\x00\x00", b"",
+        ])
+        chip.crc = Mock(return_value=b"\x00\x00")
+        self.assertEqual(chip.read_uid(), "04123456789ABC")
+        self.assertEqual(chip.transceive.call_args_list, [
+            call(b"\x52", last_bits=7),
+            call(b"\x93\x20"),
+            call(b"\x93\x70" + first + b"\x00\x00"),
+            call(b"\x95\x20"),
+            call(b"\x95\x70" + second + b"\x00\x00"),
+            call(b"\x50\x00\x00\x00"),
+        ])
+
+    def test_write_sends_data_only_after_four_bit_acknowledgment(self):
+        chip = object.__new__(RC522)
+        chip.crc = Mock(return_value=b"\x00\x00")
+        data = bytes(range(16))
+        chip.transceive = Mock(side_effect=[b"\x0A", b"\x0A"])
+        chip.write_block(4, data)
+        self.assertEqual(chip.transceive.call_args_list, [
+            call(b"\xA0\x04\x00\x00", response_bits=4),
+            call(data + b"\x00\x00", response_bits=4),
+        ])
+        chip.transceive = Mock(return_value=b"\x00")
+        with self.assertRaisesRegex(ValueError, "did not acknowledge writing block 4"):
+            chip.write_block(4, data)
+        chip.transceive.assert_called_once()
 
 
 class PinAllocationTests(unittest.TestCase):

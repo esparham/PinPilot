@@ -153,7 +153,7 @@ const duplicateNames = computed(() => {
             <summary class="cursor-pointer wrap-anywhere font-mono text-[11px] text-emerald-200">{{ sampleText(field.name) }}</summary>
             <ResultValue class="mt-2 wrap-anywhere" :value="samples[field.name]" />
           </details>
-          <p v-else-if="Object.hasOwn(samples, field.name)" class="max-h-36 overflow-auto whitespace-pre-wrap wrap-anywhere rounded-lg bg-emerald-300/[.08] p-2 font-mono text-[11px] text-emerald-200">{{ sampleText(field.name) }}</p>
+          <p v-else-if="Object.hasOwn(samples, field.name)" class="scrollable-preview max-h-36 overflow-auto whitespace-pre-wrap wrap-anywhere rounded-lg bg-emerald-300/[.08] p-2 font-mono text-[11px] text-emerald-200">{{ sampleText(field.name) }}</p>
           <p v-if="field.path.includes('[*]') && !field.reduce && field.type !== 'array'" class="text-[11px] text-amber-200/80">
             {{ $t('thisPathFansOutToAnArray') }}
           </p>

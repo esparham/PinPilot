@@ -4,7 +4,6 @@ import json
 import re
 
 from backend.javascript import JS_MAX_RESULT_CHARS, JS_MAX_SOURCE_CHARS, run_js_function
-from backend.plugins.base import FieldType
 from backend.plugins.data_sources.script_source.node import node_executable, run_node
 from backend.plugins.data_sources.script_source.python_runtime import check_python_enabled, run_python
 from backend.plugins.sdk import ResolveOverrides
@@ -51,15 +50,7 @@ def resolve(kind, options) -> ResolveOverrides:
         node_executable()
     elif options["runtime"] == "python":
         check_python_enabled()
-    return {"actions": [{
-        "name": "run", "label": "Run script", "edit_source": True,
-        "publish_result": True, "dynamic_result": True, "result": [],
-        "parameters": [{
-            "name": "input", "label": "Script input", "type": FieldType.JSON, "required": False,
-            "nullable": True, "bind_entries": True, "entry_label": "input field",
-            "help": "Leave empty to pass null.",
-        }],
-    }]}
+    return {}
 
 
 def run(options, data):
@@ -92,7 +83,7 @@ class ScriptSource:
     def __init__(self, options):
         self.options = options
 
-    def invoke(self, name, parameters):
+    def run(self, name, parameters):
         return run(self.options, parameters.get("input"))
 
 

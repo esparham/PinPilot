@@ -1,0 +1,102 @@
+{
+  "protocol": 2,
+  "plugin_id": "gpiozero-spi_custom",
+  "name": "Custom SPI device",
+  "version": "2.0.0",
+  "entry": "plugin.py",
+  "devices": [
+    {
+      "kind": "spi_custom",
+      "controls": [
+        {
+          "action": "transfer_register"
+        }
+      ],
+      "icon": "⇄",
+      "name": "Custom SPI device",
+      "category": "hardware",
+      "description": "Standard SPI0 MOSI/MISO/SCLK/CE0 route.",
+      "direction": "bus",
+      "interface": "spi",
+      "pin_roles": [
+        "spi_mosi",
+        "spi_miso",
+        "spi_sclk",
+        "spi_ce0"
+      ],
+      "pin_constraints": {
+        "fixed_bcm": [
+          10,
+          9,
+          11,
+          8
+        ]
+      },
+      "options": [
+        {
+          "name": "bus",
+          "label": "SPI bus",
+          "type": "integer",
+          "default": 0,
+          "min": 0
+        },
+        {
+          "name": "device",
+          "label": "Chip select",
+          "type": "integer",
+          "default": 0,
+          "min": 0
+        },
+        {
+          "name": "max_speed_hz",
+          "label": "Maximum clock speed (Hz)",
+          "type": "integer",
+          "default": 500000,
+          "min": 1
+        },
+        {
+          "name": "mode",
+          "label": "SPI mode",
+          "type": "integer",
+          "default": 0,
+          "min": 0,
+          "max": 3
+        }
+      ],
+      "events": [],
+      "actions": [
+        {
+          "name": "transfer_register",
+          "label": "Transfer bytes",
+          "parameters": [
+            {
+              "name": "register",
+              "label": "Register",
+              "type": "integer",
+              "default": 0,
+              "min": 0,
+              "max": 255
+            },
+            {
+              "name": "value",
+              "label": "Value",
+              "type": "integer",
+              "default": null,
+              "min": 0,
+              "max": 255,
+              "nullable": true,
+              "help": "Leave blank to send only the register byte."
+            }
+          ],
+          "result": [
+            {
+              "name": "data",
+              "label": "Data",
+              "type": "array"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

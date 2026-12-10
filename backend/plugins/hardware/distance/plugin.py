@@ -1,26 +1,4 @@
 """Built-in PinPilot device plugin: HC-SR04 distance sensor."""
-from backend.plugins.base import DeviceDefinition, DeviceDirection, DeviceInterface, DevicePlugin, FieldType, PinRole, option, output
-from backend.plugins.gpiozero_factory import factory_for
-from backend.plugins import gpio_identifiers as ids
+from backend.plugins.driver_runtime import gpio_hooks
 
-PLUGIN = DevicePlugin(
-    plugin_id='gpiozero-distance',
-    name='HC-SR04 distance sensor',
-    version="2.0.0",
-    devices=(DeviceDefinition(
-        kind='distance',
-        name='HC-SR04 distance sensor',
-        direction=DeviceDirection.SENSOR,
-        interface=DeviceInterface.GPIO,
-        pins=2,
-        description='Ultrasonic trigger and echo; use a voltage divider on 5V echo.',
-        pin_roles=(PinRole.DIGITAL, PinRole.DIGITAL),
-        options_schema=(
-            option('max_distance', 'Maximum distance (m)', FieldType.NUMBER, 4, min=0.1, max=20),
-        ),
-        pin_constraints={},
-        outputs=(output(ids.DISTANCE_M, 'Distance', FieldType.NUMBER, 'm'),),
-        poll_interval_ms=1000,
-        factory=factory_for('distance'),
-    ),),
-)
+resolve, open_device = gpio_hooks(__file__)

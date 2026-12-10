@@ -1,0 +1,87 @@
+{
+  "protocol": 2,
+  "plugin_id": "gpiozero-pir",
+  "name": "Motion sensor (PIR)",
+  "version": "2.0.0",
+  "entry": "plugin.py",
+  "devices": [
+    {
+      "kind": "pir",
+      "controls": [
+        {
+          "type": "toggle",
+          "action": "_simulate",
+          "parameter": "pressed",
+          "output": "value",
+          "mock_only": true,
+          "label": "simulateMotion",
+          "off_label": "clearSimulatedMotion"
+        }
+      ],
+      "status": {
+        "output": "value",
+        "labels": {
+          "true": "motionDetected",
+          "false": "noMotion"
+        }
+      },
+      "icon": "◉",
+      "name": "Motion sensor (PIR)",
+      "category": "hardware",
+      "description": "Connect the PIR module’s 3.3 V-compatible OUT to the selected GPIO and GND to Pi ground. Use the supply voltage specified by the module.",
+      "direction": "input",
+      "interface": "gpio",
+      "pin_roles": [
+        "digital"
+      ],
+      "outputs": [
+        {
+          "name": "value",
+          "label": "Value",
+          "type": "boolean",
+          "nullable": true
+        }
+      ],
+      "options": [],
+      "events": [
+        {
+          "name": "motion",
+          "label": "Motion detected",
+          "payload": [
+            {
+              "name": "value",
+              "label": "Value",
+              "type": "boolean",
+              "nullable": true
+            }
+          ]
+        },
+        {
+          "name": "clear",
+          "label": "Motion cleared",
+          "payload": [
+            {
+              "name": "value",
+              "label": "Value",
+              "type": "boolean",
+              "nullable": true
+            }
+          ]
+        }
+      ],
+      "actions": [
+        {
+          "name": "_simulate",
+          "label": "Simulate input",
+          "parameters": [
+            {
+              "name": "pressed",
+              "type": "boolean"
+            }
+          ],
+          "hidden": true
+        }
+      ]
+    }
+  ]
+}

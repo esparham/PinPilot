@@ -88,6 +88,9 @@ def numeric(value):
 
 
 def validate_threshold(config):
+    cadence = config.get("sample_seconds", 1)
+    if not numeric(cadence) or not 1 <= cadence <= 3600:
+        raise ValueError("Choose a sampling interval from 1 to 3600 seconds")
     value, reset = config.get("value"), config.get("reset")
     duration = config.get("seconds")
     if not isinstance(config.get("port"), str) or not config["port"]:
@@ -129,6 +132,15 @@ class TimedTriggers:
         self.last_tick = max(self.last_tick, now)
         return ready
 
+    def threshold_devices(self):
+        cadence = {}
+        with closing(connect()) as db:
+            for row in db.execute("SELECT * FROM workflows WHERE enabled=1 AND trigger_event=?", (THRESHOLD,)):
+                ident = row["trigger_device_id"]
+                seconds = trigger_config(row).get("sample_seconds", 1)
+                cadence[ident] = min(cadence.get(ident, seconds), seconds)
+        return cadence
+
     def sensor_events(self, devices, monotonic):
         if not devices:
             return []
@@ -143,16 +155,20 @@ class TimedTriggers:
                 key = (row["id"], row["published_revision"], row["trigger_armed_at"])
                 active.add(key)
                 device = by_id.get(row["trigger_device_id"])
+                started, last, armed = self.thresholds.get(key, (None, None, row["armed"] != 0))
                 if device is None:
+                    self.thresholds[key] = (None, None, armed)
                     continue
                 config = trigger_config(row)
                 value = (device.get("ports") or {}).get(config["port"])
-                started, last, armed = self.thresholds.get(key, (None, None, row["armed"] != 0))
-                max_gap = 2.5 * (device.get("poll_interval_ms") or 1000) / 1000
+                cadence = device.get("threshold_cadence", (device.get("poll_interval_ms") or 1000) / 1000)
+                max_gap = 2.5 * cadence
                 observed = device.get("reading_at", monotonic)
                 if (device.get("sensor_error") or not device.get("available", True) or not numeric(value)
                         or observed is None or monotonic - observed > max_gap):
                     self.thresholds[key] = (None, None, armed)
+                    continue
+                if last == observed:
                     continue
                 if last is not None and observed - last > max_gap:
                     started = None

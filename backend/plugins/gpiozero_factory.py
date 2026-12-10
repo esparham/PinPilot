@@ -192,7 +192,6 @@ def create_driver(kind: str, pins: list[int], options: dict[str, Any], on_event:
         obj.when_light = on_event(ids.LIGHT) if on_event else None
     elif kind == "mcp3008":
         obj = MCP3008(channel=int(options.get(ids.CHANNEL, 0)), mosi_pin=pins[0], miso_pin=pins[1], clock_pin=pins[2], select_pin=pins[3])
-    elif kind == "dht22": obj = MockDHT22() if isinstance(Device.pin_factory, MockFactory) else DHT22(pins[0])
     elif kind == "distance":
         factory = None
         if isinstance(Device.pin_factory, MockFactory):
@@ -232,7 +231,6 @@ def read_driver(kind, obj, options):
     if kind == "button": result.update(value=bool(obj.is_pressed), event=ids.PRESSED if obj.is_pressed else ids.RELEASED)
     elif kind == "rotary_encoder": result.update(value=int(obj.steps), steps=int(obj.steps), event=None)
     elif kind == "pir": result.update(value=bool(obj.motion_detected), event=ids.MOTION if obj.motion_detected else ids.MOTION_CLEARED)
-    elif kind == "dht22": result.update(value={ids.TEMPERATURE_C: obj.temperature, ids.HUMIDITY_PERCENT: obj.humidity})
     elif kind == "distance": result.update(value=round(float(obj.distance), 3), unit="m")
     elif kind in {"servo", "angular_servo"}: result.update(value=obj.value, angle=getattr(obj, "angle", None))
     elif kind == "rgb_led": result.update(value=list(obj.value))
@@ -249,9 +247,7 @@ def read_driver(kind, obj, options):
         result.update(value={"active": active, "state": str(obj)})
     elif kind.endswith("_custom"): result.update(value=None, bus=kind[:-7])
     else: result.update(value=bool(obj.value))
-    if kind == "dht22" and isinstance(result.get("value"), dict):
-        result["ports"] = {ids.TEMPERATURE_C: result["value"].get(ids.TEMPERATURE_C), ids.HUMIDITY_PERCENT: result["value"].get(ids.HUMIDITY_PERCENT)}
-    elif kind == "distance":
+    if kind == "distance":
         result["ports"] = {ids.DISTANCE_M: result.get("value")}
     elif kind == "light_sensor":
         result["ports"] = {ids.LEVEL: result.get("value")}
@@ -325,27 +321,3 @@ class MockBus:
 
     def write_byte_data(self, address, register, value):
         self.registers[address, register] = value
-
-
-class MockDHT22:
-    temperature = 22.0
-    humidity = 50.0
-
-
-class DHT22:
-    def __init__(self, pin):
-        import adafruit_dht
-        import board
-
-        self.sensor = adafruit_dht.DHT22(getattr(board, f"D{pin}"), use_pulseio=False)
-
-    @property
-    def temperature(self):
-        return self.sensor.temperature
-
-    @property
-    def humidity(self):
-        return self.sensor.humidity
-
-    def close(self):
-        self.sensor.exit()

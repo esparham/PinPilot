@@ -127,12 +127,10 @@ class SensorHistory:
             reading_at = device.get("reading_at", tick)
             if device.get("sensor_error") or not device.get("available", True) or reading_at is None:
                 continue
-            interval = device.get("poll_interval_ms")
-            definition = device.get("definition") or {}
-            # Event-driven bundled GPIO keeps its last state until the next edge.
-            event_driven_gpio = interval == 0 and definition.get("bundled") and definition.get("interface") == "gpio"
-            if event_driven_gpio or tick - reading_at <= 2.5 * (interval or 1000) / 1000:
-                by_id[device["id"]] = device
+            # A cached port should be recorded with the time it was observed.
+            observed_at = device.get("last_read_at", now - (tick - reading_at))
+            if observed_at is not None and tick - reading_at <= 2.5:
+                by_id[device["id"]] = (device, observed_at)
         if not by_id and self.last_cleanup_minute == minute:
             return
         with closing(connect()) as db, db:
@@ -144,18 +142,23 @@ class SensorHistory:
                         SELECT 1 FROM sensor_samples s WHERE s.device_id=r.device_id AND s.port=r.port
                         AND s.bucket BETWEEN CAST(? - r.interval_seconds AS INTEGER) AND ?
                         AND s.at > ? - r.interval_seconds AND s.at <= ?)""", (now, int(now), now, now)):
-                device = by_id.get(row["device_id"])
-                if device is None:
+                entry = by_id.get(row["device_id"])
+                if entry is None:
                     continue
+                device, observed_at = entry
                 value = (device.get("ports") or {}).get(row["port"])
                 schema = next((item for item in device.get("configured_outputs", []) if item["name"] == row["port"]), None)
                 if schema and schema.get("history_mode") == "published":
+                    continue
+                previous = db.execute("""SELECT MAX(at) FROM sensor_samples WHERE device_id=? AND port=?
+                                         AND interval_seconds IS NOT NULL""", (row["device_id"], row["port"])).fetchone()[0]
+                if previous is not None and observed_at - previous < row["interval_seconds"]:
                     continue
                 if value is not None and (schema is not None or numeric(value)):
                     if schema and schema.get("type") in {"number", "integer"} and not numeric(value):
                         continue
                     schema = schema or {}
-                    store_sample(db, row["device_id"], row["port"], value, schema.get("unit"), now, row["interval_seconds"])
+                    store_sample(db, row["device_id"], row["port"], value, schema.get("unit"), observed_at, row["interval_seconds"])
 
     def record(self, device_id, port, draft):
         if not isinstance(port, str):

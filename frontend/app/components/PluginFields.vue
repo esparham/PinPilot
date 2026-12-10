@@ -3,7 +3,7 @@ import { useId } from 'vue'
 
 const { t } = useI18n()
 const fieldId = useId()
-const props = defineProps<{ schema: any[]; editorRows?: number }>()
+const props = defineProps<{ schema: any[]; editorRows?: number; compactJsonLabel?: string; configuredSecrets?: string[] }>()
 const model = defineModel<Record<string, any>>({ required: true })
 const errors = ref<Record<string, string>>({})
 
@@ -60,7 +60,8 @@ function changeInput(field: any, input: HTMLInputElement) {
 <template>
   <div class="grid gap-3">
     <div v-for="field in schema.filter(shown)" :key="field.name" class="min-w-0">
-      <fieldset v-if="field.type === 'object' && field.fields" class="rounded-lg border border-white/10 p-3">
+      <slot v-if="$slots[field.name]" :name="field.name" :value="value(field)" :set-value="selected => set(field.name, selected)" />
+      <fieldset v-else-if="field.type === 'object' && field.fields" class="rounded-lg border border-white/10 p-3">
         <legend class="px-1 text-xs">{{ field.label || field.name }}</legend>
         <PluginFields :schema="field.fields" :model-value="value(field) || {}" @update:model-value="set(field.name, $event)" />
       </fieldset>
@@ -103,13 +104,16 @@ function changeInput(field: any, input: HTMLInputElement) {
         <p v-if="field.help" class="mt-1 font-normal text-slate-400">{{ field.help }}</p>
       </div>
       <label v-else class="field-label">
-        {{ field.label || field.name }}
+        <span v-if="!compactJsonLabel">{{ field.label || field.name }}</span>
         <textarea v-if="field.multiline" class="field-control font-normal leading-relaxed" rows="3"
           :value="value(field) ?? ''" @input="set(field.name, ($event.target as HTMLTextAreaElement).value)" />
         <textarea v-else-if="['json', 'array', 'object'].includes(field.type)" class="field-control font-mono font-normal leading-relaxed"
-          :rows="editorRows ? 8 : undefined"
+          :aria-label="compactJsonLabel" :class="compactJsonLabel && 'mt-0! min-h-9! py-1.5! [field-sizing:content]'"
+          :rows="compactJsonLabel ? 1 : editorRows ? 8 : undefined"
           :value="value(field) === undefined ? '' : JSON.stringify(value(field), null, 2)" @change="changeJson(field, $event.target as HTMLTextAreaElement)" />
-        <input v-else :type="field.type === 'secret' ? 'password' : ['integer', 'number'].includes(field.type) ? 'number' : 'text'" :min="field.min" :max="field.max" :step="field.step ?? (field.type === 'integer' ? 1 : 'any')" :value="value(field) ?? ''" :required="field.required" class="field-control" autocomplete="off" @input="changeInput(field, $event.target as HTMLInputElement)">
+        <input v-else :type="field.type === 'secret' ? 'password' : ['integer', 'number'].includes(field.type) ? 'number' : 'text'" :min="field.min" :max="field.max" :step="field.step ?? (field.type === 'integer' ? 1 : 'any')" :value="value(field) ?? ''"
+          :required="field.required && !configuredSecrets?.includes(field.name)" class="field-control" autocomplete="off" @input="changeInput(field, $event.target as HTMLInputElement)">
+        <span v-if="field.type === 'secret' && configuredSecrets?.includes(field.name)" class="text-xs text-slate-400">{{ $t('keepSavedSecret') }}</span>
         <span v-if="errors[field.name]" class="text-rose-300">{{ errors[field.name] }}</span>
         <span v-if="field.help" class="mt-1 block font-normal text-slate-400">{{ field.help }}</span>
       </label>

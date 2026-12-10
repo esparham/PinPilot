@@ -5,7 +5,6 @@ from __future__ import annotations
 import logging
 import os
 import threading
-import time
 from typing import Any
 
 from gpiozero import Device
@@ -145,12 +144,16 @@ class HardwareManager:
         with self._lock:
             self.remove(device_id)
             try:
-                if definition.bundled and resources:
+                if fixed and resources:
                     for pin, role in zip(pins, definition.pin_roles):
                         validate_pin_use(self.board, pin, role)
+                    self.claim_resources(device_id, resources)
+                    claimed = {pin for _, shared, exclusive in self._resources[device_id] for pin in (*shared, *exclusive)}
+                    if set(pins) - claimed:
+                        raise ValueError("Fixed pins must be covered by the device's resource claims")
                 else:
                     self.allocate_pins(device_id, pins, list(definition.pin_roles))
-                self.claim_resources(device_id, resources)
+                    self.claim_resources(device_id, resources)
             except Exception:
                 self.release_resources(device_id, pins)
                 raise
@@ -161,8 +164,7 @@ class HardwareManager:
                 self.release_resources(device_id, pins)
             raise
         with self._lock:
-            self._devices[device_id] = {"kind": kind, "definition": definition, "pins": pins, "object": obj,
-                                        "poll_interval_ms": definition.poll_interval_ms, "last_polled": 0.0}
+            self._devices[device_id] = {"kind": kind, "definition": definition, "pins": pins, "object": obj}
             return self.describe(device_id)
 
     def release_resources(self, device_id, pins):
@@ -182,7 +184,7 @@ class HardwareManager:
         obj = self._devices[device_id]["object"]
         if not obj.definition.bundled:
             raise ValueError("This control is available only for bundled drivers")
-        obj.bundled_action(action, parameters)
+        obj.pinpilot_action(action, parameters)
         return self.describe(device_id)
 
     def set_output(self, device_id: str, value: bool) -> dict[str, Any]:
@@ -231,7 +233,7 @@ class HardwareManager:
         with self._lock:
             item = self._devices.get(device_id)
             if not item or item["kind"] != "rgb_led": raise KeyError("RGB LED not found")
-            return self.bundled_command(device_id, "_rgb", {"value": color})
+            return self.bundled_command(device_id, "_rgb", {"value": list(color)})
 
     def execute_action(self, device_id: str, action: str, parameters: dict[str, Any] | None = None) -> dict[str, Any]:
         """Run a declared plugin action or one of the built-in device actions."""
@@ -283,7 +285,8 @@ class HardwareManager:
         error = item.get("plugin_state_error") or obj.worker_error
         result.update(ports=ports, value=next(iter(ports.values())) if len(ports) == 1 else ports,
                       configured_outputs=list(definition.outputs), definition=definition.public_dict(),
-                      available=not error, sensor_error=error)
+                      available=not error, sensor_error=error, reading_at=state_at,
+                      last_read_at=obj.observed_at, state_at=state_at)
         result.update(obj.status)
         if item["kind"] == "rgb_led" and state_at is not None:
             result.update(value=ports.get("value"), state_at=state_at)
@@ -293,36 +296,6 @@ class HardwareManager:
 
     def list_devices(self) -> list[dict[str, Any]]:
         with self._lock: return [self.describe(device_id) for device_id in self._devices]
-
-    def poll_due_devices(self) -> list[dict[str, Any]]:
-        """Poll declared plugin data outputs at each device's configured cadence."""
-        now = time.monotonic()
-        due = []
-        with self._lock:
-            for device_id, item in self._devices.items():
-                if now - item["last_polled"] >= (item["poll_interval_ms"] or 1000) / 1000:
-                    item["last_polled"] = now
-                    due.append((device_id, item))
-        updated = []
-        for device_id, item in due:
-            obj = item["object"]
-            try:
-                obj.pinpilot_state()
-                item["plugin_state_error"] = None
-            except Exception as exc:
-                item["plugin_state_error"] = str(exc)
-                logger.exception("Plugin state polling failed for device %s", device_id)
-            with self._lock:
-                if self._devices.get(device_id) is not item:
-                    continue
-                state = self.describe(device_id)
-                state["poll_interval_ms"] = item["poll_interval_ms"]
-                state["reading_at"] = obj.state_at
-                if item["kind"] == "http_json_source" and obj.status.get("sampled_at") is not None:
-                    state["reading_at"] = obj.status["sampled_at"]
-                    state["poll_interval_ms"] = obj.args["options"].get("interval_seconds", 0) * 1000
-            updated.append(state)
-        return updated
 
     def simulate_button(self, device_id: str, pressed: bool) -> dict[str, Any]:
         with self._lock:

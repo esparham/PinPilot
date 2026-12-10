@@ -17,6 +17,7 @@ from fastapi.testclient import TestClient
 
 from backend import main
 from backend.db import connect, initialize_database
+from backend.diagnostics import MAX_ENTRIES, RETENTION_SECONDS
 from backend.hardware import HardwareManager
 from backend.sensor_history import SensorHistory
 from backend.timed_triggers import TimedTriggers, next_occurrence, validate_schedule
@@ -49,11 +50,22 @@ class RoadmapTests(unittest.TestCase):
         ]})
         return self.request("POST", f"/api/workflows/{draft['id']}/publish", {"revision": draft["revision"]})
 
+    def wait_for_log(self, message, path="/api/diagnostics/logs"):
+        deadline = time.monotonic() + 5
+        while time.monotonic() < deadline:
+            feed = self.request("GET", path)
+            if any(entry["message"] == message for entry in feed["entries"]):
+                return feed
+            time.sleep(0.05)
+        self.fail(f"Diagnostics did not receive {message!r}")
+
     def test_logs_and_script_output_are_bounded_and_separate(self):
         logging.getLogger("backend.test.fixture").warning("token=fixture-secret")
-        logs = self.request("GET", "/api/diagnostics/logs")
-        self.assertIn("token=[redacted]", str(logs["entries"]))
-        self.assertNotIn("fixture-secret", str(logs["entries"]))
+        self.wait_for_log("token=[redacted]")
+        with closing(connect()) as db:
+            self.assertEqual(db.execute(
+                "SELECT message FROM diagnostic_logs WHERE logger = 'backend.test.fixture' ORDER BY id DESC LIMIT 1"
+            ).fetchone()[0], "token=[redacted]")
         self.assertEqual(self.request("GET", "/api/diagnostics/runtimes")["python"], "available")
         runtimes = [("python", "def run(data):\n    print('from Python')\n    return {'value': 3}", "from Python")]
         if shutil.which("node"):
@@ -68,6 +80,43 @@ class RoadmapTests(unittest.TestCase):
                 self.assertEqual(step["status"], "succeeded", step)
                 self.assertEqual(step["output"]["result"], {"value": 3})
                 self.assertIn(expected, step["script_output"])
+
+    def test_activity_appears_in_diagnostics_log_tail(self):
+        path = "/api/diagnostics/logs"
+        logging.getLogger("backend.test.fixture").warning("Diagnostics cursor")
+        previous = self.wait_for_log("Diagnostics cursor")
+        cursor = previous["entries"][-1]["id"]
+        with patch.object(logging.getLogger(), "level", logging.ERROR):
+            entry = main.log_activity("workflow", "Workflow warning token=fixture-secret", level="warn")
+
+        updates = self.wait_for_log("Workflow warning token=[redacted]",
+                                    f"{path}?stream={previous['stream']}&after={cursor}")
+        activity_log, = [item for item in updates["entries"] if item["logger"] == "backend.activity.workflow"]
+        self.assertEqual(activity_log["at"], entry["at"])
+        self.assertEqual(activity_log["level"], "WARNING")
+        self.assertEqual(activity_log["message"], "Workflow warning token=[redacted]")
+
+    def test_diagnostics_prunes_by_age_and_count_and_pages_older_logs(self):
+        insert = """INSERT INTO diagnostic_logs (at, level, logger, message, traceback)
+                    VALUES (?, 'INFO', 'backend.test.fixture', ?, '')"""
+        now = time.time()
+        with closing(connect()) as db, db:
+            db.executemany(insert, ((now, f"Fixture {index}") for index in range(MAX_ENTRIES + 2)))
+            db.execute(insert, (now - RETENTION_SECONDS - 60, "Expired fixture"))
+        main.log_activity("workflow", "Retention check")
+        self.wait_for_log("Retention check")
+
+        with closing(connect()) as db:
+            self.assertEqual(db.execute("SELECT COUNT(*) FROM diagnostic_logs").fetchone()[0], MAX_ENTRIES)
+            self.assertIsNone(db.execute("SELECT id FROM diagnostic_logs WHERE message = 'Expired fixture'").fetchone())
+            oldest = db.execute("SELECT id FROM diagnostic_logs ORDER BY id LIMIT 1").fetchone()[0]
+
+        latest = self.request("GET", "/api/diagnostics/logs?limit=1")
+        self.assertEqual(latest["oldest_id"], oldest)
+        cursor = latest["entries"][0]["id"]
+        older = self.request("GET", f"/api/diagnostics/logs?limit=1&before={cursor}")
+        self.assertLess(older["entries"][0]["id"], cursor)
+        self.assertEqual(older["entries"][0]["message"], f"Fixture {MAX_ENTRIES + 1}")
 
     def test_script_helpers_in_preview_and_saved_workflow(self):
         runtimes = [
@@ -104,7 +153,7 @@ class RoadmapTests(unittest.TestCase):
                 self.assertIn("Invalid", response.json()["detail"])
 
     def test_schedule_claims_and_threshold_state_survive_restart(self):
-        self.enterContext(patch.object(main.manager, "poll_due_devices", return_value=[]))
+        self.enterContext(patch.object(main.manager, "list_devices", return_value=[]))
         device = self.request("POST", "/api/devices", {"kind": "system_clock", "name": "Clock"})
         action = {"device_id": device["id"], "capability": "__record_reading", "inputs": {"port": "timestamp"}}
         scheduled = self.workflow({"capability": "__schedule", "inputs": {"mode": "interval", "minutes": 1}}, action)
@@ -135,7 +184,7 @@ class RoadmapTests(unittest.TestCase):
         self.assertEqual(len(triggers.sensor_events([sample], 12)), 1)
 
     def test_running_sensor_recordings(self):
-        self.enterContext(patch.object(main.manager, "poll_due_devices", return_value=[]))
+        self.enterContext(patch.object(main.manager, "list_devices", return_value=[]))
         device = self.request("POST", "/api/devices", {"kind": "system_clock", "name": "Clock"})
         device_id = device["id"]
         history = f"/api/sensors/{device_id}/timestamp/history"
@@ -166,59 +215,153 @@ class RoadmapTests(unittest.TestCase):
         self.assertEqual(len(stopped["samples"]), 2)
         self.assertEqual(self.request("PUT", history, {"enabled": True})["interval_seconds"], 1)
 
-    def test_clock_history_updates_from_telemetry(self):
-        device = self.request("POST", "/api/devices", {"kind": "system_clock", "name": "Clock"})
-        paths = {port: f"/api/sensors/{device['id']}/{port}/history" for port in
-                 ("iso_time", "time", "date", "hour", "minute", "weekday", "timestamp")}
-        for path in paths.values():
-            self.request("PUT", path, {"enabled": True, "interval_seconds": 5})
-        path = paths["timestamp"]
-        deadline = time.monotonic() + 15
-        samples = []
-        while time.monotonic() < deadline:
-            samples = self.request("GET", f"{path}?hours={5 / 60}")["samples"]
-            if len(samples) >= 2:
-                break
-            time.sleep(.25)
-        self.assertGreaterEqual(len(samples), 2)
-        self.assertGreaterEqual(samples[-1]["at"] - samples[-2]["at"], 5)
-        self.assertGreater(samples[-1]["value"], samples[-2]["value"])
-        for port in ("iso_time", "time", "date", "weekday"):
-            result = self.request("GET", paths[port])
-            self.assertTrue(result["samples"], port)
-            self.assertIsInstance(result["samples"][-1]["value"], str)
+    def test_hardware_samples_without_a_workflow_and_shares_reads_with_thresholds(self):
+        led = self.request("POST", "/api/devices", {"kind": "led", "name": "Alert", "pin": 18})
+        action = {"device_id": led["id"], "capability": "on"}
+        with patch.object(main, "run_device_action", wraps=main.run_device_action) as runner:
+            device = self.request("POST", "/api/devices", {"kind": "dht22", "name": "Temperature", "pin": 17})
+            ident = device["id"]
+            deadline = time.monotonic() + 1.8
+            while time.monotonic() < deadline and main.manager.describe(ident)["reading_at"] is None:
+                time.sleep(.025)
+            initial = main.manager.describe(ident)["reading_at"]
+            self.assertIsNotNone(initial)
+            self.assertGreater(main.manager.describe(ident)["ports"]["temperature_c"], 20)
+            trigger = {"device_id": ident, "capability": "__threshold",
+                       "inputs": {"port": "temperature_c", "direction": "above", "value": 20, "reset": 19, "seconds": 0}}
+            first = self.workflow(trigger, action)
+            second = self.workflow(trigger, action)
+            completed = self.workflow({"device_id": ident, "capability": "completed_read"}, action)
+            deadline = time.monotonic() + 1.8
+            while time.monotonic() < deadline:
+                if all(self.request("GET", f"/api/workflows/{flow['id']}/runs") for flow in (first, second)):
+                    break
+                time.sleep(.025)
+            for flow in (first, second):
+                self.assertTrue(self.request("GET", f"/api/workflows/{flow['id']}/runs"))
+                self.request("POST", f"/api/workflows/{flow['id']}/pause")
+            reads = [call for call in runner.await_args_list if call.args[:2] == (ident, "read")]
+            self.assertEqual(len(reads), 1)
+            deadline = time.monotonic() + 3
+            while time.monotonic() < deadline and main.manager.describe(ident)["reading_at"] == initial:
+                time.sleep(.025)
+            self.assertGreater(main.manager.describe(ident)["reading_at"], initial)
+            self.assertEqual(self.request("GET", f"/api/workflows/{completed['id']}/runs"), [])
 
-    def test_pir_history_records_unchanged_motion_state_at_each_interval(self):
-        manager = main.manager
-        self.enterContext(patch.object(manager, "poll_due_devices", return_value=[]))
-        device = self.request("POST", "/api/devices", {"kind": "pir", "name": "Motion", "pin": 4})
-        device_id = device["id"]
-        path = f"/api/sensors/{device_id}/value/history"
-        self.request("PUT", path, {"enabled": True, "interval_seconds": 5})
-        history = SensorHistory(manager.definition, manager.describe)
-        start = time.time() - 30
+    def test_rc522_polls_and_triggers_once_per_tag_presentation(self):
+        reader = self.request("POST", "/api/devices", {
+            "kind": "rc522", "name": "Reader", "pins": [10, 9, 11, 8, 25],
+        })
+        ident = reader["id"]
+        led = self.request("POST", "/api/devices", {"kind": "led", "name": "Alert", "pin": 18})
+        flow = self.workflow({"device_id": ident, "capability": "tag_scanned"},
+                             {"device_id": led["id"], "capability": "on"})
+        completed = self.workflow({"device_id": ident, "capability": "completed_scan_tag"},
+                                  {"device_id": led["id"], "capability": "on"})
+        runs_path = f"/api/workflows/{flow['id']}/runs"
+        completed_runs_path = f"/api/workflows/{completed['id']}/runs"
 
-        def sample(at):
-            reading = manager.describe(device_id)
-            reading.update(
-                reading_at=time.monotonic() - 10,
-                poll_interval_ms=reading["definition"]["poll_interval_ms"],
-            )
-            history.poll([reading], at)
+        def present(uid):
+            self.request("POST", f"/api/devices/{ident}/actions", {
+                "action": "_simulate_tag", "parameters": {"uid": uid},
+            })
 
-        sample(start)
-        sample(start + 5)
-        self.request("POST", f"/api/devices/{device_id}/simulate", {"value": True})
-        deadline = time.monotonic() + 3
-        while manager.describe(device_id)["value"] is False and time.monotonic() < deadline:
+        uid = "04123456789ABC"
+        present(uid)
+        deadline = time.monotonic() + 2
+        while time.monotonic() < deadline and not self.request("GET", runs_path):
             time.sleep(.025)
-        self.assertIs(manager.describe(device_id)["value"], True)
-        sample(start + 10)
-        sample(start + 15)
+        self.assertEqual(main.manager.describe(ident)["ports"]["uid"], uid)
+        time.sleep(.45)
+        self.assertEqual(self.request("GET", completed_runs_path), [])
+        scan = self.request("POST", f"/api/devices/{ident}/actions", {"action": "scan_tag"})
+        self.assertEqual(scan["action_result"], {"uid": uid})
+        deadline = time.monotonic() + 2
+        while time.monotonic() < deadline and not self.request("GET", completed_runs_path):
+            time.sleep(.025)
+        self.assertEqual(len(self.request("GET", completed_runs_path)), 1)
+        self.assertEqual(len(self.request("GET", runs_path)), 1)
+        present(None)
+        deadline = time.monotonic() + 2
+        while time.monotonic() < deadline and main.manager.describe(ident)["ports"]["uid"] is not None:
+            time.sleep(.025)
+        self.assertIsNone(main.manager.describe(ident)["ports"]["uid"])
+        present(uid)
+        deadline = time.monotonic() + 2
+        while time.monotonic() < deadline and len(self.request("GET", runs_path)) < 2:
+            time.sleep(.025)
+        self.assertEqual(len(self.request("GET", runs_path)), 2)
+
+    def test_rc522_block_actions_validate_target_and_skip_sector_trailers(self):
+        reader = self.request("POST", "/api/devices", {
+            "kind": "rc522", "name": "Reader", "pins": [10, 9, 11, 8, 25],
+            "options": {"key": "123456ABCDEF"},
+        })
+        listed = next(device for device in self.request("GET", "/api/devices") if device["id"] == reader["id"])
+        self.assertNotIn("key", listed["options"])
+        self.assertEqual(listed["configured_secret_options"], ["key"])
+        self.request("PUT", f"/api/devices/{reader['id']}", {
+            "kind": "rc522", "name": "Renamed reader", "pins": [10, 9, 11, 8, 25],
+            "options": {"key_type": "B"},
+        })
+        listed = next(device for device in self.request("GET", "/api/devices") if device["id"] == reader["id"])
+        self.assertNotIn("key", listed["options"])
+        self.assertEqual(listed["configured_secret_options"], ["key"])
+        path = f"/api/devices/{reader['id']}/actions"
+        uid = "04123456789ABC"
+        no_tag = self.client.post(path, json={"action": "read_presented_blocks", "parameters": {}})
+        self.assertEqual(no_tag.status_code, 422)
+        self.assertEqual(no_tag.json()["detail"], "Present a tag to the reader")
+        self.request("POST", path, {"action": "_simulate_tag", "parameters": {"uid": uid}})
+
+        def action(name, **parameters):
+            return self.request("POST", path, {"action": name, "parameters": parameters})["action_result"]
+
+        self.assertEqual(action("scan_tag"), {"uid": uid})
+        data = "A5" * 16 + "5A" * 16
+        written = action("write_blocks", uid=uid, block=2, data_hex=data)
+        self.assertEqual(written, {"uid": uid, "blocks": [2, 4], "data_hex": data})
+        self.assertEqual(action("read_blocks", uid=uid, block=2, count=2), {**written, "text": None})
+        for parameters in ({"uid": "11223344", "block": 2}, {"uid": uid, "block": 3},
+                           {"uid": uid, "block": 62, "count": 2}):
+            response = self.client.post(path, json={"action": "clear_blocks", "parameters": parameters})
+            self.assertEqual(response.status_code, 422, response.text)
+        self.assertEqual(action("read_blocks", uid=uid, block=2, count=2), {**written, "text": None})
+        self.assertEqual(action("clear_blocks", uid=uid, block=2)["data_hex"], "00" * 16)
+        self.assertEqual(action("read_blocks", uid=uid, block=2, count=2)["data_hex"], "00" * 16 + "5A" * 16)
+        self.assertEqual(action("write_presented_blocks", block=2, data_hex=data), written)
+        self.assertEqual(action("read_presented_blocks", block=2, count=2), {**written, "text": None})
+        message = "123456789012345é café"
+        text_write = action("write_presented_blocks", block=2, text=message)
+        self.assertEqual(text_write["blocks"], [2, 4])
+        self.assertEqual(text_write["data_hex"], message.encode("utf-8").ljust(32, b"\x00").hex().upper())
+        self.assertEqual(action("read_presented_blocks", block=2, count=2), {**text_write, "text": message})
+        for inputs in ({}, {"text": "replacement", "data_hex": data}):
+            response = self.client.post(path, json={"action": "write_presented_blocks", "parameters": inputs})
+            self.assertEqual(response.status_code, 422, response.text)
+        self.assertEqual(action("read_blocks", uid=uid, block=2, count=2)["text"], message)
+        self.assertEqual(action("set_antenna", enabled=False), {"antenna_enabled": False})
+        self.assertEqual(action("scan_tag"), {"uid": None})
+        self.assertEqual(action("reset_reader"), {"antenna_enabled": True})
+        self.assertEqual(action("scan_tag"), {"uid": uid})
+
+    def test_clock_history_records_explicit_reads_at_their_observation_time(self):
+        device = self.request("POST", "/api/devices", {"kind": "system_clock", "name": "Clock"})
+        ident = device["id"]
+        path = f"/api/sensors/{ident}/timestamp/history"
+        self.request("PUT", path, {"enabled": True, "interval_seconds": 1})
+        self.assertEqual(self.request("GET", path)["samples"], [])
+        observed = self.request("POST", f"/api/devices/{ident}/actions", {"action": "read"})
+        deadline = time.monotonic() + 3
+        while time.monotonic() < deadline:
+            if self.request("GET", path)["samples"]:
+                break
+            time.sleep(.05)
+        time.sleep(1.05)
         samples = self.request("GET", path)["samples"]
-        self.assertEqual(len(samples), 4)
-        for reading, active in zip(samples, (False, False, True, True)):
-            self.assertIs(reading["value"], active)
+        self.assertEqual(len(samples), 1)
+        self.assertEqual(samples[0]["at"], observed["last_read_at"])
+        self.assertEqual(samples[0]["value"], observed["action_result"]["timestamp"])
 
     def test_plugin_draft_simulates_gpio_while_live_mode_keeps_running(self):
         led = self.request("POST", "/api/devices", {
@@ -307,6 +450,24 @@ class RoadmapTests(unittest.TestCase):
 
 
 class ScheduleClockTests(unittest.TestCase):
+    def test_reports_retired_timer_once_without_creating_a_workflow(self):
+        directory = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.enterContext(patch.dict(os.environ, {"PINPILOT_DB_PATH": str(directory / "pinpilot.db")}))
+        initialize_database()
+        with closing(connect()) as db, db:
+            db.execute("DELETE FROM settings WHERE key='retired_plugin_timers'")
+            config = {"options": {"url": "http://localhost", "interval_seconds": 2}}
+            db.execute("INSERT INTO devices(id,name,kind,config_json) VALUES(?,?,?,?)",
+                       ("sample", "Sample", "http_json_source", json.dumps(config)))
+        initialize_database()
+        initialize_database()
+        with closing(connect()) as db:
+            report = db.execute("SELECT value FROM settings WHERE key='retired_plugin_timers'").fetchone()[0]
+            self.assertEqual(json.loads(report), [{"id": "sample", "name": "Sample", "interval_seconds": 2.0, "action": "request"}])
+            config = db.execute("SELECT config_json FROM devices WHERE id='sample'").fetchone()[0]
+            self.assertEqual(json.loads(config)["options"], {"url": "http://localhost"})
+            self.assertEqual(db.execute("SELECT COUNT(*) FROM workflows").fetchone()[0], 0)
+
     def test_intervals_and_weekly_local_time(self):
         for config, expected in (
             ({"mode": "interval", "amount": 5, "unit": "seconds"}, 125),
@@ -366,6 +527,7 @@ class ScheduleClockTests(unittest.TestCase):
             initialize_database()
             initialize_database()
             with closing(connect()) as db:
+                self.assertEqual(db.execute("SELECT COUNT(*) FROM diagnostic_logs").fetchone()[0], 0)
                 self.assertEqual(db.execute("SELECT trigger_armed_at FROM workflows").fetchone()[0], 0)
                 self.assertEqual(db.execute("SELECT revision FROM workflow_revisions").fetchone()[0], 2)
                 self.assertEqual(tuple(db.execute("SELECT enabled, interval_seconds FROM sensor_recording").fetchone()), (1, 60))

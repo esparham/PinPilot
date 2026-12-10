@@ -1,0 +1,53 @@
+{
+  "protocol": 2,
+  "plugin_id": "pinpilot-cpu-temperature",
+  "name": "CPU temperature source",
+  "version": "2.0.0",
+  "entry": "plugin.py",
+  "devices": [
+    {
+      "kind": "cpu_temperature",
+      "name": "CPU temperature",
+      "category": "source",
+      "description": "Reads CPU temperature from Linux thermal or hwmon sensor files.",
+      "direction": "source",
+      "interface": "virtual",
+      "outputs": [
+        {
+          "name": "temperature_c",
+          "label": "Temperature",
+          "type": "number",
+          "unit": "°C",
+          "nullable": true
+        }
+      ],
+      "icon": "℃",
+      "preview": true,
+      "options": [
+        {
+          "name": "path",
+          "label": "Temperature file (optional override)",
+          "type": "text",
+          "default": "/sys/class/thermal/thermal_zone0/temp"
+        }
+      ],
+      "events": [],
+      "actions": [
+        {
+          "name": "read",
+          "label": "Read temperature",
+          "parameters": [],
+          "result": [
+            {
+              "name": "temperature_c",
+              "label": "Temperature",
+              "type": "number",
+              "unit": "°C"
+            }
+          ],
+          "sample_interval_ms": 2000
+        }
+      ]
+    }
+  ]
+}

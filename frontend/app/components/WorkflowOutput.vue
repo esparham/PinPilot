@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { bindingFor, bindingKey, pathLabel, type Binding, type OutputPath } from '~/utils/workflow'
+import { bindingFor, bindingKey, pathLabel, workflowOutputDragType, type Binding, type OutputPath } from '~/utils/workflow'
 
 const { t } = useI18n()
 
@@ -17,7 +17,7 @@ const summary = computed(() => isObject.value
   ? Array.isArray(props.value) ? `[${t('itemCount', props.value.length)}]` : `{${t('fieldCount', Object.keys(props.value).length)}}`
   : typeof props.value === 'string' ? props.value.slice(0, 160) : String(props.value))
 function drag(event: DragEvent) {
-  event.dataTransfer?.setData('application/x-pinpilot-output', JSON.stringify(bindingFor(props.step, path.value)))
+  event.dataTransfer?.setData(workflowOutputDragType, JSON.stringify(bindingFor(props.step, path.value)))
 }
 </script>
 
@@ -30,11 +30,11 @@ function drag(event: DragEvent) {
       <button v-if="map" type="button" class="flex min-w-0 items-center gap-2 rounded px-1 text-left hover:bg-emerald-300/10"
         :aria-pressed="selected" :class="{ 'bg-emerald-300/10': selected }"
         :title="$t('useValue', [pathLabel(path) || $t('wholeOutput')])" draggable="true" @dragstart="drag" @click="emit('pick', bindingFor(step, path))">
-        <span class="shrink-0 font-medium text-emerald-200">{{ label }}</span><span v-if="!fieldsOnly" class="truncate font-mono text-slate-400">{{ summary }}</span>
+        <span class="min-w-0 truncate font-medium text-emerald-200">{{ label }}</span><span v-if="!fieldsOnly" class="min-w-0 truncate font-mono text-slate-400">{{ summary }}</span>
       </button>
-      <span v-else class="flex min-w-0 gap-2"><span class="shrink-0 font-medium text-slate-200">{{ label }}</span><span class="truncate font-mono text-slate-400">{{ summary }}</span></span>
+      <span v-else class="flex min-w-0 gap-2"><span class="min-w-0 truncate font-medium text-slate-200" :title="label">{{ label }}</span><span class="min-w-0 truncate font-mono text-slate-400">{{ summary }}</span></span>
     </div>
-    <div v-if="expanded && (depth || 0) < 16 && entries.length" class="ml-4 border-l border-slate-700 pl-2">
+    <div v-if="expanded && (depth || 0) < 16 && entries.length" class="ml-2 border-l border-slate-700 pl-1">
       <WorkflowOutput v-for="[key, item] in entries" :key="key" :step="step" :value="item"
         :path="[...path, key]" :depth="(depth || 0) + 1" :map="map" :fields-only="fieldsOnly"
         :selected-binding="selectedBinding" @pick="emit('pick', $event)" />

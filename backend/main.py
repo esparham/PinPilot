@@ -30,16 +30,16 @@ from backend.auth import (
 from backend.activity import activity
 from backend.board import BOARD_MODELS, board_info
 from backend.db import connect, device_name_keys, initialize_database
-from backend.diagnostics import DiagnosticHandler, router as diagnostics_router, scrub
+from backend.diagnostics import DiagnosticHandler, flush_logs, persist_logs, record_log, router as diagnostics_router, scrub
 from backend.hardware import HardwareManager
 from backend.plugins import configured_outputs, device_catalog, get_device_definition, plugin_errors, plugin_summaries
-from backend.plugins import check_package, package_directory, refresh_plugins
+from backend.plugins import REJECTED_PACKAGES, check_package, package_directory, refresh_plugins
 from backend.plugins import v2
 from backend.plugins import development
-from backend.plugins.base import VALUE_CHANGED
 from backend.plugins.response_map import MappingError, build_ports, run_js_transform
 from backend.plugins.sdk import PUBLISHED_READING, script_output
-from backend.workflows import MAX_BYTES, WEBHOOK_SEND, WEBHOOK_TRIGGER, Workflows, recorded, redact as redact_workflow_data
+from backend.workflows import MAX_BYTES, WEBHOOK_SEND, WEBHOOK_TRIGGER, Workflows, coerce_binding, recorded, redact as redact_workflow_data
+from backend.plugins.data_sources.ai.plugin import list_models as list_ai_models
 from backend.plugins.data_sources.http_json.request import request_sample
 from backend.credentials import router as credentials_router
 from backend.timed_triggers import TimedTriggers
@@ -100,10 +100,13 @@ def device_listing() -> list[dict[str, Any]]:
         # is configured. Ship them with the listing so the automation builder can
         # offer them without a second round trip.
         package = v2.KINDS.get(row["kind"])
+        schema = package.public_schema(row["kind"]) if package else ()
         result.append({**state, "name": row["name"], "direction": direction,
                        "workflow_only": config.get("workflow_only", False),
-                       "options": v2.public_options(package.public_schema(row["kind"]), options) if package else options,
-                       "configured_outputs": state.get("configured_outputs", configured_outputs(row["kind"], options))})
+                       "options": v2.public_options(schema, options) if package else {},
+                       "configured_secret_options": [field["name"] for field in schema
+                                                     if field["type"] == "secret" and options.get(field["name"])],
+                       "configured_outputs": state["configured_outputs"] if "configured_outputs" in state else configured_outputs(row["kind"], options)})
     return result
 
 
@@ -184,6 +187,8 @@ def log_activity(
         kind, message, level=level, device_id=device_id, device_name=device_name,
         detail=detail,
     )
+    record_log(at=entry["at"], level={"info": "INFO", "warn": "WARNING", "error": "ERROR"}[entry["level"]],
+               logger=f"backend.activity.{kind}", message=entry["message"])
     loop = getattr(sio, "_pinpilot_loop", None)
     if loop and loop.is_running():
         asyncio.run_coroutine_threadsafe(emit_activity(entry), loop)
@@ -216,7 +221,7 @@ async def publish_action(device_id, action, state, chain=None, path=(), draft=Fa
         except KeyError:
             return result
         spec = next((item for item in definition.actions if item["name"] == action), {})
-        if not spec.get("inspection_only"):
+        if not spec.get("inspection_only") and action != v2.READ_STATE:
             workflow_only = {field["name"] for field in spec.get("result", []) if field.get("workflow_only")}
             event = {key: value for key, value in result.items() if key not in workflow_only}
             enqueue_event(device_id, f"completed_{action}", event, chain, path)
@@ -242,22 +247,61 @@ async def dispatch_event(device_id, event, payload=None, chain=None, path=()):
 
 
 async def telemetry_loop(stopping: asyncio.Event) -> None:
-    previous: dict[str, str] = {}
+    previous = {}
     triggers = TimedTriggers()
-    while not stopping.is_set():
-        devices = await asyncio.to_thread(manager.poll_due_devices)
-        sensor_history.poll(devices, time.time())
-        for row, payload in triggers.sensor_events(devices, time.monotonic()):
-            asyncio.create_task(workflows.dispatch([row], payload, str(uuid4()), ()))
-        for device in devices:
-            fingerprint = json.dumps([device.get("ports", device.get("value")), device.get("sensor_error")], sort_keys=True, default=str)
-            if previous.get(device["id"]) != fingerprint:
-                changed = device["id"] in previous
-                previous[device["id"]] = fingerprint
-                await sio.emit("device_state", {"device": device})
-                if changed and device.get("ports") and not device.get("definition"):
-                    enqueue_event(device["id"], VALUE_CHANGED, device["ports"])
-        await asyncio.sleep(0.2)
+    readings = {}
+    next_read = {}
+    failures = set()
+
+    async def read(device_id, action):
+        try:
+            await run_device_action(device_id, action, {}, background=True)
+            failures.discard(device_id)
+        except (KeyError, ValueError, TypeError, OSError, RuntimeError) as exc:
+            if device_id not in failures:
+                log_activity("plugin", f"Background read failed: {exc}", level="error", device_id=device_id)
+            failures.add(device_id)
+
+    try:
+        while not stopping.is_set():
+            devices = await asyncio.to_thread(manager.list_devices)
+            now = time.monotonic()
+            watched = triggers.threshold_devices()
+            sampling = set()
+            for device in devices:
+                ident = device["id"]
+                definition = device["definition"]
+                if definition["direction"] == "source" and ident not in watched:
+                    continue
+                measurement = next((action for action in definition["actions"]
+                                    if action.get("sample_interval_ms")), None)
+                if measurement is None:
+                    continue
+                sampling.add(ident)
+                cadence = max(watched.get(ident, 0), measurement["sample_interval_ms"] / 1000, 0.2)
+                device["threshold_cadence"] = cadence
+                task = readings.get(ident)
+                if now >= next_read.get(ident, 0) and (task is None or task.done()) and ident not in action_counts:
+                    next_read[ident] = now + cadence
+                    readings[ident] = asyncio.create_task(read(ident, measurement["name"]))
+            readings = {ident: task for ident, task in readings.items() if not task.done()}
+            next_read = {ident: scheduled for ident, scheduled in next_read.items() if ident in sampling}
+            failures.intersection_update(sampling)
+            sensor_history.poll(devices, time.time())
+            for row, payload in triggers.sensor_events(
+                [device for device in devices if device["id"] not in failures], now
+            ):
+                asyncio.create_task(workflows.dispatch([row], payload, str(uuid4()), ()))
+            for device in devices:
+                ident = device["id"]
+                fingerprint = (device.get("reading_at"), device.get("sensor_error"), device.get("available"))
+                if previous.get(ident) != fingerprint:
+                    previous[ident] = fingerprint
+                    await sio.emit("device_state", {"device": device})
+            await asyncio.sleep(0.2)
+    finally:
+        if readings:
+            await asyncio.gather(*readings.values())
 
 
 async def schedule_loop(stopping: asyncio.Event) -> None:
@@ -272,6 +316,7 @@ async def schedule_loop(stopping: asyncio.Event) -> None:
 @asynccontextmanager
 async def lifespan(_: FastAPI):
     initialize_database()
+    await workflows.cleanup_devices()
     board_model = get_setting("board_model")
     if board_model:
         manager.set_board(board_model)
@@ -289,6 +334,7 @@ async def lifespan(_: FastAPI):
     mqtt.start(workflows.dispatch)
     poller = asyncio.create_task(telemetry_loop(stopping))
     scheduler = asyncio.create_task(schedule_loop(stopping))
+    log_writer = asyncio.create_task(persist_logs(stopping))
     logger.info("PinPilot started; GPIO mode=%s, board=%s", "mock" if manager.mock else "real", manager.board["name"])
     try:
         yield
@@ -296,12 +342,16 @@ async def lifespan(_: FastAPI):
         # Cancelling the task would leave an in-flight poll running in its thread.
         stopping.set()
         try:
+            await log_writer
             await asyncio.gather(poller, scheduler)
         finally:
-            await asyncio.to_thread(mqtt.close)
-            await asyncio.to_thread(manager.close)
-            for package in set(v2.KINDS.values()):
-                await asyncio.to_thread(package.close)
+            try:
+                await asyncio.to_thread(mqtt.close)
+                await asyncio.to_thread(manager.close)
+                for package in set(v2.KINDS.values()):
+                    await asyncio.to_thread(package.close)
+            finally:
+                await asyncio.to_thread(flush_logs)
 
 
 version_file = Path(__file__).with_name("VERSION")
@@ -363,6 +413,7 @@ class HttpPreviewPayload(BaseModel):
 
 class PackagePreviewPayload(HttpPreviewPayload):
     input: Any = None
+    parameters: dict[str, Any] | None = None
 
 
 class HttpResolvePayload(BaseModel):
@@ -466,24 +517,27 @@ async def get_board() -> dict[str, Any]:
 
 @api.get("/api/plugins", dependencies=[Depends(require_user)])
 async def list_plugins() -> dict[str, Any]:
-    return {"plugins": plugin_summaries(), "errors": plugin_errors()}
+    return {"plugins": plugin_summaries(), "errors": plugin_errors(),
+            "retired_timers": json.loads(get_setting("retired_plugin_timers") or "[]")}
 
 
 @api.post("/api/plugins/{plugin_id}/copy", dependencies=[Depends(require_user)])
 async def copy_plugin(plugin_id: str):
     async with package_lock:
         package = v2.PACKAGES.get(plugin_id)
-        if package is None:
-            raise HTTPException(status_code=404, detail="Plugin source is unavailable")
         try:
-            return await asyncio.to_thread(development.copy_package, package)
+            if package is not None:
+                return await asyncio.to_thread(development.copy_package, package)
+            if root := REJECTED_PACKAGES.get(plugin_id):
+                return await asyncio.to_thread(development.imported_draft, root)
+            raise HTTPException(status_code=404, detail="Plugin source is unavailable")
         except (ValueError, KeyError, TypeError, OSError) as exc:
             raise HTTPException(status_code=422, detail=development.issue(exc)["message"]) from exc
 
 
 @api.post("/api/plugin-development/{operation}", dependencies=[Depends(require_user)])
 async def develop_plugin(operation: str, request: Request):
-    if operation not in {"validate", "export", "test"}:
+    if operation not in {"validate", "export", "test", "resolve", "import"}:
         raise HTTPException(status_code=404, detail="Unknown plugin development operation")
     body = bytearray()
     async for chunk in request.stream():
@@ -491,6 +545,11 @@ async def develop_plugin(operation: str, request: Request):
             raise HTTPException(status_code=413, detail="Plugin draft exceeds 1 MB")
         body.extend(chunk)
     try:
+        if operation == "import":
+            return await asyncio.to_thread(development.import_archive, body)
+        if operation == "resolve":
+            payload = development.DraftConfiguration.model_validate_json(body)
+            return await asyncio.to_thread(development.resolve_draft, payload)
         if operation == "test":
             payload = development.DraftTest.model_validate_json(body)
             if plugin_test_lock.locked():
@@ -518,10 +577,8 @@ async def install_package(request: Request):
 
     def activate(candidate, commit):
         previous = v2.PACKAGES.get(candidate.id)
-        if not previous:
-            commit()
-            return
-        rows = [row for row in stored_devices() if row["kind"] in previous.devices]
+        kinds = previous.devices if previous else candidate.devices
+        rows = [row for row in stored_devices() if row["kind"] in kinds]
         for row in rows:
             kind = row["kind"]
             if kind not in candidate.devices:
@@ -542,7 +599,7 @@ async def install_package(request: Request):
             candidate.close()
             for ident in opened:
                 manager.remove(ident)
-            for row in rows:
+            for row in rows if previous else ():
                 ident = row["id"]
                 try:
                     manager.add_device(ident, row["kind"], json.loads(row["config_json"]),
@@ -551,18 +608,22 @@ async def install_package(request: Request):
                     restore_errors[ident] = str(exc)
                     logger.exception("Could not restore device after failed upgrade")
             raise
+        for ident in opened:
+            restore_errors.pop(ident, None)
 
     async with package_lock:
         try:
             package = await asyncio.to_thread(v2.install, package_directory(), archive, check_package, activate)
             previous = v2.PACKAGES.get(package.id)
             v2.register(package)
+            REJECTED_PACKAGES.pop(package.id, None)
             refresh_plugins()
             if previous:
                 await asyncio.to_thread(v2.shutil.rmtree, previous.root, ignore_errors=True)
         except (KeyError, ValueError, TypeError, OSError, RuntimeError, zipfile.BadZipFile, v2.subprocess.SubprocessError) as exc:
             raise HTTPException(status_code=422, detail=str(exc)) from exc
-    return {"plugins": plugin_summaries(), "errors": plugin_errors()}
+    return {"plugins": plugin_summaries(), "errors": plugin_errors(),
+            "retired_timers": json.loads(get_setting("retired_plugin_timers") or "[]")}
 
 
 @api.get("/api/plugin-assets/{plugin_id}/{asset:path}")
@@ -598,6 +659,12 @@ async def preview_package(kind: str, payload: PackagePreviewPayload):
         raw_options = v2.merge_options(package.public_schema(kind), saved, raw_options)
     try:
         preview_args = {"input": payload.input} if kind == "script_source" else {}
+        if kind == "ai_source" and payload.parameters is not None:
+            action = next(item for item in package.contract(kind).actions if item["name"] == "generate")
+            parameters = dict(payload.parameters)
+            if "prompt" in parameters:
+                parameters["prompt"] = coerce_binding("prompt", parameters["prompt"], "text")
+            preview_args["parameters"] = v2.action_inputs(action, parameters)
         return await asyncio.to_thread(package.preview, kind, raw_options, **preview_args)
     except (ValueError, TypeError, OSError, RuntimeError) as exc:
         raise HTTPException(status_code=422, detail=v2.redact(package.public_schema(kind), raw_options, str(exc))) from exc
@@ -642,6 +709,20 @@ async def select_board(payload: BoardSelection) -> dict[str, Any]:
 @api.get("/api/devices", dependencies=[Depends(require_user)])
 async def devices() -> list[dict[str, Any]]:
     return await asyncio.to_thread(device_listing)
+
+
+class AiModelsPayload(BaseModel):
+    provider: str
+    credential_id: str = Field(default="", max_length=200)
+    base_url: str = Field(default="", max_length=2048)
+
+
+@api.post("/api/sources/ai/models", dependencies=[Depends(require_user)])
+def ai_models(payload: AiModelsPayload) -> list[str]:
+    try:
+        return list_ai_models(payload.provider, payload.credential_id, payload.base_url)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
 
 
 @api.post("/api/sources/http/preview", dependencies=[Depends(require_user)])
@@ -728,6 +809,7 @@ async def create_device(payload: DeviceCreate) -> dict[str, Any]:
         with connect() as db:
             db.execute("INSERT INTO devices(id,name,kind,config_json,state_json) VALUES(?,?,?,?,?)", (device_id, name, payload.kind, json.dumps(config), json.dumps(state)))
     except (ValueError, OSError, ImportError, RuntimeError, TypeError, KeyError) as exc:
+        logger.warning("Could not add device %r (%s): %s", name, payload.kind, scrub(str(exc)))
         await asyncio.to_thread(manager.remove, device_id)
         raise HTTPException(status_code=409, detail=str(exc)) from exc
     state.update(name=name, workflow_only=config.get("workflow_only", False))
@@ -770,11 +852,13 @@ async def update_device(device_id: str, payload: DeviceCreate) -> dict[str, Any]
             await asyncio.to_thread(package.resolve, payload.kind, config["options"])
     except (ValueError, RuntimeError, TypeError, KeyError) as exc:
         detail = v2.redact(package.public_schema(payload.kind), config["options"], str(exc)) if package else str(exc)
+        logger.warning("Could not configure device %r (%s): %s", name, payload.kind, scrub(detail))
         raise HTTPException(status_code=422, detail=detail) from exc
     callback = lambda event: button_callback(device_id, event)
     try:
         state = await asyncio.to_thread(manager.add_device, device_id, payload.kind, config, callback)
     except (ValueError, OSError, ImportError, RuntimeError, TypeError, KeyError) as exc:
+        logger.warning("Could not update device %r (%s): %s", name, payload.kind, scrub(str(exc)))
         try:
             await asyncio.to_thread(manager.add_device, device_id, row["kind"], old_config, callback)
             restore_errors.pop(device_id, None)
@@ -796,41 +880,46 @@ async def delete_device(device_id: str) -> None:
     with connect() as db:
         cursor = db.execute("DELETE FROM devices WHERE id=?", (device_id,))
     if cursor.rowcount == 0: raise HTTPException(status_code=404, detail="Device not found")
-    await asyncio.to_thread(manager.remove, device_id)
+    await detach_device(device_id)
+
+
+async def detach_device(device_id: str) -> None:
+    try:
+        await asyncio.to_thread(manager.remove, device_id)
+    except Exception:
+        logger.exception("Could not close deleted device %s", device_id)
     restore_errors.pop(device_id, None)
     await sio.emit("device_removed", {"id": device_id})
 
 
-def apply_output(device_id, value):
-    kind = next(d["kind"] for d in manager.list_devices() if d["id"] == device_id)
-    if kind in {"servo", "angular_servo"}: state = manager.set_servo(device_id, float(value))
-    elif kind == "rgb_led" and not isinstance(value, bool): state = manager.set_rgb(device_id, value)
-    elif kind == "led" and isinstance(value, (float, int)) and not isinstance(value, bool): state = manager.set_brightness(device_id, float(value))
-    elif kind in {"motor", "robot"} and isinstance(value, str): state = manager.command_output(device_id, value)
-    elif kind == "led_char_display" and isinstance(value, str): state = manager.set_display_text(device_id, value)
-    else:
-        definition = get_device_definition(kind)
-        simple_action = "on" if bool(value) else "off"
-        if any(item.get("name") == simple_action for item in definition.actions):
-            state = manager.execute_action(device_id, simple_action)
-        else:
-            state = manager.set_output(device_id, bool(value))
-    state.pop("action_result", None)
-    return state
+async def emit_device_rename(device_id: str, name: str) -> None:
+    await sio.emit("device_state", {"device": {"id": device_id, "name": name}})
 
 
 @api.post("/api/devices/{device_id}/output", dependencies=[Depends(require_user)])
 async def control_output(device_id: str, command: DeviceCommand) -> dict[str, Any]:
+    value = command.value
     try:
-        async with action_slot(device_id):
-            state = await asyncio.to_thread(apply_output, device_id, command.value)
-    except (KeyError, StopIteration, ValueError, RuntimeError) as exc:
+        kind = manager.definition(device_id).kind
+        if kind in {"servo", "angular_servo"}:
+            action, inputs = "set_position", {"position": float(value)}
+        elif kind == "rgb_led" and not isinstance(value, bool):
+            action, inputs = "_rgb", {"value": value}
+        elif kind == "led" and isinstance(value, (float, int)) and not isinstance(value, bool):
+            action, inputs = "set_brightness", {"brightness": float(value)}
+        elif kind in {"motor", "robot"}:
+            action, inputs = (value if isinstance(value, str) else "forward" if value else "stop"), {}
+        elif kind == "led_char_display" and isinstance(value, str):
+            action, inputs = "write_text", {"text": value}
+        else:
+            action, inputs = ("on" if value else "off"), {}
+        state, _, _ = await run_device_action(device_id, action, inputs)
+        return state
+    except (KeyError, StopIteration, TypeError, ValueError, RuntimeError) as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
-    await sio.emit("device_state", {"device": state})
-    return state
 
 
-async def run_device_action(device_id, action, parameters, chain=None, path=(), draft=False):
+async def run_device_action(device_id, action, parameters, chain=None, path=(), draft=False, *, background=False):
     definition = manager.definition(device_id)
     action_spec = next((item for item in definition.actions if item.get("name") == action), None)
     if action_spec is None:
@@ -846,7 +935,9 @@ async def run_device_action(device_id, action, parameters, chain=None, path=(), 
         finally:
             v2.DRAFT_ACTION.reset(draft_token)
             v2.ACTION_TRACE.reset(trace_token)
-        result = await publish_action(device_id, action, state, chain, path, draft=draft)
+        result = state.pop("action_result", None) if background else await publish_action(
+            device_id, action, state, chain, path, draft=draft,
+        )
     return state, result, action_spec
 
 
@@ -874,30 +965,37 @@ async def invoke_workflow_action(device_id, action, parameters, chain, path, dra
         raise
     finally:
         script_output.reset(token)
-    # The action result already contains the published value. Avoid returning it twice.
-    keys = ("available",) if spec.get("publish_result") else ("value", "ports", "available", "status_code")
-    public_state = {key: state[key] for key in keys if key in state}
-    output = {"result": result, "state": public_state}
+    output = action_output(state, result, spec)
     if diagnostics:
         output["script_output"] = scrub("".join(diagnostics))[:5000]
     return output
 
 
+def action_output(state, result, spec):
+    # The action result already contains the published value.
+    keys = ("available", "last_read_at") if spec.get("publish_result") else (
+        "value", "ports", "available", "status_code", "last_read_at"
+    )
+    return {"result": result, "state": {key: state[key] for key in keys if key in state}}
+
+
 @api.post("/api/devices/{device_id}/actions", dependencies=[Depends(require_user)])
 async def execute_device_action(device_id: str, command: DeviceAction) -> dict[str, Any]:
     try:
-        state, result, _ = await run_device_action(device_id, command.action, command.parameters)
+        state, result, spec = await run_device_action(device_id, command.action, command.parameters)
     except (KeyError, StopIteration) as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     except (ValueError, TypeError, OSError, RuntimeError) as exc:
         log_activity("action", f"{command.action} failed: {exc}", level="error", device_id=device_id)
         raise HTTPException(status_code=422, detail=str(exc)) from exc
-    return {**state, "action_result": result}
+    return {**state, "action_result": result, "execution_output": action_output(state, result, spec)}
 
 
 @api.post("/api/devices/{device_id}/simulate", dependencies=[Depends(require_user)])
 async def simulate_button(device_id: str, command: DeviceCommand) -> dict[str, Any]:
-    try: return await asyncio.to_thread(manager.simulate_button, device_id, bool(command.value))
+    try:
+        state, _, _ = await run_device_action(device_id, "_simulate", {"pressed": bool(command.value)})
+        return state
     except (RuntimeError, ValueError) as exc: raise HTTPException(status_code=400, detail=str(exc)) from exc
     except KeyError as exc: raise HTTPException(status_code=404, detail=str(exc)) from exc
 
@@ -1010,7 +1108,8 @@ class PinPilotStaticFiles(StaticFiles):
 
 
 workflows = Workflows(lambda device_id: manager.definition(device_id), invoke_workflow_action,
-                      log_activity)
+                      log_activity, detach_device=detach_device, device_lock=package_lock,
+                      on_device_renamed=emit_device_rename)
 api.include_router(workflows.router)
 
 

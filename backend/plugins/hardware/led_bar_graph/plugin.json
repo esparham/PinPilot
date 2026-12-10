@@ -1,0 +1,87 @@
+{
+  "protocol": 2,
+  "plugin_id": "gpiozero-led_bar_graph",
+  "name": "LED bar graph (5 LEDs)",
+  "version": "2.0.0",
+  "entry": "plugin.py",
+  "devices": [
+    {
+      "kind": "led_bar_graph",
+      "controls": [
+        {
+          "type": "toggle",
+          "action": "on",
+          "off_action": "off",
+          "output": "value",
+          "label": "on",
+          "off_label": "off"
+        }
+      ],
+      "status": {
+        "output": "value",
+        "format": "text",
+        "waiting": "off"
+      },
+      "icon": "▥",
+      "name": "LED bar graph (5 LEDs)",
+      "category": "hardware",
+      "description": "Five-segment LED bar graph.",
+      "direction": "output",
+      "interface": "gpio",
+      "pin_roles": [
+        "digital",
+        "digital",
+        "digital",
+        "digital",
+        "digital"
+      ],
+      "outputs": [
+        {
+          "name": "value",
+          "label": "Value",
+          "type": "number",
+          "nullable": true
+        }
+      ],
+      "options": [
+        {
+          "name": "pwm",
+          "label": "PWM brightness",
+          "type": "boolean",
+          "default": true
+        }
+      ],
+      "events": [],
+      "actions": [
+        {
+          "name": "on",
+          "label": "Turn on",
+          "parameters": []
+        },
+        {
+          "name": "off",
+          "label": "Turn off",
+          "parameters": []
+        },
+        {
+          "name": "toggle",
+          "label": "Toggle",
+          "parameters": []
+        },
+        {
+          "name": "_power",
+          "label": "Set power",
+          "parameters": [
+            {
+              "name": "enabled",
+              "label": "Enabled",
+              "type": "boolean",
+              "default": false
+            }
+          ],
+          "hidden": true
+        }
+      ]
+    }
+  ]
+}

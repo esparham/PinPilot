@@ -32,13 +32,17 @@ class DraftFiles(BaseModel):
     files: dict[str, str | DraftAsset] = Field(min_length=1, max_length=FILE_LIMIT)
 
 
-class DraftTest(DraftFiles):
+class DraftConfiguration(DraftFiles):
     kind: str = Field(max_length=80)
     options: dict = Field(default_factory=dict)
+
+
+class DraftTest(DraftConfiguration):
     pins: list[int] = Field(default_factory=list, max_length=40)
     operation: str = Field(max_length=80)
     action: str = Field(default="", max_length=80)
     parameters: dict = Field(default_factory=dict)
+    previous: dict | None = None
 
 
 def check_path(name):
@@ -64,19 +68,19 @@ def build(files):
     return bundle.getvalue()
 
 
-def copy_package(package):
+def draft_files(root):
     files = {}
     size = 0
 
     def unavailable(error):
         raise error
 
-    for folder, directories, names, descriptor in os.fwalk(package.root, onerror=unavailable, follow_symlinks=False):
+    for folder, directories, names, descriptor in os.fwalk(root, onerror=unavailable, follow_symlinks=False):
         directories[:] = sorted(set(directories) - IGNORED_DIRECTORIES)
         if any(Path(folder, name).is_symlink() for name in directories):
             raise ValueError("Plugin copies require regular package files and directories")
         for filename in sorted(names):
-            name = Path(folder, filename).relative_to(package.root).as_posix()
+            name = Path(folder, filename).relative_to(root).as_posix()
             check_path(name)
             if len(files) >= FILE_LIMIT:
                 raise ValueError("Plugin draft exceeds 128 files")
@@ -99,6 +103,25 @@ def copy_package(package):
 
     if "plugin.json" not in files:
         raise ValueError("Plugin package files are unavailable")
+    return files
+
+
+def imported_draft(root):
+    draft = {"id": uuid4().hex, "files": draft_files(root)}
+    if len(json.dumps(draft, ensure_ascii=False).encode()) > DRAFT_LIMIT:
+        raise ValueError("Plugin draft exceeds 1 MB")
+    return draft
+
+
+def import_archive(archive):
+    with tempfile.TemporaryDirectory(prefix="pinpilot-draft-") as directory:
+        root = Path(directory)
+        v2.extract_archive(root, archive)
+        return imported_draft(root)
+
+
+def copy_package(package):
+    files = draft_files(package.root)
     suffix = uuid4().hex[:12]
     metadata = {
         **package.metadata,
@@ -141,12 +164,27 @@ def issue(error):
     return {"message": scrub(str(error))[:4096], "file": "plugin.json"}
 
 
-def run_test(draft, board):
+def resolve_draft(draft):
     with tempfile.TemporaryDirectory(prefix="pinpilot-draft-") as directory:
         package, _ = stage(Path(directory), draft.files)
         if draft.kind not in package.devices:
             raise ValueError(f"Unknown device kind: {draft.kind}")
-        if draft.operation not in {"open", "action", "poll"}:
+        package.worker = v2.Worker(package.root, draft=True)
+        try:
+            _, definition, _ = package.resolve(draft.kind, draft.options)
+            return definition.public_dict()
+        finally:
+            package.close()
+
+
+def run_test(draft, board):
+    from backend.workflows import lookup, map_values, resolve_action_input, redact
+
+    with tempfile.TemporaryDirectory(prefix="pinpilot-draft-") as directory:
+        package, _ = stage(Path(directory), draft.files)
+        if draft.kind not in package.devices:
+            raise ValueError(f"Unknown device kind: {draft.kind}")
+        if draft.operation not in {"open", "action"}:
             raise ValueError("Unknown test operation")
 
         schema = package.public_schema(draft.kind)
@@ -156,6 +194,7 @@ def run_test(draft, board):
         chunks = deque(maxlen=32)
         events = deque(maxlen=50)
         result = state = error = None
+        inputs = draft.parameters
         worker = v2.Worker(package.root, draft=True)
         package.worker = worker
 
@@ -183,12 +222,18 @@ def run_test(draft, board):
             instance = v2.Instance(package, definition, "draft", options, draft.pins, resources, True, callback)
             try:
                 if draft.operation == "action":
-                    result = instance.pinpilot_action(draft.action, draft.parameters)
-                elif draft.operation == "poll":
-                    result = instance.call("poll")
-                    if result is not None:
-                        result = instance.event_values(definition.outputs, result)
-                        instance.notification({"state": result})
+                    def resolve(source, path):
+                        if source != "previous" or draft.previous is None:
+                            raise ValueError("Supply the predecessor sample to resolve this binding")
+                        return lookup(draft.previous, path)
+
+                    inputs = map_values(draft.parameters, resolve)
+                    for field in parameter_schema:
+                        name = field["name"]
+                        if name in inputs:
+                            inputs[name] = resolve_action_input(field, draft.parameters[name], inputs[name])
+                    inputs = v2.action_inputs({"parameters": parameter_schema}, inputs)
+                    result = instance.pinpilot_action(draft.action, inputs)
             finally:
                 state = instance.state
                 instance.close()
@@ -199,8 +244,8 @@ def run_test(draft, board):
             reader.join(timeout=1)
 
         logs = b"".join(chunks.copy()).decode(errors="replace").replace(f"{directory}/", "")
-        data = {"result": result, "state": state, "events": list(events), "logs": logs, "error": error}
-        data = v2.redact(parameter_schema, draft.parameters, v2.redact(schema, options, data))
+        data = {"inputs": redact(inputs), "result": result, "state": state, "events": list(events), "logs": logs, "error": error}
+        data = v2.redact(parameter_schema, inputs, v2.redact(schema, options, data))
         data["logs"] = scrub(data["logs"])
         if data["error"]:
             data["error"] = scrub(data["error"])

@@ -1,25 +1,5 @@
 """Built-in PinPilot device plugin: LEDBoard (5 LEDs)."""
 from backend.plugins import gpio_identifiers as ids
-from backend.plugins.base import DeviceDefinition, DeviceDirection, DeviceInterface, DevicePlugin, FieldType, PinRole, action, event, option
-from backend.plugins.gpiozero_factory import factory_for
+from backend.plugins.driver_runtime import gpio_hooks
 
-PLUGIN = DevicePlugin(
-    plugin_id='gpiozero-led_board',
-    name='LEDBoard (5 LEDs)',
-    version="2.0.0",
-    devices=(DeviceDefinition(
-        kind='led_board',
-        name='LEDBoard (5 LEDs)',
-        direction=DeviceDirection.OUTPUT,
-        interface=DeviceInterface.GPIO,
-        pins=5,
-        description='GPIO Zero LEDBoard with PWM brightness support.',
-        pin_roles=(PinRole.DIGITAL, PinRole.DIGITAL, PinRole.DIGITAL, PinRole.DIGITAL, PinRole.DIGITAL),
-        options_schema=(
-            option('pwm', 'PWM brightness', FieldType.BOOLEAN, True),
-        ),
-        pin_constraints={},
-        actions=(action(ids.ON, 'Turn on'), action(ids.OFF, 'Turn off'), action(ids.TOGGLE, 'Toggle'),),
-        factory=factory_for('led_board'),
-    ),),
-)
+resolve, open_device = gpio_hooks(__file__)

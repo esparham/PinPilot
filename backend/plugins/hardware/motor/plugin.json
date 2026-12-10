@@ -1,0 +1,75 @@
+{
+  "protocol": 2,
+  "plugin_id": "gpiozero-motor",
+  "name": "DC motor driver",
+  "version": "2.0.0",
+  "entry": "plugin.py",
+  "devices": [
+    {
+      "kind": "motor",
+      "controls": [
+        {
+          "action": "forward"
+        },
+        {
+          "action": "backward"
+        },
+        {
+          "action": "reverse"
+        },
+        {
+          "action": "stop"
+        }
+      ],
+      "icon": "⛭",
+      "name": "DC motor driver",
+      "category": "hardware",
+      "description": "H-bridge inputs; never connect a motor directly to GPIO.",
+      "direction": "output",
+      "interface": "gpio",
+      "pin_roles": [
+        "digital",
+        "digital"
+      ],
+      "outputs": [
+        {
+          "name": "value",
+          "label": "Value",
+          "type": "object",
+          "nullable": true
+        }
+      ],
+      "options": [
+        {
+          "name": "pwm",
+          "label": "PWM speed control",
+          "type": "boolean",
+          "default": true
+        }
+      ],
+      "events": [],
+      "actions": [
+        {
+          "name": "forward",
+          "label": "Forward",
+          "parameters": []
+        },
+        {
+          "name": "backward",
+          "label": "Backward",
+          "parameters": []
+        },
+        {
+          "name": "reverse",
+          "label": "Reverse",
+          "parameters": []
+        },
+        {
+          "name": "stop",
+          "label": "Stop",
+          "parameters": []
+        }
+      ]
+    }
+  ]
+}

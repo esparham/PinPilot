@@ -14,7 +14,7 @@ export default defineNuxtConfig({
     repositoryUrl: process.env.PINPILOT_REPOSITORY_URL || '',
     licenseText: readFileSync(new URL('../LICENSE', import.meta.url), 'utf8'),
   },
-  devtools: { enabled: false },
+  devtools: { enabled: process.env.NODE_ENV === 'development' },
   modules: ['@nuxtjs/i18n'],
   i18n: {
     strategy: 'no_prefix',
@@ -32,7 +32,7 @@ export default defineNuxtConfig({
       '/socket.io': { target: process.env.NUXT_DEV_BACKEND_URL || 'http://localhost:8000', changeOrigin: false, ws: true },
     } },
   },
-  nitro: { prerender: { routes: ['/hardware', '/sources', '/automations', '/plugins', '/plugin-development', '/settings', '/help', ...helpRoutes] } },
+  nitro: { prerender: { routes: ['/hardware', '/sources', '/sources/detail', '/automations', '/plugins', '/plugin-development', '/settings', '/help', ...helpRoutes] } },
   app: {
     head: {
       title: 'PinPilot · Hardware Automation',

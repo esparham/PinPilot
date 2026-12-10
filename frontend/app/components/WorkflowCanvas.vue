@@ -1,13 +1,14 @@
 <script setup lang="ts">
 import { useWorkflowLabels, type StepPosition, type WorkflowStep, type StepRun } from '~/utils/workflow'
 
-const { branchLabel, runStatusLabel } = useWorkflowLabels()
+const { branchLabel, runStatusLabel, stepLabel } = useWorkflowLabels()
 const props = defineProps<{
   steps: WorkflowStep[]; selected: string; results: Record<string, StepRun>
-  label: (step: WorkflowStep) => string; pins: Record<string, unknown>; allowAdd?: boolean; triggerReady: boolean; disabled?: boolean
+  label: (step: WorkflowStep) => string; icon: (step: WorkflowStep) => string; pins: Record<string, unknown>; allowAdd?: boolean; triggerReady: boolean; disabled?: boolean
+  invalidBindings: ReadonlyMap<string, string[]>
 }>()
 const emit = defineEmits<{
-  select: [id: string]; append: [id: string]; insert: [id: string]; move: [id: string, position: StepPosition]
+  select: [id: string]; append: [id: string]; insert: [id: string]; skip: [id: string]; move: [id: string, position: StepPosition]
 }>()
 const viewport = ref<HTMLDivElement | null>(null)
 const width = 176
@@ -26,9 +27,6 @@ let pointerY = 0
 let scrollFrame = 0
 let suppressClick = false
 
-const symbols: Record<WorkflowStep['kind'], string> = {
-  trigger: '↯', action: '↗', fields: '≡', if: '⑂', show: '▤', switch: '⑃', transform: '{ }', foreach: '↻',
-}
 const statusMarks: Record<StepRun['status'], string> = { succeeded: '✓', failed: '!', pinned: '◆', skipped: '–' }
 
 const automaticPositions = computed(() => {
@@ -80,6 +78,7 @@ const layout = computed(() => {
     const parent = step.after ? positions.get(step.after) : undefined
     return position ? [{
       step, ...position, parent, edge: parent && connector(parent, position),
+      canInsert: step.kind !== 'gap' && props.steps.find(item => item.id === step.after)?.kind !== 'gap',
       branch: branchLabel(props.steps.find(item => item.id === step.after), step.route),
     }] : []
   })
@@ -217,7 +216,7 @@ onBeforeUnmount(() => finishDrag())
       <template v-for="node in layout.nodes" :key="`edge-${node.step.id}`">
         <span v-if="node.edge && node.branch" class="workflow-edge-label absolute max-w-32 truncate text-[11px]"
           :style="{ left: `${node.edge.labelX}px`, top: `${node.edge.labelY}px` }" :title="node.branch">{{ node.branch }}</span>
-        <div v-if="node.edge && allowAdd" class="edge-target absolute"
+        <div v-if="node.edge && allowAdd && node.canInsert" class="edge-target absolute"
           :style="{ left: `${node.edge.x}px`, top: `${node.edge.y}px` }">
           <button type="button" class="step-plus" :aria-label="$t('insertAStepBeforeValue', [label(node.step)])"
             :title="$t('insertStep')" @click="emit('insert', node.step.id)">+</button>
@@ -227,27 +226,35 @@ onBeforeUnmount(() => finishDrag())
         :class="{ 'workflow-node-dragging': preview?.id === node.step.id }"
         :style="{ left: `${node.x}px`, top: `${node.y}px`, width: `${width}px` }">
         <button type="button" class="step-card" :data-kind="node.step.kind" :data-status="status(node.step.id)"
-          :class="{ 'step-empty': node.step.kind === 'trigger' && !triggerReady }"
+          :class="{ 'step-empty': node.step.kind === 'gap' || (node.step.kind === 'trigger' && !triggerReady) }"
           :aria-pressed="node.step.id === selected" :disabled="disabled" :title="$t('moveWorkflowStepHint')"
           :aria-description="$t('moveWorkflowStepHint')" aria-keyshortcuts="Shift+ArrowUp Shift+ArrowDown Shift+ArrowLeft Shift+ArrowRight"
           @pointerdown="startDrag($event, node.step.id, node)" @pointermove="trackDrag"
           @pointerup="finishDrag" @pointercancel="finishDrag" @lostpointercapture="finishDrag"
           @keydown="moveWithKeys($event, node.step.id, node)"
           @click="($event.detail === 0 || !suppressClick) && emit('select', node.step.id)">
-          <span class="step-icon" aria-hidden="true">{{ node.step.kind === 'trigger' && !triggerReady ? '+' : symbols[node.step.kind] }}</span>
+          <span class="step-icon" aria-hidden="true">{{ node.step.kind === 'trigger' && !triggerReady ? '+' : icon(node.step) }}</span>
           <span v-if="node.step.kind === 'trigger' && !triggerReady">{{ $t('addTrigger') }}</span>
           <span v-else class="min-w-0">
-            <span v-if="node.step.kind === 'trigger'" class="block text-[10px] font-medium text-slate-400">{{ $t('trigger') }}</span>
-            <span class="block truncate" :title="label(node.step)">{{ label(node.step) }}</span>
+            <span v-if="node.step.kind === 'trigger' || node.step.name" class="block truncate text-[10px] font-medium text-slate-400">
+              {{ node.step.kind === 'trigger' ? $t('trigger') : stepLabel(node.step.kind) }}
+            </span>
+            <span class="line-clamp-2 break-words leading-tight" :title="label(node.step)">{{ node.step.kind === 'gap' ? $t('replaceWorkflowStep') : label(node.step) }}</span>
           </span>
-          <span v-if="status(node.step.id)" class="step-status" :title="runStatusLabel(status(node.step.id)!)">
+          <span v-if="invalidBindings.has(node.step.id)" class="step-status text-amber-300!" :title="$t('reviewInvalidWorkflowBindings')">
+            <span aria-hidden="true">!</span>
+            <span class="sr-only">{{ $t('reviewInvalidWorkflowBindings') }}</span>
+          </span>
+          <span v-else-if="status(node.step.id)" class="step-status" :title="runStatusLabel(status(node.step.id)!)">
             <span aria-hidden="true">{{ statusMarks[status(node.step.id)!] }}</span>
             <span class="sr-only">{{ runStatusLabel(status(node.step.id)!) }}</span>
           </span>
         </button>
         <span v-if="allowAdd || outgoing.has(node.step.id)" class="step-port step-port-out" aria-hidden="true" />
         <span v-if="node.parent" class="step-port step-port-in" aria-hidden="true" />
-        <div v-if="allowAdd" class="step-tail" :class="{ 'step-tail-open': !outgoing.has(node.step.id) }">
+        <button v-if="node.step.kind === 'gap'" type="button" class="device-action absolute right-0 top-full mt-1 text-[11px]"
+          :disabled="disabled" @click="emit('skip', node.step.id)">{{ $t('removeWorkflowGap') }}</button>
+        <div v-else-if="allowAdd" class="step-tail" :class="{ 'step-tail-open': !outgoing.has(node.step.id) }">
           <button type="button" class="step-plus" :aria-label="$t('addStepAfterValue', [label(node.step)])"
             :title="$t('addStep')" @click="emit('append', node.step.id)">+</button>
         </div>
@@ -258,11 +265,11 @@ onBeforeUnmount(() => finishDrag())
 
 <style scoped>
 .workflow-viewport {
-  height: clamp(18rem, 55dvh, 42rem);
+  height: clamp(17rem, 42dvh, 37rem);
   overflow: auto;
   background: var(--color-code);
 }
-.workflow-grid { background-image: radial-gradient(circle, color-mix(in srgb, var(--color-slate-500) 44%, transparent) 1px, transparent 1px); background-size: 20px 20px; }
+.workflow-grid { background-image: radial-gradient(circle, color-mix(in srgb, var(--color-slate-500) 32%, transparent) 1px, transparent 1px); background-size: 20px 20px; }
 .workflow-edge { color: var(--color-slate-600); }
 .workflow-edge-complete { color: var(--color-emerald-300); }
 .workflow-edge-label { color: var(--color-slate-300); background: var(--color-code); padding-inline: .25rem; translate: 0 -115%; }
@@ -271,7 +278,8 @@ onBeforeUnmount(() => finishDrag())
 .step-card {
   position: relative; display: flex; align-items: center; gap: .6rem; width: 100%; height: 60px;
   padding: .55rem .65rem; border: 1px solid var(--color-slate-600); border-radius: .7rem;
-  background: var(--color-raised); color: var(--color-slate-100); font-size: .8rem; font-weight: 650; text-align: left;
+  background: var(--color-raised); box-shadow: 0 3px 8px rgb(0 0 0 / .18);
+  color: var(--color-slate-100); font-size: .8rem; font-weight: 650; text-align: left;
 }
 .step-card:not(:disabled) { cursor: grab; touch-action: none; user-select: none; }
 .workflow-node-dragging .step-card:not(:disabled) { cursor: grabbing; }
@@ -286,6 +294,7 @@ onBeforeUnmount(() => finishDrag())
 }
 .step-card[data-kind="if"], .step-card[data-kind="switch"], .step-card[data-kind="foreach"] { --step-accent: var(--color-amber-300); }
 .step-card[data-kind="transform"], .step-card[data-kind="fields"] { --step-accent: var(--color-sky-300); }
+.step-card[data-kind="show"] { --step-accent: var(--color-violet-300); }
 .step-status { margin-left: auto; flex: none; color: var(--color-emerald-300); }
 .step-card[data-status="failed"] .step-status { color: var(--color-rose-300); }
 .step-card[data-status="skipped"] .step-status { color: var(--color-slate-400); }

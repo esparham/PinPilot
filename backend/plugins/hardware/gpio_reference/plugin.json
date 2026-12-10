@@ -7,6 +7,14 @@
   "devices": [
     {
       "kind": "button_v2",
+      "status": {
+        "output": "pressed",
+        "labels": {
+          "true": "pressed",
+          "false": "released"
+        }
+      },
+      "icon": "↯",
       "category": "hardware",
       "direction": "input",
       "name": "Button (v2)",
@@ -56,6 +64,14 @@
     },
     {
       "kind": "led_v2",
+      "status": {
+        "output": "enabled",
+        "labels": {
+          "true": "on",
+          "false": "off"
+        }
+      },
+      "icon": "↯",
       "category": "hardware",
       "direction": "output",
       "name": "LED (v2)",

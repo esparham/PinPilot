@@ -1,4 +1,4 @@
-# Plugin hardware, polling, and panels
+# Plugin hardware, readings, and panels
 
 Use the [Plugin development](plugin-development.md) chapter for the editor and installation flow. This chapter covers the runtime hooks used by hardware plugins and by data sources that collect readings or provide a custom interface.
 
@@ -37,7 +37,7 @@ PinPilot checks pin availability and claims when it opens installed devices. Cho
 2. Enter `17` in **BCM pins in signal order** and `{"initial": false}` in **Device options (JSON)**.
 3. Choose **Open device** and select **Run mock test**. The published state contains `{"enabled": false}`.
 4. Choose **Run action → Set output** and enter `{"enabled": true}` as the parameters. The result and published state contain `{"enabled": true}`. The event list includes `output_set`.
-5. Choose **Poll once** to inspect the initial value on a fresh instance. It reports `{"enabled": false}` again because the action ran on a different test instance.
+5. Choose **Open device** to inspect the initial value on a fresh instance.
 
 The template uses `context.mock` to skip opening its physical GPIO output during the mock test. On a Pi, install the package, add the device in **Hardware**, select an available pin, and use its action with the intended peripheral connected. Use the board's normal controls and reservations for this check. Read [Diagnose plugin failures](plugin-development.md#upgrade-and-troubleshoot) if the installed device and simulated test behave differently.
 
@@ -45,17 +45,18 @@ The template uses `context.mock` to skip opening its physical GPIO output during
 
 Choose the update mechanism that fits the source.
 
-- **Poll on an interval.** Set `poll_interval_ms` from 100 to 3,600,000 in the descriptor and implement `poll()` to return a mapping of declared outputs. Use `0` for manual or push-only devices. **Poll once** can call the method directly in the editor even when the regular interval is disabled.
+- **Read on demand.** Declare a read action and call it from a **Schedule** workflow for recurring measurements. Add `sample_interval_ms` to a measurement action to let a **Sensor threshold** trigger request fresh readings at a safe cadence.
 - **Push current state.** Call `context.publish(values)` when a device reads new values or an output changes. PinPilot stores the current snapshot and emits `value_changed` after the initial snapshot when a later one changes.
 - **Record each reading.** Declare `"history_mode": "published"` on the output and call `context.publish_reading(values)` for that reading. Include only ports that produced a reading. Repeated values can still produce samples. Enable recording in [Output history](history.md).
 - **Trigger on a specific occurrence.** Use `context.emit(name, payload)` for declared events such as a button press or a completed measurement. Use a typed action result when the value should be available directly to the caller. See [Plugin fields, actions, and events](plugin-capabilities.md).
 
-The following example assumes a driver with a `read_temperature()` method, an output called `temperature` with `history_mode: "published"`, and an instance that stores its driver and context. Returning the reading from `poll()` refreshes current state. Calling `publish_reading()` makes the measurement available for recording when the installed device runs.
+The following example assumes a driver with a `read_temperature()` method, an output called `temperature` with `history_mode: "published"`, and an instance that stores its driver and context. Publish the reading to update the live snapshot and make it available for recording.
 
 ```python
-def poll(self):
+def run(self, name, parameters):
     value = 21.5 if self.context.mock else self.driver.read_temperature()
     reading = {"temperature": value}
+    self.context.publish(reading)
     self.context.publish_reading(reading)
     return reading
 ```
@@ -165,7 +166,7 @@ window.addEventListener('message', event => {
 
 1. The button in `live.html` triggers the JavaScript click handler in `panel.js`. It sends an `action` message to the PinPilot host.
 2. The host checks that `read` is declared in the device's `actions` list. It sends the action to the installed device's Python worker.
-3. The worker calls `invoke("read", {})` on the instance that `open_device()` returned. In the [message example](plugin-development.md#write-the-python-entry-point), this calls the `Message.invoke()` method in `plugin.py`, which returns a dictionary with a `message` key.
+3. The worker calls `run("read", {})` on the instance that `open_device()` returned. In the [message example](plugin-development.md#write-the-python-entry-point), this calls the `Message.run()` method in `plugin.py`, which returns a dictionary with a `message` key.
 4. The host sends `actionResult` with that dictionary and the original request `id`. The JavaScript reads `result.message` and puts it in the HTML `<output>`. The Python method also calls `context.publish()`, so later `state` messages can update the panel from the device's live port.
 
 Install the package, add the **Message** data source, and click **Read message** on its live panel. **Run mock test** can exercise the same Python action directly.

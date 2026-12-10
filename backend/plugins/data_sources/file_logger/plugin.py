@@ -26,7 +26,7 @@ from pathlib import Path
 from typing import Any
 
 from backend.db import get_db_path
-from backend.plugins.base import DeviceDefinition, DeviceDirection, DeviceInterface, DevicePlugin, FieldType, action, option, output
+from backend.plugins.driver_runtime import source_hooks
 from backend.plugins.sdk import PUBLISHED_READING
 
 LOG = "log"
@@ -256,49 +256,8 @@ def create_file_logger(*, pins, options, on_event):
     return FileLoggerRuntime(options, on_event(PUBLISHED_READING) if on_event else None)
 
 
-PLUGIN = DevicePlugin(
-    plugin_id="pinpilot-file-logger",
-    name="File logger",
-    version="2.0.0",
-    devices=(DeviceDefinition(
-        kind="file_logger",
-        name="File logger",
-        direction=DeviceDirection.OUTPUT,
-        interface=DeviceInterface.VIRTUAL,
-        pins=0,
-        description=(
-            "Append automation results to a text file. Bind any source port to the "
-            "log action and each event writes one line, with optional rotation so "
-            "the file cannot grow without limit."
-        ),
-        options_schema=(
-            option(PATH, "Log file", FieldType.TEXT, "",
-                   help="Absolute path, or blank for logs/pinpilot.log beside the database."),
-            option("template", "Line template", FieldType.TEXT, DEFAULT_TEMPLATE,
-                   help="Fields: {timestamp} {epoch} {level} {message}, plus any extra action parameter."),
-            option("max_bytes", "Rotate at (bytes)", FieldType.INTEGER, DEFAULT_MAX_BYTES, min=0, max=104_857_600),
-            option("keep_files", "Rotated files to keep", FieldType.INTEGER, DEFAULT_KEEP_FILES, min=0, max=20),
-            option("append_newline", "End each line with a newline", FieldType.BOOLEAN, True),
-        ),
-        actions=(
-            action(LOG, "Log a line", (
-                option("message", "Message", FieldType.TEXT, ""),
-                option("level", "Level", FieldType.TEXT, "info"),
-            )),
-            action(LOG_RECORD, "Log a JSON record", (
-                option("data", "Record (JSON or text)", FieldType.TEXT, ""),
-                option("level", "Level", FieldType.TEXT, "info"),
-            )),
-            action(CLEAR, "Clear the log"),
-        ),
-        outputs=tuple({**port, "history_mode": "published"} for port in (
-            output(PATH, "Log file", FieldType.TEXT),
-            output(LINE_COUNT, "Lines written", FieldType.INTEGER),
-            output(BYTES_WRITTEN, "Bytes written", FieldType.INTEGER),
-            output(LAST_LINE, "Last line", FieldType.TEXT),
-            output(ERROR, "Error", FieldType.TEXT),
-        )),
-        poll_interval_ms=2000,
-        factory=create_file_logger,
-    ),),
-)
+def preview(kind, options):
+    return FileLoggerRuntime(options).pinpilot_state()
+
+
+resolve, open_device = source_hooks(__file__, create_file_logger)

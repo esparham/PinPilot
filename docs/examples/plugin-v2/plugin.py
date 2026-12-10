@@ -3,7 +3,7 @@ class Message:
         self.options = options
         self.context = context
 
-    def invoke(self, name, parameters):
+    def run(self, name, parameters):
         result = {"message": self.options["message"]}
         self.context.publish(result)
         return result

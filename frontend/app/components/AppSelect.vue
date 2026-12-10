@@ -10,6 +10,7 @@ const props = withDefaults(defineProps<{
   disabled?: boolean
   search?: string
   searchOptions?: SelectOption[]
+  emptySearchLabel?: string
 }>(), {
   required: false, disabled: false,
 })
@@ -127,7 +128,7 @@ onBeforeUnmount(() => document.removeEventListener('pointerdown', onOutside))
     <div v-if="open" :id="listId" ref="menu" class="app-select-menu" role="listbox" :aria-label="label"
       :popover="floating ? 'manual' : undefined" :style="floating ? { 'position-anchor': anchor } : undefined">
       <p v-if="searchable && !visibleOptions.length" role="option" aria-disabled="true" class="app-select-option app-select-option-disabled">
-        {{ $t('noMatchingPlugins') }}
+        {{ emptySearchLabel ?? $t('noMatchingPlugins') }}
       </p>
       <button v-for="option in visibleOptions" :id="optionId(option)" :key="option.value" type="button" role="option" tabindex="-1"
         :aria-selected="option.value === modelValue" :disabled="option.disabled" class="app-select-option"

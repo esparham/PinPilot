@@ -1,6 +1,8 @@
 # PinPilot plugin protocol v2
 
-A hardware or data source plugin is a Python package with a JSON device contract. A device's category controls where users find it. Both categories can publish state, emit events, and accept actions.
+A hardware or data source plugin is a Python package with a JSON device contract. A device's category controls where users find it. Both categories can publish state, emit events, and accept actions. A manual run and a workflow step invoke the same action. Automations owns recurring execution through Schedule triggers.
+
+Packages written for the earlier protocol 2 contract need to rename their `invoke` hook to `run` and remove polling settings and hooks. Import the original ZIP as a draft in Plugin Development to update the package.
 
 ## Build and install
 
@@ -17,7 +19,7 @@ Add `--check-runtime` to install the archive's optional `requirements.txt` into 
 
 All shipped hardware and data source plugins run through v2 workers. Their existing device kinds, pin settings, HTTP mappings, stock controls, and automation connections carry over. The built-in HTTP source exposes **Send request completed** with its configured outputs. Built-in I²C and SPI tools also expose typed register actions and completion events. I²C instances can share the standard bus at distinct addresses.
 
-The DHT22 plugin uses the Adafruit CircuitPython DHT driver on Linux. Mock mode supplies fixed readings for development. Raspberry Pi hardware behavior depends on the board and driver. [Adafruit DHT documentation](https://docs.circuitpython.org/projects/dht/en/latest/)
+The DHT11 / DHT22 plugin uses the Adafruit CircuitPython DHT driver on Linux. Choose DHT11 or DHT22 in the device's **Sensor model** setting. Saved devices with no model setting default to DHT22. Mock mode supplies fixed readings for development. [Adafruit DHT documentation](https://docs.circuitpython.org/projects/dht/en/latest/)
 
 PinPilot installs third-party plugins as v2 ZIP packages. Devices using retired single-file plugins need a v2 package that exposes the same device kind and accepts their saved options. Replacing a v2 package preserves IDs and validates saved device configurations. The host validates the candidate before swapping device instances. If opening a candidate instance fails, it reopens the previous package's instances with their saved settings.
 
@@ -35,24 +37,62 @@ PinPilot installs third-party plugins as v2 ZIP packages. Devices using retired 
 | `direction` | For a hardware device, one of `input`, `output`, `sensor`, `bus`, `source`, or `bidirectional`. Defaults to `bidirectional`. A source category always uses `source`. |
 | `interface` | Optional string such as `gpio`, `pwm_gpio`, `i2c`, `spi`, or `virtual`. Defaults to `gpio` for devices with pin roles and `virtual` otherwise. Custom labels are also accepted. |
 | `pin_roles` | Ordered roles for GPIO selected by the user |
+| `pin_ui` | Optional pin-picker labels, hint, and warnings |
 | `resources` | Extra, configuration-dependent resource claims |
 | `options`, `outputs` | Arrays of field declarations |
-| `actions` | Named commands with `label`, optional `parameters`, optional `result` |
+| `status` | Optional status display driven by one or more published outputs |
+| `actions` | Named commands with `label`, optional `parameters`, optional `result`, and optional `sample_interval_ms` on a measurement action |
+| `controls` | Optional Hardware card controls bound to declared actions and outputs |
 | `events` | Named occurrences with `label` and optional `payload` |
-| `poll_interval_ms` | Zero for manual or push-only, 100 to 3,600,000 for polling |
 | `preview`, `panels` | Enable the generated preview button and optionally set `setup` and `live` HTML paths relative to `web/` |
 
 Fields have a stable `name` and a `type` of `boolean`, `integer`, `number`, `text`, `string`, `array`, `object`, `json`, or `secret`. They can have a `label`, `help`, `default`, `required`, `nullable`, numeric `min` and `max`, choices in `options` as `{value,label}`, and `show_if` as `{field,equals}` for a sibling field. Use `fields` for an object group and `items` for an array's item schema. Saved secret options are omitted from public configuration. Leaving a secret blank in the generated edit form preserves its saved value.
 
 An output can declare `"history_mode": "published"` to record individual readings. Outputs default to `"sampled"` and keep the interval control. Set the mode on each output in the manifest or in the outputs returned by `resolve()`.
 
+To display a particular reading on the dashboard or device list, set `status.output` to the name of a visible, non-secret output. PinPilot displays its live value and declared unit. For a boolean output, `labels` can supply text for either state.
+
+```json
+"status": {
+  "output": "motion",
+  "labels": { "true": "Motion detected", "false": "No motion" }
+}
+```
+
+Use `status.outputs` in place of `status.output` to display several readings together, in manifest order. Each list entry can be an output name or an object with `output` and optional `labels` or `format`.
+
+```json
+"status": {
+  "outputs": ["temperature_c", "humidity_percent"]
+}
+```
+
+PinPilot joins the readings with ` · ` by default. A `message` can lay them out using placeholders such as `{0}` and `{1}` in display order. A missing reading shows a dash when another reading is available. If every selected reading is missing, PinPilot shows the waiting label, which you can override with `waiting`.
+
+Optional formats include `percent` for a 0–1 reading, `rgb` for three 0–1 color channels, and `text` for a plain string without the declared unit. A single-output status also supports `count` for pluralizing a message. A percent message receives the rounded number and supplies its own percent sign. PinPilot displays device errors and unavailability before readings. Use `error` to supply a short error label for a device that reports an error while available. Status labels and messages can reference a PinPilot translation key.
+
+Set `pin_ui.labels` in the same order as `pin_roles` to name signals in the pin picker. Use `pin_ui.hint` for wiring instructions and `pin_ui.warnings` to map selected BCM numbers to warnings, such as `{"2": "This signal requires an external pull-down."}`.
+
+Declare `controls` in the order they should appear on the device card. Every entry names a declared `action`.
+
+| `type` | Behavior |
+| --- | --- |
+| `action` (default) | Runs an action with a button and generates a form when it takes parameters. |
+| `toggle` | Reads `output` and sends the opposite state to a boolean `parameter`. For separate commands, use `action` to turn on and `off_action` to turn off. An array output is active when any entry is truthy. |
+| `hold` | Sends true to a boolean `parameter` on press and false on release. |
+| `range` | Sets a numeric `parameter` using its declared `min`, `max`, and `step`, and reads the current value from `output`. |
+| `color` | Sends a hex color to a text `parameter`. Its `output` can publish a hex string or three 0–1 color channels. |
+
+Use `mock_only: true` to show a control in mock mode. The action still enforces its own runtime restrictions. Labels default to the action label. Set `label` to override it and `off_label` to label the action shown when a toggle is active. Pin hints, pin labels, warnings, and control labels can use literal text or PinPilot translation keys.
+
 ## Python hooks
 
-- `resolve(kind, options)` optionally returns overrides for `outputs`, `actions`, `events`, `resources`, or `poll_interval_ms`. PinPilot calls it during setup and restoration. Keep it independent of active device I/O.
+- `resolve(kind, options)` optionally returns overrides for `outputs`, `actions`, `events`, or `resources`. PinPilot calls it during setup and restoration. Keep it independent of active device I/O.
 - `open_device(kind, options, context)` opens the runtime. `Context` is available from `backend.plugins.sdk` and supplies `instance_id`, `pins`, `resources`, `mock`, `publish(values)`, and `emit(name, payload)`.
-- `invoke(name, parameters)` handles an action. Return a mapping for a declared result. PinPilot emits `completed_<action>` after every valid successful result, even if two results are identical. A result field marked `workflow_only` stays available in the action output and is omitted from the completion event.
+- `run(name, parameters)` handles an action. Return a mapping for a declared result. PinPilot emits `completed_<action>` after a successful explicit action call with a declared result, even if two results are identical. A result field marked `workflow_only` stays available in the action output and is omitted from the completion event.
 - An action with `"dynamic_result": true` accepts extra keys in its result object alongside the declared `result` fields. With `"publish_result": true`, a live run also publishes those keys as ports.
-- `poll()` optionally returns a new state mapping. `context.publish()` also updates state directly. PinPilot emits `value_changed` when a published snapshot changes after the initial snapshot.
+- Use `context.publish(values)` to update live state. PinPilot emits `value_changed` when the snapshot changes after the initial publication. Declare `sample_interval_ms` (100 to 3,600,000) on a measurement action that publishes fresh readings and accepts no required inputs. PinPilot samples hardware in the background at this interval or slower. A published threshold workflow can also request sampling from a data source. Background reads can emit plugin events and update live state. Action-completion events are generated by explicit action calls. The host supplies **Read current state** to devices without a user action.
+- Each device kind can declare one measurement action. Publish multiple outputs from that action when they share a cadence. Use separate Schedule workflows to run other actions at their own intervals.
 - `context.publish_reading(values)` sends new readings for opted-in published outputs to Output history after the device opens. Send only the outputs that produced a reading, even if the value matches the previous reading. Omitted outputs produce no samples. Use `publish()` for live state and `emit()` for workflow events. Calls made within a draft action are discarded. Independent background publications are recorded while recording is enabled.
 - `close()` optionally releases drivers, handles, and plugin-owned background work. `preview(kind, options)` optionally reads a sample using draft configuration. It runs separately from device instances and receives no publish or emit context.
 
@@ -66,7 +106,7 @@ Hardware claims use `{"type":"gpio","pin":17}` for an exclusive BCM line, `{"typ
 
 Serve panel files from `web/`. PinPilot mounts them in a sandboxed iframe with an opaque origin. Use `parent.postMessage({protocol: 2, type, ...message}, '*')` and accept replies only from `parent`. PinPilot verifies the sending frame and scopes requests to its current device.
 
-Load package styles and classic scripts using relative URLs within `web/`. For a live panel action, PinPilot calls `invoke(action, parameters)` on the Python device instance and sends its result back to the panel with the request ID.
+Load package styles and classic scripts using relative URLs within `web/`. For a live panel action, PinPilot calls `run(action, parameters)` on the Python device instance and sends its result back to the panel with the request ID.
 
 | Direction | Message |
 | --- | --- |
@@ -84,7 +124,7 @@ The host form saves configuration. A preview performs the plugin's sample operat
 ## Reference flows
 
 - **HTTP → LED**. In **Data Sources**, configure **HTTP request** and map a response field to an output called enabled. In **Automations**, choose **Send request completed** as the trigger. Add **Set LED** and bind enabled from the trigger output.
-- **Button → file → LED**. Add **Button (v2)** and **LED (v2)** on distinct GPIO lines. Add a **File reader** with polling set to zero and a readable JSON file with an enabled field. Start the workflow with **Pressed**, add **Read file**, then add **Set LED**. Bind its enabled input to the file reader’s result. In mock mode, the button’s simulation action can send presses and releases.
+- **Button → file → LED**. Add **Button (v2)** and **LED (v2)** on distinct GPIO lines. Add a **File reader** with a readable JSON file with an enabled field. Start the workflow with **Pressed**, add **Read file**, then add **Set LED**. Bind its enabled input to the file reader’s result. In mock mode, the button’s simulation action can send presses and releases.
 - The **If** step routes a workflow by comparing values. After changing a device’s configuration, test the steps that use its fields before publishing the workflow.
 
 Software verification uses mock GPIO, a loopback HTTP fixture, and temporary files. Physical Raspberry Pi GPIO, I²C, and SPI are pending verification on a board with the corresponding peripherals.
@@ -94,13 +134,13 @@ Software verification uses mock GPIO, a loopback HTTP fixture, and temporary fil
 
 PinPilot migrates existing instances of the retired HTTP reference plugin to **HTTP request** during startup. Their saved HTTP settings, JSON Pointer mappings, `status` output, and automation references carry over.
 
-Set up an **HTTP request** source with its default URL and method. Set the polling interval to zero for requests driven by automations. In **Automations**, choose **File logger → Value changed** and **HTTP request → Send request**.
+Set up an **HTTP request** source with its default URL and method. Use a **Schedule** trigger to send requests on a recurring basis. In **Automations**, choose **File logger → Value changed** and **HTTP request → Send request**.
 
-In the **Send request** step’s settings, choose **From a step** for **Body** and select **Last line** to send plain text. For JSON, choose **Build object**, add a field such as message, and bind its value to **Last line**. Build headers and query parameters the same way, or bind an entire object. **Request URL** accepts a fixed URL or an output containing a URL. Bind **Bearer token** to a raw token from an earlier step, or use **Headers** to bind a complete Authorization header or an API key header. An HTTP source created in Automations starts with polling disabled and can get its entire URL from the step binding. Sources created in Automations stay off the Data Sources page. The step output includes HTTP status, mapped fields, and a bounded response body for later steps.
+In the **Send request** step’s settings, choose **From a step** for **Body** and select **Last line** to send plain text. For JSON, choose **Build object**, add a field such as message, and bind its value to **Last line**. Build headers and query parameters the same way, or bind an entire object. **Request URL** accepts a fixed URL or an output containing a URL. Bind **Bearer token** to a raw token from an earlier step, or use **Headers** to bind a complete Authorization header or an API key header. An HTTP source created in Automations can get its entire URL from the step binding. Sources created in Automations stay off the Data Sources page. The step output includes HTTP status, mapped fields, and a bounded response body for later steps.
 
 In the next step, open an input and choose **From a step → Send request → result** to select a mapped field. Saved mappings are available during setup. Run the HTTP step once to discover fields returned by a custom JavaScript transform.
 
-Overrides apply to that invocation. A body override replaces the saved body. Named headers and query parameters add or replace matching saved entries. Saved headers, query options, body, and HTTP authentication apply to their configured origin. Supply any values for a different origin explicitly in the action.
+Literal or bound step inputs apply to that invocation. A body override replaces the saved body. Named headers and query parameters add or replace matching saved entries. Saved headers, query options, body, and HTTP authentication apply to their configured origin. Supply any values for a different origin explicitly in the action.
 
 To inspect the response as its own step, click **+** after **Send request** in Automations and choose **Show result**. PinPilot selects the full result from the previous step. To inspect just the response body, bind **Output to show** to **Send request → result → response_body**. Draft tests show the value in the step. Live runs record it in the run history.
 

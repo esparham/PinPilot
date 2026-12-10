@@ -8,7 +8,7 @@ class LEDDevice:
         self.led = LED(context.pins[0], initial_value=options["initial"])
         context.publish({"enabled": bool(self.led.value)})
 
-    def invoke(self, name, parameters):
+    def run(self, name, parameters):
         self.led.value = parameters["enabled"]
         self.context.publish({"enabled": bool(self.led.value)})
 
@@ -33,7 +33,7 @@ class ButtonDevice:
         self.context.publish({ids.PRESSED: False})
         self.context.emit(ids.RELEASED, {})
 
-    def invoke(self, name, parameters):
+    def run(self, name, parameters):
         if not self.context.mock:
             raise ValueError("Simulation requires mock GPIO")
         self.button.pin.drive_high() if parameters["enabled"] != self.pull_up else self.button.pin.drive_low()

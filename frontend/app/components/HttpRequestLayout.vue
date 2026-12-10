@@ -13,18 +13,20 @@ const authOptions = computed(() => [
 </script>
 
 <template>
-  <div class="space-y-4">
-    <div class="grid gap-3 sm:grid-cols-2">
+  <div class="@container space-y-4">
+    <div class="grid grid-cols-1 items-end gap-4 @min-[29rem]:grid-cols-2">
       <slot name="source" />
-      <div class="grid gap-1.5">
-        <span class="field-label">{{ $t('method') }}</span>
-        <AppSelect :label="$t('method')" :model-value="method || 'GET'" :options="methods" @change="method = $event" />
-      </div>
+      <slot name="method">
+        <div class="grid gap-1.5">
+          <span class="field-label">{{ $t('method') }}</span>
+          <AppSelect :label="$t('method')" :model-value="method || 'GET'" :options="methods" @change="method = $event" />
+        </div>
+      </slot>
     </div>
 
     <slot name="url" />
 
-    <div class="grid gap-3 sm:grid-cols-2">
+    <div class="grid grid-cols-1 gap-4 @min-[29rem]:grid-cols-2">
       <div class="grid gap-1.5">
         <span class="field-label">{{ $t('authentication') }}</span>
         <AppSelect :label="$t('authentication')" :model-value="auth || 'none'" :options="authOptions" @change="auth = $event" />

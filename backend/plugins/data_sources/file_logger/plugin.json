@@ -1,0 +1,144 @@
+{
+  "protocol": 2,
+  "plugin_id": "pinpilot-file-logger",
+  "name": "File logger",
+  "version": "2.0.0",
+  "entry": "plugin.py",
+  "devices": [
+    {
+      "kind": "file_logger",
+      "status": {
+        "output": "line_count",
+        "format": "count",
+        "message": "linesLogged",
+        "waiting": "waitingForLogStatus",
+        "error": "logError"
+      },
+      "icon": "≣",
+      "name": "File logger",
+      "category": "source",
+      "description": "Append automation results to a text file. Bind any source port to the log action and each event writes one line, with optional rotation so the file cannot grow without limit.",
+      "direction": "source",
+      "interface": "virtual",
+      "outputs": [
+        {
+          "name": "path",
+          "label": "Log file",
+          "type": "text",
+          "history_mode": "published",
+          "nullable": true
+        },
+        {
+          "name": "line_count",
+          "label": "Lines written",
+          "type": "integer",
+          "history_mode": "published",
+          "nullable": true
+        },
+        {
+          "name": "bytes_written",
+          "label": "Bytes written",
+          "type": "integer",
+          "history_mode": "published",
+          "nullable": true
+        },
+        {
+          "name": "last_line",
+          "label": "Last line",
+          "type": "text",
+          "history_mode": "published",
+          "nullable": true
+        },
+        {
+          "name": "error",
+          "label": "Error",
+          "type": "text",
+          "history_mode": "published",
+          "nullable": true
+        }
+      ],
+      "options": [
+        {
+          "name": "path",
+          "label": "Log file",
+          "type": "text",
+          "default": "",
+          "help": "Absolute path, or blank for logs/pinpilot.log beside the database."
+        },
+        {
+          "name": "template",
+          "label": "Line template",
+          "type": "text",
+          "default": "{timestamp} {level} {message}",
+          "help": "Fields: {timestamp} {epoch} {level} {message}, plus any extra action parameter."
+        },
+        {
+          "name": "max_bytes",
+          "label": "Rotate at (bytes)",
+          "type": "integer",
+          "default": 1048576,
+          "min": 0,
+          "max": 104857600
+        },
+        {
+          "name": "keep_files",
+          "label": "Rotated files to keep",
+          "type": "integer",
+          "default": 3,
+          "min": 0,
+          "max": 20
+        },
+        {
+          "name": "append_newline",
+          "label": "End each line with a newline",
+          "type": "boolean",
+          "default": true
+        }
+      ],
+      "events": [],
+      "actions": [
+        {
+          "name": "log",
+          "label": "Log a line",
+          "parameters": [
+            {
+              "name": "message",
+              "label": "Message",
+              "type": "text",
+              "default": ""
+            },
+            {
+              "name": "level",
+              "label": "Level",
+              "type": "text",
+              "default": "info"
+            }
+          ]
+        },
+        {
+          "name": "log_record",
+          "label": "Log a JSON record",
+          "parameters": [
+            {
+              "name": "data",
+              "label": "Record (JSON or text)",
+              "type": "text",
+              "default": ""
+            },
+            {
+              "name": "level",
+              "label": "Level",
+              "type": "text",
+              "default": "info"
+            }
+          ]
+        },
+        {
+          "name": "clear",
+          "label": "Clear the log",
+          "parameters": []
+        }
+      ]
+    }
+  ]
+}

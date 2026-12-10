@@ -1,11 +1,13 @@
 import { io, type Socket } from 'socket.io-client'
-import type { Workflow } from '~/utils/workflow'
+import type { Workflow, WorkflowDraft } from '~/utils/workflow'
 
 export interface Device {
   id: string; name: string; kind: string; direction?: string; pin: number | null; pins?: number[]; shared_i2c_pins?: number[]
   value: any; ports?: Record<string, any>; mock: boolean; available?: boolean; workflow_only?: boolean
   error?: string; options?: Record<string, any>; field_errors?: Record<string, string>
-  state_at?: number
+  configured_secret_options?: string[]
+  state_at?: number | null
+  last_read_at?: number | null
   status_code?: number | null; ok?: boolean
   sensor_error?: string | null; waiting_for_data?: boolean
   /** Ports this configured device publishes, including mapped fields. */
@@ -25,16 +27,38 @@ export interface ActivityEntry {
 export interface PortDefinition {
   name: string; label: string; type: string; unit?: string; hidden?: boolean; workflow_only?: boolean
 }
+interface StatusOutput {
+  output: string
+  labels?: Partial<Record<'true' | 'false', string>>
+  format?: 'percent' | 'rgb' | 'text' | 'count'
+}
+type DeviceStatus = (StatusOutput | { outputs: Array<string | StatusOutput> }) & {
+  message?: string
+  waiting?: string
+  error?: string
+}
+export interface DeviceControl {
+  type?: 'action' | 'toggle' | 'hold' | 'range' | 'color'
+  action: string
+  parameter?: string
+  output?: string
+  off_action?: string
+  label?: string
+  off_label?: string
+  mock_only?: boolean
+}
 export interface DeviceDefinition {
   kind: string; name: string; direction: string; interface: string; pins: number
-  virtual?: boolean; description: string
+  virtual?: boolean; description: string; icon?: string
   protocol?: number; bundled?: boolean; setup_editor?: string; panels?: { setup?: string; live?: string }; preview?: boolean
   events?: Array<{ name: string; label: string; payload?: PortDefinition[] }>
-  actions?: Array<{ name: string; label: string; parameters?: any[]; result?: PortDefinition[]; publish_result?: boolean; dynamic_result?: boolean; edit_source?: boolean }>
+  actions?: Array<{ name: string; label: string; parameters?: any[]; result?: PortDefinition[]; publish_result?: boolean; dynamic_result?: boolean; hidden?: boolean; sample_interval_ms?: number }>
   outputs?: PortDefinition[]
+  status?: DeviceStatus
+  controls?: DeviceControl[]
+  pin_ui?: { labels?: string[]; hint?: string; warnings?: Record<string, string> }
   options_schema?: any[]
   pin_roles?: string[]; pin_constraints?: Record<string, any>
-  poll_interval_ms?: number
 }
 export interface PluginSummary {
   plugin_id: string
@@ -51,7 +75,8 @@ export interface PluginSummary {
 }
 interface PluginCatalog {
   plugins: PluginSummary[]
-  errors: { file: string; error: string }[]
+  errors: { file: string; error: string; plugin_id?: string }[]
+  retired_timers: { id: string; name: string; interval_seconds: number; action: string }[]
 }
 export interface Board {
   model: string; name: string; detected: boolean; detected_model?: string
@@ -82,7 +107,7 @@ type Recording = { device_id: string; port: string }
 
 type PinpilotState = {
   devices: Device[]; workflows: Workflow[]; board: Board | null
-  plugins: PluginSummary[]; pluginErrors: PluginCatalog['errors']; activity: ActivityEntry[]; webhookReceipts: WorkflowWebhookReceipt[]
+  plugins: PluginSummary[]; pluginErrors: PluginCatalog['errors']; retiredTimers: PluginCatalog['retired_timers']; activity: ActivityEntry[]; webhookReceipts: WorkflowWebhookReceipt[]
   connected: boolean; gpioMode: string; error: string
   authenticated: boolean; setupRequired: boolean
   recordings: Recording[] | null; recordingsError: boolean
@@ -95,7 +120,7 @@ let liveSocket: Socket | null = null
 export function usePinpilot() {
   const { t } = useI18n()
   const state = useState<PinpilotState>('pinpilot-state', () => ({
-    devices: [], workflows: [], board: null, plugins: [], pluginErrors: [],
+    devices: [], workflows: [], board: null, plugins: [], pluginErrors: [], retiredTimers: [],
     activity: [], webhookReceipts: [], connected: false, gpioMode: 'unknown', error: '',
     authenticated: false, setupRequired: false, user: null, recordings: null, recordingsError: false,
   }))
@@ -103,7 +128,7 @@ export function usePinpilot() {
   let store: PinpilotState & Record<string, any>
 
   function isOlderState(incoming: Device, current?: Device) {
-    return incoming.state_at !== undefined && current?.state_at !== undefined && incoming.state_at < current.state_at
+    return incoming.state_at != null && current?.state_at != null && incoming.state_at < current.state_at
   }
 
   function replaceDevices(devices: Device[]) {
@@ -172,7 +197,7 @@ export function usePinpilot() {
         if (workflows) store.workflows = workflows
         if (devices) replaceDevices(devices)
         if (board) { store.board = board; store.gpioMode = board.gpio_mode }
-        if (pluginData) { store.plugins = pluginData.plugins; store.pluginErrors = pluginData.errors }
+        if (pluginData) { store.plugins = pluginData.plugins; store.pluginErrors = pluginData.errors; store.retiredTimers = pluginData.retired_timers || [] }
         if (activity) store.activity = activity
         const failure = results.find(result => result.status === 'rejected')
         if (failure?.status === 'rejected') {
@@ -227,21 +252,18 @@ export function usePinpilot() {
       await store.load()
     },
     async deleteDevice(id: string) { await $fetch(`/api/devices/${id}`, { method: 'DELETE', credentials: 'include' }); await store.load() },
-    async setOutput(device: Device, value: any) { await $fetch(`/api/devices/${device.id}/output`, { method: 'POST', body: { value }, credentials: 'include' }) },
     async executeAction(device: Device, action: string, parameters: Record<string, any> = {}) {
       const previous = store.devices.find(item => item.id === device.id)
-      const response = await $fetch<Device & { action_result?: unknown }>(`/api/devices/${device.id}/actions`, { method: 'POST', body: { action, parameters }, credentials: 'include' })
+      const response = await $fetch<Device & { action_result?: unknown; execution_output?: { result: unknown; state: Record<string, unknown> } }>(`/api/devices/${device.id}/actions`, { method: 'POST', body: { action, parameters }, credentials: 'include' })
       const index = store.devices.findIndex(item => item.id === device.id)
       const current = store.devices[index]
       // Live updates may already have delivered this result or a newer one.
-      if (current && !isOlderState(response, current) && (response.state_at !== undefined || current === previous)) {
-        const { action_result, ...state } = response
+      if (current && !isOlderState(response, current) && (response.state_at != null || current === previous)) {
+        const { action_result, execution_output, ...state } = response
         store.devices[index] = { ...current, ...state }
       }
       return response
     },
-    async simulate(device: Device, value: boolean) { await $fetch(`/api/devices/${device.id}/simulate`, { method: 'POST', body: { value }, credentials: 'include' }) },
-    async transact(device: Device, payload: object) { return await $fetch(`/api/devices/${device.id}/transaction`, { method: 'POST', body: payload, credentials: 'include' }) },
 
     async previewHttpSource(options: Record<string, any>, instanceId?: string) {
       return await $fetch<PreviewResult>('/api/sources/http/preview', {
@@ -320,6 +342,21 @@ export function usesDataSourcesPage(component: Device | DeviceDefinition, board:
   return component.pins === 0
 }
 
+export function standaloneSources(devices: Device[], board: Board | null): Device[] {
+  return devices.filter(device => !device.workflow_only && usesDataSourcesPage(device, board))
+}
+
+export function excludeUnusedWorkflowDevices(devices: Device[], workflows: Workflow[], currentDraft?: WorkflowDraft | null): Device[] {
+  const referenced = new Set([
+    ...workflows.flatMap(workflow => [
+      ...workflow.draft.steps.map(step => step.device_id),
+      ...(workflow.published_device_ids ?? []),
+    ]),
+    ...(currentDraft?.steps.map(step => step.device_id) ?? []),
+  ])
+  return devices.filter(device => !device.workflow_only || referenced.has(device.id))
+}
+
 /** Status keys the backend reports alongside ports; never shown as values. */
 const STATUS_KEYS = ['status_code', 'ok', 'error', 'field_errors', 'waiting_for_data', 'available']
 
@@ -384,47 +421,67 @@ function sourceStatusText(t: Translate, device: Device, board: Board | null): st
   return `${shown.join(' · ')}${names.length > 3 ? t('valueMore', [names.length - 3]) : ''}`
 }
 
+const statusTranslation = { missingWarn: false, fallbackWarn: false }
+
+export function outputStateLabel(t: Translate, status: DeviceStatus | undefined, name: string, value: unknown) {
+  if (!status || typeof value !== 'boolean') return
+  const entries = 'outputs' in status ? status.outputs : [status]
+  const output = entries.find((entry): entry is StatusOutput => typeof entry !== 'string' && entry.output === name)
+  const label = output?.labels?.[value ? 'true' : 'false']
+  return label ? t(label, [], statusTranslation) : undefined
+}
+
+function formatStatusReading(t: Translate, value: unknown, output: StatusOutput, unit: string | undefined, hasMessage: boolean): string {
+  if (value === undefined || value === null) return '—'
+  const label = outputStateLabel(t, output, output.output, value)
+  if (label) return label
+  if (output.format === 'percent' && typeof value === 'number') {
+    const percent = Math.round(value * 100)
+    return hasMessage ? String(percent) : `${percent}%`
+  }
+  if (output.format === 'rgb') return rgbHex(value)
+  if (output.format === 'text') return String(value)
+  return formatPort(t, value, unit)
+}
+
+function configuredStatusText(t: Translate, device: Device, board: Board | null, status: DeviceStatus): string {
+  const error = device.sensor_error || device.error
+  if (error && !status.error) return error
+  if (device.available === false) return t('unavailableOnThisHost')
+  if (error && status.error) return t(status.error, [], statusTranslation)
+
+  const entries = 'outputs' in status ? status.outputs : [status]
+  const outputs = entries.map(entry => typeof entry === 'string' ? { output: entry } : entry)
+  const values = outputs.map(output => device.ports?.[output.output])
+  if (values.every(value => value === undefined || value === null)) {
+    return t(status.waiting ?? 'waitingForFirstReading', [], statusTranslation)
+  }
+  const messageOptions = { ...statusTranslation, default: true }
+  if ('output' in status && status.format === 'count' && status.message && typeof values[0] === 'number') {
+    return t(status.message, values[0], messageOptions)
+  }
+  const declared = exportedDevicePorts(board, device)
+  const readings = outputs.map((output, index) => {
+    const unit = declared.find(port => port.name === output.output)?.unit
+    return formatStatusReading(t, values[index], output, unit, Boolean(status.message))
+  })
+  return status.message ? t(status.message, readings, messageOptions) : readings.join(' · ')
+}
+
 export function statusText(t: Translate, device: Device, board: Board | null = null): string {
+  const definition = definitionFor(board, device)
+  const status = definition?.status ?? (device.available === false
+    ? board?.devices.find(item => item.kind === device.kind)?.status
+    : undefined)
+  if (status) return configuredStatusText(t, device, board, status)
   if (isSource(device)) return sourceStatusText(t, device, board)
-  if (device.kind === 'file_logger') {
-    if (device.available === false) return t('unavailableOnThisHost')
-    if (device.error || device.sensor_error) return t('logError')
-    const count = device.ports?.line_count ?? device.value?.line_count
-    return typeof count === 'number' ? t('linesLogged', count) : t('waitingForLogStatus')
-  }
-  if (device.kind === 'dht22' && device.value && typeof device.value === 'object') return t('valueCValueRh', [device.value.temperature_c ?? '—', device.value.humidity_percent ?? '—'])
-  if (device.kind === 'distance') return `${device.value ?? '—'} ${device.unit || 'm'}`
-  if (device.kind === 'led') return t('brightnessValue', [Math.round(Number(device.value || 0) * 100)])
-  if (['relay', 'buzzer'].includes(device.kind)) return device.value ? t('on') : t('off')
-  if (device.kind === 'button') return device.value ? t('pressed') : t('released')
-  if (device.kind === 'pir') {
-    const error = device.sensor_error || device.error
-    if (error) return error
-    if (device.available === false) return t('unavailableOnThisHost')
-    const motion = device.ports?.value ?? device.value
-    if (typeof motion !== 'boolean') return t('waitingForFirstReading')
-    return t(motion ? 'motionDetected' : 'noMotion')
-  }
-  if (device.kind === 'light_sensor') {
-    const error = device.sensor_error || device.error
-    if (error) return error
-    if (device.available === false) return t('unavailableOnThisHost')
-    const level = device.ports?.level ?? device.value
-    if (!Number.isFinite(level)) return t('waitingForFirstReading')
-    return `${device.light ? t('light') : t('dark')} · ${Math.round(level * 100)}%`
-  }
-  if (device.kind === 'mcp3008') return t('channelValueValue', [device.channel, Math.round(Number(device.value || 0) * 100)])
-  if (device.kind === 'rotary_encoder') return t('stepCount', Number(device.steps ?? device.value ?? 0))
-  if (['servo', 'angular_servo'].includes(device.kind)) return t('positionValue', [device.value ?? '—'])
-  if (device.kind === 'traffic_lights') return [t('red'), t('amber'), t('green')].filter((_, i) => device.value?.[i]).join(' + ') || t('allOff')
-  if (['led_board', 'led_bar_graph', 'led_char_display'].includes(device.kind)) return String(device.value ?? t('off'))
-  if (device.kind === 'rgb_led') return t('colorValue', [rgbHex(device)])
   if (device.value !== undefined) return typeof device.value === 'string' ? device.value : JSON.stringify(device.value)
   return device.error || t('ready')
 }
 
-export function rgbHex(device: Device): string {
-  const value = Array.isArray(device.value) ? device.value : []
+export function rgbHex(reading: unknown): string {
+  if (typeof reading === 'string' && /^#[\da-f]{6}$/i.test(reading)) return reading
+  const value = Array.isArray(reading) ? reading : []
   const channels = [0, 1, 2].map(index => {
     const channel = Number(value[index])
     const byte = Number.isFinite(channel) ? Math.round(Math.max(0, Math.min(1, channel)) * 255) : 0
@@ -433,5 +490,7 @@ export function rgbHex(device: Device): string {
   return `#${channels.join('')}`.toUpperCase()
 }
 
-export const TOGGLEABLE = ['led', 'relay', 'buzzer', 'led_board', 'led_bar_graph', 'led_char_display', 'traffic_lights', 'motor', 'robot']
-export const SENSORS = ['button', 'pir', 'light_sensor', 'mcp3008', 'rotary_encoder', 'dht22', 'distance']
+export function controlActive(device: Device, control: DeviceControl): boolean {
+  const value = control.output ? device.ports?.[control.output] : undefined
+  return Array.isArray(value) ? value.some(Boolean) : Boolean(value)
+}

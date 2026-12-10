@@ -1,24 +1,36 @@
-"""Built-in PinPilot device plugin: DHT22 temperature/humidity."""
-from backend.plugins.base import DeviceDefinition, DeviceDirection, DeviceInterface, DevicePlugin, FieldType, PinRole, output
-from backend.plugins.gpiozero_factory import factory_for
-from backend.plugins import gpio_identifiers as ids
+"""Read DHT11 and DHT22 sensors through Adafruit CircuitPython DHT."""
 
-PLUGIN = DevicePlugin(
-    plugin_id='gpiozero-dht22',
-    name='DHT22 temperature/humidity',
-    version="2.0.0",
-    devices=(DeviceDefinition(
-        kind='dht22',
-        name='DHT22 temperature/humidity',
-        direction=DeviceDirection.SENSOR,
-        interface=DeviceInterface.GPIO,
-        pins=1,
-        description='Single-wire timing based digital sensor.',
-        pin_roles=(PinRole.DIGITAL,),
-        options_schema=(),
-        pin_constraints={},
-        outputs=(output(ids.TEMPERATURE_C, 'Temperature', FieldType.NUMBER, '°C'), output(ids.HUMIDITY_PERCENT, 'Humidity', FieldType.NUMBER, '%'),),
-        poll_interval_ms=2000,
-        factory=factory_for('dht22'),
-    ),),
-)
+from backend.plugins.gpio_identifiers import HUMIDITY_PERCENT, TEMPERATURE_C
+
+
+class DHTSensor:
+    def __init__(self, model, context):
+        self.context = context
+        self.sensor = None
+        if not context.mock:
+            import adafruit_dht
+            import board
+
+            driver = {"DHT11": adafruit_dht.DHT11, "DHT22": adafruit_dht.DHT22}[model]
+            pin = getattr(board, f"D{context.pins[0]}")
+            self.sensor = driver(pin, use_pulseio=False)
+
+    def run(self, operation, inputs):
+        if operation != "read":
+            raise ValueError(f"Unknown DHT operation: {operation}")
+        if self.sensor is None:
+            temperature, humidity = 22.0, 50.0
+        else:
+            temperature, humidity = self.sensor.temperature, self.sensor.humidity
+        reading = {TEMPERATURE_C: temperature, HUMIDITY_PERCENT: humidity}
+        self.context.publish_status({"value": reading})
+        self.context.publish(reading)
+        return reading
+
+    def close(self):
+        if self.sensor is not None:
+            self.sensor.exit()
+
+
+def open_device(kind, options, context):
+    return DHTSensor(options["model"], context)

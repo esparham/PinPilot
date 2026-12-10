@@ -1,0 +1,129 @@
+{
+  "protocol": 2,
+  "plugin_id": "gpiozero-led",
+  "name": "LED",
+  "version": "2.0.0",
+  "entry": "plugin.py",
+  "devices": [
+    {
+      "kind": "led",
+      "controls": [
+        {
+          "type": "toggle",
+          "action": "on",
+          "off_action": "off",
+          "output": "value",
+          "label": "on",
+          "off_label": "off"
+        },
+        {
+          "type": "range",
+          "action": "set_brightness",
+          "parameter": "brightness",
+          "output": "value",
+          "label": "valueBrightness"
+        }
+      ],
+      "pin_ui": {
+        "warnings": {
+          "2": "ledFixedPullUp",
+          "3": "ledFixedPullUp"
+        }
+      },
+      "status": {
+        "output": "value",
+        "format": "percent",
+        "message": "brightnessValue"
+      },
+      "icon": "◈",
+      "name": "LED",
+      "category": "hardware",
+      "description": "Single channel PWM LED; use a current limiting resistor.",
+      "direction": "output",
+      "interface": "gpio",
+      "pin_roles": [
+        "software_pwm"
+      ],
+      "outputs": [
+        {
+          "name": "value",
+          "label": "Value",
+          "type": "number",
+          "nullable": true
+        }
+      ],
+      "options": [
+        {
+          "name": "active_high",
+          "label": "Active high",
+          "type": "boolean",
+          "default": true
+        },
+        {
+          "name": "initial_value",
+          "label": "Initial brightness",
+          "type": "number",
+          "default": 0,
+          "min": 0,
+          "max": 1
+        }
+      ],
+      "events": [],
+      "actions": [
+        {
+          "name": "on",
+          "label": "Turn on",
+          "parameters": []
+        },
+        {
+          "name": "off",
+          "label": "Turn off",
+          "parameters": []
+        },
+        {
+          "name": "toggle",
+          "label": "Toggle",
+          "parameters": []
+        },
+        {
+          "name": "brightness_up",
+          "label": "Increase brightness",
+          "parameters": []
+        },
+        {
+          "name": "brightness_down",
+          "label": "Decrease brightness",
+          "parameters": []
+        },
+        {
+          "name": "set_brightness",
+          "label": "Set brightness",
+          "parameters": [
+            {
+              "name": "brightness",
+              "label": "Brightness",
+              "type": "number",
+              "default": 0.5,
+              "min": 0,
+              "max": 1,
+              "step": 0.05
+            }
+          ]
+        },
+        {
+          "name": "_power",
+          "label": "Set power",
+          "parameters": [
+            {
+              "name": "enabled",
+              "label": "Enabled",
+              "type": "boolean",
+              "default": false
+            }
+          ],
+          "hidden": true
+        }
+      ]
+    }
+  ]
+}

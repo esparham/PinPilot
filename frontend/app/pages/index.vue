@@ -1,21 +1,20 @@
 <script setup lang="ts">
-import { usePinpilot, statusText, rgbHex, isSource, type Device } from '~/composables/usePinpilot'
+import { controlActive, definitionFor, usePinpilot, statusText, standaloneSources, usesDataSourcesPage, type Device } from '~/composables/usePinpilot'
 
 const { t } = useI18n()
 
 const store = usePinpilot()
 
-const hardware = computed(() => store.devices.filter((device: Device) => !isSource(device)))
-const sources = computed(() => store.devices.filter((device: Device) => isSource(device)))
+const hardware = computed(() => store.devices.filter(device => !usesDataSourcesPage(device, store.board)))
+const sources = computed(() => standaloneSources(store.devices, store.board))
 const enabledWorkflows = computed(() => store.workflows.filter(item => item.enabled).length)
-const outputs = computed(() => hardware.value.filter((device: Device) => {
-  const definition = store.board?.devices.find((item: any) => item.kind === device.kind)
-  return (definition?.actions?.length || 0) > 0
+function hardwareDefinition(device: Device) { return definitionFor(store.board, device) }
+const outputs = computed(() => hardware.value.flatMap(device => {
+  const control = hardwareDefinition(device)?.controls?.find(control =>
+    control.type === 'toggle' && !control.mock_only)
+  return control ? [{ device, control }] : []
 }))
-const switchedOn = computed(() => outputs.value.filter((device: Device) => {
-  if (Array.isArray(device.value)) return device.value.some(Boolean)
-  return Boolean(device.value)
-}).length)
+const switchedOn = computed(() => outputs.value.filter(({ device, control }) => controlActive(device, control)).length)
 const problems = computed(() => store.activity.filter((entry: any) => entry.level === 'error').length)
 const publishedPorts = computed(() =>
   sources.value.reduce((total: number, device: Device) => total + Object.keys(device.ports || {}).length, 0),
@@ -26,11 +25,6 @@ const recentWorkflows = computed(() => store.workflows.slice(0, 4).map(item => (
   detail: t('stepCount', item.draft.steps.length),
 })))
 
-async function toggle(device: Device) {
-  const active = Array.isArray(device.value) ? device.value.some(Boolean) : Boolean(device.value)
-  try { await store.setOutput(device, !active) }
-  catch (error: any) { store.error = error?.data?.detail || error?.message || t('couldNotChangeThisOutput') }
-}
 </script>
 
 <template>
@@ -110,25 +104,22 @@ async function toggle(device: Device) {
               <div class="flex items-start justify-between gap-3">
                 <div class="flex min-w-0 items-center gap-3">
                   <div class="device-icon" :class="device.value ? 'device-icon-on' : ''">
-                    {{ device.kind === 'led' ? '●' : device.kind === 'button' ? '◎' : '⌁' }}
+                    {{ hardwareDefinition(device)?.icon || '⌁' }}
                   </div>
                   <div class="min-w-0">
                     <p class="truncate text-sm font-semibold">{{ device.name }}</p>
                     <p class="mt-1 truncate text-[10px] uppercase tracking-wider text-slate-500">
-                      {{ device.kind === 'file_logger' ? $t('virtualOutput') : device.kind }}<template v-if="device.pins?.length || device.pin != null"> {{ $t('bcm') }} {{ (device.pins?.length ? device.pins : [device.pin]).join(', ') }}</template>
+                      {{ hardwareDefinition(device)?.name || device.kind }}<template v-if="device.pins?.length || device.pin != null"> {{ $t('bcm') }} {{ (device.pins?.length ? device.pins : [device.pin]).join(', ') }}</template>
                     </p>
                   </div>
                 </div>
                 <i class="mt-1 size-2 shrink-0 rounded-full" :class="device.available === false ? 'bg-rose-400' : 'bg-emerald-300'" />
               </div>
-              <p class="mt-5 truncate text-lg font-semibold" :class="device.error || device.sensor_error ? 'text-rose-300' : device.value ? 'text-emerald-200' : 'text-slate-200'" :title="device.error || device.sensor_error || undefined">{{ statusText($t, device, store.board) }}</p>
-              <PluginControls v-if="device.definition && !device.definition.bundled" :device="device" />
-              <div v-else class="mt-4 flex justify-end">
-                <button
-                  v-if="['led','relay','buzzer','led_board','led_bar_graph','led_char_display','traffic_lights','motor','robot'].includes(device.kind)"
-                  class="device-action" :class="device.value ? 'device-action-off' : 'device-action-on'" @click="toggle(device)"
-                >{{ device.value ? $t('turnOff') : $t('turnOn') }}</button>
-              </div>
+              <p class="mt-5 text-lg font-semibold" :class="[
+                device.definition?.status && 'outputs' in device.definition.status ? 'wrap-anywhere' : 'truncate',
+                device.error || device.sensor_error ? 'text-rose-300' : device.value ? 'text-emerald-200' : 'text-slate-200',
+              ]" :title="device.error || device.sensor_error || undefined">{{ statusText($t, device, store.board) }}</p>
+              <PluginControls v-if="device.definition" :device="device" />
             </article>
           </div>
           <div v-else class="empty-state">

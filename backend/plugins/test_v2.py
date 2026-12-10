@@ -103,6 +103,72 @@ class PluginV2Tests(unittest.TestCase):
         response = self.client.post("/api/plugins", json={"filename": "retired.py", "source": "pass"})
         self.assertEqual(response.status_code, 405)
 
+    def test_device_status_uses_a_declared_output_and_is_exposed_to_the_ui(self):
+        device = self.request("POST", "devices", json={"name": "Motion", "kind": "pir", "pin": 17})
+        self.assertEqual(device["definition"]["status"], {
+            "output": "value", "labels": {"true": "motionDetected", "false": "noMotion"},
+        })
+        package = main.manager.definition(device["id"])
+        self.assertEqual(package.public_dict()["status"], device["definition"]["status"])
+        with self.assertRaisesRegex(ValueError, "must name a visible output"):
+            v2._status_spec({"output": "unknown"}, list(package.outputs), "pir.status")
+
+    def test_device_status_can_select_multiple_outputs_in_display_order(self):
+        device_id = self.device("dht22", pin=22)
+        device = self.action(device_id, "read")
+        status = device["definition"]["status"]
+        names = [entry["output"] for entry in status["outputs"]]
+        self.assertEqual(names, ["temperature_c", "humidity_percent"])
+        self.assertEqual([device["ports"][name] for name in names], [22.0, 50.0])
+        outputs = device["definition"]["outputs"]
+        for invalid in (
+            {"outputs": []},
+            {"outputs": ["temperature_c", "temperature_c"]},
+            {"outputs": ["temperature_c", "unknown"]},
+            {"output": "temperature_c", "outputs": names},
+        ):
+            with self.subTest(invalid=invalid), self.assertRaisesRegex(ValueError, "dht22.status"):
+                v2._status_spec(invalid, outputs, "dht22.status")
+
+    def test_device_ui_metadata_matches_catalog_and_configured_contract(self):
+        catalog = {item["kind"]: item for item in self.request("GET", "board")["devices"]}
+        device = self.request("POST", "devices", json={"name": "Color", "kind": "rgb_led", "pins": [17, 22, 23]})
+        for key in ("controls", "pin_ui"):
+            self.assertEqual(device["definition"][key], catalog["rgb_led"][key])
+        control = next(item for item in device["definition"]["controls"] if item["type"] == "color")
+        updated = self.action(device["id"], control["action"], **{control["parameter"]: "#ff0000"})
+        self.assertEqual(updated["ports"][control["output"]], [1, 0, 0])
+        with self.assertRaisesRegex(ValueError, "must reference a declared action"):
+            v2._control_specs([{"action": "missing"}], [], [], "controls")
+
+    def test_mpu6050_publishes_mock_readings_and_shares_i2c_pins_by_address(self):
+        device = self.device("mpu6050", pins=[2, 3])
+        self.device("i2c_custom", pins=[2, 3], options={"address": 0x69})
+        duplicate = self.client.post("/api/devices", json={
+            "name": "Duplicate address", "kind": "i2c_custom", "pins": [2, 3], "options": {"address": 0x68},
+        })
+        self.assertIn("Resource conflict", duplicate.json()["detail"])
+
+        self.wait_for(lambda: main.manager.describe(device)["ports"].get("accel_z_g") == 1.0)
+        state = self.action(device, "read")
+        self.assertEqual(state["shared_i2c_pins"], [2, 3])
+        self.assertEqual(state["ports"], state["action_result"])
+        self.assertEqual(state["ports"], {
+            "accel_x_g": 0.0, "accel_y_g": 0.0, "accel_z_g": 1.0,
+            "gyro_x_dps": 0.0, "gyro_y_dps": 0.0, "gyro_z_dps": 0.0, "temperature_c": 25.0,
+        })
+
+    def test_mpu6050_completed_read_sends_zero_acceleration_to_result_viewer(self):
+        sensor = self.device("mpu6050", pins=[2, 3])
+        viewer = self.device("result_viewer")
+        self.publish_workflow(sensor, "completed_read", viewer, "show_result", {
+            "value": self.event_value("accel_x_g"),
+        })
+
+        self.action(sensor, "read")
+
+        self.wait_for(lambda: main.manager.describe(viewer)["ports"].get("value") == 0.0)
+
     def test_clock_and_temperature_can_be_read_by_workflow_steps(self):
         temperature_file = self.folder / "temperature"
         temperature_file.write_text("42750\n")
@@ -139,7 +205,8 @@ class PluginV2Tests(unittest.TestCase):
         self.assertNotIn("input", device["options"])
         definition = device["definition"]
         self.assertNotIn("input", {field["name"] for field in definition["options_schema"]})
-        self.assertTrue(next(action for action in definition["actions"] if action["name"] == "run")["edit_source"])
+        spec = next(action for action in definition["actions"] if action["name"] == "run")
+        self.assertEqual([field["name"] for field in spec["parameters"]], ["input"])
         bound_preview = self.request("POST", "plugin-packages/preview/script_source", json={
             "options": options, "instance_id": source, "input": {"value": 7},
         })
@@ -308,12 +375,6 @@ async def run(input):
                 self.assertEqual([sample["value"] for sample in self.request("GET", status)["samples"]], [200, 503])
                 self.assertEqual([sample["value"] for sample in self.request("GET", mapped)["samples"]], [42, 42])
 
-                polled = self.device("http_json_source", name="Polled HTTP", options={
-                    "url": url, "interval_seconds": 1,
-                })
-                polled_history = f"sensors/{polled}/status_code/history"
-                self.request("PUT", polled_history, json={"enabled": True})
-                self.wait_for(lambda: len(self.request("GET", polled_history)["samples"]) >= 2)
             finally:
                 server.shutdown()
 
@@ -342,7 +403,7 @@ async def run(input):
                 "protocol": 2, "plugin_id": "history-test", "name": "History test", "version": "1",
                 "entry": "plugin.py", "devices": [{
                     "kind": "history_test", "name": "History test", "category": "source",
-                    "poll_interval_ms": 200, "actions": [{"name": "push", "label": "Push"}],
+                    "actions": [{"name": "push", "label": "Push"}],
                 }],
             }))
             bundle.writestr("plugin.py", """
@@ -360,10 +421,8 @@ class Device:
     def __init__(self, context):
         self.context = context
 
-    def poll(self):
-        return {"pushed": 2, "required_sibling": 3, "defaulted_sibling": 4, "sampled": 5}
-
-    def invoke(self, name, parameters):
+    def run(self, name, parameters):
+        self.context.publish({"pushed": 2, "required_sibling": 3, "sampled": 5})
         self.context.publish_reading({"pushed": 7})
         thread = Thread(target=self.context.publish_reading, args=({"pushed": 7, "sampled": 99},))
         thread.start()
@@ -456,8 +515,15 @@ def open_device(kind, options, context):
 
         adc = self.device("mcp3008", pins=[10, 9, 11, 8], options={"channel": 2})
         sensor = self.device("dht22", pins=[22])
-        self.wait_for(lambda: main.manager.describe(adc)["ports"].get("channel") == 2
-                      and main.manager.describe(sensor)["ports"].get("temperature_c") == 22.0)
+        self.wait_for(lambda: main.manager.describe(adc)["ports"].get("channel") == 2)
+        self.wait_for(lambda: main.manager.describe(sensor)["ports"].get("temperature_c") == 22.0)
+        self.assertEqual(self.action(adc, "read")["action_result"]["channel"], 2)
+        dht11 = self.device("dht22", name="DHT11", pins=[23], options={"model": "DHT11"})
+        for device_id in (sensor, dht11):
+            reading = self.action(device_id, "read")
+            self.assertEqual(reading["action_result"], {"temperature_c": 22.0, "humidity_percent": 50.0})
+        devices = {device["id"]: device for device in self.request("GET", "devices")}
+        self.assertEqual(devices[dht11]["options"]["model"], "DHT11")
 
         path = self.folder / "log.txt"
         logger = self.device("file_logger", options={"path": str(path), "template": "{message}"})
@@ -482,6 +548,70 @@ def open_device(kind, options, context):
                 self.wait_for(lambda: main.manager.describe(led)["value"] is True)
                 listing = next(device for device in self.request("GET", "devices") if device["id"] == source)
                 self.assertNotIn("token", listing["options"])
+            finally:
+                server.shutdown()
+
+    def test_ai_preview_uses_workflow_prompt_and_context(self):
+        class ModelFixture(BaseHTTPRequestHandler):
+            def do_POST(self):
+                body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+                self.server.prompts.put(body["messages"][-1]["content"])
+                response = {"choices": [{"message": {"content": "OK"}}]}
+                self.send_response(200)
+                self.end_headers()
+                self.wfile.write(json.dumps(response).encode())
+
+            def log_message(self, *args):
+                pass
+
+        with ThreadingHTTPServer(("127.0.0.1", 0), ModelFixture) as server:
+            server.prompts = Queue()
+            threading.Thread(target=server.serve_forever, daemon=True).start()
+            try:
+                options = {"provider": "local", "base_url": f"http://127.0.0.1:{server.server_port}/v1",
+                           "model": "fixture", "prompt": "Saved default"}
+                ident = self.device("ai_source", options=options)
+                path = "plugin-packages/preview/ai_source"
+                payload = {"instance_id": ident, "options": options}
+                self.request("POST", path, json={
+                    **payload, "parameters": {"prompt": "From HTTP", "context": {"value": 42}},
+                })
+                self.assertEqual(server.prompts.get(timeout=2), 'From HTTP\n\nContext (JSON):\n{"value": 42}')
+                invalid = self.client.post(f"/api/{path}", json={**payload, "parameters": {"prompt": ""}})
+                self.assertEqual(invalid.status_code, 422)
+                self.assertTrue(server.prompts.empty())
+                self.request("POST", path, json=payload)
+                self.assertEqual(server.prompts.get(timeout=2), "Saved default")
+            finally:
+                server.shutdown()
+
+    def test_http_request_runs_only_on_explicit_action_or_schedule(self):
+        with ThreadingHTTPServer(("127.0.0.1", 0), FixtureHTTP) as server:
+            server.requests = Queue()
+            threading.Thread(target=server.serve_forever, daemon=True).start()
+            try:
+                ident = self.device("http_json_source", options={
+                    "url": f"http://127.0.0.1:{server.server_port}/read", "method": "POST", "interval_seconds": 0.1,
+                })
+                self.request("GET", "devices")
+                time.sleep(0.35)
+                self.assertTrue(server.requests.empty())
+                action = self.action(ident, "request", body={"mode": "manual"})
+                self.assertEqual(action["execution_output"]["result"], action["action_result"])
+                manual = server.requests.get(timeout=2)
+                self.assertEqual(json.loads(manual["body"]), {"mode": "manual"})
+                self.assertTrue(server.requests.empty())
+
+                draft = self.request("POST", "workflows", json={"name": "Scheduled request", "steps": [
+                    {"id": "start", "kind": "trigger", "capability": "__schedule",
+                     "inputs": {"mode": "interval", "amount": 1, "unit": "seconds"}},
+                    {"id": "request", "kind": "action", "after": "start", "device_id": ident,
+                     "capability": "request", "inputs": {"body": {"scheduled_at": {"$ref": {"step": "start", "path": ["payload", "scheduled_at"]}}}}},
+                ]})
+                self.request("POST", f"workflows/{draft['id']}/publish", json={"revision": draft["revision"]})
+                scheduled = server.requests.get(timeout=3)
+                datetime.fromisoformat(json.loads(scheduled["body"])["scheduled_at"])
+                self.request("POST", f"workflows/{draft['id']}/pause")
             finally:
                 server.shutdown()
 
@@ -767,7 +897,7 @@ def open_device(kind, options, context):
             self.request("POST", "plugin-packages", content=package(
                 "import fixture_dep\n"
                 "class Device:\n"
-                "    def invoke(self, name, parameters): return {'value': fixture_dep.VALUE}\n"
+                "    def run(self, name, parameters): return {'value': fixture_dep.VALUE}\n"
                 "def open_device(kind, options, context):\n"
                 "    context.publish({'available': fixture_dep.VALUE})\n"
                 "    return Device()\n"

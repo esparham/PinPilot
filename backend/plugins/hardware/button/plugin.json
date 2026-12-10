@@ -1,0 +1,100 @@
+{
+  "protocol": 2,
+  "plugin_id": "gpiozero-button",
+  "name": "Push button",
+  "version": "2.0.0",
+  "entry": "plugin.py",
+  "devices": [
+    {
+      "kind": "button",
+      "controls": [
+        {
+          "type": "hold",
+          "action": "_simulate",
+          "parameter": "pressed",
+          "label": "test",
+          "mock_only": true
+        }
+      ],
+      "status": {
+        "output": "value",
+        "labels": {
+          "true": "pressed",
+          "false": "released"
+        }
+      },
+      "icon": "⊙",
+      "name": "Push button",
+      "category": "hardware",
+      "description": "Momentary switch with software pull-up or pull-down.",
+      "direction": "input",
+      "interface": "gpio",
+      "pin_roles": [
+        "digital"
+      ],
+      "outputs": [
+        {
+          "name": "value",
+          "label": "Value",
+          "type": "boolean",
+          "nullable": true
+        }
+      ],
+      "options": [
+        {
+          "name": "pull_up",
+          "label": "Internal pull-up",
+          "type": "boolean",
+          "default": true
+        },
+        {
+          "name": "bounce_time",
+          "label": "Debounce (seconds)",
+          "type": "number",
+          "default": 0.05,
+          "min": 0,
+          "max": 1
+        }
+      ],
+      "events": [
+        {
+          "name": "pressed",
+          "label": "Pressed",
+          "payload": [
+            {
+              "name": "value",
+              "label": "Value",
+              "type": "boolean",
+              "nullable": true
+            }
+          ]
+        },
+        {
+          "name": "released",
+          "label": "Released",
+          "payload": [
+            {
+              "name": "value",
+              "label": "Value",
+              "type": "boolean",
+              "nullable": true
+            }
+          ]
+        }
+      ],
+      "actions": [
+        {
+          "name": "_simulate",
+          "label": "Simulate input",
+          "parameters": [
+            {
+              "name": "pressed",
+              "type": "boolean"
+            }
+          ],
+          "hidden": true
+        }
+      ]
+    }
+  ]
+}

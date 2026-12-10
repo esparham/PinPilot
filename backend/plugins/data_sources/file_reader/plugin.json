@@ -7,9 +7,11 @@
   "devices": [
     {
       "kind": "file_reader_v2",
+      "icon": "▤",
       "category": "source",
       "preview": true,
       "name": "File reader",
+      "description": "Read a local file as JSON or plain text and use its contents in a workflow.",
       "options": [
         {
           "name": "path",
@@ -32,14 +34,6 @@
               "label": "TEXT"
             }
           ]
-        },
-        {
-          "name": "poll_interval_ms",
-          "type": "integer",
-          "label": "Poll interval ms",
-          "default": 0,
-          "min": 0,
-          "max": 3600000
         }
       ],
       "outputs": [

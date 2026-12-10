@@ -1,6 +1,5 @@
 """Protocol v2 worker. Standard output belongs to the wire protocol."""
 
-import importlib
 import importlib.util
 import json
 import os
@@ -32,18 +31,13 @@ def main():
     startup_error = None
     runtime_kinds = {}
     try:
-        if len(sys.argv) > 2:
-            from backend.plugins.bundled import BundledEntrypoint
-
-            module = BundledEntrypoint(importlib.import_module(sys.argv[2]))
-        else:
-            descriptor = json.loads((root / "plugin.json").read_text())
-            runtime_kinds = {device["kind"]: device["runtime_kind"] for device in descriptor["devices"]
-                             if "runtime_kind" in device}
-            spec = importlib.util.spec_from_file_location("pinpilot_plugin", root / descriptor["entry"])
-            module = importlib.util.module_from_spec(spec)
-            sys.modules[spec.name] = module
-            spec.loader.exec_module(module)
+        descriptor = json.loads((root / "plugin.json").read_text())
+        runtime_kinds = {device["kind"]: device["runtime_kind"] for device in descriptor["devices"]
+                         if "runtime_kind" in device}
+        spec = importlib.util.spec_from_file_location("pinpilot_plugin", root / descriptor["entry"])
+        module = importlib.util.module_from_spec(spec)
+        sys.modules[spec.name] = module
+        spec.loader.exec_module(module)
         if not callable(getattr(module, "open_device", None)):
             raise ValueError("Plugin must export open_device")
     except Exception as exc:
@@ -88,15 +82,21 @@ def main():
                               lambda name, payload: notify(instance=ident, event=name, payload=payload),
                               lambda status: notify(instance=ident, status=status),
                               lambda values: notify(instance=ident, reading=values))
-            instances[ident] = module.open_device(args["kind"], args["options"], context)
+            instance = module.open_device(args["kind"], args["options"], context)
+            if callable(getattr(instance, "invoke", None)) and not callable(getattr(instance, "run", None)):
+                close = getattr(instance, "close", None)
+                if close:
+                    close()
+                raise ValueError("Rename the plugin's invoke hook to run(operation, inputs)")
+            instances[ident] = instance
         elif method == "close":
             close = getattr(instances.pop(ident, None), "close", None)
             if close:
                 close()
-        elif method == "action":
+        elif method == "run":
             local.notifications = []
             try:
-                value = instances[ident].invoke(args["name"], args["parameters"])
+                value = instances[ident].run(args["name"], args["parameters"])
                 return {"value": value, "notifications": local.notifications}
             except Exception as exc:
                 # A completed reading can precede an action error (for example an HTTP error response).
@@ -108,15 +108,12 @@ def main():
                 return {"error": str(exc)[:4096], "notifications": readings}
             finally:
                 del local.notifications
-        elif method == "poll":
-            poll = getattr(instances[ident], "poll", None)
-            return poll() if poll else None
         else:
             raise ValueError(f"Unknown worker method {method}")
 
     def respond(request):
         diagnostics = []
-        token = script_output.set(diagnostics if request.get("method") == "action" else None)
+        token = script_output.set(diagnostics if request.get("method") == "run" else None)
         try:
             if request["protocol"] != 2:
                 raise ValueError("Unsupported worker protocol")

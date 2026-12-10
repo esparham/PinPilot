@@ -1,8 +1,9 @@
 <script setup lang="ts">
+import type { CompletionSource } from '@codemirror/autocomplete'
 import { pluginTemplate, type PluginDraft, type PluginDraftFile } from '~/utils/pluginDevelopment'
 
 type Issue = { message: string; file?: string; line?: number }
-type TestResult = { result: unknown; state: unknown; events: unknown[]; logs: string; error: string | null }
+type TestResult = { inputs: unknown; result: unknown; state: unknown; events: unknown[]; logs: string; error: string | null }
 type Device = {
   kind: string; name: string; pin_roles?: string[]
   options?: { name: string }[]; outputs?: { name: string }[]
@@ -21,12 +22,12 @@ const issue = ref<Issue>()
 const storageError = ref(false)
 const status = ref('')
 const busy = ref(false)
-const editor = ref<{ insertCompletion: (value: string, replace: number) => void; goToLine: (line: number) => void }>()
-const prefix = ref('')
+const editor = ref<{ goToLine: (line: number) => void }>()
 const kind = ref('')
 const operation = ref('action')
 const action = ref('')
-const customAction = ref(false)
+const resolved = ref<Device>()
+const previous = ref('')
 const pins = ref('')
 const options = ref('{}')
 const parameters = ref('{}')
@@ -55,8 +56,10 @@ const overwritesOriginal = computed(() => !!draft.value?.originalPluginId && man
 const devices = computed<Device[]>(() => Array.isArray(manifest.value?.devices)
   ? manifest.value.devices.filter((item: Device) => typeof item?.kind === 'string') : [])
 const device = computed(() => devices.value.find(item => item.kind === kind.value))
-const actions = computed(() => Array.isArray(device.value?.actions)
-  ? device.value.actions.filter(item => typeof item?.name === 'string') : [])
+const actions = computed(() => {
+  const items = resolved.value?.actions ?? device.value?.actions ?? []
+  return Array.isArray(items) ? items.filter(item => typeof item?.name === 'string') : []
+})
 const fileNames = computed(() => ['plugin.json', ...Object.keys(draft.value?.files || {}).filter(name => name !== 'plugin.json')])
 const entryFile = computed(() => {
   const entry = manifest.value?.entry
@@ -65,13 +68,6 @@ const entryFile = computed(() => {
 const fileIndex = computed({
   get: () => fileNames.value.indexOf(file.value),
   set: (index: number) => { file.value = fileNames.value[index] || 'plugin.json' },
-})
-const actionChoice = computed({
-  get: () => customAction.value ? ':custom' : action.value,
-  set: (value: string) => {
-    customAction.value = value === ':custom'
-    action.value = customAction.value ? '' : value
-  },
 })
 const activeFile = computed(() => draft.value?.files[file.value])
 const isBinaryFile = computed(() => !!activeFile.value && typeof activeFile.value !== 'string')
@@ -113,9 +109,8 @@ watch(selected, () => {
   options.value = parameters.value = '{}'
   pins.value = ''
   operation.value = 'action'
-  customAction.value = false
+  previous.value = ''
 })
-watch(file, () => { prefix.value = '' })
 watch(devices, (items) => {
   if (!items.some(item => item.kind === kind.value)) kind.value = items[0]?.kind || ''
 }, { immediate: true })
@@ -123,15 +118,32 @@ watch(kind, () => {
   if (!Array.isArray(device.value?.pin_roles) || !device.value.pin_roles.length) pins.value = ''
   else if (device.value.pin_roles.length === 1) pins.value = '17'
 })
-watch([kind, actions], ([currentKind, items], [previousKind]) => {
-  if (currentKind !== previousKind) customAction.value = false
-  if (!customAction.value && (currentKind !== previousKind || !action.value)) action.value = items[0]?.name || ''
+watch(actions, items => {
+  if (!items.some(item => item.name === action.value)) action.value = items[0]?.name || ''
 }, { immediate: true })
-watch([drafts, selected, kind, options, operation, action, parameters, pins], () => {
+watch([drafts, selected, kind, options], () => { resolved.value = undefined }, { deep: true, flush: 'sync' })
+watch([drafts, selected, kind, options, operation, action, parameters, pins, previous], () => {
   test.value = undefined
   issue.value = undefined
   status.value = ''
 }, { deep: true, flush: 'sync' })
+
+async function importDraft(event: Event) {
+  const input = event.target as HTMLInputElement
+  const archive = input.files?.[0]
+  if (!archive || busy.value) return
+  busy.value = true
+  try {
+    const item = await $fetch<PluginDraft>('/api/plugin-development/import', { method: 'POST', body: archive })
+    drafts.value.unshift(item)
+    selected.value = item.id
+  } catch (error: any) {
+    issue.value = { message: error?.data?.detail?.message || t('pluginDevelopment.failed') }
+  } finally {
+    busy.value = false
+    input.value = ''
+  }
+}
 
 function addDraft(hardware: boolean) {
   const item = pluginTemplate(hardware)
@@ -203,11 +215,12 @@ async function deleteFile() {
   file.value = 'plugin.json'
 }
 
-const completions = computed(() => {
-  const line = prefix.value.split('\n').at(-1) || ''
-  const token = line.match(/["']?[\w-]*$/)?.[0] || ''
-  const before = line.slice(0, line.length - token.length)
-  const typed = token.replace(/^["']/, '')
+const complete: CompletionSource = ({ state, pos }) => {
+  const line = state.doc.lineAt(pos)
+  const beforeCursor = state.sliceDoc(line.from, pos)
+  const token = beforeCursor.match(/["']?[\w-]*$/)?.[0] || ''
+  const before = beforeCursor.slice(0, beforeCursor.length - token.length)
+  const delimiter = /^["']/.test(token) ? token[0] : ''
   let values: string[] = []
   let quote = true
   function names(items: unknown) {
@@ -223,13 +236,31 @@ const completions = computed(() => {
     else if (/context\.publish(?:_reading)?\(\{\s*$/.test(before)) values = names(device.value?.outputs)
     else if (/\bname\s*==\s*$/.test(before)) values = names(device.value?.actions)
     else if (/context\.$/.test(before)) {
-      values = ['publish', 'publish_reading', 'emit', 'mock', 'pins', 'resources']
+      values = ['publish', 'publish_reading', 'emit', 'mock', 'pins', 'resources', 'instance_id']
       quote = false
     }
   }
-  return values.filter(value => value.startsWith(typed)).map(value => ({
-    label: value, value: quote ? JSON.stringify(value) : value, replace: token.length,
-  }))
+  if (!values.length) return null
+  const rest = state.sliceDoc(pos, line.to).match(/^[\w-]*/)?.[0].length || 0
+  const closing = delimiter && state.sliceDoc(pos + rest, pos + rest + 1) === delimiter
+  const mark = delimiter || '"'
+  return {
+    from: pos - token.length + delimiter.length,
+    to: pos + rest,
+    options: [...new Set(values)].map(label => ({
+      label,
+      type: quote ? 'constant' : 'property',
+      apply: quote ? (delimiter ? '' : mark) + label + (closing ? '' : mark) : label,
+    })),
+  }
+}
+
+const editorLanguage = computed(() => {
+  const extension = file.value.split('.').at(-1)?.toLowerCase()
+  if (extension === 'py') return 'python'
+  if (extension === 'json') return 'json'
+  if (extension === 'js' || extension === 'mjs' || extension === 'cjs') return 'javascript'
+  return 'text'
 })
 
 async function jump(location: { file?: string; line?: number }) {
@@ -254,7 +285,7 @@ function jsonObject(source: string) {
   throw new Error(t('pluginDevelopment.invalidFixture'))
 }
 
-async function execute(task: 'validate' | 'export' | 'test' | 'install') {
+async function execute(task: 'validate' | 'export' | 'test' | 'install' | 'resolve') {
   if (!draft.value || busy.value) return
   if (overwritesOriginal.value && (task === 'export' || task === 'install')) return
   const files = { ...draft.value.files }
@@ -272,7 +303,12 @@ async function execute(task: 'validate' | 'export' | 'test' | 'install') {
           files, kind: kind.value, operation: operation.value, action: action.value,
           options: jsonObject(options.value), parameters: operation.value === 'action' ? jsonObject(parameters.value) : {},
           pins: pinList.map(Number),
+          previous: previous.value.trim() ? jsonObject(previous.value) : null,
         },
+      })
+    } else if (task === 'resolve') {
+      resolved.value = await $fetch<Device>('/api/plugin-development/resolve', {
+        method: 'POST', body: { files, kind: kind.value, options: jsonObject(options.value) },
       })
     } else if (task === 'validate') {
       await $fetch('/api/plugin-development/validate', { method: 'POST', body: { files } })
@@ -313,6 +349,10 @@ async function execute(task: 'validate' | 'export' | 'test' | 'install') {
         <button type="button" :class="primaryClass" :disabled="busy" @click="addDraft(false)">{{ $t('pluginDevelopment.newSource') }}</button>
         <button type="button" :class="buttonClass" :disabled="busy" @click="addDraft(true)">{{ $t('pluginDevelopment.newHardware') }}</button>
       </div>
+      <label class="field-label">
+        {{ $t('importPluginDraft') }}
+        <input type="file" accept=".zip" :disabled="busy" @change="importDraft">
+      </label>
     </header>
     <p v-if="storageError" role="alert" class="text-sm text-rose-300">{{ $t('pluginDevelopment.storageError') }}</p>
     <p v-if="!draft" class="empty-state">{{ $t('pluginDevelopment.empty') }}</p>
@@ -339,14 +379,8 @@ async function execute(task: 'validate' | 'export' | 'test' | 'install') {
             </label>
           </div>
           <p v-if="isBinaryFile" class="rounded-lg bg-well p-4 text-sm text-slate-400">{{ $t('pluginDevelopment.binaryFile') }}</p>
-          <JsCodeEditor v-else-if="file === 'plugin.json' || file.endsWith('.py')" :key="file" ref="editor" v-model="source" :label="file"
-            :language="file.endsWith('.py') ? 'python' : 'json'" :rows="21" @cursor="prefix = $event" />
-          <textarea v-else v-model="source" :aria-label="file" class="field-control min-h-64 font-mono" spellcheck="false" />
-          <div v-if="completions.length" class="flex flex-wrap items-center gap-2 text-sm">
-            <span class="text-slate-400">{{ $t('pluginDevelopment.suggestions') }}</span>
-            <button v-for="item in completions" :key="item.label" type="button" :class="buttonClass" class="font-mono"
-              @mousedown.prevent @click="editor?.insertCompletion(item.value, item.replace)">{{ item.label }}</button>
-          </div>
+          <JsCodeEditor v-else :key="selected + ':' + file" ref="editor" v-model="source" :label="file"
+            :language="editorLanguage" :complete="complete" :rows="21" />
           <div class="flex flex-wrap gap-2">
             <button type="button" :class="buttonClass" @click="execute('validate')">{{ $t('pluginDevelopment.validate') }}</button>
             <button type="button" :class="buttonClass" :disabled="overwritesOriginal" @click="execute('export')">{{ $t('pluginDevelopment.download') }}</button>
@@ -379,18 +413,19 @@ async function execute(task: 'validate' | 'export' | 'test' | 'install') {
           <div class="field-label">
             {{ $t('pluginDevelopment.operation') }}
             <AppSelect v-model="operation" :label="$t('pluginDevelopment.operation')" :disabled="busy"
-              :options="['open', 'action', 'poll'].map(value => ({ value, label: $t(`pluginDevelopment.${value}`) }))" />
+              :options="['open', 'action'].map(value => ({ value, label: $t(`pluginDevelopment.${value}`) }))" />
           </div>
           <template v-if="operation === 'action'">
             <div class="field-label">
               {{ $t('pluginDevelopment.action') }}
-              <AppSelect v-model="actionChoice" :label="$t('pluginDevelopment.action')" :disabled="busy"
-                :options="[...actions.map(item => ({ value: item.name, label: item.label || item.name })),
-                  { value: ':custom', label: $t('pluginDevelopment.customAction') }]" />
+              <AppSelect v-model="action" :label="$t('pluginDevelopment.action')" :disabled="busy"
+                :options="actions.map(item => ({ value: item.name, label: item.label || item.name }))" />
+              <button type="button" :class="buttonClass" :disabled="busy || !kind"
+                @click="execute('resolve')">{{ $t('resolvePluginActions') }}</button>
             </div>
-            <label v-if="customAction" class="field-label">
-              {{ $t('pluginDevelopment.actionName') }}
-              <input v-model.trim="action" class="field-control font-mono">
+            <label class="field-label">
+              {{ $t('pluginPredecessorSample') }}
+              <textarea v-model="previous" class="field-control font-mono" rows="2" spellcheck="false" />
             </label>
             <label class="field-label">
               {{ $t('pluginDevelopment.parameters') }}
@@ -403,7 +438,7 @@ async function execute(task: 'validate' | 'export' | 'test' | 'install') {
           <template v-if="test">
             <p v-if="test.error" role="alert" class="break-words text-sm text-rose-300">{{ test.error }}</p>
             <h4 class="text-sm font-medium">{{ $t('pluginDevelopment.testOutput') }}</h4>
-            <pre class="max-h-60 overflow-auto whitespace-pre-wrap break-words rounded-lg bg-well p-3 text-xs">{{ JSON.stringify({ [$t('pluginDevelopment.result')]: test.result, [$t('pluginDevelopment.publishedState')]: test.state, [$t('pluginDevelopment.events')]: test.events }, null, 2) }}</pre>
+            <pre class="max-h-60 overflow-auto whitespace-pre-wrap break-words rounded-lg bg-well p-3 text-xs">{{ JSON.stringify({ [$t('resolvedInputs')]: test.inputs, [$t('pluginDevelopment.result')]: test.result, [$t('pluginDevelopment.publishedState')]: test.state, [$t('pluginDevelopment.events')]: test.events }, null, 2) }}</pre>
             <h4 class="text-sm font-medium">{{ $t('pluginDevelopment.logs') }}</h4>
             <pre class="max-h-60 overflow-auto whitespace-pre-wrap break-words rounded-lg bg-well p-3 text-xs">{{ test.logs || $t('pluginDevelopment.noLogs') }}</pre>
             <button v-for="location in traceLocations" :key="`${location.file}:${location.line}`" type="button"

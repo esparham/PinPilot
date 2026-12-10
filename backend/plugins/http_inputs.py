@@ -4,25 +4,7 @@ import json
 import re
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
-from backend.plugins.base import FieldSpec, FieldType
 
-
-REQUEST_ACTION = "request"
-REQUEST_PARAMETERS: tuple[FieldSpec, ...] = (
-    {"name": "url", "label": "Request URL", "type": FieldType.TEXT, "required": False,
-     "help": "Leave empty to use the saved URL."},
-    {"name": "bearer_token", "label": "Bearer token", "type": FieldType.SECRET, "required": False,
-     "help": "Bind a token from an earlier step to use it for this request."},
-    {"name": "body", "label": "Body", "type": FieldType.JSON, "required": False, "nullable": True, "raw_text": True,
-     "bind_entries": True, "entry_label": "body field",
-     "help": "Use text, JSON, or named fields. Leave empty to use the saved body."},
-    {"name": "query", "label": "Query parameters", "type": FieldType.OBJECT, "required": False,
-     "bind_entries": True, "entry_label": "query parameter",
-     "help": "Add or replace query parameters for this request."},
-    {"name": "headers", "label": "Headers", "type": FieldType.OBJECT, "required": False,
-     "bind_entries": True, "entry_label": "header",
-     "help": "Add or replace headers for this request."},
-)
 HEADER_NAME = re.compile(r"[!#$%&'*+.^_`|~0-9A-Za-z-]+")
 
 

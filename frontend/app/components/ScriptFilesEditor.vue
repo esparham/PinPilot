@@ -41,11 +41,11 @@ function removeFile() {
       @add="addFile" @rename="editFile({ name: $event })" @remove="removeFile" />
     <template v-if="activeFile">
       <p class="text-xs text-slate-400">{{ $t('scriptFiles.' + runtime) }}</p>
-      <JsCodeEditor :key="selected" :label="$t('scriptFiles.code')" :language="language"
+      <JsCodeEditor :key="selected" :label="$t('scriptFiles.code')" :language="language" :runtime="runtime"
         :model-value="activeFile.code" :max-length="maxLength" :rows="rows"
         @update:model-value="editFile({ code: $event })" />
     </template>
-    <JsCodeEditor v-else v-model="main" :label="mainLabel" :language="language"
+    <JsCodeEditor v-else v-model="main" :label="mainLabel" :language="language" :runtime="runtime"
       :max-length="maxLength" :rows="rows" />
   </div>
 </template>

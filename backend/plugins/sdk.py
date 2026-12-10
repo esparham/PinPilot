@@ -49,7 +49,6 @@ class ResolveOverrides(TypedDict, total=False):
     actions: list[ActionSpec]
     events: list[EventSpec]
     resources: list[ResourceClaim]
-    poll_interval_ms: int
 
 
 @dataclass(frozen=True)

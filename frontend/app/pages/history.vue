@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { exportedDevicePorts, usePinpilot } from '~/composables/usePinpilot'
+import { useI18n } from '#imports'
+import { definitionFor, excludeUnusedWorkflowDevices, exportedDevicePorts, outputStateLabel, usePinpilot } from '~/composables/usePinpilot'
 
 type Sample = { id: number; at: number; value: unknown; unit: string | null; interval_seconds: number | null; published: 0 | 1 }
 type RecordingSettings = { enabled: boolean; interval_seconds: number; mode: 'sampled' | 'published' }
@@ -24,7 +25,7 @@ let refreshing = false
 
 const historyPath = (device: string, port: string) =>
   `/api/sensors/${encodeURIComponent(device)}/${encodeURIComponent(port)}/history`
-const sensors = computed(() => store.devices.flatMap(device => {
+const sensors = computed(() => excludeUnusedWorkflowDevices(store.devices, store.workflows).flatMap(device => {
   const ports = exportedDevicePorts(store.board, device).map(port => ({
     value: port.name,
     label: port.label || port.name,
@@ -79,9 +80,9 @@ const timestamp = computed(() => new Intl.DateTimeFormat(locale.value, {
 }))
 const date = (at: number) => timestamp.value.format(at * 1000)
 const value = (reading: unknown) => {
-  if (selected.value?.kind === 'pir' && selectedPort.value === 'value' && typeof reading === 'boolean') {
-    return t(reading ? 'motionDetected' : 'noMotion')
-  }
+  const status = definitionFor(store.board, selected.value)?.status
+  const label = outputStateLabel(t, status, selectedPort.value, reading)
+  if (label) return label
   if (typeof reading === 'number') return reading.toLocaleString(locale.value, { maximumSignificantDigits: 10 })
   return typeof reading === 'string' ? reading : JSON.stringify(reading)
 }
