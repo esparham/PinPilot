@@ -19,6 +19,7 @@ from backend import main
 from backend.db import connect, initialize_database
 from backend.diagnostics import MAX_ENTRIES, RETENTION_SECONDS
 from backend.hardware import HardwareManager
+from backend.plugins.base import SAMPLED_READING
 from backend.sensor_history import SensorHistory
 from backend.timed_triggers import TimedTriggers, next_occurrence, validate_schedule
 
@@ -362,6 +363,29 @@ class RoadmapTests(unittest.TestCase):
         self.assertEqual(len(samples), 1)
         self.assertEqual(samples[0]["at"], observed["last_read_at"])
         self.assertEqual(samples[0]["value"], observed["action_result"]["timestamp"])
+
+    def test_cpu_temperature_can_trigger_on_a_reading_without_a_threshold(self):
+        temperature = Path(self.enterContext(tempfile.TemporaryDirectory())) / "temperature"
+        temperature.write_text("45000")
+        source = self.request("POST", "/api/devices", {
+            "kind": "cpu_temperature", "name": "CPU", "options": {"path": str(temperature)},
+        })
+        ident = source["id"]
+        event = next(item for item in source["definition"]["events"] if item["name"] == SAMPLED_READING)
+        self.assertEqual([field["name"] for field in event["payload"]], ["temperature_c"])
+        captured = self.request("GET", f"/api/workflows/capture?device_id={ident}&event={SAMPLED_READING}")
+        self.assertEqual(captured["payload"], {"temperature_c": 45})
+
+        flow = self.workflow({"device_id": ident, "capability": SAMPLED_READING},
+                             {"device_id": ident, "capability": "__record_reading", "inputs": {"port": "temperature_c"}})
+        path = f"/api/workflows/{flow['id']}/runs"
+        deadline = time.monotonic() + 5
+        runs = self.request("GET", path)
+        while not runs and time.monotonic() < deadline:
+            time.sleep(.025)
+            runs = self.request("GET", path)
+        self.assertTrue(runs)
+        self.assertEqual(runs[0]["steps"]["trigger"]["output"]["payload"], {"temperature_c": 45})
 
     def test_plugin_draft_simulates_gpio_while_live_mode_keeps_running(self):
         led = self.request("POST", "/api/devices", {

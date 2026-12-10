@@ -91,6 +91,8 @@ const choosingTrigger = ref(true)
 const triggerEvent = ref('')
 const triggerSettings = ref<Record<string, any>>({})
 const thresholdDevice = ref('')
+const triggerSourceToCreate = ref<DeviceDefinition>()
+const sampledReading = '__sampled_reading'
 const webhookTrigger = '__webhook_received'
 const webhookSend = '__webhook_send'
 const webhookConnection = ref<{ workflowId: string; url: string; token: string }>()
@@ -152,7 +154,7 @@ function capabilities(step: WorkflowStep | undefined) {
       ? ['value', 'port', 'unit', 'threshold'] : special === webhookTrigger ? [] : ['topic', 'text', 'json', 'retained']
     return [{ name: special, label: t(specialLabels[special]!), payload: fields.map(name => ({ name })) }]
   }
-  return definition?.events || []
+  return definition?.events?.map(event => event.name === sampledReading ? { ...event, label: t('readingReceived') } : event) || []
 }
 function capability(step: WorkflowStep | undefined): any {
   return capabilities(step).find(item => item.name === step?.capability)
@@ -163,7 +165,9 @@ function inspectsOutput(step: WorkflowStep | undefined) {
 }
 function label(step: WorkflowStep) {
   if (isManualTrigger(step)) return step.name || t('manual')
-  return step.name || capability(step)?.label || (step.kind === 'trigger' ? t('chooseATrigger') : stepLabel(step.kind))
+  const sourceName = step.kind === 'trigger' && step.capability === sampledReading
+    ? store.devices.find(device => device.id === step.device_id)?.name : undefined
+  return step.name || sourceName || capability(step)?.label || (step.kind === 'trigger' ? t('chooseATrigger') : stepLabel(step.kind))
 }
 function stepIcon(step: WorkflowStep) {
   const device = store.devices.find(item => item.id === step.device_id)
@@ -268,9 +272,19 @@ const webhookAction = computed(() => ({
     { name: 'credential_id', label: t('savedBearerToken'), type: 'text', saved_credential: true, literalOnly: true, required: false },
   ],
 }))
-const numericDevices = computed(() => store.devices.filter(device => numericPorts(device).length))
+const triggerCandidates = computed(() => {
+  const used = new Set(draft.value?.steps.map(step => step.device_id))
+  return store.devices.filter(device => !device.workflow_only || used.has(device.id) || createdDeviceIds.has(device.id))
+})
+const numericDevices = computed(() => triggerCandidates.value.filter(device => numericPorts(device).length))
 const thresholdPorts = computed(() => numericPorts(numericDevices.value.find(device => device.id === thresholdDevice.value)))
-const triggerDevices = computed(() => store.devices.filter(device => definitionFor(store.board, device)?.events?.length))
+const triggerDevices = computed(() => triggerCandidates.value.filter(device => definitionFor(store.board, device)?.events?.length))
+const thresholdSourceTypes = computed(() => (store.board?.devices || []).filter(source =>
+  usesDataSourcesPage(source) && source.actions?.some(action => action.sample_interval_ms)
+  && source.outputs?.some(port => port.type === 'number' || port.type === 'integer')))
+const matchingReadingSourceTypes = computed(() => (store.board?.devices || []).filter(source =>
+  source.events?.some(event => event.name === sampledReading)
+  && matchesPicker(source.name, source.description, t('readingReceived'), t('newTriggerSource', [source.name]))))
 const triggerEvents = computed(() => definitionFor(store.board, triggerDevices.value.find(device => device.id === triggerChoice.value))?.events || [])
 const selectedEvent = computed(() => triggerEvents.value.find(event => event.name === triggerEvent.value))
 const triggerChoiceLabel = computed(() => {
@@ -514,6 +528,12 @@ function matchesPicker(...words: string[]) {
   const searchable = words.join(' ').toLocaleLowerCase(locale.value)
   return pickerSearch.value.trim().toLocaleLowerCase(locale.value).split(/\s+/).every(word => searchable.includes(word))
 }
+function newSourceName(source: DeviceDefinition) {
+  const base = source.name.slice(0, 94)
+  let name = base
+  for (let suffix = 2; deviceNameTaken(store.devices, name); suffix++) name = `${base} ${suffix}`
+  return name
+}
 const manualTrigger = computed(() => isManualTrigger(trigger.value))
 const triggerReady = computed(() => manualTrigger.value || !!capability(trigger.value))
 const specialTrigger = computed(() => specialTriggers.includes(triggerChoice.value))
@@ -675,7 +695,8 @@ function selectTriggerDevice(value: string) {
   choosingTrigger.value = false
   if (triggerChoice.value === value) return
   triggerChoice.value = value
-  triggerEvent.value = triggerEvents.value.length === 1 ? triggerEvents.value[0]!.name : ''
+  triggerEvent.value = triggerEvents.value.find(event => event.name === sampledReading)?.name
+    ?? (triggerEvents.value.length === 1 ? triggerEvents.value[0]!.name : '')
   triggerSettings.value = value === '__schedule'
     ? { mode: 'interval', amount: 5, unit: 'minutes' }
     : value === '__threshold' ? { port: '', direction: 'above', value: 30, reset: 28, seconds: 120, sample_seconds: 1 }
@@ -703,7 +724,7 @@ function triggerExample() {
         : trigger.value?.capability === '__mqtt_message' ? { topic: settings.topic, text: '', json: null, retained: false } : undefined
   return example ? JSON.stringify(example, null, 2) : ''
 }
-function applyTrigger() {
+function applyTrigger(skipSample = false) {
   if (!trigger.value || !draft.value || !triggerChoiceReady.value) return
   const id = trigger.value.id
   const wasConfigured = !!trigger.value.capability
@@ -718,7 +739,7 @@ function applyTrigger() {
     showSampleEditor.value = false
   }
   trigger.value.name = triggerName.value.trim()
-  if (wasConfigured || manualTrigger.value || specialTrigger.value) review()
+  if (skipSample || wasConfigured || manualTrigger.value || specialTrigger.value) review()
   else stage.value = 'sample'
 }
 function openDefaultInputs() {
@@ -733,6 +754,7 @@ function setInputExpanded(name: string, event: Event) {
 }
 function review() {
   const returningFromStep = workflowDialogOpen.value
+  triggerSourceToCreate.value = undefined
   addAt.value = null
   stage.value = 'review'
   if (returningFromStep) nextTick(() => workspace.value?.querySelector<HTMLElement>('.step-card[aria-pressed="true"]')?.focus())
@@ -1027,6 +1049,16 @@ function sourceSaved(deviceId: string) {
   }
   stepSourceSaved(deviceId)
 }
+function triggerSourceSaved(deviceId: string) {
+  createdDeviceIds.add(deviceId)
+  if (!choosingTrigger.value && triggerChoice.value === '__threshold') {
+    thresholdDevice.value = deviceId
+    triggerSettings.value.port = thresholdPorts.value.length === 1 ? thresholdPorts.value[0]!.name : ''
+    return
+  }
+  selectTriggerDevice(deviceId)
+  if (!trigger.value?.capability) applyTrigger(true)
+}
 async function ensureSelectedSource() {
   return !selectedSource.value || !!await sourceBuilder.value?.save()
 }
@@ -1047,11 +1079,8 @@ function insertStep(option: { kind: 'source'; source: DeviceDefinition } | { kin
     node.position = gap.position
   }
   if (option.kind === 'source') {
-    const base = option.source.name.slice(0, 94)
-    let name = base
-    for (let suffix = 2; deviceNameTaken(store.devices, name); suffix++) name = `${base} ${suffix}`
     node.capability = sourceActions(option.source)[0]!.name
-    pendingSource.value = { stepId: node.id, definition: option.source, name,
+    pendingSource.value = { stepId: node.id, definition: option.source, name: newSourceName(option.source),
       replacement: gap && { node: gap, routes: new Map(children.map(child => [child.id, child.route])) } }
   } else if (option.kind === 'action') {
     node.device_id = option.device === '__integration' ? null : option.device
@@ -1318,8 +1347,8 @@ watch(webhookReceipt, receipt => {
   logStep.value = node.id
   runLogOpen.value = true
 })
-watch([stage, choosingTrigger], () => {
-  if (stage.value === 'trigger') (choosingTrigger.value ? pickerInput.value : pickerHeading.value)?.focus()
+watch([stage, choosingTrigger, triggerSourceToCreate], () => {
+  if (stage.value === 'trigger' && !triggerSourceToCreate.value) (choosingTrigger.value ? pickerInput.value : pickerHeading.value)?.focus()
 }, { flush: 'post' })
 watch([stage, selectedId], () => {
   if (workflowDialogOpen.value) dialogHeading.value?.focus({ preventScroll: true })
@@ -1554,7 +1583,7 @@ onBeforeUnmount(() => clearInterval(scheduleTimer))
       </section>
 
       <Teleport to="body">
-        <aside v-if="pickerOpen" class="workflow-picker" data-select-overlay aria-labelledby="workflow-picker-title"
+        <aside v-if="pickerOpen" class="workflow-picker" data-select-overlay aria-labelledby="workflow-picker-title" :inert="!!triggerSourceToCreate"
           @keydown.esc.stop="dismissWorkflowDialog">
           <header class="picker-header">
             <div class="min-w-0">
@@ -1583,7 +1612,18 @@ onBeforeUnmount(() => clearInterval(scheduleTimer))
                     </button>
                   </div>
                 </section>
-                <p v-if="!triggerGroups.length" class="text-sm text-slate-400">{{ $t('noMatchingSteps') }}</p>
+                <section v-if="matchingReadingSourceTypes.length">
+                  <h3 class="mb-1 text-xs font-semibold text-slate-400">{{ $t('availableSourceTypes') }}</h3>
+                  <div class="picker-options">
+                    <button v-for="source in matchingReadingSourceTypes" :key="source.kind" type="button" class="picker-row"
+                      aria-haspopup="dialog" @click="triggerSourceToCreate = source">
+                      <span class="picker-icon" aria-hidden="true">{{ workflowIcon('trigger', undefined, source.icon) }}</span>
+                      <span class="min-w-0 flex-1 break-words">{{ $t('newTriggerSource', [source.name]) }}<small class="block text-slate-400">{{ $t('runsOnEachReading') }}</small></span>
+                      <span aria-hidden="true">+</span>
+                    </button>
+                  </div>
+                </section>
+                <p v-if="!triggerGroups.length && !matchingReadingSourceTypes.length" class="text-sm text-slate-400">{{ $t('noMatchingSteps') }}</p>
                 <NuxtLink v-if="!triggerDevices.length && !pickerSearch" to="/hardware" class="secondary">{{ $t('addADevice') }}</NuxtLink>
               </fieldset>
               <fieldset v-else class="min-w-0 space-y-4" :disabled="!!busy">
@@ -1592,7 +1632,7 @@ onBeforeUnmount(() => clearInterval(scheduleTimer))
                 </label>
                 <div v-if="triggerEvents.length" class="field-label">{{ $t('event') }}
                   <AppSelect :label="$t('event')" :placeholder="$t('chooseAnEvent')" v-model="triggerEvent"
-                    :options="triggerEvents.map(choice => ({ value: choice.name, label: choice.label }))" />
+                    :options="triggerEvents.map(choice => ({ value: choice.name, label: choice.name === sampledReading ? $t('readingReceived') : choice.label }))" />
                 </div>
                 <p v-if="selectedEvent?.payload?.length" class="text-xs text-slate-400">
                   {{ $t('eventFields', [selectedEvent.payload.map(field => field.label || field.name).join(', ')]) }}
@@ -1629,6 +1669,9 @@ onBeforeUnmount(() => clearInterval(scheduleTimer))
                   </template>
                 </template>
                 <template v-else-if="triggerChoice === '__threshold'">
+                  <AppSelect v-if="thresholdSourceTypes.length" :model-value="''" :label="$t('createDataSource')" :placeholder="$t('createDataSource')"
+                    :options="thresholdSourceTypes.map(source => ({ value: source.kind, label: source.name }))"
+                    @update:model-value="triggerSourceToCreate = thresholdSourceTypes.find(source => source.kind === $event)" />
                   <div class="grid gap-3 sm:grid-cols-2">
                     <div class="field-label">{{ $t('device') }}
                       <AppSelect :label="$t('device')" :model-value="thresholdDevice"
@@ -1670,7 +1713,7 @@ onBeforeUnmount(() => clearInterval(scheduleTimer))
                 @click="pickerSearch = ''; choosingTrigger = true">{{ $t('changeTrigger') }}</button>
               <button v-if="triggerReady && !manualTrigger && !triggerChanged" type="button" class="workflow-button" :disabled="!!busy"
                 @click="stage = 'sample'; showSampleEditor = specialTriggerSet">{{ $t('editTriggerSample') }}</button>
-              <button type="button" class="primary" :disabled="!triggerChoiceReady || !!busy" @click="applyTrigger">
+              <button type="button" class="primary" :disabled="!triggerChoiceReady || !!busy" @click="applyTrigger()">
                 {{ !trigger.capability ? $t('addTrigger') : triggerSourceChanged ? $t('replaceTrigger') : triggerChanged ? $t('applyTriggerSettings') : $t('done') }}
               </button>
             </div>
@@ -1705,6 +1748,10 @@ onBeforeUnmount(() => clearInterval(scheduleTimer))
           </div>
         </aside>
       </Teleport>
+      <SourceBuilder v-if="stage === 'trigger' && triggerSourceToCreate" ref="sourceBuilder" workflow-source
+        :kind="triggerSourceToCreate.kind" :kind-name="triggerSourceToCreate.name" :kind-description="triggerSourceToCreate.description"
+        :initial-name="newSourceName(triggerSourceToCreate)" :definition="triggerSourceToCreate"
+        @saved="triggerSourceSaved" @close="triggerSourceToCreate = undefined" />
     </template>
 
       <AppModal v-if="webhookDetailsOpen && current" aria-labelledby="webhook-dialog-title"
