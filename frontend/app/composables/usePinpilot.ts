@@ -25,7 +25,7 @@ export interface ActivityEntry {
   detail: Record<string, any>
 }
 export interface PortDefinition {
-  name: string; label: string; type: string; unit?: string; hidden?: boolean; workflow_only?: boolean
+  name: string; label: string; type: string; unit?: string; hidden?: boolean; workflow_only?: boolean; nullable?: boolean
 }
 interface StatusOutput {
   output: string
@@ -51,7 +51,7 @@ export interface DeviceDefinition {
   kind: string; name: string; direction: string; interface: string; pins: number
   virtual?: boolean; description: string; icon?: string
   protocol?: number; bundled?: boolean; setup_editor?: string; panels?: { setup?: string; live?: string }; preview?: boolean
-  events?: Array<{ name: string; label: string; payload?: PortDefinition[] }>
+  events?: Array<{ name: string; label: string; payload?: PortDefinition[]; sample_from_outputs?: boolean }>
   actions?: Array<{ name: string; label: string; parameters?: any[]; result?: PortDefinition[]; publish_result?: boolean; dynamic_result?: boolean; hidden?: boolean; sample_interval_ms?: number }>
   outputs?: PortDefinition[]
   status?: DeviceStatus

@@ -6,6 +6,7 @@ import asyncio
 import json
 import operator
 import time
+from collections import OrderedDict
 from contextlib import closing
 from typing import Any, Literal
 from urllib.parse import urlsplit
@@ -39,6 +40,7 @@ MAX_BYTES = 256_000
 MAX_RUN_BYTES = 2_000_000
 MAX_LOOP_ITEMS = 100
 MAX_STEP_EXECUTIONS = 1000
+MAX_TRIGGER_SAMPLES = 64
 Comparison = Literal["eq", "ne", "gt", "ge", "lt", "le"]
 COMPARISONS = {"eq": operator.eq, "ne": operator.ne, "gt": operator.gt,
                "ge": operator.ge, "lt": operator.lt, "le": operator.le}
@@ -124,7 +126,8 @@ class TestRun(BaseModel):
     draft: Draft
     mode: Literal["step", "through", "workflow"]
     step_id: str | None = None
-    sample: dict[str, Any] = Field(default_factory=dict)
+    sample: dict[str, Any] | None = None
+    fallback_sample: dict[str, Any] | None = None
     previous: dict[str, dict[str, Any]] = Field(default_factory=dict)
     replay: bool = False
 
@@ -334,6 +337,7 @@ class Workflows:
         self.invoke = invoke
         self.activity = activity
         self.captures = {}
+        self.trigger_samples: OrderedDict[tuple[str, str], str] = OrderedDict()
         self.running = 0
         self.detach_device = detach_device
         self.on_device_renamed = on_device_renamed
@@ -374,6 +378,17 @@ class Workflows:
             self.captures.pop(ident, None)
 
     def capture_event(self, device_id, event, payload):
+        if payload:
+            try:
+                sample = dump(redact(payload))
+            except (TypeError, ValueError):
+                pass
+            else:
+                key = (device_id, event)
+                self.trigger_samples[key] = sample
+                self.trigger_samples.move_to_end(key)
+                if len(self.trigger_samples) > MAX_TRIGGER_SAMPLES:
+                    self.trigger_samples.popitem(last=False)
         for source, capability, future in self.captures.values():
             if (source, capability) == (device_id, event) and not future.done():
                 future.set_result(payload)
@@ -692,7 +707,14 @@ class Workflows:
                 raise ValueError("Run to here to test a step inside a For each loop")
             if request.mode == "workflow":
                 self.validate(request.draft)
-            return await self.execute(request.draft, trigger, steps, request.sample, mode=request.mode,
+            sample = request.sample
+            if sample is None and not request.replay and trigger.device_id and trigger.capability:
+                previous_sample = self.trigger_samples.get((trigger.device_id, trigger.capability))
+                if previous_sample is not None:
+                    sample = json.loads(previous_sample)
+            if sample is None and not request.replay:
+                sample = request.fallback_sample
+            return await self.execute(request.draft, trigger, steps, sample or {}, mode=request.mode,
                                       selected=request.step_id, previous=request.previous, replay=request.replay)
         except ValueError as exc:
             raise HTTPException(status_code=422, detail=str(exc)) from exc
@@ -814,6 +836,9 @@ class Workflows:
                                 except ValueError:
                                     pass
                             raise ValueError(f"Run the earlier step '{name}' to supply this input")
+                        if (not live and not replay and source == trigger.id and trigger.device_id
+                                and len(pieces) > 1 and pieces[0] == "payload" and data[source].get("payload") == {}):
+                            raise ValueError(f"Trigger sample is missing '{pieces[1]}'. Capture an event or enter a sample.")
                         if inspecting:
                             return lookup(redact(data[source]), pieces)
                         value = lookup(data[source], pieces)

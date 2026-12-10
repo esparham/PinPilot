@@ -252,6 +252,7 @@
   "calling": "Anfrage läuft …",
   "cancel": "Abbrechen",
   "captureNextEvent": "Nächstes Ereignis erfassen",
+  "captureOrEnterTriggerSample": "Erfasse ein Ereignis oder gib ein Beispiel ein, um mit Auslöserdaten zu testen.",
   "case": "Fall",
   "caseName": "Name für Fall {0}",
   "caseValue": "Fall {0}",

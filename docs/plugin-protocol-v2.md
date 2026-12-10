@@ -48,6 +48,10 @@ PinPilot installs third-party plugins as v2 ZIP packages. Devices using retired 
 
 Fields have a stable `name` and a `type` of `boolean`, `integer`, `number`, `text`, `string`, `array`, `object`, `json`, or `secret`. They can have a `label`, `help`, `default`, `required`, `nullable`, numeric `min` and `max`, choices in `options` as `{value,label}`, and `show_if` as `{field,equals}` for a sibling field. Use `fields` for an object group and `items` for an array's item schema. Saved secret options are omitted from public configuration. Leaving a secret blank in the generated edit form preserves its saved value.
 
+An event can set `"sample_from_outputs": true` when its payload matches the device's latest published outputs by field name. The workflow editor uses those readings as a draft sample when no sample was captured or entered. It omits null readings for non-nullable event fields.
+
+When a draft test supplies no explicit sample, PinPilot first tries the most recent non-empty payload it received for that device and event, then uses a current reading if the editor supplies one. It keeps a bounded set of redacted samples in memory until the service restarts. Published runs use the payload of the event that triggered the run.
+
 An output can declare `"history_mode": "published"` to record individual readings. Outputs default to `"sampled"` and keep the interval control. Set the mode on each output in the manifest or in the outputs returned by `resolve()`.
 
 To display a particular reading on the dashboard or device list, set `status.output` to the name of a visible, non-secret output. PinPilot displays its live value and declared unit. For a boolean output, `labels` can supply text for either state.
