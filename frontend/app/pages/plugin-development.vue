@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import type { CompletionSource } from '@codemirror/autocomplete'
-import { pluginTemplate, type PluginDraft, type PluginDraftFile } from '~/utils/pluginDevelopment'
+import { snippetCompletion, type CompletionSource } from '@codemirror/autocomplete'
+import { isPythonBindings, isPythonIdentifier, pluginTemplate, pythonBindings, pythonBindingsFile, updatePythonBindings, type PluginDraft, type PluginDraftFile } from '~/utils/pluginDevelopment'
 
 type Issue = { message: string; file?: string; line?: number }
 type TestResult = { inputs: unknown; result: unknown; state: unknown; events: unknown[]; logs: string; error: string | null }
@@ -71,6 +71,7 @@ const fileIndex = computed({
 })
 const activeFile = computed(() => draft.value?.files[file.value])
 const isBinaryFile = computed(() => !!activeFile.value && typeof activeFile.value !== 'string')
+const expectedBindings = computed(() => pythonBindings(manifest.value))
 const source = computed({
   get: () => typeof activeFile.value === 'string' ? activeFile.value : '',
   set: (value: string) => {
@@ -215,12 +216,63 @@ async function deleteFile() {
   file.value = 'plugin.json'
 }
 
+function generateBindings() {
+  const files = draft.value?.files
+  if (!files) return
+  if (!expectedBindings.value) {
+    issue.value = { message: t('pluginDevelopment.bindingsManifest'), file: 'plugin.json' }
+    return
+  }
+  if (entryFile.value === pythonBindingsFile
+    || Object.keys(files).some(path => path.startsWith(pythonBindingsFile + '/'))
+    || (Object.hasOwn(files, pythonBindingsFile) && !isPythonBindings(files[pythonBindingsFile]))) {
+    issue.value = { message: t('pluginDevelopment.bindingsConflict', [pythonBindingsFile]) }
+    return
+  }
+  const current = files[pythonBindingsFile]
+  const bindings = isPythonBindings(current) ? updatePythonBindings(current, expectedBindings.value) : expectedBindings.value
+  if (bindings === null) {
+    issue.value = { message: t('pluginDevelopment.bindingsTableMissing'), file: pythonBindingsFile }
+    return
+  }
+  files[pythonBindingsFile] = bindings
+  issue.value = undefined
+  file.value = pythonBindingsFile
+  status.value = t('pluginDevelopment.bindingsGenerated')
+}
+
 const complete: CompletionSource = ({ state, pos }) => {
   const line = state.doc.lineAt(pos)
   const beforeCursor = state.sliceDoc(line.from, pos)
   const token = beforeCursor.match(/["']?[\w-]*$/)?.[0] || ''
   const before = beforeCursor.slice(0, beforeCursor.length - token.length)
   const delimiter = /^["']/.test(token) ? token[0] : ''
+  if (editorLanguage.value === 'python' && !before.trim() && token.startsWith('pp_')) {
+    const snippets = {
+      pp_import: 'from plugin_generated import run_action',
+      pp_open: 'def open_device(kind, options, context):\n\treturn ${Device}(kind, options, context)',
+      pp_action: 'def action_${name}(self, parameters):\n\traise NotImplementedError',
+      pp_dispatch: 'def run(self, name, parameters):\n\treturn run_action(self, self.kind, name, parameters)',
+      pp_publish: 'self.context.publish(${values})',
+      pp_emit: 'self.context.emit("${event}", ${payload})',
+      pp_close: 'def close(self):\n\tself.${resource}.close()',
+    }
+    const declaredActions = device.value?.actions
+    const handlerSnippets = (Array.isArray(declaredActions) ? declaredActions : [])
+      .filter(item => isPythonIdentifier(item?.name))
+      .map(({ name }) => snippetCompletion(
+        `def action_${name}(self, parameters):\n\traise NotImplementedError`,
+        { label: `pp_action_${name}`, type: 'text' },
+      ))
+    return {
+      from: pos - token.length,
+      to: pos + (state.sliceDoc(pos, line.to).match(/^\w*/)?.[0].length || 0),
+      options: [
+        ...Object.entries(snippets).map(([label, code]) => snippetCompletion(code, { label, type: 'text' })),
+        ...handlerSnippets,
+      ],
+    }
+  }
   let values: string[] = []
   let quote = true
   function names(items: unknown) {
@@ -289,6 +341,11 @@ async function execute(task: 'validate' | 'export' | 'test' | 'install' | 'resol
   if (!draft.value || busy.value) return
   if (overwritesOriginal.value && (task === 'export' || task === 'install')) return
   const files = { ...draft.value.files }
+  const bindings = files[pythonBindingsFile]
+  if (isPythonBindings(bindings) && updatePythonBindings(bindings, expectedBindings.value ?? '') !== bindings) {
+    issue.value = { message: t('pluginDevelopment.bindingsStale'), file: 'plugin.json' }
+    return
+  }
   const id = manifest.value?.plugin_id
   busy.value = true
   issue.value = undefined
@@ -381,7 +438,11 @@ async function execute(task: 'validate' | 'export' | 'test' | 'install' | 'resol
           <p v-if="isBinaryFile" class="rounded-lg bg-well p-4 text-sm text-slate-400">{{ $t('pluginDevelopment.binaryFile') }}</p>
           <JsCodeEditor v-else :key="selected + ':' + file" ref="editor" v-model="source" :label="file"
             :language="editorLanguage" :complete="complete" :rows="21" />
+          <p v-if="editorLanguage === 'python' && !isBinaryFile" class="text-sm text-slate-400">
+            {{ $t(isPythonBindings(activeFile) ? 'pluginDevelopment.bindingsEditable' : 'pluginDevelopment.pythonSnippets') }}
+          </p>
           <div class="flex flex-wrap gap-2">
+            <button type="button" :class="buttonClass" @click="generateBindings">{{ $t('pluginDevelopment.generateBindings') }}</button>
             <button type="button" :class="buttonClass" @click="execute('validate')">{{ $t('pluginDevelopment.validate') }}</button>
             <button type="button" :class="buttonClass" :disabled="overwritesOriginal" @click="execute('export')">{{ $t('pluginDevelopment.download') }}</button>
             <button type="button" :class="primaryClass" :disabled="overwritesOriginal" @click="execute('install')">{{ $t('installPlugin') }}</button>
