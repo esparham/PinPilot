@@ -40,6 +40,12 @@ def declarations(spec, location):
         path = f"{location}.hardware_interface"
         pins = interface.get("pins")
         pin_ids = records(pins, f"{path}.pins", ("id", "label", "role"))
+        for pin in pins:
+            functions = pin.get("functions", [])
+            if not isinstance(functions, list) or any(
+                not isinstance(label, str) or not label.strip() or len(label) > 120 for label in functions
+            ):
+                raise ValueError(f"{path}.pins.{pin['id']}.functions: expected a list of signal labels")
         positions = [pin.get("position") for pin in pins]
         if any(type(pos) is not int or pos < 1 for pos in positions) or len(set(positions)) != len(positions):
             raise ValueError(f"{path}.pins: physical positions must be distinct positive integers")

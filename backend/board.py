@@ -52,6 +52,24 @@ FUNCTIONS[0] = ["id_eeprom_sda"]
 FUNCTIONS[1] = ["id_eeprom_scl"]
 ROUTED_PIN_ROLES = set(PinRole) - {PinRole.DIGITAL}
 
+# Display labels are independent of the functions PinPilot can configure.
+HEADER_SIGNALS = {
+    0: "ID_SD", 1: "ID_SC", 2: "SDA", 3: "SCL", 4: "GPCLK0",
+    7: "CE1", 8: "CE0", 9: "MISO", 10: "MOSI", 11: "SCLK",
+    12: "PWM", 13: "PWM", 14: "TXD", 15: "RXD", 18: "PWM", 19: "PWM",
+}
+BCM2711_SIGNALS = {
+    12: "PWM0", 13: "PWM1", 18: "PCM_CLK", 19: "PCM_FS", 20: "PCM_DIN", 21: "PCM_DOUT",
+}
+BOARD_SIGNALS = {
+    "pi4-b": BCM2711_SIGNALS,
+    "pi4-400": BCM2711_SIGNALS,
+    "pi5": {
+        12: "PWM0_CHAN0", 13: "PWM0_CHAN1", 14: "TXD0", 15: "RXD0",
+        18: "I2S0_SCLK", 19: "I2S0_WS", 20: "I2S0_SDI0", 21: "I2S0_SDO0",
+    },
+}
+
 
 def _read_model() -> str | None:
     override = os.getenv("PINPILOT_BOARD_MODEL")
@@ -96,11 +114,13 @@ def board_info(selected_model: str | None = None, *, software_pwm: bool = True) 
         detected = bool(detected_key)
     else:
         name, header_size, key, detected = detected_text or "Generic Linux host", 40, "generic", False
+    signals = {**HEADER_SIGNALS, **BOARD_SIGNALS.get(key, {})}
     pin_rows = []
     for physical, label, bcm in HEADER_40[:header_size]:
         pin_rows.append({
             "physical": physical, "label": label, "bcm": bcm,
             "kind": "gpio" if bcm is not None else ("ground" if label == "GND" else "power"),
+            "signal": signals.get(bcm) if bcm is not None else None,
             "functions": [role for role in FUNCTIONS.get(bcm, []) if software_pwm or role != PinRole.SOFTWARE_PWM] if bcm is not None else [],
             "reserved": bcm in (0, 1) if bcm is not None else True,
         })

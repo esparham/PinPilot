@@ -1,4 +1,11 @@
 {
+  "hardwareWiring": "Verdrahtungsplan",
+  "hardwareWiringHint": "Wähle ein Gerät, um seine Verbindung nachzuverfolgen. Wähle einen GPIO-Pin am Host, um ihn zu konfigurieren.",
+  "hardwareTopology": "Verbindungsbaum",
+  "gpioHeader": "GPIO-Stiftleiste",
+  "hardwarePinLink": "Pin-Verbindung",
+  "hardwareBoardPin": "{0}, physischer Pin {1}",
+  "hardwarePowerPin": "{0} Versorgung",
   "hardwareInterfaces": "Hardware-Schnittstellen",
   "hardwareSetupCompleted": "Einrichtung abgeschlossen.",
   "addHardwareInterface": "Hardware-Schnittstelle hinzufügen",

@@ -1,4 +1,11 @@
 {
+  "hardwareWiring": "Wiring map",
+  "hardwareWiringHint": "Select a device to trace its connection. Select a GPIO on the host header to configure it.",
+  "hardwareTopology": "Connection tree",
+  "gpioHeader": "GPIO header",
+  "hardwarePinLink": "Pin connection",
+  "hardwareBoardPin": "{0}, physical pin {1}",
+  "hardwarePowerPin": "{0} power",
   "hardwareInterfaces": "Hardware interfaces",
   "hardwareSetupCompleted": "Setup completed.",
   "addHardwareInterface": "Add hardware interface",

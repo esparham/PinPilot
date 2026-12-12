@@ -51,9 +51,13 @@ export interface DeviceControl {
 }
 export interface HardwareInterface {
   layout?: 'block' | 'dual_inline'
-  pins: Array<{ id: string; label: string; position: number; role: string }>
+  pins: Array<{ id: string; label: string; position: number; role: string; functions?: string[] }>
   upstream?: string[]
   endpoints: Array<{ id: string; pin: string; capabilities: string[] }>
+}
+export interface HardwarePinConnection {
+  label: string
+  capability?: string
 }
 export type PluginText = string | Record<string, string>
 export interface PluginSetupAction {
@@ -103,7 +107,7 @@ interface PluginCatalog {
 export interface Board {
   model: string; name: string; detected: boolean; detected_model?: string
   header_size: number; gpio_mode: string
-  pins: Array<{ physical: number; label: string; bcm: number | null; kind: string; functions: string[]; reserved: boolean }>
+  pins: Array<{ physical: number; label: string; bcm: number | null; kind: string; signal?: string | null; functions: string[]; reserved: boolean }>
   models: Array<{ model: string; name: string }>
   devices: DeviceDefinition[]
 }
@@ -355,6 +359,15 @@ export function isSource(device: Device): boolean {
 
 export function usesPin(device: Device, bcm: number): boolean {
   return (device.pins || [device.pin]).includes(bcm) || Boolean(device.shared_i2c_pins?.includes(bcm))
+}
+
+export function hardwarePinCapability(device: Device, definition: DeviceDefinition | undefined, bcm: number, upstream: boolean) {
+  if (device.shared_i2c_pins?.includes(bcm)) return 'i2c_transfer'
+  const gpioPins = device.pins?.length ? device.pins : [device.pin]
+  const role = definition?.pin_roles?.[gpioPins.indexOf(bcm)]
+  if (role || !upstream) return role
+  if (definition?.interface === 'spi') return 'spi_transfer'
+  if (device.kind === 'pico_interface' && device.options?.transport === 'uart') return 'uart_serial'
 }
 
 export function usesDataSourcesPage(component: Device | DeviceDefinition, board: Board | null = null): boolean {

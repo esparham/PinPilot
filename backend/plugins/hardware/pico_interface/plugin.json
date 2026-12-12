@@ -71,13 +71,15 @@
             "id": "GP0",
             "label": "GP0",
             "position": 1,
-            "role": "gpio"
+            "role": "gpio",
+            "functions": ["SPI0 RX", "I2C0 SDA", "UART0 TX"]
           },
           {
             "id": "GP1",
             "label": "GP1",
             "position": 2,
-            "role": "gpio"
+            "role": "gpio",
+            "functions": ["SPI0 CSn", "I2C0 SCL", "UART0 RX"]
           },
           {
             "id": "GND_3",
@@ -89,25 +91,29 @@
             "id": "GP2",
             "label": "GP2",
             "position": 4,
-            "role": "gpio"
+            "role": "gpio",
+            "functions": ["SPI0 SCK", "I2C1 SDA"]
           },
           {
             "id": "GP3",
             "label": "GP3",
             "position": 5,
-            "role": "gpio"
+            "role": "gpio",
+            "functions": ["SPI0 TX", "I2C1 SCL"]
           },
           {
             "id": "GP4",
             "label": "GP4",
             "position": 6,
-            "role": "gpio"
+            "role": "gpio",
+            "functions": ["SPI0 RX", "I2C0 SDA", "UART1 TX"]
           },
           {
             "id": "GP5",
             "label": "GP5",
             "position": 7,
-            "role": "gpio"
+            "role": "gpio",
+            "functions": ["SPI0 CSn", "I2C0 SCL", "UART1 RX"]
           },
           {
             "id": "GND_8",
@@ -119,25 +125,29 @@
             "id": "GP6",
             "label": "GP6",
             "position": 9,
-            "role": "gpio"
+            "role": "gpio",
+            "functions": ["SPI0 SCK", "I2C1 SDA"]
           },
           {
             "id": "GP7",
             "label": "GP7",
             "position": 10,
-            "role": "gpio"
+            "role": "gpio",
+            "functions": ["SPI0 TX", "I2C1 SCL"]
           },
           {
             "id": "GP8",
             "label": "GP8",
             "position": 11,
-            "role": "gpio"
+            "role": "gpio",
+            "functions": ["SPI1 RX", "I2C0 SDA", "UART1 TX"]
           },
           {
             "id": "GP9",
             "label": "GP9",
             "position": 12,
-            "role": "gpio"
+            "role": "gpio",
+            "functions": ["SPI1 CSn", "I2C0 SCL", "UART1 RX"]
           },
           {
             "id": "GND_13",
@@ -149,25 +159,29 @@
             "id": "GP10",
             "label": "GP10",
             "position": 14,
-            "role": "gpio"
+            "role": "gpio",
+            "functions": ["SPI1 SCK", "I2C1 SDA"]
           },
           {
             "id": "GP11",
             "label": "GP11",
             "position": 15,
-            "role": "gpio"
+            "role": "gpio",
+            "functions": ["SPI1 TX", "I2C1 SCL"]
           },
           {
             "id": "GP12",
             "label": "GP12",
             "position": 16,
-            "role": "gpio"
+            "role": "gpio",
+            "functions": ["SPI1 RX", "I2C0 SDA", "UART0 TX"]
           },
           {
             "id": "GP13",
             "label": "GP13",
             "position": 17,
-            "role": "gpio"
+            "role": "gpio",
+            "functions": ["SPI1 CSn", "I2C0 SCL", "UART0 RX"]
           },
           {
             "id": "GND_18",
@@ -179,25 +193,29 @@
             "id": "GP14",
             "label": "GP14",
             "position": 19,
-            "role": "gpio"
+            "role": "gpio",
+            "functions": ["SPI1 SCK", "I2C1 SDA"]
           },
           {
             "id": "GP15",
             "label": "GP15",
             "position": 20,
-            "role": "gpio"
+            "role": "gpio",
+            "functions": ["SPI1 TX", "I2C1 SCL"]
           },
           {
             "id": "GP16",
             "label": "GP16",
             "position": 21,
-            "role": "gpio"
+            "role": "gpio",
+            "functions": ["SPI0 RX", "I2C0 SDA", "UART0 TX"]
           },
           {
             "id": "GP17",
             "label": "GP17",
             "position": 22,
-            "role": "gpio"
+            "role": "gpio",
+            "functions": ["SPI0 CSn", "I2C0 SCL", "UART0 RX"]
           },
           {
             "id": "GND_23",
@@ -209,25 +227,29 @@
             "id": "GP18",
             "label": "GP18",
             "position": 24,
-            "role": "gpio"
+            "role": "gpio",
+            "functions": ["SPI0 SCK", "I2C1 SDA"]
           },
           {
             "id": "GP19",
             "label": "GP19",
             "position": 25,
-            "role": "gpio"
+            "role": "gpio",
+            "functions": ["SPI0 TX", "I2C1 SCL"]
           },
           {
             "id": "GP20",
             "label": "GP20",
             "position": 26,
-            "role": "gpio"
+            "role": "gpio",
+            "functions": ["I2C0 SDA"]
           },
           {
             "id": "GP21",
             "label": "GP21",
             "position": 27,
-            "role": "gpio"
+            "role": "gpio",
+            "functions": ["I2C0 SCL"]
           },
           {
             "id": "GND_28",
@@ -251,25 +273,29 @@
             "id": "GP26",
             "label": "GP26",
             "position": 31,
-            "role": "gpio"
+            "role": "gpio",
+            "functions": ["ADC0", "I2C1 SDA"]
           },
           {
             "id": "GP27",
             "label": "GP27",
             "position": 32,
-            "role": "gpio"
+            "role": "gpio",
+            "functions": ["ADC1", "I2C1 SCL"]
           },
           {
             "id": "AGND_33",
-            "label": "AGND",
+            "label": "GND",
             "position": 33,
-            "role": "ground"
+            "role": "ground",
+            "functions": ["AGND"]
           },
           {
             "id": "GP28",
             "label": "GP28",
             "position": 34,
-            "role": "gpio"
+            "role": "gpio",
+            "functions": ["ADC2"]
           },
           {
             "id": "ADC_VREF_35",
@@ -279,7 +305,7 @@
           },
           {
             "id": "3V3_OUT_36",
-            "label": "3V3_OUT",
+            "label": "3V3(OUT)",
             "position": 36,
             "role": "power"
           },
