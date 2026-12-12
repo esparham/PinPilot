@@ -77,6 +77,10 @@ const compatibleInterfaces = computed(() => interfaces.value.filter(device => ca
   && (device.available !== false || device.id === interfaceId.value) && hasCompatiblePins(device)))
 const supportsDirectConnection = computed(() => !connectedTerminals.value.length
   || !!chosenDevice.value?.pins || !!chosenDevice.value?.hardware_interface || chosenDevice.value?.interface === 'i2c')
+const interfaceOptions = computed(() => [
+  { value: '', label: t(supportsDirectConnection.value ? 'raspberryPiHeader' : 'chooseHardwareInterface') },
+  ...compatibleInterfaces.value.map(parent => ({ value: parent.id, label: parent.name })),
+])
 const connectionComplete = computed(() => interfaceId.value
   ? connectedTerminals.value.length > 0 && connectedTerminals.value.every(terminal =>
     endpointsFor(terminal).some(endpoint => endpoint.id === terminalMap.value[terminal.id]))
@@ -88,6 +92,22 @@ function endpointsFor(terminal: (typeof connectedTerminals.value)[number]) {
   const mapped = new Set(Object.entries(terminalMap.value).filter(([id]) => id !== terminal.id).map(([, endpoint]) => endpoint))
   const mappedPins = new Set(endpoints.filter(endpoint => mapped.has(endpoint.id)).map(endpoint => endpoint.pin))
   return endpoints.filter(endpoint => endpoint.capabilities.includes(terminal.capability) && !mappedPins.has(endpoint.pin))
+}
+function endpointOptions(terminal: (typeof connectedTerminals.value)[number], parent: Device) {
+  const pins = definitionFor(parent)?.hardware_interface?.pins
+  return [
+    { value: '', label: t('chooseInterfaceEndpoint') },
+    ...endpointsFor(terminal).map(endpoint => ({
+      value: endpoint.id,
+      label: pins?.find(pin => pin.id === endpoint.pin)?.label || endpoint.id,
+    })),
+  ]
+}
+function changeInterface(next: string) {
+  if (next === interfaceId.value) return
+  interfaceId.value = next
+  terminalMap.value = {}
+  pinText.value = ''
 }
 function upstreamWires(spec: ReturnType<typeof definitionFor>, parent: Device | undefined, mapping: Record<string, string>) {
   const hardware = parent && definitionFor(parent)?.hardware_interface
@@ -440,31 +460,29 @@ function removeDevice(device: Device) { void run(() => store.deleteDevice(device
         </section>
   </div>
 
-        <div v-if="deviceModalOpen" class="fixed inset-0 z-[80] grid place-items-center bg-black/75 p-4 backdrop-blur-sm" @click.self="!busy && closeDeviceModal()" @keydown.esc="!busy && closeDeviceModal()"><section class="max-h-[92vh] w-full max-w-2xl overflow-y-auto rounded-2xl border border-white/10 bg-dialog p-5 shadow-2xl sm:p-7" role="dialog" aria-modal="true" aria-labelledby="device-dialog-title"><div class="mb-5 flex items-start justify-between"><div><p class="eyebrow">{{ editingDeviceId ? $t('editConnection') : chosenDevice?.pins === 0 ? $t('hardware') : $t('gpioSetup') }}</p><h2 id="device-dialog-title" class="mt-1 text-xl font-semibold">{{ editingDeviceId ? $t('editDevice') : $t('configureComponent') }}</h2></div><button type="button" class="rounded-lg px-3 py-1 text-xl text-slate-400 hover:bg-white/5" :aria-label="$t('closeDialog')" :disabled="busy" @click="closeDeviceModal">×</button></div><form class="space-y-4" :aria-busy="busy" @submit.prevent="submitDevice">
-          <div v-if="!editingDeviceId" class="field-label" data-select-overlay>
+        <div v-if="deviceModalOpen" class="fixed inset-0 z-[80] grid place-items-center bg-black/75 p-4 backdrop-blur-sm" @click.self="!busy && closeDeviceModal()" @keydown.esc="!busy && closeDeviceModal()"><section class="max-h-[92vh] w-full max-w-2xl overflow-y-auto rounded-2xl border border-white/10 bg-dialog p-5 shadow-2xl sm:p-7" role="dialog" aria-modal="true" aria-labelledby="device-dialog-title"><div class="mb-5 flex items-start justify-between"><div><p class="eyebrow">{{ editingDeviceId ? $t('editConnection') : chosenDevice?.pins === 0 ? $t('hardware') : $t('gpioSetup') }}</p><h2 id="device-dialog-title" class="mt-1 text-xl font-semibold">{{ editingDeviceId ? $t('editDevice') : $t('configureComponent') }}</h2></div><button type="button" class="rounded-lg px-3 py-1 text-xl text-slate-400 hover:bg-white/5" :aria-label="$t('closeDialog')" :disabled="busy" @click="closeDeviceModal">×</button></div><form class="space-y-4" data-select-overlay :aria-busy="busy" @submit.prevent="submitDevice">
+          <div v-if="!editingDeviceId" class="field-label">
             {{ $t('componentType') }}
             <AppSelect v-model:search="deviceSearch" :model-value="kind" :options="deviceTypeOptions"
               :search-options="matchingDeviceOptions" :label="$t('componentType')" :placeholder="$t('searchPlugins')"
               @change="kind !== $event && changeDeviceKind($event)" />
           </div>
-          <div v-else class="rounded-xl border border-white/[.07] bg-white/[.025] px-3 py-2 text-xs uppercase tracking-wider text-slate-400">{{ chosenDevice?.name || kind }}</div><p class="-mt-2 text-xs leading-relaxed text-slate-500">{{ chosenDevice?.description }}</p><label class="field-label">{{ $t('deviceName') }}<input v-model="name" required maxlength="100" :aria-invalid="duplicateName || undefined" class="field-control" :placeholder="chosenDevice?.name || $t('myDevice')"><span v-if="duplicateName" class="text-xs text-rose-300">{{ $t('deviceNameTaken') }}</span></label><label v-if="connectedTerminals.length" class="field-label">{{ $t('connectedThrough') }}
-            <select v-model="interfaceId" class="field-control" @change="terminalMap = {}; pinText = ''">
-              <option value="">{{ $t(supportsDirectConnection ? 'raspberryPiHeader' : 'chooseHardwareInterface') }}</option>
-              <option v-for="parent in compatibleInterfaces" :key="parent.id" :value="parent.id">{{ parent.name }}</option>
-            </select>
+          <div v-else class="rounded-xl border border-white/[.07] bg-white/[.025] px-3 py-2 text-xs uppercase tracking-wider text-slate-400">{{ chosenDevice?.name || kind }}</div><p class="-mt-2 text-xs leading-relaxed text-slate-500">{{ chosenDevice?.description }}</p><label class="field-label">{{ $t('deviceName') }}<input v-model="name" required maxlength="100" :aria-invalid="duplicateName || undefined" class="field-control" :placeholder="chosenDevice?.name || $t('myDevice')"><span v-if="duplicateName" class="text-xs text-rose-300">{{ $t('deviceNameTaken') }}</span></label>
+          <div v-if="connectedTerminals.length" class="field-label">
+            {{ $t('connectedThrough') }}
+            <AppSelect :model-value="interfaceId" :label="$t('connectedThrough')" :options="interfaceOptions"
+              @change="changeInterface" />
             <span v-if="!supportsDirectConnection && !compatibleInterfaces.length" class="text-xs text-amber-200">
               {{ $t('noCompatibleHardwareInterface') }}
             </span>
-          </label>
+          </div>
           <template v-if="parentInterface">
-            <label v-for="terminal in connectedTerminals" :key="terminal.id" class="field-label">{{ terminal.label }}
-              <select v-model="terminalMap[terminal.id]" class="field-control" required>
-                <option value="">{{ $t('chooseInterfaceEndpoint') }}</option>
-                <option v-for="endpoint in endpointsFor(terminal)" :key="endpoint.id" :value="endpoint.id">
-                  {{ definitionFor(parentInterface)?.hardware_interface?.pins.find(pin => pin.id === endpoint.pin)?.label || endpoint.id }}
-                </option>
-              </select>
-            </label>
+            <div v-for="terminal in connectedTerminals" :key="terminal.id" class="field-label">
+              {{ terminal.label }}
+              <AppSelect :model-value="terminalMap[terminal.id] ?? ''" :label="terminal.label"
+                :options="endpointOptions(terminal, parentInterface)" required
+                @update:model-value="terminalMap[terminal.id] = $event" />
+            </div>
             <HardwarePinout v-if="definitionFor(parentInterface)?.hardware_interface" :name="parentInterface.name"
               :hardware="definitionFor(parentInterface)!.hardware_interface!" :wires="wiresFor(parentInterface, true)" />
           </template>
