@@ -80,8 +80,8 @@ function capabilityRole(capability?: string) {
     </div>
     <div class="mt-3 flex flex-wrap gap-x-3 gap-y-1 text-[10px] text-slate-400">
       <span v-for="role in roles" :key="role" class="pin-role-key" :data-pin-role="role">
-        <i aria-hidden="true" />{{ role === 'reserved' && pinControls ? $t('physical2728ReservedHatId')
-          : role === 'gpio' && pinControls ? $t('availableGpio')
+        <i aria-hidden="true" />{{ role === 'reserved' && oddEven ? $t('physical2728ReservedHatId')
+          : role === 'gpio' && oddEven ? $t('availableGpio')
           : $te(`hardwarePinRoles.${role}`) ? $t(`hardwarePinRoles.${role}`) : role }}
       </span>
       <span v-if="occupied" class="pin-role-key pin-in-use">

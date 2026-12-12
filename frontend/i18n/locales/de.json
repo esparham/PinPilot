@@ -1,6 +1,6 @@
 {
   "hardwareWiring": "Verdrahtungsplan",
-  "hardwareWiringHint": "Wähle ein Gerät, um seine Verbindung nachzuverfolgen. Wähle einen GPIO-Pin am Host, um ihn zu konfigurieren.",
+  "hardwareWiringHint": "Wähle ein Gerät, um seine Verbindung nachzuverfolgen. Wähle einen Pin am Host oder an einer Hardwareschnittstelle, um eine Komponente anzuschließen.",
   "hardwareTopology": "Verbindungsbaum",
   "gpioHeader": "GPIO-Stiftleiste",
   "hardwarePinLink": "Pin-Verbindung",
@@ -12,6 +12,7 @@
   "connectedThrough": "Verbunden über",
   "raspberryPiHeader": "Raspberry-Pi-Stiftleiste",
   "noCompatibleHardwareInterface": "Füge eine kompatible Hardwareschnittstelle hinzu oder gib die benötigten Pins frei.",
+  "noCompatibleDevicesForPin": "Mit den verfügbaren Kanälen kann kein Gerät an diesen Pin angeschlossen werden.",
   "chooseHardwareInterface": "Kompatible Hardware-Schnittstelle auswählen",
   "chooseInterfaceEndpoint": "Pin oder Kanal auswählen",
   "hardwareInterfaceDraft": "Neue Hardware-Schnittstelle",

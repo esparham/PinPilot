@@ -1,6 +1,6 @@
 {
   "hardwareWiring": "Wiring map",
-  "hardwareWiringHint": "Select a device to trace its connection. Select a GPIO on the host header to configure it.",
+  "hardwareWiringHint": "Select a device to trace its connection. Select a pin on the host or a hardware interface to connect a component.",
   "hardwareTopology": "Connection tree",
   "gpioHeader": "GPIO header",
   "hardwarePinLink": "Pin connection",
@@ -12,6 +12,7 @@
   "connectedThrough": "Connected through",
   "raspberryPiHeader": "Raspberry Pi header",
   "noCompatibleHardwareInterface": "Add a compatible hardware interface or free up the required pins.",
+  "noCompatibleDevicesForPin": "No device can connect to this pin with the available channels.",
   "chooseHardwareInterface": "Select a compatible hardware interface",
   "chooseInterfaceEndpoint": "Select a pin or channel",
   "hardwareInterfaceDraft": "New hardware interface",

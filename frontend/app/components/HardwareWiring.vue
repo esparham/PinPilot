@@ -2,7 +2,7 @@
 import { definitionFor, hardwarePinCapability, type Board, type Device, type HardwareInterface, type HardwarePinConnection } from '~/composables/usePinpilot'
 
 const props = defineProps<{ board: Board; devices: Device[] }>()
-const emit = defineEmits<{ pin: [bcm: number] }>()
+const emit = defineEmits<{ pin: [bcm: number]; interfacePin: [device: Device, pin: string] }>()
 const { t } = useI18n()
 const traceColors = ['#2dd4bf', '#60a5fa', '#f59e0b', '#a78bfa', '#fb7185', '#84cc16']
 function traceColor(index: number) { return traceColors[index % traceColors.length] }
@@ -147,6 +147,14 @@ const boardPinControls = computed(() => Object.fromEntries(props.board.pins.flat
     label: t('hardwareBoardPin', [pin.signal ? `${gpio} (${pin.signal})` : gpio, pin.physical]),
   }] as const]
 })))
+function interfacePinControls(device: Device, hardware: HardwareInterface) {
+  const endpointPins = new Set(hardware.endpoints.map(endpoint => endpoint.pin))
+  const connected = attachedPins(device)
+  return Object.fromEntries(hardware.pins.filter(pin => endpointPins.has(pin.id)).map(pin => {
+    const label = t('hardwareBoardPin', [`${device.name} · ${pin.label}`, pin.position])
+    return [pin.id, { disabled: device.available === false && !connected[pin.id], title: label, label }]
+  }))
+}
 </script>
 
 <template>
@@ -206,9 +214,11 @@ const boardPinControls = computed(() => Object.fromEntries(props.board.pins.flat
           :hardware="boardHeader" odd-even :pin-controls="boardPinControls" :active-pins="sourcePins" :attached-pins="attachedPins()"
           @pin="emit('pin', Number($event))" />
         <HardwarePinout v-if="source && sourceChip" :name="source.name" :hardware="sourceChip"
-          :active-pins="sourcePins" :attached-pins="attachedPins(source)" />
+          :pin-controls="interfacePinControls(source, sourceChip)" :active-pins="sourcePins" :attached-pins="attachedPins(source)"
+          @pin="emit('interfacePin', source, $event)" />
         <HardwarePinout v-if="selected && targetChip" :name="selected.name" :hardware="targetChip"
-          :active-pins="targetPins" :attached-pins="attachedPins(selected)" />
+          :pin-controls="interfacePinControls(selected, targetChip)" :active-pins="targetPins" :attached-pins="attachedPins(selected)"
+          @pin="emit('interfacePin', selected, $event)" />
       </div>
       <slot v-if="selected" name="details" :device="selected" />
     </div>
