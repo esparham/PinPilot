@@ -12,15 +12,11 @@ const store = usePinpilot()
 const route = useRoute()
 
 const deviceKinds = computed(() => store.board?.devices || [])
-function pinButtonLabel(bcm: number) {
-  const selectedIndex = selectedPins.value.indexOf(bcm)
-  const index = selectedIndex >= 0 ? selectedIndex : selectedPins.value.length
+function gpioSignalLabel(index: number) {
   const label = chosenDevice.value?.pin_ui?.labels?.[index]
   const role = requiredPinRoles.value[index]
-  if (label) return `${pinMessage(label)} · GPIO ${bcm}`
-  if (!role) return `GPIO ${bcm}`
-  const signal = role === 'software_pwm' ? 'PWM' : role.replace(/^(i2c|spi)_/, '').toUpperCase()
-  return `${signal} · GPIO ${bcm}`
+  if (label) return pinMessage(label)
+  return role === 'software_pwm' ? 'PWM' : role?.replace(/^(i2c|spi)_/, '').toUpperCase()
 }
 const devices = computed(() => store.devices.filter(device => !usesDataSourcesPage(device, store.board)))
 function occupiesGpio(device: Device, bcm: number) {
@@ -37,10 +33,18 @@ const addingInterface = ref(false)
 const interfaces = computed(() => devices.value.filter(device => definitionFor(device)?.hardware_interface))
 const attachedDevices = computed(() => devices.value.filter(device => !definitionFor(device)?.hardware_interface))
 const parentInterface = computed(() => interfaces.value.find(device => device.id === interfaceId.value))
-const interfacePinLabel = computed(() => parentInterface.value && interfacePin.value
-  ? `${parentInterface.value.name} · ${definitionFor(parentInterface.value)?.hardware_interface?.pins.find(pin => pin.id === interfacePin.value)?.label ?? interfacePin.value}`
-  : '')
+const parentPinout = computed(() => parentInterface.value && definitionFor(parentInterface.value)?.hardware_interface)
+const interfacePinLabel = computed(() => {
+  const parent = parentInterface.value
+  if (!parent || !interfacePin.value) return ''
+  if (kind.value) return parent.name
+  const pin = parentPinout.value?.pins.find(pin => pin.id === interfacePin.value)
+  return `${parent.name} · ${pin?.label ?? interfacePin.value}`
+})
 const connectedTerminals = computed(() => chosenDevice.value?.terminals || [])
+const activeTerminalId = ref('')
+const activeTerminal = computed(() => connectedTerminals.value.find(terminal => terminal.id === activeTerminalId.value)
+  ?? connectedTerminals.value.find(terminal => !terminalMap.value[terminal.id]) ?? connectedTerminals.value[0])
 function canUseParent(device: Device) {
   const visited = new Set([editingDeviceId.value])
   let parent: Device | undefined = device
@@ -97,15 +101,32 @@ function endpointsFor(terminal: (typeof connectedTerminals.value)[number]) {
   const mappedPins = new Set(endpoints.filter(endpoint => mapped.has(endpoint.id)).map(endpoint => endpoint.pin))
   return endpoints.filter(endpoint => endpoint.capabilities.includes(terminal.capability) && !mappedPins.has(endpoint.pin))
 }
-function endpointOptions(terminal: (typeof connectedTerminals.value)[number], parent: Device) {
-  const pins = definitionFor(parent)?.hardware_interface?.pins
-  return [
-    { value: '', label: t('chooseInterfaceEndpoint') },
-    ...endpointsFor(terminal).map(endpoint => ({
-      value: endpoint.id,
-      label: pins?.find(pin => pin.id === endpoint.pin)?.label || endpoint.id,
-    })),
-  ]
+const activeEndpoints = computed(() => activeTerminal.value ? endpointsFor(activeTerminal.value) : [])
+const interfacePinControls = computed(() => {
+  const endpointPins = new Set(parentPinout.value?.endpoints.map(endpoint => endpoint.pin))
+  const availablePins = new Set(activeEndpoints.value.map(endpoint => endpoint.pin))
+  const selected = terminalPin(activeTerminal.value?.id)
+  return Object.fromEntries((parentPinout.value?.pins ?? []).filter(pin => endpointPins.has(pin.id)).map(pin => {
+    const label = t('hardwareBoardPin', [pin.label, pin.position])
+    return [pin.id, { disabled: !availablePins.has(pin.id), pressed: selected?.id === pin.id, title: label, label }]
+  }))
+})
+function terminalPin(terminalId?: string) {
+  const pinout = parentPinout.value
+  const endpoint = terminalId && pinout?.endpoints.find(item => item.id === terminalMap.value[terminalId])
+  return endpoint ? pinout?.pins.find(pin => pin.id === endpoint.pin) : undefined
+}
+function selectInterfacePin(pin: string) {
+  const terminal = activeTerminal.value
+  const endpoint = activeEndpoints.value.find(item => item.pin === pin)
+  if (!terminal || !endpoint) return
+  if (terminalPin(terminal.id)?.id === pin) {
+    delete terminalMap.value[terminal.id]
+    activeTerminalId.value = terminal.id
+    return
+  }
+  terminalMap.value[terminal.id] = endpoint.id
+  activeTerminalId.value = connectedTerminals.value.find(item => !terminalMap.value[item.id])?.id ?? terminal.id
 }
 function changeInterface(next: string) {
   if (next === interfaceId.value) return
@@ -214,11 +235,16 @@ function pinAvailable(pin: (typeof headerPins.value)[number], spec = chosenDevic
   const owners = store.devices.filter(device => device.id !== editingDeviceId.value && occupiesGpio(device, bcm))
   return owners.every(device => fixed && role?.startsWith('i2c_') && device.shared_i2c_pins?.includes(bcm))
 }
-const selectablePins = computed(() => headerPins.value.filter(pin =>
-  (pin.bcm !== null && selectedPins.value.includes(pin.bcm)) || pinAvailable(pin)
+const selectablePins = computed(() => headerPins.value.flatMap(pin =>
+  pin.bcm !== null && (selectedPins.value.includes(pin.bcm) || pinAvailable(pin)) ? [pin.bcm] : []
 ))
+const draftGpioWires = computed(() => Object.fromEntries(selectedPins.value.flatMap((bcm, index) => {
+  const label = gpioSignalLabel(index)
+  return label ? [[String(bcm), { label, capability: requiredPinRoles.value[index] }]] : []
+})))
 
 watch(kind, () => { validPanel.value = true })
+watch([kind, interfaceId], () => { activeTerminalId.value = '' })
 
 const duplicateName = computed(() => deviceNameTaken(store.devices, name.value, editingDeviceId.value))
 const canSave = computed(() => !busy.value && validPanel.value && !duplicateName.value
@@ -446,16 +472,18 @@ function removeDevice(device: Device) { void run(() => store.deleteDevice(device
               {{ $t('noCompatibleHardwareInterface') }}
             </span>
           </div>
-          <template v-if="parentInterface && chosenDevice">
-            <div v-for="terminal in connectedTerminals" :key="terminal.id" class="field-label">
-              {{ terminal.label }}
-              <AppSelect :model-value="terminalMap[terminal.id] ?? ''" :label="terminal.label"
-                :options="endpointOptions(terminal, parentInterface)" required
-                @update:model-value="terminalMap[terminal.id] = $event" />
+          <div v-if="parentInterface && parentPinout && activeTerminal" class="space-y-2">
+            <div v-if="connectedTerminals.length > 1" class="flex flex-wrap gap-2">
+              <button v-for="terminal in connectedTerminals" :key="terminal.id" type="button" class="device-action"
+                :class="{ 'device-action-on': terminal.id === activeTerminal.id }"
+                :aria-pressed="terminal.id === activeTerminal.id" @click="activeTerminalId = terminal.id">
+                {{ terminal.label }}<span v-if="terminalMap[terminal.id]"> · {{ terminalPin(terminal.id)?.label }}</span>
+              </button>
             </div>
-            <HardwarePinout v-if="definitionFor(parentInterface)?.hardware_interface" :name="parentInterface.name"
-              :hardware="definitionFor(parentInterface)!.hardware_interface!" :wires="wiresFor(parentInterface, true)" />
-          </template>
+            <p class="text-sm text-slate-400" aria-live="polite">{{ $t('hardwareAssignPinTo', [activeTerminal.label]) }}</p>
+            <HardwarePinout :name="parentInterface.name" :hardware="parentPinout" :wires="wiresFor(parentInterface, true)"
+              :pin-controls="interfacePinControls" @pin="selectInterfacePin" />
+          </div>
           <details v-if="chosenDevice?.setup_help" :key="kind" :open="!editingDeviceId" class="rounded-xl border border-white/[.08] p-3">
             <summary class="cursor-pointer text-sm font-medium text-slate-200">{{ pluginText(chosenDevice.setup_help.title) }}</summary>
             <p class="mt-2 text-sm leading-relaxed text-slate-400">{{ pluginText(chosenDevice.setup_help.description) }}</p>
@@ -465,7 +493,22 @@ function removeDevice(device: Device) { void run(() => store.deleteDevice(device
             </div>
           </details>
           <HardwarePinout v-if="chosenDevice?.hardware_interface" :name="chosenDevice.name" :hardware="chosenDevice.hardware_interface" :wires="upstreamWires(chosenDevice, parentInterface, terminalMap)" />
-          <div v-if="!interfaceId && chosenDevice?.pins !== 0" class="rounded-xl border border-white/[.07] bg-inset/20 p-4"><div class="flex items-center justify-between"><span class="text-sm font-medium text-slate-200">{{ $t('selectGpioPins') }}</span><span class="text-xs text-slate-400">{{ pinsCount }} / {{ chosenDevice?.pins ?? 1 }}</span></div><p class="mt-1 text-xs text-slate-500">{{ pinSelectionHint }}</p><p v-for="warning in pinWarnings" :key="warning" class="mt-1 text-xs text-amber-200">{{ warning }}</p><div class="mt-3 grid grid-cols-3 gap-2 sm:grid-cols-4"><button v-for="pin in selectablePins" :key="pin.bcm" type="button" class="rounded-lg border px-2 py-2 text-xs transition" :class="selectedPins.includes(pin.bcm!) ? 'border-emerald-300/50 bg-emerald-300/15 text-emerald-100' : 'border-white/10 bg-white/[.025] text-slate-300 hover:border-emerald-300/30'" @click="selectPin(pin.bcm!)">{{ pinButtonLabel(pin.bcm!) }}</button></div><p v-if="!softwarePwmUnavailable && selectablePins.length === 0" class="mt-3 text-xs text-amber-200/70">{{ $t('noCompatibleFreeGpioPinsRemainFor') }}</p></div>
+          <div v-if="store.board && !interfaceId && supportsDirectConnection && chosenDevice?.pins" class="space-y-2">
+            <div class="flex items-center justify-between">
+              <span class="text-sm font-medium text-slate-200">{{ $t('selectGpioPins') }}</span>
+              <span class="text-xs text-slate-400">{{ pinsCount }} / {{ chosenDevice.pins }}</span>
+            </div>
+            <p class="text-xs text-slate-400">{{ pinSelectionHint }}</p>
+            <p v-if="!softwarePwmUnavailable && pinsCount < chosenDevice.pins && gpioSignalLabel(pinsCount)" class="text-sm text-slate-400">
+              {{ $t('hardwareAssignPinTo', [gpioSignalLabel(pinsCount)]) }}
+            </p>
+            <BoardPinout :board="store.board" :selectable-pins="selectablePins" :selected-pins="selectedPins"
+              :wires="draftGpioWires" @pin="selectPin" />
+            <p v-for="warning in pinWarnings" :key="warning" class="text-xs text-amber-200">{{ warning }}</p>
+            <p v-if="!softwarePwmUnavailable && pinsCount < chosenDevice.pins && selectablePins.length === pinsCount" class="text-xs text-amber-200/70">
+              {{ $t('noCompatibleFreeGpioPinsRemainFor') }}
+            </p>
+          </div>
 <SharedI2cPins v-if="!interfaceId && chosenDevice?.interface === 'i2c' && chosenDevice.pins === 0" :device="editingDevice"
   class="rounded-xl border border-white/[.08] p-3" />
 <PluginPanel v-if="chosenDevice?.panels?.setup" :key="kind + (editingDeviceId || '')" :url="chosenDevice.panels.setup"

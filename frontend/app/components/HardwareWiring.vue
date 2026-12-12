@@ -125,28 +125,6 @@ function attachedPins(device?: Device) {
   }
   return pins
 }
-const boardHeader = computed<HardwareInterface>(() => ({
-  layout: 'dual_inline',
-  endpoints: [],
-  pins: props.board.pins.map(pin => ({
-    id: pin.bcm === null ? `physical-${pin.physical}` : String(pin.bcm),
-    position: pin.physical,
-    label: pin.bcm === null
-      ? pin.kind === 'ground' ? t('hardwarePinRoles.ground') : t('hardwarePowerPin', [pin.label])
-      : `GPIO ${pin.bcm}`,
-    role: pin.bcm !== null && pin.reserved ? 'reserved' : pin.kind,
-    functions: pin.signal ? [pin.signal] : undefined,
-  })),
-}))
-const boardPinControls = computed(() => Object.fromEntries(props.board.pins.flatMap(pin => {
-  if (pin.bcm === null) return []
-  const gpio = `GPIO ${pin.bcm}`
-  return [[String(pin.bcm), {
-    disabled: pin.reserved,
-    title: pin.reserved ? t('physicalHeaderPins27And28Are') : pin.functions.join(' · '),
-    label: t('hardwareBoardPin', [pin.signal ? `${gpio} (${pin.signal})` : gpio, pin.physical]),
-  }] as const]
-})))
 function interfacePinControls(device: Device, hardware: HardwareInterface) {
   const endpointPins = new Set(hardware.endpoints.map(endpoint => endpoint.pin))
   const connected = attachedPins(device)
@@ -210,9 +188,8 @@ function interfacePinControls(device: Device, hardware: HardwareInterface) {
       </template>
 
       <div class="pinout-grid" :class="{ 'pinout-grid-pair': targetChip && (!source || sourceChip) }">
-        <HardwarePinout v-if="!source" :name="`${board.name} · ${$t('gpioHeader')}`"
-          :hardware="boardHeader" odd-even :pin-controls="boardPinControls" :active-pins="sourcePins" :attached-pins="attachedPins()"
-          @pin="emit('pin', Number($event))" />
+        <BoardPinout v-if="!source" :board="board" :active-pins="sourcePins" :attached-pins="attachedPins()"
+          @pin="emit('pin', $event)" />
         <HardwarePinout v-if="source && sourceChip" :name="source.name" :hardware="sourceChip"
           :pin-controls="interfacePinControls(source, sourceChip)" :active-pins="sourcePins" :attached-pins="attachedPins(source)"
           @pin="emit('interfacePin', source, $event)" />

@@ -5,7 +5,7 @@ const props = defineProps<{
   name: string
   hardware: HardwareInterface
   oddEven?: boolean
-  pinControls?: Record<string, { label: string; title: string; disabled: boolean }>
+  pinControls?: Record<string, { label: string; title: string; disabled: boolean; pressed?: boolean }>
   attachedPins?: Record<string, HardwarePinConnection>
   wires?: Record<string, HardwarePinConnection>
   activePins?: string[]
@@ -54,13 +54,14 @@ function capabilityRole(capability?: string) {
           <component :is="pinControls?.[pin.id] ? 'button' : 'div'" class="chip-pin" :data-pin-role="pin.role"
             :data-signal-role="connectedRoles[pin.id]"
             :class="{
-              'chip-pin-wired': wires?.[pin.id] || activePins?.includes(pin.id),
+              'chip-pin-wired': wires?.[pin.id] || activePins?.includes(pin.id) || pinControls?.[pin.id]?.pressed,
               'chip-pin-used': attachedPins?.[pin.id],
             }"
             :type="pinControls?.[pin.id] ? 'button' : undefined"
             :disabled="pinControls?.[pin.id]?.disabled"
             :aria-label="pinControls?.[pin.id]?.label"
-            :title="attachedPins?.[pin.id]?.label || pinControls?.[pin.id]?.title
+            :aria-pressed="pinControls?.[pin.id]?.pressed"
+            :title="attachedPins?.[pin.id]?.label || wires?.[pin.id]?.label || pinControls?.[pin.id]?.title
               || ($te(`hardwarePinRoles.${pin.role}`) ? $t(`hardwarePinRoles.${pin.role}`) : pin.role)"
             @click="pinControls?.[pin.id] && emit('pin', pin.id)">
             <span class="chip-pad" aria-hidden="true" />
@@ -81,7 +82,6 @@ function capabilityRole(capability?: string) {
     <div class="mt-3 flex flex-wrap gap-x-3 gap-y-1 text-[10px] text-slate-400">
       <span v-for="role in roles" :key="role" class="pin-role-key" :data-pin-role="role">
         <i aria-hidden="true" />{{ role === 'reserved' && oddEven ? $t('physical2728ReservedHatId')
-          : role === 'gpio' && oddEven ? $t('availableGpio')
           : $te(`hardwarePinRoles.${role}`) ? $t(`hardwarePinRoles.${role}`) : role }}
       </span>
       <span v-if="occupied" class="pin-role-key pin-in-use">
@@ -185,6 +185,9 @@ function capabilityRole(capability?: string) {
 }
 .chip-pin-wired .chip-pad { background: color-mix(in srgb, var(--pin-color) 65%, var(--page-ink)); }
 .pin-in-use i { background: transparent; border: 1px solid currentColor; }
+button.chip-pin:not(:disabled) { cursor: pointer; }
 button.chip-pin:not(:disabled):is(:hover, :focus-visible) { border-color: var(--pin-color); }
+button.chip-pin:disabled:not(.chip-pin-wired, .chip-pin-used, [data-pin-role="reserved"]) { opacity: .5; }
+button.chip-pin[aria-pressed="true"] { box-shadow: inset 0 0 0 1px var(--pin-color); }
 .pin-peer { grid-column: 1 / -1; overflow-wrap: anywhere; font: 400 .65rem/1.35 Inter, sans-serif; }
 </style>
