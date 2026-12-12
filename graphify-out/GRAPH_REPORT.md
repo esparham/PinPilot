@@ -1,17 +1,17 @@
-# Graph Report - PinPilot  (2026-12-11)
+# Graph Report - PinPilot  (2026-12-12)
 
 ## Corpus Check
-- 196 files · ~146,759 words
+- 196 files · ~146,770 words
 - Verdict: corpus is large enough that graph structure adds value.
 - Unclassified: 9 file(s) not represented in the graph (top: (none) 3, .example 1, .Dockerfile 1)
 
 ## Summary
-- 2437 nodes · 4823 edges · 150 communities (119 shown, 31 thin omitted)
-- Extraction: 94% EXTRACTED · 6% INFERRED · 0% AMBIGUOUS · INFERRED: 279 edges (avg confidence: 0.87)
+- 2437 nodes · 4826 edges · 150 communities (119 shown, 31 thin omitted)
+- Extraction: 94% EXTRACTED · 6% INFERRED · 0% AMBIGUOUS · INFERRED: 284 edges (avg confidence: 0.87)
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `b4b64bcc`
+- Built from commit: `2e5bbfa3`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
@@ -32,7 +32,7 @@
 - ai/plugin.py
 - gpiozero_factory.py
 - WorkflowValue.vue
-- post
+- .validate
 - usePinpilot.ts
 - v2.py
 - test_infrared_receiver.py
@@ -60,7 +60,7 @@
 - inspectsOutput
 - projects.py
 - os
-- Worker
+- run_test
 - WorkflowCanvas.vue
 - Workflows
 - ProjectTransfer.vue
@@ -68,19 +68,19 @@
 - settings.vue
 - sources/index.vue
 - Any
-- .validate
+- Draft
 - JsTransformEditor.vue
 - PluginActionRunner.vue
 - label
 - ref
 - insertStep
-- run_test
+- post
 - CredentialSettings.vue
 - PluginDetailsDialog.vue
 - PluginFields.vue
 - starter-projects.vue
 - MPU6050
-- Draft
+- log_activity
 - JsonNode.vue
 - AiModelPicker.vue
 - ask
@@ -117,11 +117,11 @@
 - connect
 - file_reader/plugin.py
 - formatCode
-- log_activity
-- v2.py
+- main.py
+- Package
 - pages/index.vue
 - BaseModel
-- execute
+- updatePythonBindings
 - AppModal.vue
 - CredentialPicker.vue
 - HttpRequestLayout.vue
@@ -137,7 +137,7 @@
 - save
 - useAppAccent.ts
 - pluginDevelopment.ts
-- preview_http_source
+- Worker
 - WorkflowWebhookRequest.vue
 - useAppearancePreferences.ts
 - scripts
@@ -156,26 +156,26 @@
 ## God Nodes (most connected - your core abstractions)
 1. `connect()` - 83 edges
 2. `HardwareManager` - 44 edges
-3. `Workflows` - 41 edges
-4. `PluginV2Tests` - 41 edges
+3. `PluginV2Tests` - 41 edges
+4. `Workflows` - 41 edges
 5. `LCD1602` - 35 edges
 6. `initialize_database()` - 28 edges
 7. `gpio_hooks()` - 23 edges
-8. `RoadmapTests` - 22 edges
+8. `RoadmapTests` - 23 edges
 9. `run_test()` - 20 edges
-10. `RC522` - 19 edges
+10. `request_sample()` - 19 edges
 
 ## Surprising Connections (you probably didn't know these)
-- `definition` --calls--> `definitionFor()`  [INFERRED]
-  frontend/app/pages/sources/detail.vue → frontend/app/pages/hardware.vue
 - `device` --calls--> `usesDataSourcesPage()`  [INFERRED]
   frontend/app/pages/sources/detail.vue → frontend/app/composables/usePinpilot.ts
-- `expectedBindings` --calls--> `pythonBindings()`  [INFERRED]
-  frontend/app/pages/plugin-development.vue → frontend/app/utils/pluginDevelopment.ts
-- `deleteDraft()` --calls--> `ask()`  [INFERRED]
-  frontend/app/pages/plugin-development.vue → frontend/app/composables/useAppConfirm.ts
-- `deleteFile()` --calls--> `ask()`  [INFERRED]
-  frontend/app/pages/plugin-development.vue → frontend/app/composables/useAppConfirm.ts
+- `definition` --calls--> `definitionFor()`  [INFERRED]
+  frontend/app/pages/sources/detail.vue → frontend/app/pages/hardware.vue
+- `device_ids()` --calls--> `connect()`  [EXTRACTED]
+  backend/test_workflows.py → backend/db.py
+- `HardwareManager` --uses--> `DeviceDirection`  [INFERRED]
+  backend/hardware.py → backend/plugins/base.py
+- `HardwareManager` --uses--> `Instance`  [INFERRED]
+  backend/hardware.py → backend/plugins/v2.py
 
 ## Import Cycles
 - None detected.
@@ -246,9 +246,9 @@ Nodes (13): ColorRememberingRGBLED, create_driver(), DimmableLED, factory_for(),
 Cohesion: 0.10
 Nodes (20): add(), availableName(), canBuild, containsBinding(), depth, draftName, entries, entryField (+12 more)
 
-### Community 16 - "post"
-Cohesion: 0.11
-Nodes (20): action_output(), action_slot(), ai_models(), AiModelsPayload, bus_transaction(), BusTransaction, control_output(), DeviceAction (+12 more)
+### Community 16 - ".validate"
+Cohesion: 0.17
+Nodes (14): ancestors(), dump(), graph(), is_manual_trigger(), iteration_owners(), map_values(), recorded(), redact() (+6 more)
 
 ### Community 17 - "usePinpilot.ts"
 Cohesion: 0.09
@@ -311,8 +311,8 @@ Cohesion: 0.13
 Nodes (23): active, choose(), closeMenu(), emit, enabledOptions, floating, highlight(), listId (+15 more)
 
 ### Community 32 - "main.py"
-Cohesion: 0.09
-Nodes (21): web_setup_enabled(), auth_session(), copy_plugin(), delete_device(), detach_device(), develop_plugin(), health(), list_activity() (+13 more)
+Cohesion: 0.11
+Nodes (17): web_setup_enabled(), auth_session(), develop_plugin(), health(), list_activity(), login(), LoginPayload, logout() (+9 more)
 
 ### Community 33 - "board.py"
 Cohesion: 0.24
@@ -351,12 +351,16 @@ Cohesion: 0.07
 Nodes (36): drag(), addField(), allowShownOutputDrop(), bindingChoices, boundSample(), canDropShownOutput(), canTestStep, capability() (+28 more)
 
 ### Community 42 - "projects.py"
-Cohesion: 0.23
-Nodes (13): device_name_keys(), get_device_definition(), configuration_options(), public_options(), _public_value(), clean_configuration(), export_draft(), export_project() (+5 more)
+Cohesion: 0.19
+Nodes (16): device_name_keys(), project_import(), project_preview(), get_device_definition(), configuration_options(), public_options(), _public_value(), clean_configuration() (+8 more)
 
 ### Community 43 - "os"
 Cohesion: 0.14
 Nodes (14): node_executable(), run_node(), open_device(), preview(), resolve(), run(), script_files(), script_source() (+6 more)
+
+### Community 44 - "run_test"
+Cohesion: 0.18
+Nodes (8): run_test(), callback(), resolve(), Instance, redact(), clean(), collect(), lookup()
 
 ### Community 45 - "WorkflowCanvas.vue"
 Cohesion: 0.14
@@ -383,12 +387,12 @@ Cohesion: 0.11
 Nodes (11): { ask }, builderDefinition, builderKind, builderKindDescription, builderKindName, builderOpen, editing, pickerOpen (+3 more)
 
 ### Community 51 - "Any"
-Cohesion: 0.18
-Nodes (17): scrub(), BoardSelection, button_callback(), checked_device_name(), create_device(), device_listing(), DeviceCreate, devices() (+9 more)
+Cohesion: 0.23
+Nodes (10): device_listing(), devices(), HttpPreviewPayload, PackagePreviewPayload, preview_http_source(), preview_package(), socket_connect(), stored_devices() (+2 more)
 
-### Community 52 - ".validate"
-Cohesion: 0.17
-Nodes (14): ancestors(), dump(), graph(), is_manual_trigger(), iteration_owners(), map_values(), recorded(), redact() (+6 more)
+### Community 52 - "Draft"
+Cohesion: 0.23
+Nodes (6): device_ids(), Draft, _public(), Publish, _row(), SaveDraft
 
 ### Community 53 - "JsTransformEditor.vue"
 Cohesion: 0.13
@@ -410,9 +414,9 @@ Nodes (9): { data: health }, { repositoryUrl, licenseText }, hasActions, heading
 Cohesion: 0.18
 Nodes (16): actionOptions, capabilities(), currentDefinition, deviceActions(), latestTriggerReading(), matchesPicker(), matchingReadingSourceTypes, pickerSections (+8 more)
 
-### Community 58 - "run_test"
-Cohesion: 0.18
-Nodes (8): run_test(), callback(), resolve(), Instance, redact(), clean(), collect(), lookup()
+### Community 58 - "post"
+Cohesion: 0.24
+Nodes (12): scrub(), button_callback(), checked_device_name(), copy_plugin(), create_device(), DeviceCreate, ensure_result_viewer(), get_board() (+4 more)
 
 ### Community 59 - "CredentialSettings.vue"
 Cohesion: 0.14
@@ -434,9 +438,9 @@ Nodes (11): assigned, busy, error, freePins, occupiedPins, recipe, recipeId, rec
 Cohesion: 0.22
 Nodes (3): MPU6050, open_device(), MPU6050Tests
 
-### Community 64 - "Draft"
-Cohesion: 0.23
-Nodes (6): device_ids(), Draft, _public(), Publish, _row(), SaveDraft
+### Community 64 - "log_activity"
+Cohesion: 0.15
+Nodes (12): DiagnosticHandler, record_log(), callback(), dispatch_event(), emit_activity(), enqueue_event(), deliver(), log_activity() (+4 more)
 
 ### Community 65 - "JsonNode.vue"
 Cohesion: 0.14
@@ -574,11 +578,11 @@ Nodes (4): open_device(), preview(), read(), Reader
 Cohesion: 0.29
 Nodes (7): formatCode(), @astral-sh/ruff-wasm-web@0.17.6, @babel/generator@^7.29.8, @babel/parser@^7.29.11, @astral-sh/ruff-wasm-web, @babel/generator, @babel/parser
 
-### Community 101 - "log_activity"
-Cohesion: 0.15
-Nodes (12): DiagnosticHandler, record_log(), callback(), dispatch_event(), emit_activity(), enqueue_event(), deliver(), log_activity() (+4 more)
+### Community 101 - "main.py"
+Cohesion: 0.09
+Nodes (22): action_output(), action_slot(), ai_models(), AiModelsPayload, BoardSelection, bus_transaction(), BusTransaction, control_output() (+14 more)
 
-### Community 102 - "v2.py"
+### Community 102 - "Package"
 Cohesion: 0.13
 Nodes (11): DevicePlugin, action_inputs(), _control_specs(), _field_spec(), _field_specs(), field_value(), fields(), _named() (+3 more)
 
@@ -590,7 +594,7 @@ Nodes (11): active, controlActive(), enabledWorkflows, hardwareDefinition(), out
 Cohesion: 0.22
 Nodes (5): Case, Rule, Step, StepPosition, TestRun
 
-### Community 105 - "execute"
+### Community 105 - "updatePythonBindings"
 Cohesion: 0.40
 Nodes (5): execute(), generateBindings(), jsonObject(), isPythonBindings(), updatePythonBindings()
 
@@ -634,10 +638,6 @@ Nodes (3): accentOptions, useAppAccent(), useAppMark()
 Cohesion: 0.20
 Nodes (9): addDraft(), complete(), expectedBindings, isPythonIdentifier(), PluginDraft, PluginDraftFile, pluginTemplate(), pythonBindings() (+1 more)
 
-### Community 122 - "preview_http_source"
-Cohesion: 0.33
-Nodes (6): HttpPreviewPayload, PackagePreviewPayload, preview_http_source(), preview_package(), merge_options(), coerce_binding()
-
 ### Community 123 - "WorkflowWebhookRequest.vue"
 Cohesion: 0.50
 Nodes (3): exampleRequest, props, urlId
@@ -659,24 +659,24 @@ Cohesion: 1.00
 Nodes (3): deviceLabelHeight(), deviceLabelTextY(), deviceLabelTop()
 
 ## Knowledge Gaps
-- **7 isolated node(s):** `NUXT_DEV_BACKEND_URL`, `PATH`, `PINPILOT_ENABLE_NODE_SCRIPTS`, `PINPILOT_ENABLE_PYTHON_SCRIPTS`, `PINPILOT_GPIO_MODE` (+2 more)
+- **7 isolated node(s):** `PATH`, `PINPILOT_GPIO_MODE`, `PINPILOT_ENABLE_NODE_SCRIPTS`, `PINPILOT_ENABLE_PYTHON_SCRIPTS`, `PINPILOT_MQTT_HOST` (+2 more)
   These have ≤1 connection - possible missing edges. (Counts symbols only; 1095 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
 - **31 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
 
 ## Suggested Questions
 _Questions this graph is uniquely positioned to answer:_
 
-- **Why does `connect()` connect `connect` to `lifespan`, `main.py`, `test_roadmap.py`, `plugins/__init__.py`, `Draft`, `log_activity`, `PluginV2Tests`, `projects.py`, `workflows.py`, `db.py`, `auth.py`, `ai/plugin.py`, `Workflows`, `v2.py`, `Any`, `.validate`, `RoadmapTests`?**
-  _High betweenness centrality (0.025) - this node is a cross-community bridge._
+- **Why does `HardwareManager` connect `HardwareManager` to `board.py`, `test_roadmap.py`, `plugins/__init__.py`, `test_response_map.py`, `main.py`, `PluginV2Tests`, `run_test`, `v2.py`, `test_hardware.py`, `RoadmapTests`?**
+  _High betweenness centrality (0.019) - this node is a cross-community bridge._
 - **Are the 6 inferred relationships involving `HardwareManager` (e.g. with `DeviceDirection` and `Instance`) actually correct?**
   _`HardwareManager` has 6 INFERRED edges - model-reasoned connections that need verification._
-- **What connects `NUXT_DEV_BACKEND_URL`, `PATH`, `PINPILOT_ENABLE_NODE_SCRIPTS` to the rest of the system?**
+- **What connects `PATH`, `PINPILOT_GPIO_MODE`, `PINPILOT_ENABLE_NODE_SCRIPTS` to the rest of the system?**
   _7 weakly-connected nodes found - possible missing edges._
 - **Should `automations.vue` be split into smaller, more focused modules?**
   _Cohesion score 0.016260162601626018 - nodes in this community are weakly interconnected._
-- **Why does `HardwareManager` connect `HardwareManager` to `main.py`, `board.py`, `test_roadmap.py`, `plugins/__init__.py`, `test_response_map.py`, `PluginV2Tests`, `v2.py`, `test_hardware.py`, `RoadmapTests`, `run_test`?**
-  _High betweenness centrality (0.022) - this node is a cross-community bridge._
+- **Why does `connect()` connect `connect` to `lifespan`, `PluginV2Tests`, `ai/plugin.py`, `.validate`, `v2.py`, `RoadmapTests`, `main.py`, `test_roadmap.py`, `plugins/__init__.py`, `projects.py`, `Workflows`, `Any`, `Draft`, `post`, `log_activity`, `workflows.py`, `db.py`, `auth.py`, `main.py`?**
+  _High betweenness centrality (0.019) - this node is a cross-community bridge._
 - **Should `SourceBuilder.vue` be split into smaller, more focused modules?**
   _Cohesion score 0.031746031746031744 - nodes in this community are weakly interconnected._
-- **Why does `@codemirror/autocomplete` connect `package.json` to `JsCodeEditor.vue`, `plugin-development.vue`?**
-  _High betweenness centrality (0.015) - this node is a cross-community bridge._
+- **Should `plugin-development.vue` be split into smaller, more focused modules?**
+  _Cohesion score 0.044444444444444446 - nodes in this community are weakly interconnected._
