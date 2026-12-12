@@ -31,6 +31,7 @@ PinPilot installs third-party plugins as v2 ZIP packages. Devices using retired 
 | `plugin_id`, `name`, `version` | Stable identity, display name, package version |
 | `author`, `author_url`, `repository_url` | Optional author credit, author page, and project repository. The URLs use HTTPS. Plugin Details displays these values as supplied by the package. |
 | `entry` | Relative path to a Python module |
+| `downloads` | Optional package-level map from download filenames to files relative to `downloads/` |
 | `devices` | Device declarations |
 | Device `kind`, `name`, `category` | Stable lowercase identifier, label, and `hardware` or `source` |
 | Device `runtime_kind` | Optional name passed to the Python `open_device`, `resolve`, and `preview` hooks. Defaults to `kind`. The plugin editor uses it when giving a copied device a new catalog kind. |
@@ -38,6 +39,7 @@ PinPilot installs third-party plugins as v2 ZIP packages. Devices using retired 
 | `interface` | Optional string such as `gpio`, `pwm_gpio`, `i2c`, `spi`, or `virtual`. Defaults to `gpio` for devices with pin roles and `virtual` otherwise. Custom labels are also accepted. |
 | `pin_roles` | Ordered roles for GPIO selected by the user |
 | `pin_ui` | Optional pin-picker labels, hint, and warnings |
+| `setup_help` | Optional instructions displayed above the hardware setup fields |
 | `resources` | Extra, configuration-dependent resource claims |
 | `options`, `outputs` | Arrays of field declarations |
 | `status` | Optional status display driven by one or more published outputs |
@@ -45,6 +47,10 @@ PinPilot installs third-party plugins as v2 ZIP packages. Devices using retired 
 | `controls` | Optional Hardware card controls bound to declared actions and outputs |
 | `events` | Named occurrences with `label` and optional `payload` |
 | `preview`, `panels` | Enable the generated preview button and optionally set `setup` and `live` HTML paths relative to `web/` |
+
+Hardware devices can declare `setup_help` with a `title`, `description`, and optional `links`. Each link has a `label` and either an HTTPS `url` or a `download` matching a filename in the package-level `downloads` map. Titles, descriptions, and link labels accept plain text or a map of locale codes to text with an `en` fallback. Downloads require sign-in and are served as attachments.
+
+Use `setup_help.actions` to add buttons to the generated hardware form. Each entry has a `name` matching a hidden action with no parameters or sampling interval, a `label`, and a `confirm` explanation. The label and confirmation support the same localization format as setup links. After confirmation PinPilot saves the form, then calls the plugin's `run(operation, inputs)` with the saved configuration already loaded. These actions run only through the manual device action API. Set `timeout_seconds` on an action to override the worker response timeout, up to 60 seconds.
 
 Fields have a stable `name` and a `type` of `boolean`, `integer`, `number`, `text`, `string`, `array`, `object`, `json`, or `secret`. They can have a `label`, `help`, `default`, `required`, `nullable`, numeric `min` and `max`, choices in `options` as `{value,label}`, and `show_if` as `{field,equals}` for a sibling field. Use `fields` for an object group and `items` for an array's item schema. Saved secret options are omitted from public configuration. Leaving a secret blank in the generated edit form preserves its saved value.
 

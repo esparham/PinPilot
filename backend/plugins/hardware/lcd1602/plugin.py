@@ -2,6 +2,8 @@
 
 import time
 
+from backend.plugins.interface_drivers import InterfaceI2C
+
 
 WIDTH = 16
 RAM_WIDTH = 40
@@ -14,7 +16,9 @@ def resolve(kind, options):
 
 def open_device(kind, options, context):
     bus = None
-    if not context.mock:
+    if context.access:
+        bus = InterfaceI2C(context, "i2c_write")
+    elif not context.mock:
         from smbus2 import SMBus
 
         bus = SMBus(1)

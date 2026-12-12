@@ -15,7 +15,10 @@
       "status": {
         "outputs": [
           "channel",
-          { "output": "level", "format": "percent" }
+          {
+            "output": "level",
+            "format": "percent"
+          }
         ],
         "message": "channelValueValue"
       },
@@ -132,6 +135,28 @@
             }
           ],
           "sample_interval_ms": 1000
+        }
+      ],
+      "terminals": [
+        {
+          "id": "MOSI",
+          "label": "MOSI",
+          "capability": "spi_transfer"
+        },
+        {
+          "id": "MISO",
+          "label": "MISO",
+          "capability": "spi_transfer"
+        },
+        {
+          "id": "SCLK",
+          "label": "SCLK",
+          "capability": "spi_transfer"
+        },
+        {
+          "id": "CS",
+          "label": "CS",
+          "capability": "spi_transfer"
         }
       ]
     }

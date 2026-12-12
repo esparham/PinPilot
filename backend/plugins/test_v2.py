@@ -141,6 +141,34 @@ class PluginV2Tests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "must reference a declared action"):
             v2._control_specs([{"action": "missing"}], [], [], "controls")
 
+    def test_setup_help_links_to_declared_package_download(self):
+        downloads = self.folder / "downloads"
+        downloads.mkdir()
+        (downloads / "template.txt").write_text("Example device configuration")
+        (downloads / "unlisted.txt").touch()
+        (self.folder / "plugin.py").touch()
+        (self.folder / "plugin.json").write_text(json.dumps({
+            "protocol": 2, "plugin_id": "example", "name": "Example", "version": "1",
+            "entry": "plugin.py", "downloads": {"configure.txt": "template.txt"},
+            "devices": [{
+                "kind": "example", "category": "hardware", "name": "Example",
+                "setup_help": {
+                    "title": {"en": "Configure", "de": "Einrichten"},
+                    "description": "Copy this template to the device.",
+                    "links": [{"label": "Download template", "download": "configure.txt"}],
+                },
+            }],
+        }))
+        package = v2.Package(self.folder)
+        help_spec = package.contract("example").public_dict()["setup_help"]
+        self.assertEqual(help_spec["title"]["de"], "Einrichten")
+        link, = help_spec["links"]
+        with patch.dict(v2.PACKAGES, {package.id: package}):
+            response = self.client.get(link["url"])
+            self.assertEqual(response.text, "Example device configuration")
+            self.assertEqual(response.headers["content-disposition"], 'attachment; filename="configure.txt"')
+            self.assertEqual(self.client.get("/api/plugin-downloads/example/unlisted.txt").status_code, 404)
+
     def test_mpu6050_publishes_mock_readings_and_shares_i2c_pins_by_address(self):
         device = self.device("mpu6050", pins=[2, 3])
         self.device("i2c_custom", pins=[2, 3], options={"address": 0x69})

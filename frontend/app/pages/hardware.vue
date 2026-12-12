@@ -1,7 +1,12 @@
 <script setup lang="ts">
-import { definitionFor as deviceDefinition, deviceNameTaken, usePinpilot, statusText, usesDataSourcesPage, usesPin, exportedDevicePorts, type Device } from '~/composables/usePinpilot'
+import { definitionFor as deviceDefinition, deviceNameTaken, usePinpilot, statusText, usesDataSourcesPage, usesPin, exportedDevicePorts, type Device, type PluginSetupAction, type PluginText } from '~/composables/usePinpilot'
 
-const { t } = useI18n()
+const { locale, t } = useI18n()
+const { ask } = useAppConfirm()
+
+function pluginText(text: PluginText) {
+  return typeof text === 'string' ? text : text[locale.value] ?? text.en
+}
 
 const store = usePinpilot()
 const route = useRoute()
@@ -25,17 +30,110 @@ function usedBy(bcm: number | null) { return pinUsers(bcm)[0] }
 const error = toRef(store, 'error')
 const kind = ref('')
 const name = ref('')
+const interfaceId = ref('')
+const terminalMap = ref<Record<string, string>>({})
+const addingInterface = ref(false)
+const interfaces = computed(() => devices.value.filter(device => definitionFor(device)?.hardware_interface))
+const parentInterface = computed(() => interfaces.value.find(device => device.id === interfaceId.value))
+const connectedTerminals = computed(() => chosenDevice.value?.terminals || [])
+function canUseParent(device: Device) {
+  const visited = new Set([editingDeviceId.value])
+  let parent: Device | undefined = device
+  while (parent) {
+    if (visited.has(parent.id)) return false
+    visited.add(parent.id)
+    const upstreamId: string | undefined = parent.connection?.interface_id
+    parent = upstreamId ? interfaces.value.find(item => item.id === upstreamId) : undefined
+  }
+  return true
+}
+function freeEndpoints(device: Device) {
+  const hardware = definitionFor(device)?.hardware_interface
+  if (!hardware) return []
+  const taken = new Set(devices.value.filter(child => child.id !== editingDeviceId.value
+    && child.connection?.interface_id === device.id).flatMap(child => Object.values(child.connection!.terminals)))
+  const takenPins = new Set(hardware.endpoints.filter(endpoint => taken.has(endpoint.id)).map(endpoint => endpoint.pin))
+  return hardware.endpoints.filter(endpoint => !takenPins.has(endpoint.pin))
+}
+function hasCompatiblePins(device: Device) {
+  const endpoints = freeEndpoints(device)
+  const assignment = new Map<string, string>()
+  function assign(capability: string, visited: Set<string>) {
+    for (const endpoint of endpoints) {
+      if (!endpoint.capabilities.includes(capability) || visited.has(endpoint.pin)) continue
+      visited.add(endpoint.pin)
+      const current = assignment.get(endpoint.pin)
+      if (!current || assign(current, visited)) {
+        assignment.set(endpoint.pin, capability)
+        return true
+      }
+    }
+    return false
+  }
+  return connectedTerminals.value.length > 0
+    && connectedTerminals.value.every(terminal => assign(terminal.capability, new Set()))
+}
+const compatibleInterfaces = computed(() => interfaces.value.filter(device => canUseParent(device)
+  && (device.available !== false || device.id === interfaceId.value) && hasCompatiblePins(device)))
+const supportsDirectConnection = computed(() => !connectedTerminals.value.length
+  || !!chosenDevice.value?.pins || !!chosenDevice.value?.hardware_interface || chosenDevice.value?.interface === 'i2c')
+const connectionComplete = computed(() => interfaceId.value
+  ? connectedTerminals.value.length > 0 && connectedTerminals.value.every(terminal =>
+    endpointsFor(terminal).some(endpoint => endpoint.id === terminalMap.value[terminal.id]))
+  : supportsDirectConnection.value && pinsCount.value === chosenDevice.value?.pins)
+function endpointsFor(terminal: (typeof connectedTerminals.value)[number]) {
+  const parent = parentInterface.value
+  if (!parent) return []
+  const endpoints = freeEndpoints(parent)
+  const mapped = new Set(Object.entries(terminalMap.value).filter(([id]) => id !== terminal.id).map(([, endpoint]) => endpoint))
+  const mappedPins = new Set(endpoints.filter(endpoint => mapped.has(endpoint.id)).map(endpoint => endpoint.pin))
+  return endpoints.filter(endpoint => endpoint.capabilities.includes(terminal.capability) && !mappedPins.has(endpoint.pin))
+}
+function upstreamWires(spec: ReturnType<typeof definitionFor>, parent: Device | undefined, mapping: Record<string, string>) {
+  const hardware = parent && definitionFor(parent)?.hardware_interface
+  return Object.fromEntries((spec?.terminals || []).flatMap(terminal => {
+    const endpoint = hardware?.endpoints.find(item => item.id === mapping[terminal.id])
+    const pin = endpoint && hardware?.pins.find(item => item.id === endpoint.pin)
+    return terminal.pin && pin && parent ? [[terminal.pin, `${parent.name} · ${pin.label}`]] : []
+  }))
+}
+function wiresFor(parent: Device, draft = false) {
+  const hardware = definitionFor(parent)?.hardware_interface
+  if (!hardware) return {}
+  const upstream = interfaces.value.find(item => item.id === parent.connection?.interface_id)
+  const wires = upstreamWires(definitionFor(parent), upstream, parent.connection?.terminals || {})
+  hardware.upstream?.forEach((pin, index) => {
+    const gpio = (parent.upstream_pins || parent.pins)?.[index]
+    if (gpio !== undefined) wires[pin] = `GPIO ${gpio}`
+  })
+  function add(label: string, spec: ReturnType<typeof definitionFor>, map: Record<string, string>) {
+    for (const [terminal, id] of Object.entries(map)) {
+      const pin = hardware?.endpoints.find(endpoint => endpoint.id === id)?.pin
+      if (pin) wires[pin] = `${label} · ${spec?.terminals?.find(item => item.id === terminal)?.label || terminal}`
+    }
+  }
+  for (const child of devices.value) {
+    if (child.connection?.interface_id === parent.id && (!draft || editingDeviceId.value !== child.id)) {
+      add(child.name, definitionFor(child), child.connection.terminals)
+    }
+  }
+  if (draft) add(name.value || chosenDevice.value?.name || '', chosenDevice.value, terminalMap.value)
+  return wires
+}
 const pinText = ref('')
 const optionsText = ref('{}')
 const pluginOptions = ref<Record<string, any>>({})
 const deviceModalOpen = ref(false)
 const editingDeviceId = ref<string | null>(null)
 const busy = ref(false)
+const runningSetupAction = ref('')
 const flash = ref('')
 const saveError = ref('')
+const setupComplete = ref(false)
 const validPanel = ref(true)
 function definitionFor(device: Device) { return deviceDefinition(store.board, device) }
-const componentTypes = computed(() => deviceKinds.value.filter(device => !usesDataSourcesPage(device)))
+const componentTypes = computed(() => deviceKinds.value.filter(device => !usesDataSourcesPage(device)
+  && !!device.hardware_interface === addingInterface.value))
 const { search: deviceSearch, matches: matchingDevices } = usePluginSearch(componentTypes)
 const deviceTypeOptions = computed(() => componentTypes.value.map(device => ({ value: device.kind, label: device.name })))
 const matchingDeviceOptions = computed(() => matchingDevices.value.map(device => ({ value: device.kind, label: device.name })))
@@ -78,22 +176,46 @@ const selectablePins = computed(() => headerPins.value.filter(pin =>
 watch(kind, () => { validPanel.value = true })
 
 const duplicateName = computed(() => deviceNameTaken(store.devices, name.value, editingDeviceId.value))
+const canSave = computed(() => !busy.value && validPanel.value && !duplicateName.value
+  && !!name.value.trim() && connectionComplete.value)
 
-async function addDevice() {
-  if (busy.value || !validPanel.value || duplicateName.value || !name.value.trim() || pinsCount.value !== chosenDevice.value?.pins) return
+function submitDevice(event: SubmitEvent) {
+  const action = chosenDevice.value?.setup_help?.actions?.find(item =>
+    item.name === event.submitter?.getAttribute('data-setup-action'))
+  return addDevice(action)
+}
+
+async function addDevice(action?: PluginSetupAction) {
+  if (!canSave.value) return
   busy.value = true
   saveError.value = ''
+  setupComplete.value = false
   try {
+    if (action) {
+      const label = pluginText(action.label)
+      if (!await ask({ title: label, description: pluginText(action.confirm), action: label })) return
+      runningSetupAction.value = action.name
+    }
     let options: object
     try { options = { ...JSON.parse(optionsText.value), ...pluginOptions.value } } catch { throw new Error(t('advancedOptionsMustBeValidJson')) }
-    const payload = { name: name.value.trim(), kind: kind.value, ...(chosenDevice.value?.pins === 0 ? {} : pinsCount.value === 1 ? { pin: selectedPins.value[0] } : { pins: selectedPins.value }), options }
-    if (editingDeviceId.value) await store.updateDevice(editingDeviceId.value, payload)
-    else await store.createDevice(payload)
+    const payload = { name: name.value.trim(), kind: kind.value, ...(interfaceId.value ? { connection: { interface_id: interfaceId.value, terminals: terminalMap.value } } : { pins: selectedPins.value }), options }
+    const device = editingDeviceId.value
+      ? await store.updateDevice(editingDeviceId.value, payload)
+      : await store.createDevice(payload)
+    if (action) {
+      const saved = devices.value.find(item => item.id === device.id)
+      if (saved) openEdit(saved)
+      else editingDeviceId.value = device.id
+      await store.executeAction(device, action.name)
+      setupComplete.value = true
+      return
+    }
     closeDeviceModal()
   } catch (error: any) {
     const detail = error?.data?.detail
     saveError.value = typeof detail === 'string' && detail ? detail : error?.message || t('actionFailed')
   } finally {
+    runningSetupAction.value = ''
     busy.value = false
   }
 }
@@ -115,7 +237,7 @@ function selectPin(bcm: number) {
 function openPin(bcm: number) {
   const assigned = usedBy(bcm)
   if (assigned) { openEdit(assigned); return }
-  editingDeviceId.value = null
+  closeDeviceModal()
   saveError.value = ''
   const pin = headerPins.value.find(pin => pin.bcm === bcm)
   if (!chosenDevice.value?.pins) {
@@ -127,20 +249,30 @@ function openPin(bcm: number) {
   pinText.value = pin && pinAvailable(pin, chosenDevice.value, 0) ? String(bcm) : ''
   deviceModalOpen.value = true
 }
+function openCreate(hardwareInterface = false) {
+  closeDeviceModal()
+  addingInterface.value = hardwareInterface
+  deviceModalOpen.value = true
+}
 function openEdit(device: Device) {
   saveError.value = ''
+  setupComplete.value = false
+  addingInterface.value = !!definitionFor(device)?.hardware_interface
+  interfaceId.value = device.connection?.interface_id || ''
+  terminalMap.value = { ...device.connection?.terminals }
   editingDeviceId.value = device.id; kind.value = device.kind; name.value = device.name
   pinText.value = (device.pins || [device.pin]).join(', ')
   const details = device.options || {}
   pluginOptions.value = defaultsFor(kind.value, details)
   optionsText.value = JSON.stringify(Object.fromEntries(Object.entries(details).filter(([key]) => !(chosenDevice.value?.options_schema || []).some(field => field.name === key))), null, 2); deviceModalOpen.value = true
 }
-function closeDeviceModal() { deviceModalOpen.value = false; deviceSearch.value = ''; editingDeviceId.value = null; name.value = ''; pinText.value = ''; optionsText.value = '{}'; pluginOptions.value = {}; saveError.value = '' }
+function closeDeviceModal() { addingInterface.value = false; interfaceId.value = ''; terminalMap.value = {}; kind.value = ''; deviceModalOpen.value = false; deviceSearch.value = ''; editingDeviceId.value = null; name.value = ''; pinText.value = ''; optionsText.value = '{}'; pluginOptions.value = {}; saveError.value = ''; setupComplete.value = false }
 function defaultsFor(deviceKind: string, current: Record<string, any> = {}) {
   const spec = deviceKinds.value.find(device => device.kind === deviceKind)
   return Object.fromEntries((spec?.options_schema || []).map((field: any) => [field.name, current[field.name] ?? field.default]))
 }
 function changeDeviceKind(next: string) {
+  interfaceId.value = ''; terminalMap.value = {}
   kind.value = next
   const compatiblePins: number[] = []
   for (const bcm of selectedPins.value) {
@@ -152,9 +284,10 @@ function changeDeviceKind(next: string) {
   pluginOptions.value = defaultsFor(next)
 }
 watch([() => route.query.add, componentTypes], ([requested, types]) => {
-  if (typeof requested !== 'string' || !types.some(item => item.kind === requested)) return
+  if (typeof requested !== 'string' || !deviceKinds.value.some(item => item.kind === requested)) return
   if (deviceModalOpen.value) return
   closeDeviceModal()
+  addingInterface.value = !!deviceKinds.value.find(item => item.kind === requested)?.hardware_interface
   changeDeviceKind(requested)
   deviceModalOpen.value = true
   void navigateTo({ path: '/hardware', replace: true })
@@ -220,7 +353,7 @@ function removeDevice(device: Device) { void run(() => store.deleteDevice(device
 
 <template>
   <div>
-          <div class="mb-6 flex flex-wrap items-end justify-between gap-4"><div><p class="eyebrow">{{ $t('hardwareWorkspace') }}</p><h2 class="mt-1 text-2xl font-semibold">{{ $t('pinStudio') }}</h2><p class="mt-2 text-sm text-slate-400">{{ $t('clickAnyAvailableGpioToAddA') }}</p></div><div class="flex flex-wrap items-center justify-end gap-3"><div class="rounded-xl border border-white/[.08] bg-white/[.025] px-4 py-2.5 text-right"><p class="text-[10px] uppercase tracking-wider text-slate-500">{{ $t('selectedBoard') }}</p><p class="mt-1 text-sm font-semibold">{{ store.board?.name || (error ? $t('boardUnavailable') : $t('loading2')) }}</p></div></div></div>
+          <div class="mb-6 flex flex-wrap items-end justify-between gap-4"><div><p class="eyebrow">{{ $t('hardwareWorkspace') }}</p><h2 class="mt-1 text-2xl font-semibold">{{ $t('pinStudio') }}</h2><p class="mt-2 text-sm text-slate-400">{{ $t('clickAnyAvailableGpioToAddA') }}</p></div><div class="flex flex-wrap items-center justify-end gap-3"><button type="button" class="btn-secondary" @click="openCreate()">{{ $t('addComponent') }}</button><div class="rounded-xl border border-white/[.08] bg-white/[.025] px-4 py-2.5 text-right"><p class="text-[10px] uppercase tracking-wider text-slate-500">{{ $t('selectedBoard') }}</p><p class="mt-1 text-sm font-semibold">{{ store.board?.name || (error ? $t('boardUnavailable') : $t('loading2')) }}</p></div></div></div>
           <section class="panel mb-6 p-4 md:p-7 xl:p-9">
             <div class="mb-6 flex flex-wrap items-center justify-between gap-3"><div><p class="eyebrow">{{ $t('pinHeaderMap', [store.board?.header_size]) }}</p><h3 class="section-title mt-1">{{ $t('clickASocketToAssignItsPin') }}</h3></div><div class="flex flex-wrap gap-3 text-[10px] text-slate-400"><span class="legend"><i class="bg-(--brand)"/>{{ $t('selected') }}</span><span class="legend"><i class="bg-[#60a5fa]"/>{{ $t('availableGpio') }}</span><span class="legend"><i class="bg-[#f6bd55]"/>{{ $t('inUse') }}</span><span class="legend"><i class="bg-[#8591a0]"/>{{ $t('powerGround') }}</span><span class="legend"><i class="bg-[#d879c4]"/>{{ $t('physical2728ReservedHatId') }}</span><span class="legend"><i style="background:linear-gradient(90deg,#ff6b6b,#ffd166,#06d6a0,#4cc9f0,#b197fc)"/>{{ $t('colorCodedSignalWires') }}</span></div></div>
             <div class="pi-board-shell">
@@ -273,7 +406,7 @@ function removeDevice(device: Device) { void run(() => store.deleteDevice(device
 
           <div class="grid items-start gap-6 2xl:grid-cols-[minmax(0,1.4fr)_minmax(350px,.6fr)]">
             <section class="panel"><div class="section-head"><div><p class="eyebrow">{{ $t('attachedHardware') }}</p><h3 class="section-title">{{ $t('deviceLibrary') }} <span class="ml-2 text-sm font-normal text-slate-500">{{ devices.length }}</span></h3></div></div>
-              <div v-if="devices.length" class="grid gap-3 md:grid-cols-2 2xl:grid-cols-3"><article v-for="device in devices" :key="device.id" class="device-card"><div class="flex items-start justify-between gap-2"><div class="min-w-0"><p class="truncate text-sm font-semibold">{{ device.name }}</p><p class="mt-1 text-[10px] uppercase tracking-wider text-slate-500">{{ definitionFor(device)?.name || $t('hardware') }} · {{ device.pins?.length ? `BCM ${(device.pins || [device.pin]).join(', ')}` : definitionFor(device)?.interface.toUpperCase() || $t('hardware') }}</p></div><div class="flex gap-3"><button class="text-[10px] text-emerald-200 hover:text-emerald-100" @click="openEdit(device)">{{ $t('edit') }}</button><button class="text-[10px] text-slate-500 hover:text-rose-300" @click="removeDevice(device)">{{ $t('remove') }}</button></div></div><SharedI2cPins v-if="definitionFor(device)?.interface === 'i2c' && !device.pins?.length" :device="device" class="mt-3" />
+              <div v-if="devices.length" class="grid gap-3 md:grid-cols-2 2xl:grid-cols-3"><article v-for="device in devices" :key="device.id" class="device-card"><div class="flex items-start justify-between gap-2"><div class="min-w-0"><p class="truncate text-sm font-semibold">{{ device.name }}</p><p class="mt-1 text-[10px] uppercase tracking-wider text-slate-500">{{ definitionFor(device)?.name || $t('hardware') }} · {{ device.pins?.length ? `BCM ${(device.pins || [device.pin]).join(', ')}` : definitionFor(device)?.interface.toUpperCase() || $t('hardware') }}</p></div><div class="flex gap-3"><button class="text-[10px] text-emerald-200 hover:text-emerald-100" @click="openEdit(device)">{{ $t('edit') }}</button><button class="text-[10px] text-slate-500 hover:text-rose-300" @click="removeDevice(device)">{{ $t('remove') }}</button></div></div><SharedI2cPins v-if="!device.connection && definitionFor(device)?.interface === 'i2c' && !device.pins?.length" :device="device" class="mt-3" />
                 <div class="mt-5 flex items-center justify-between gap-2"><span class="min-w-0 wrap-anywhere text-sm"
                   :class="[
                     'outputs' in (definitionFor(device)?.status ?? {}) && 'whitespace-pre-wrap',
@@ -294,17 +427,58 @@ function removeDevice(device: Device) { void run(() => store.deleteDevice(device
 
             <aside class="panel"><p class="eyebrow">{{ $t('pinMap') }}</p><h3 class="section-title mt-1">{{ $t('boardConnections') }}</h3><p class="mt-3 text-sm leading-relaxed text-slate-400">{{ $t('theSingleLegendAboveTheBoardExplains') }}</p><p class="mt-4 rounded-xl border border-fuchsia-300/10 bg-fuchsia-300/[.04] p-3 text-xs leading-relaxed text-slate-400">{{ $t('physicalHeaderPins27And28Are') }}</p></aside>
           </div>
+        <section class="panel mt-6 space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <h2 class="text-lg font-semibold">{{ $t('hardwareInterfaces') }}</h2>
+            <button type="button" class="btn-secondary"
+              @click="openCreate(true)">{{ $t('addHardwareInterface') }}</button>
+          </div>
+          <template v-for="parent in interfaces" :key="parent.id">
+            <HardwarePinout v-if="definitionFor(parent)?.hardware_interface" :name="parent.name"
+              :hardware="definitionFor(parent)!.hardware_interface!" :wires="wiresFor(parent)" />
+          </template>
+        </section>
   </div>
 
-        <div v-if="deviceModalOpen" class="fixed inset-0 z-[80] grid place-items-center bg-black/75 p-4 backdrop-blur-sm" @click.self="closeDeviceModal" @keydown.esc="closeDeviceModal"><section class="max-h-[92vh] w-full max-w-2xl overflow-y-auto rounded-2xl border border-white/10 bg-dialog p-5 shadow-2xl sm:p-7" role="dialog" aria-modal="true" aria-labelledby="device-dialog-title"><div class="mb-5 flex items-start justify-between"><div><p class="eyebrow">{{ editingDeviceId ? $t('editConnection') : chosenDevice?.pins === 0 ? $t('hardware') : $t('gpioSetup') }}</p><h2 id="device-dialog-title" class="mt-1 text-xl font-semibold">{{ editingDeviceId ? $t('editDevice') : $t('configureComponent') }}</h2></div><button type="button" class="rounded-lg px-3 py-1 text-xl text-slate-400 hover:bg-white/5" :aria-label="$t('closeDialog')" @click="closeDeviceModal">×</button></div><form class="space-y-4" @submit.prevent="addDevice">
+        <div v-if="deviceModalOpen" class="fixed inset-0 z-[80] grid place-items-center bg-black/75 p-4 backdrop-blur-sm" @click.self="!busy && closeDeviceModal()" @keydown.esc="!busy && closeDeviceModal()"><section class="max-h-[92vh] w-full max-w-2xl overflow-y-auto rounded-2xl border border-white/10 bg-dialog p-5 shadow-2xl sm:p-7" role="dialog" aria-modal="true" aria-labelledby="device-dialog-title"><div class="mb-5 flex items-start justify-between"><div><p class="eyebrow">{{ editingDeviceId ? $t('editConnection') : chosenDevice?.pins === 0 ? $t('hardware') : $t('gpioSetup') }}</p><h2 id="device-dialog-title" class="mt-1 text-xl font-semibold">{{ editingDeviceId ? $t('editDevice') : $t('configureComponent') }}</h2></div><button type="button" class="rounded-lg px-3 py-1 text-xl text-slate-400 hover:bg-white/5" :aria-label="$t('closeDialog')" :disabled="busy" @click="closeDeviceModal">×</button></div><form class="space-y-4" :aria-busy="busy" @submit.prevent="submitDevice">
           <div v-if="!editingDeviceId" class="field-label" data-select-overlay>
             {{ $t('componentType') }}
             <AppSelect v-model:search="deviceSearch" :model-value="kind" :options="deviceTypeOptions"
               :search-options="matchingDeviceOptions" :label="$t('componentType')" :placeholder="$t('searchPlugins')"
               @change="kind !== $event && changeDeviceKind($event)" />
           </div>
-          <div v-else class="rounded-xl border border-white/[.07] bg-white/[.025] px-3 py-2 text-xs uppercase tracking-wider text-slate-400">{{ chosenDevice?.name || kind }}</div><p class="-mt-2 text-xs leading-relaxed text-slate-500">{{ chosenDevice?.description }}</p><label class="field-label">{{ $t('deviceName') }}<input v-model="name" required maxlength="100" :aria-invalid="duplicateName || undefined" class="field-control" :placeholder="chosenDevice?.name || $t('myDevice')"><span v-if="duplicateName" class="text-xs text-rose-300">{{ $t('deviceNameTaken') }}</span></label><div v-if="chosenDevice?.pins !== 0" class="rounded-xl border border-white/[.07] bg-inset/20 p-4"><div class="flex items-center justify-between"><span class="text-sm font-medium text-slate-200">{{ $t('selectGpioPins') }}</span><span class="text-xs text-slate-400">{{ pinsCount }} / {{ chosenDevice?.pins ?? 1 }}</span></div><p class="mt-1 text-xs text-slate-500">{{ pinSelectionHint }}</p><p v-for="warning in pinWarnings" :key="warning" class="mt-1 text-xs text-amber-200">{{ warning }}</p><div class="mt-3 grid grid-cols-3 gap-2 sm:grid-cols-4"><button v-for="pin in selectablePins" :key="pin.bcm" type="button" class="rounded-lg border px-2 py-2 text-xs transition" :class="selectedPins.includes(pin.bcm!) ? 'border-emerald-300/50 bg-emerald-300/15 text-emerald-100' : 'border-white/10 bg-white/[.025] text-slate-300 hover:border-emerald-300/30'" @click="selectPin(pin.bcm!)">{{ pinButtonLabel(pin.bcm!) }}</button></div><p v-if="!softwarePwmUnavailable && selectablePins.length === 0" class="mt-3 text-xs text-amber-200/70">{{ $t('noCompatibleFreeGpioPinsRemainFor') }}</p></div>
-<SharedI2cPins v-if="chosenDevice?.interface === 'i2c' && chosenDevice.pins === 0" :device="editingDevice"
+          <div v-else class="rounded-xl border border-white/[.07] bg-white/[.025] px-3 py-2 text-xs uppercase tracking-wider text-slate-400">{{ chosenDevice?.name || kind }}</div><p class="-mt-2 text-xs leading-relaxed text-slate-500">{{ chosenDevice?.description }}</p><label class="field-label">{{ $t('deviceName') }}<input v-model="name" required maxlength="100" :aria-invalid="duplicateName || undefined" class="field-control" :placeholder="chosenDevice?.name || $t('myDevice')"><span v-if="duplicateName" class="text-xs text-rose-300">{{ $t('deviceNameTaken') }}</span></label><label v-if="connectedTerminals.length" class="field-label">{{ $t('connectedThrough') }}
+            <select v-model="interfaceId" class="field-control" @change="terminalMap = {}; pinText = ''">
+              <option value="">{{ $t(supportsDirectConnection ? 'raspberryPiHeader' : 'chooseHardwareInterface') }}</option>
+              <option v-for="parent in compatibleInterfaces" :key="parent.id" :value="parent.id">{{ parent.name }}</option>
+            </select>
+            <span v-if="!supportsDirectConnection && !compatibleInterfaces.length" class="text-xs text-amber-200">
+              {{ $t('noCompatibleHardwareInterface') }}
+            </span>
+          </label>
+          <template v-if="parentInterface">
+            <label v-for="terminal in connectedTerminals" :key="terminal.id" class="field-label">{{ terminal.label }}
+              <select v-model="terminalMap[terminal.id]" class="field-control" required>
+                <option value="">{{ $t('chooseInterfaceEndpoint') }}</option>
+                <option v-for="endpoint in endpointsFor(terminal)" :key="endpoint.id" :value="endpoint.id">
+                  {{ definitionFor(parentInterface)?.hardware_interface?.pins.find(pin => pin.id === endpoint.pin)?.label || endpoint.id }}
+                </option>
+              </select>
+            </label>
+            <HardwarePinout v-if="definitionFor(parentInterface)?.hardware_interface" :name="parentInterface.name"
+              :hardware="definitionFor(parentInterface)!.hardware_interface!" :wires="wiresFor(parentInterface, true)" />
+          </template>
+          <details v-if="chosenDevice?.setup_help" :key="kind" :open="!editingDeviceId" class="rounded-xl border border-white/[.08] p-3">
+            <summary class="cursor-pointer text-sm font-medium text-slate-200">{{ pluginText(chosenDevice.setup_help.title) }}</summary>
+            <p class="mt-2 text-sm leading-relaxed text-slate-400">{{ pluginText(chosenDevice.setup_help.description) }}</p>
+            <div v-if="chosenDevice.setup_help.links.length" class="mt-2 flex flex-wrap gap-x-4 gap-y-2 text-sm text-emerald-200">
+              <a v-for="link in chosenDevice.setup_help.links" :key="link.url" :href="link.url" :download="link.download"
+                :target="link.download ? undefined : '_blank'" rel="noopener noreferrer" class="hover:underline">{{ pluginText(link.label) }}</a>
+            </div>
+          </details>
+          <HardwarePinout v-if="chosenDevice?.hardware_interface" :name="chosenDevice.name" :hardware="chosenDevice.hardware_interface" :wires="upstreamWires(chosenDevice, parentInterface, terminalMap)" />
+          <div v-if="!interfaceId && chosenDevice?.pins !== 0" class="rounded-xl border border-white/[.07] bg-inset/20 p-4"><div class="flex items-center justify-between"><span class="text-sm font-medium text-slate-200">{{ $t('selectGpioPins') }}</span><span class="text-xs text-slate-400">{{ pinsCount }} / {{ chosenDevice?.pins ?? 1 }}</span></div><p class="mt-1 text-xs text-slate-500">{{ pinSelectionHint }}</p><p v-for="warning in pinWarnings" :key="warning" class="mt-1 text-xs text-amber-200">{{ warning }}</p><div class="mt-3 grid grid-cols-3 gap-2 sm:grid-cols-4"><button v-for="pin in selectablePins" :key="pin.bcm" type="button" class="rounded-lg border px-2 py-2 text-xs transition" :class="selectedPins.includes(pin.bcm!) ? 'border-emerald-300/50 bg-emerald-300/15 text-emerald-100' : 'border-white/10 bg-white/[.025] text-slate-300 hover:border-emerald-300/30'" @click="selectPin(pin.bcm!)">{{ pinButtonLabel(pin.bcm!) }}</button></div><p v-if="!softwarePwmUnavailable && selectablePins.length === 0" class="mt-3 text-xs text-amber-200/70">{{ $t('noCompatibleFreeGpioPinsRemainFor') }}</p></div>
+<SharedI2cPins v-if="!interfaceId && chosenDevice?.interface === 'i2c' && chosenDevice.pins === 0" :device="editingDevice"
   class="rounded-xl border border-white/[.08] p-3" />
 <PluginPanel v-if="chosenDevice?.panels?.setup" :key="kind + (editingDeviceId || '')" :url="chosenDevice.panels.setup"
   :kind="kind" mode="setup" :device="devices.find(device => device.id === editingDeviceId)" :options="pluginOptions"
@@ -317,6 +491,15 @@ function removeDevice(device: Device) { void run(() => store.deleteDevice(device
   <p class="mt-2 text-[10px] leading-relaxed text-slate-500">{{ $t('advancedDeviceOptionsHelp', { empty: '{}' }) }}</p>
 </details>
 <p v-if="saveError" role="alert" class="wrap-anywhere rounded-xl border border-rose-400/25 bg-rose-400/[.07] px-4 py-3 text-sm text-rose-200">{{ saveError }}</p>
-<div class="flex justify-end gap-3"><button type="button" class="rounded-xl border border-white/10 px-4 py-3 text-sm text-slate-300" @click="closeDeviceModal">{{ $t('cancel') }}</button><button :disabled="busy || !validPanel || duplicateName || !name.trim() || pinsCount !== (chosenDevice?.pins ?? 1)" class="rounded-xl bg-emerald-300 px-5 py-3 text-sm font-bold text-slate-950 disabled:cursor-not-allowed disabled:opacity-40">{{ editingDeviceId ? $t('saveChanges') : $t('addComponent') }}</button></div></form></section></div>
+<p v-if="setupComplete" role="status" class="text-sm text-emerald-200">{{ $t('hardwareSetupCompleted') }}</p>
+<div class="flex flex-wrap justify-end gap-3">
+  <button type="button" class="rounded-xl border border-white/10 px-4 py-3 text-sm text-slate-300" :disabled="busy" @click="closeDeviceModal">{{ $t('cancel') }}</button>
+  <button type="submit" :disabled="!canSave" class="rounded-xl bg-emerald-300 px-5 py-3 text-sm font-bold text-slate-950 disabled:cursor-not-allowed disabled:opacity-40">{{ editingDeviceId ? $t('saveChanges') : $t('addComponent') }}</button>
+  <button v-for="action in chosenDevice?.setup_help?.actions" :key="action.name" type="submit"
+    :data-setup-action="action.name" :disabled="!canSave"
+    class="rounded-xl border border-emerald-300/40 px-4 py-3 text-sm font-semibold text-emerald-200 disabled:opacity-40">
+    {{ runningSetupAction === action.name ? $t('running2') : pluginText(action.label) }}
+  </button>
+</div></form></section></div>
 
 </template>

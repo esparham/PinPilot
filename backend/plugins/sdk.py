@@ -1,7 +1,7 @@
 """Public SDK for PinPilot protocol v2 plugins."""
 
 from contextvars import ContextVar
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any, Callable, Literal, TypedDict
 
 from backend.plugins.base import ActionSpec, EventSpec, FieldSpec
@@ -41,7 +41,14 @@ class OSClaim(_OSPins):
     path: str
 
 
-ResourceClaim = I2CClaim | SPIClaim | GPIOClaim | OSClaim
+class MQTTClaim(TypedDict):
+    type: Literal["mqtt"]
+    broker: str
+    port: int
+    topic: str
+
+
+ResourceClaim = I2CClaim | SPIClaim | GPIOClaim | OSClaim | MQTTClaim
 
 
 class ResolveOverrides(TypedDict, total=False):
@@ -49,6 +56,8 @@ class ResolveOverrides(TypedDict, total=False):
     actions: list[ActionSpec]
     events: list[EventSpec]
     resources: list[ResourceClaim]
+    disabled_endpoints: list[str]
+    disabled_capabilities: list[str]
 
 
 @dataclass(frozen=True)
@@ -61,3 +70,8 @@ class Context:
     emit: Callable[[str, dict[str, Any]], None]
     publish_status: Callable[[dict[str, Any]], None] = lambda values: None
     publish_reading: Callable[[dict[str, Any]], None] = lambda values: None
+
+    # Keys are declared terminal IDs. Read operations use None as the value.
+    terminals: tuple[str, ...] = ()
+    access: Callable[[str, dict[str, Any]], Any] | None = None
+    terminal_capabilities: dict[str, list[str]] = field(default_factory=dict)

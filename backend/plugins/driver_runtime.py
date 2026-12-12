@@ -96,6 +96,7 @@ def gpio_hooks(entry):
 
     spec = manifest_spec(entry)
     factory = factory_for(spec["kind"])
+    local_spec = {**spec, "actions": [action for action in spec.get("actions", []) if not action.get("interface_only")]}
 
     def resolve(kind, options):
         if kind == "i2c_custom":
@@ -111,7 +112,11 @@ def gpio_hooks(entry):
         return {}
 
     def open_device(kind, options, context):
-        return DriverRuntime(spec, factory, options, context, gpio=True)
+        if context.access:
+            from backend.plugins.interface_drivers import open_gpio_interface
+
+            return open_gpio_interface(spec["kind"], options, context)
+        return DriverRuntime(local_spec, factory, options, context, gpio=True)
 
     return resolve, open_device
 

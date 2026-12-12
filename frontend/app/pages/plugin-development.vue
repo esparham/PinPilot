@@ -1,11 +1,12 @@
 <script setup lang="ts">
+import type { HardwareInterface } from '~/composables/usePinpilot'
 import { snippetCompletion, type CompletionSource } from '@codemirror/autocomplete'
 import { isPythonBindings, isPythonIdentifier, pluginTemplate, pythonBindings, pythonBindingsFile, updatePythonBindings, type PluginDraft, type PluginDraftFile } from '~/utils/pluginDevelopment'
 
 type Issue = { message: string; file?: string; line?: number }
 type TestResult = { inputs: unknown; result: unknown; state: unknown; events: unknown[]; logs: string; error: string | null }
 type Device = {
-  kind: string; name: string; pin_roles?: string[]
+  kind: string; name: string; pin_roles?: string[]; hardware_interface?: HardwareInterface
   options?: { name: string }[]; outputs?: { name: string }[]
   actions?: { name: string; label?: string }[]; events?: { name: string }[]
 }
@@ -25,6 +26,7 @@ const busy = ref(false)
 const editor = ref<{ goToLine: (line: number) => void }>()
 const kind = ref('')
 const operation = ref('action')
+const capability = ref('')
 const action = ref('')
 const resolved = ref<Device>()
 const previous = ref('')
@@ -56,6 +58,11 @@ const overwritesOriginal = computed(() => !!draft.value?.originalPluginId && man
 const devices = computed<Device[]>(() => Array.isArray(manifest.value?.devices)
   ? manifest.value.devices.filter((item: Device) => typeof item?.kind === 'string') : [])
 const device = computed(() => devices.value.find(item => item.kind === kind.value))
+const interfaceCapabilities = computed(() => {
+  const endpoints = device.value?.hardware_interface?.endpoints
+  return Array.isArray(endpoints) ? [...new Set(endpoints.flatMap(endpoint =>
+    Array.isArray(endpoint?.capabilities) ? endpoint.capabilities.filter(value => typeof value === 'string') : []))] : []
+})
 const actions = computed(() => {
   const items = resolved.value?.actions ?? device.value?.actions ?? []
   return Array.isArray(items) ? items.filter(item => typeof item?.name === 'string') : []
@@ -109,12 +116,20 @@ watch(selected, () => {
   status.value = ''
   options.value = parameters.value = '{}'
   pins.value = ''
-  operation.value = 'action'
+  operation.value = devices.value.some(item => item.hardware_interface) ? 'exchange' : 'action'
   previous.value = ''
 })
 watch(devices, (items) => {
   if (!items.some(item => item.kind === kind.value)) kind.value = items[0]?.kind || ''
 }, { immediate: true })
+watch([selected, kind, () => !!device.value?.hardware_interface], () => {
+  if (device.value?.hardware_interface) {
+    operation.value = 'exchange'
+    capability.value = interfaceCapabilities.value[0] || ''
+  } else if (operation.value === 'exchange') {
+    operation.value = 'action'
+  }
+})
 watch(kind, () => {
   if (!Array.isArray(device.value?.pin_roles) || !device.value.pin_roles.length) pins.value = ''
   else if (device.value.pin_roles.length === 1) pins.value = '17'
@@ -123,7 +138,7 @@ watch(actions, items => {
   if (!items.some(item => item.name === action.value)) action.value = items[0]?.name || ''
 }, { immediate: true })
 watch([drafts, selected, kind, options], () => { resolved.value = undefined }, { deep: true, flush: 'sync' })
-watch([drafts, selected, kind, options, operation, action, parameters, pins, previous], () => {
+watch([drafts, selected, kind, options, operation, capability, action, parameters, pins, previous], () => {
   test.value = undefined
   issue.value = undefined
   status.value = ''
@@ -146,8 +161,38 @@ async function importDraft(event: Event) {
   }
 }
 
-function addDraft(hardware: boolean) {
+function addDraft(hardware: boolean, hardwareInterface = false) {
   const item = pluginTemplate(hardware)
+  if (hardwareInterface) {
+    const manifest = readManifest(item.files)!
+    manifest.name = 'Example hardware interface'
+    manifest.plugin_id = `hardware-interface-${item.id}`
+    manifest.devices = [{
+      kind: `hardware_interface_${item.id}`, name: manifest.name, category: 'hardware', direction: 'bus',
+      hardware_interface: {
+        layout: 'block',
+        pins: [{ id: 'Q0', label: 'Q0', position: 1, role: 'digital_write' }],
+        endpoints: [{ id: 'Q0', pin: 'Q0', capabilities: ['digital_write'] }],
+      },
+    }]
+    item.files['plugin.json'] = JSON.stringify(manifest, null, 2) + '\n'
+    delete item.files[pythonBindingsFile]
+    delete item.files['requirements.txt']
+    item.files[manifest.entry] = `class ExampleInterface:
+    def __init__(self):
+        self.outputs = {}
+
+    def exchange(self, capability, values):
+        if capability != "digital_write" or any(type(value) is not bool for value in values.values()):
+            raise ValueError("Expected boolean output values")
+        self.outputs.update(values)
+        return self.outputs
+
+
+def open_device(kind, options, context):
+    return ExampleInterface()
+`
+  }
   drafts.value.unshift(item)
   selected.value = item.id
 }
@@ -358,7 +403,8 @@ async function execute(task: 'validate' | 'export' | 'test' | 'install' | 'resol
       test.value = await $fetch<TestResult>('/api/plugin-development/test', {
         method: 'POST', body: {
           files, kind: kind.value, operation: operation.value, action: action.value,
-          options: jsonObject(options.value), parameters: operation.value === 'action' ? jsonObject(parameters.value) : {},
+          options: jsonObject(options.value), capability: capability.value,
+          parameters: operation.value !== 'open' ? jsonObject(parameters.value) : {},
           pins: pinList.map(Number),
           previous: previous.value.trim() ? jsonObject(previous.value) : null,
         },
@@ -405,6 +451,7 @@ async function execute(task: 'validate' | 'export' | 'test' | 'install' | 'resol
       <div class="flex flex-wrap gap-2">
         <button type="button" :class="primaryClass" :disabled="busy" @click="addDraft(false)">{{ $t('pluginDevelopment.newSource') }}</button>
         <button type="button" :class="buttonClass" :disabled="busy" @click="addDraft(true)">{{ $t('pluginDevelopment.newHardware') }}</button>
+        <button type="button" :class="buttonClass" :disabled="busy" @click="addDraft(true, true)">{{ $t('hardwareInterfaceDraft') }}</button>
       </div>
       <label class="field-label">
         {{ $t('importPluginDraft') }}
@@ -463,6 +510,7 @@ async function execute(task: 'validate' | 'export' | 'test' | 'install' | 'resol
             <AppSelect v-model="kind" :label="$t('componentType')" :disabled="busy"
               :options="devices.map(item => ({ value: item.kind, label: item.name || item.kind }))" />
           </div>
+          <HardwarePinout v-if="device?.hardware_interface" :name="device.name" :hardware="device.hardware_interface" />
           <label v-if="device?.pin_roles?.length" class="field-label">
             {{ $t('pluginDevelopment.pins') }}
             <input v-model="pins" class="field-control font-mono" placeholder="17, 27">
@@ -474,8 +522,18 @@ async function execute(task: 'validate' | 'export' | 'test' | 'install' | 'resol
           <div class="field-label">
             {{ $t('pluginDevelopment.operation') }}
             <AppSelect v-model="operation" :label="$t('pluginDevelopment.operation')" :disabled="busy"
-              :options="['open', 'action'].map(value => ({ value, label: $t(`pluginDevelopment.${value}`) }))" />
+              :options="(device?.hardware_interface ? ['open', 'exchange', 'action'] : ['open', 'action']).map(value => ({ value, label: value === 'exchange' ? $t('interfaceExchange') : $t(`pluginDevelopment.${value}`) }))" />
           </div>
+          <template v-if="operation === 'exchange'">
+            <label class="field-label">{{ $t('interfaceCapability') }}
+              <select v-model="capability" class="field-control">
+                <option v-for="name in interfaceCapabilities" :key="name" :value="name">{{ name }}</option>
+              </select>
+            </label>
+            <label class="field-label">{{ $t('pluginDevelopment.parameters') }}
+              <textarea v-model="parameters" class="field-control font-mono" rows="2" spellcheck="false" placeholder='{"Q0": true}' />
+            </label>
+          </template>
           <template v-if="operation === 'action'">
             <div class="field-label">
               {{ $t('pluginDevelopment.action') }}
@@ -494,7 +552,7 @@ async function execute(task: 'validate' | 'export' | 'test' | 'install' | 'resol
             </label>
           </template>
           <button type="button" :class="primaryClass"
-            :disabled="!kind || (operation === 'action' && !action)" @click="execute('test')">{{ $t('pluginDevelopment.run') }}</button>
+            :disabled="!kind || (operation === 'action' && !action) || (operation === 'exchange' && !capability)" @click="execute('test')">{{ $t('pluginDevelopment.run') }}</button>
           <p v-if="busy" role="status" class="text-sm text-slate-400">{{ $t('working') }}</p>
           <template v-if="test">
             <p v-if="test.error" role="alert" class="break-words text-sm text-rose-300">{{ test.error }}</p>

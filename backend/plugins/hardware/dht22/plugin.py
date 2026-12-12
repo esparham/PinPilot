@@ -6,8 +6,9 @@ from backend.plugins.gpio_identifiers import HUMIDITY_PERCENT, TEMPERATURE_C
 class DHTSensor:
     def __init__(self, model, context):
         self.context = context
+        self.model = model
         self.sensor = None
-        if not context.mock:
+        if not context.mock and context.access is None:
             import adafruit_dht
             import board
 
@@ -18,6 +19,11 @@ class DHTSensor:
     def run(self, operation, inputs):
         if operation != "read":
             raise ValueError(f"Unknown DHT operation: {operation}")
+        if self.context.access:
+            reading, = self.context.access("dht_read", {"DATA": self.model}).values()
+            self.context.publish_status({"value": reading})
+            self.context.publish(reading)
+            return reading
         if self.sensor is None:
             temperature, humidity = 22.0, 50.0
         else:

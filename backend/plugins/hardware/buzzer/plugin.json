@@ -79,6 +79,13 @@
           ],
           "hidden": true
         }
+      ],
+      "terminals": [
+        {
+          "id": "SIGNAL",
+          "label": "SIGNAL",
+          "capability": "digital_write"
+        }
       ]
     }
   ]

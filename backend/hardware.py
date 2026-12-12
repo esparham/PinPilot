@@ -14,6 +14,7 @@ from gpiozero.pins.native import NativeFactory
 from backend.board import board_info, validate_pin_use
 from backend.plugins import get_device_definition, gpiozero_factory
 from backend.plugins.base import DeviceDirection
+from backend.plugins.interfaces import InterfaceBinding, connected_definition, interface_order, resolve_binding
 from backend.plugins.sdk import ResourceClaim
 from backend.plugins.v2 import Instance, KINDS
 
@@ -105,6 +106,14 @@ class HardwareManager:
                 group = key = (kind, os.path.realpath(path))
                 lines = ()
                 exclusive = tuple(resource.get("pins", []))
+            elif kind == "mqtt":
+                broker, port, topic = resource.get("broker"), resource.get("port"), resource.get("topic")
+                if (not isinstance(broker, str) or not broker.strip() or type(port) is not int
+                        or not 1 <= port <= 65535 or not isinstance(topic, str) or not topic
+                        or any(char in topic for char in ("+", "#", "\x00"))):
+                    raise ValueError("Invalid MQTT resource")
+                group = key = (kind, broker.strip().lower(), port, topic)
+                lines = exclusive = ()
             elif resource["type"] == "gpio":
                 pin = resource.get("pin")
                 if type(pin) is not int:
@@ -132,17 +141,70 @@ class HardwareManager:
         return self._devices[device_id]["definition"]
 
     def add_package_instance(self, package, device_id, kind, config, on_event):
+        binding = InterfaceBinding.model_validate(config["connection"]) if config.get("connection") else None
         options, definition, resources = package.resolve(kind, config.get("options", {}))
         pins = list(config.get("pins", []))
         if not pins and definition.pins and config.get("pin") is not None:
             pins = [config["pin"]]
-        if len(pins) != definition.pins:
+        if len(pins) != (0 if binding else definition.pins):
             raise ValueError(f"{definition.name} requires exactly {definition.pins} GPIO pin(s)")
         fixed = definition.pin_constraints.get("fixed_bcm")
-        if fixed and pins != fixed:
+        if fixed and not binding and pins != fixed:
             raise ValueError(f"{definition.name} requires BCM pins {', '.join(map(str, fixed))} in the declared signal order")
         with self._lock:
-            self.remove(device_id)
+            interface_call = None
+            capabilities = None
+            if binding:
+                parent = self._devices.get(binding.interface_id)
+                interface = parent["definition"].hardware_interface if parent else None
+                ancestor = binding.interface_id
+                while ancestor:
+                    if ancestor == device_id:
+                        raise ValueError("Hardware interface connections contain a cycle")
+                    ancestor = self._devices.get(ancestor, {}).get("connection", {}).get("interface_id")
+                if not interface:
+                    raise ValueError("Select an active hardware interface")
+                resources = []
+                capabilities, endpoint_pins = resolve_binding(definition, interface, binding.terminals)
+                definition = connected_definition(definition, capabilities)
+                for ident, item in self._devices.items():
+                    if (ident != device_id and item.get("connection", {}).get("interface_id") == binding.interface_id
+                            and endpoint_pins.intersection(item["endpoint_pins"])):
+                        raise ValueError("An interface pin is already assigned")
+                def interface_call(capability, values):
+                    if not isinstance(values, dict) or not values or any(
+                        capability not in capabilities.get(name, ()) for name in values
+                    ):
+                        raise ValueError("Operation exceeds the hardware interface binding")
+                    active_parent = self._devices.get(binding.interface_id)
+                    if not active_parent:
+                        raise ValueError("Hardware interface is unavailable")
+                    try:
+                        result = active_parent["object"].exchange(
+                            capability, {binding.terminals[name]: value for name, value in values.items()}
+                        )
+                    except (ValueError, RuntimeError) as exc:
+                        if item := self._devices.get(device_id):
+                            item["plugin_state_error"] = str(exc)
+                        raise
+                    if item := self._devices.get(device_id):
+                        item.pop("plugin_state_error", None)
+                    if isinstance(result, dict):
+                        return {name: result[binding.terminals[name]] for name in values if binding.terminals[name] in result}
+                    return result
+            else:
+                definition = connected_definition(definition)
+            for child in self._devices.values():
+                connection = child.get("connection", {})
+                if connection.get("interface_id") != device_id:
+                    continue
+                interface = definition.hardware_interface
+                if not interface:
+                    raise ValueError("Disconnect attached devices before removing interface capabilities")
+                child_capabilities, child_pins = resolve_binding(child["definition"], interface, connection["terminals"])
+                if child_capabilities != child["terminal_capabilities"] or child_pins != child["endpoint_pins"]:
+                    raise ValueError("Disconnect attached devices before changing their interface endpoints")
+            self._remove(device_id)
             try:
                 if fixed and resources:
                     for pin, role in zip(pins, definition.pin_roles):
@@ -154,17 +216,30 @@ class HardwareManager:
                 else:
                     self.allocate_pins(device_id, pins, list(definition.pin_roles))
                     self.claim_resources(device_id, resources)
+                upstream_pins = pins
+                if definition.hardware_interface and "upstream_resource" in definition.hardware_interface:
+                    resource_index = definition.hardware_interface["upstream_resource"]
+                    claims = self._resources[device_id]
+                    if resource_index < len(claims):
+                        _, lines, exclusive = claims[resource_index]
+                        upstream_pins = [*lines, *exclusive]
+                        if upstream_pins and len(upstream_pins) != len(definition.hardware_interface["upstream"]):
+                            raise ValueError("Interface upstream pins do not match its resource")
             except Exception:
                 self.release_resources(device_id, pins)
                 raise
         try:
-            obj = Instance(package, definition, device_id, options, pins, resources, self.mock, on_event)
+            obj = Instance(package, definition, device_id, options, pins, resources, self.mock, on_event, interface_call=interface_call,
+                           terminal_capabilities=capabilities)
         except Exception:
             with self._lock:
                 self.release_resources(device_id, pins)
             raise
         with self._lock:
-            self._devices[device_id] = {"kind": kind, "definition": definition, "pins": pins, "object": obj}
+            self._devices[device_id] = {"kind": kind, "definition": definition, "pins": pins, "object": obj, "upstream_pins": upstream_pins}
+            if binding:
+                self._devices[device_id].update(connection=binding.model_dump(), endpoint_pins=endpoint_pins,
+                                                terminal_capabilities=capabilities)
             return self.describe(device_id)
 
     def release_resources(self, device_id, pins):
@@ -274,6 +349,10 @@ class HardwareManager:
             "pins": item["pins"],
             "mock": self.mock,
         }
+        if definition.hardware_interface:
+            result["upstream_pins"] = item["upstream_pins"]
+        if "connection" in item:
+            result["connection"] = item["connection"]
         shared_i2c_pins = list(dict.fromkeys(
             pin for key, lines, _ in self._resources.get(device_id, ())
             if key[0] == "i2c" for pin in lines
@@ -283,6 +362,17 @@ class HardwareManager:
         state_at = obj.state_at
         ports = obj.state or {}
         error = item.get("plugin_state_error") or obj.worker_error
+        parent_id = item.get("connection", {}).get("interface_id")
+        while not error and parent_id:
+            parent = self._devices.get(parent_id)
+            if not parent:
+                error = "Hardware interface is unavailable"
+                break
+            ancestor = parent["object"]
+            error = parent.get("plugin_state_error") or ancestor.worker_error
+            if not error and ancestor.status.get("available") is False:
+                error = ancestor.status.get("error") or "Hardware interface is unavailable"
+            parent_id = parent.get("connection", {}).get("interface_id")
         result.update(ports=ports, value=next(iter(ports.values())) if len(ports) == 1 else ports,
                       configured_outputs=list(definition.outputs), definition=definition.public_dict(),
                       available=not error, sensor_error=error, reading_at=state_at,
@@ -306,12 +396,19 @@ class HardwareManager:
 
     def remove(self, device_id: str) -> None:
         with self._lock:
-            item = self._devices.pop(device_id, None)
-            self.release_resources(device_id, item["pins"] if item else [])
-            if item:
-                close = getattr(item["object"], "close", None)
-                if callable(close): close()
+            if any(item.get("connection", {}).get("interface_id") == device_id for item in self._devices.values()):
+                raise ValueError("Disconnect attached devices before changing the interface")
+            self._remove(device_id)
+
+    def _remove(self, device_id):
+        item = self._devices.pop(device_id, None)
+        self.release_resources(device_id, item["pins"] if item else [])
+        if item:
+            item["object"].close()
 
     def close(self) -> None:
         with self._lock:
-            for device_id in list(self._devices): self.remove(device_id)
+            ordered = interface_order(self._devices, lambda ident: ident,
+                                      lambda ident: self._devices[ident].get("connection", {}).get("interface_id"))
+            for device_id in reversed(ordered):
+                self._remove(device_id)

@@ -13,7 +13,10 @@
       "interface": "i2c",
       "description": "16×2 HD44780 character display with a PCF8574 I²C backpack on bus 1.",
       "status": {
-        "outputs": ["line_1", "line_2"],
+        "outputs": [
+          "line_1",
+          "line_2"
+        ],
         "message": "{0}\n{1}"
       },
       "options": [
@@ -523,6 +526,18 @@
               "required": true
             }
           ]
+        }
+      ],
+      "terminals": [
+        {
+          "id": "SDA",
+          "label": "SDA",
+          "capability": "i2c_write"
+        },
+        {
+          "id": "SCL",
+          "label": "SCL",
+          "capability": "i2c_write"
         }
       ]
     }

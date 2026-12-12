@@ -23,6 +23,7 @@ from urllib.parse import urlsplit
 import zipfile
 
 from backend.plugins.base import SAMPLED_READING, VALUE_CHANGED, DeviceDefinition, DeviceDirection, DeviceInterface, DevicePlugin, FieldSpec, FieldType, FieldValueSpec
+from backend.plugins.interfaces import declarations
 from backend.plugins.sdk import PUBLISHED_READING, ResolveOverrides, ResourceClaim, script_output
 
 ID = re.compile(r"[a-z][a-z0-9_.-]{0,79}\Z")
@@ -276,6 +277,24 @@ def _path(root, name):
     return root.joinpath(*path.parts)
 
 
+def _https_url(value):
+    if not isinstance(value, str) or any(character.isspace() or character == "\\" for character in value):
+        return False
+    try:
+        url = urlsplit(value)
+        return url.scheme == "https" and bool(url.hostname) and url.username is None
+    except ValueError:
+        return False
+
+
+def _localized_text(value):
+    if isinstance(value, str):
+        return bool(value.strip())
+    return isinstance(value, dict) and "en" in value and all(
+        isinstance(text, str) and text.strip() for text in value.values()
+    )
+
+
 def attribution(metadata, *, strict=False):
     result = {}
     for key in ("author", "author_url", "repository_url"):
@@ -284,13 +303,7 @@ def attribution(metadata, *, strict=False):
         value = metadata[key]
         valid = isinstance(value, str) and 0 < len(value.strip()) <= (120 if key == "author" else 2048)
         if valid and key.endswith("_url"):
-            try:
-                url = urlsplit(value)
-                valid = url.scheme == "https" and bool(url.hostname) and url.username is None and not any(
-                    character.isspace() or character == "\\" for character in value
-                )
-            except ValueError:
-                valid = False
+            valid = _https_url(value)
         if valid:
             result[key] = value.strip()
         elif strict:
@@ -309,8 +322,16 @@ class Package:
             raise ValueError("Expected protocol 2 and a valid plugin ID")
         if not _path(root, meta["entry"]).is_file() or not meta["entry"].endswith(".py"):
             raise ValueError("Python entry point does not exist")
+        self.downloads = meta.get("downloads", {})
+        if not isinstance(self.downloads, dict):
+            raise ValueError("downloads must map filenames to package files")
+        for filename, asset in self.downloads.items():
+            if not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9_.-]{0,159}", filename) or not isinstance(asset, str):
+                raise ValueError(f"Invalid download: {filename!r}")
+            self.download_path(filename)
         self.devices = {}
         self.worker = None
+        self.interface_worker = None
         self.lock = threading.RLock()
         for spec in meta["devices"]:
             kind = spec["kind"]
@@ -331,6 +352,46 @@ class Package:
             self.devices[kind] = spec
         if not self.devices:
             raise ValueError("A package must declare a device")
+
+    def download_path(self, filename):
+        root = self.root.resolve() / "downloads"
+        path = _path(root, self.downloads[filename]).resolve()
+        if not path.is_relative_to(root) or not path.is_file():
+            raise ValueError(f"Missing package download: {filename}")
+        return path
+
+    def setup_help(self, spec, actions):
+        if "setup_help" not in spec:
+            return None
+        help_spec = spec["setup_help"]
+        location = f"{spec['kind']}.setup_help"
+        if not isinstance(help_spec, dict) or not all(
+            _localized_text(help_spec.get(key)) for key in ("title", "description")
+        ):
+            raise ValueError(f"{location}: expected a title and description")
+        raw_links = help_spec.get("links", [])
+        if not isinstance(raw_links, list):
+            raise ValueError(f"{location}: expected a list of links")
+        links = []
+        for link in raw_links:
+            if not isinstance(link, dict) or not _localized_text(link.get("label")):
+                raise ValueError(f"{location}: each link needs a label")
+            filename = link.get("download")
+            if isinstance(filename, str) and filename in self.downloads and "url" not in link:
+                links.append({"label": link["label"], "url": f"/api/plugin-downloads/{self.id}/{filename}",
+                              "download": filename})
+            elif "download" not in link and _https_url(link.get("url")):
+                links.append({"label": link["label"], "url": link["url"]})
+            else:
+                raise ValueError(f"{location}: link must specify an HTTPS URL or a declared download")
+        setup_actions = _named(help_spec.get("actions", []), f"{location}.actions")
+        for action in setup_actions:
+            target = next((item for item in actions if item["name"] == action["name"]), {})
+            if (not target.get("hidden") or target.get("sample_interval_ms") or target.get("parameters")
+                    or not all(_localized_text(action.get(key)) for key in ("label", "confirm"))):
+                raise ValueError(f"{location}: setup buttons need a label, confirmation, and a hidden manual action without parameters")
+        return {"title": help_spec["title"], "description": help_spec["description"], "links": links,
+                "actions": setup_actions}
 
     def contract(self, kind, *, spec=None, overrides=None):
         spec = spec if spec is not None else self.devices[kind]
@@ -355,6 +416,9 @@ class Package:
         for action in actions:
             if action["name"] == READ_STATE:
                 raise ValueError(f"{READ_STATE} is reserved for the host")
+            timeout = action.get("timeout_seconds", 15)
+            if type(timeout) is not int or not 1 <= timeout <= 60:
+                raise ValueError("An action timeout must be an integer between 1 and 60 seconds")
             interval = action.get("sample_interval_ms")
             if interval is not None and (type(interval) is not int or not 100 <= interval <= 3_600_000
                                          or any(f.get("required", "default" not in f) for f in action.get("parameters", []))):
@@ -382,7 +446,30 @@ class Package:
                     if payload:
                         add_host_event(SAMPLED_READING, "Reading received", payload, sample_from_outputs=True)
                     break
+        hardware_interface, terminals = declarations(spec, kind)
+        disabled_endpoints = resolved.get("disabled_endpoints", [])
+        disabled_capabilities = resolved.get("disabled_capabilities", [])
+        if disabled_endpoints or disabled_capabilities:
+            endpoints = hardware_interface["endpoints"] if hardware_interface else []
+            remaining = []
+            for key, disabled, known in (
+                ("disabled_endpoints", disabled_endpoints, {endpoint["id"] for endpoint in endpoints}),
+                ("disabled_capabilities", disabled_capabilities, {
+                    capability for endpoint in endpoints for capability in endpoint["capabilities"]
+                }),
+            ):
+                if not isinstance(disabled, list) or any(not isinstance(value, str) or value not in known for value in disabled):
+                    raise ValueError(f"{kind}.{key}: expected names declared by the interface")
+            for endpoint in endpoints:
+                if endpoint["id"] in disabled_endpoints:
+                    continue
+                capabilities = [cap for cap in endpoint["capabilities"] if cap not in disabled_capabilities]
+                if capabilities:
+                    remaining.append({**endpoint, "capabilities": capabilities})
+            hardware_interface = {**hardware_interface, "endpoints": remaining}
         return DeviceDefinition(
+            hardware_interface=hardware_interface, terminals=terminals,
+            setup_help=self.setup_help(spec, actions),
             kind=kind, name=spec["name"], direction=direction,
             interface=spec.get("interface", DeviceInterface.GPIO if pins else DeviceInterface.VIRTUAL),
             pins=len(pins), pin_roles=tuple(pins),
@@ -402,7 +489,8 @@ class Package:
                             tuple(self.contract(kind) for kind in self.devices))
 
     def make_worker(self):
-        return Worker(self.root, gpio=any(spec.get("pin_roles") for spec in self.devices.values()))
+        gpio = any(spec.get("pin_roles") or spec.get("interface") == "spi" for spec in self.devices.values())
+        return Worker(self.root, gpio=gpio)
 
     def public_schema(self, kind):
         return self.devices[kind].get("options", [])
@@ -427,7 +515,7 @@ class Package:
             overrides: ResolveOverrides = call("resolve", kind=kind, options=options) or {}
         except (RuntimeError, ValueError) as exc:
             raise type(exc)(redact(schema, options, str(exc))) from None
-        if overrides.keys() - {"outputs", "actions", "events", "resources"}:
+        if overrides.keys() - {"outputs", "actions", "events", "resources", "disabled_endpoints", "disabled_capabilities"}:
             raise ValueError("Invalid instance definition override")
         contract = self.contract(kind, overrides=overrides)
         return options, contract, overrides.get("resources", self.devices[kind].get("resources", []))
@@ -448,9 +536,10 @@ class Package:
 
     def close(self):
         with self.lock:
-            if self.worker:
-                self.worker.close()
-                self.worker = None
+            for attr in ("worker", "interface_worker"):
+                if worker := getattr(self, attr):
+                    worker.close()
+                    setattr(self, attr, None)
 
 
 class Worker:
@@ -474,6 +563,8 @@ class Worker:
         )
         self.writer = ThreadPoolExecutor(max_workers=1, thread_name_prefix="plugin-write")
         self.pending = {}
+        self.interface_calls = {}
+        self.interface_executor = ThreadPoolExecutor(max_workers=8, thread_name_prefix="interface-call")
         self.listeners = {}
         self.lock = threading.Lock()
         self.closed = False
@@ -491,7 +582,9 @@ class Worker:
                 with self.lock:
                     response = self.pending.get(message.get("id"))
                     listener = self.listeners.get(message.get("instance"))
-                if response:
+                if "interface_request" in message:
+                    self.interface_executor.submit(self.respond_interface, message)
+                elif response:
                     response.put_nowait(message)
                 elif listener:
                     listener(message)
@@ -499,6 +592,25 @@ class Worker:
             pass
         finally:
             self.close()
+
+    def respond_interface(self, message):
+        with self.lock:
+            call = self.interface_calls.get(message["instance"])
+        reply = {"interface_reply": message["interface_request"]}
+        try:
+            if call is None:
+                raise ValueError("This device has no hardware interface connection")
+            reply["result"] = call(message["capability"], message["values"])
+            frame = json.dumps(reply, allow_nan=False).encode()
+            if len(frame) >= LIMIT:
+                raise ValueError("Hardware interface response exceeds 2 MB")
+        except Exception as exc:
+            reply.pop("result", None)
+            reply["error"] = str(exc)[:4096]
+            frame = json.dumps(reply).encode()
+        with self.lock:
+            if not self.closed:
+                self.writer.submit(self.write, frame)
 
     def write(self, frame):
         self.process.stdin.write(frame + b"\n")
@@ -541,6 +653,8 @@ class Worker:
                 self.process.wait()
                 self.gpio_dir.cleanup()
             self.writer.shutdown(wait=False, cancel_futures=True)
+            self.interface_executor.shutdown(wait=False, cancel_futures=True)
+            self.interface_calls.clear()
             listeners = list(self.listeners.values())
             self.listeners.clear()
             for response in self.pending.values():
@@ -629,11 +743,17 @@ def install(root, archive, check, activate=None):
 
 
 class Instance:
-    def __init__(self, package, definition, ident, options, pins, resources: list[ResourceClaim], mock, callback):
+    def __init__(self, package, definition, ident, options, pins, resources: list[ResourceClaim], mock, callback, *, interface_call=None, terminal_capabilities=None):
         self.package = package
         self.definition = definition
         self.args = dict(id=ident, kind=definition.kind, options=options, pins=pins, resources=resources, mock=mock)
         self.callback = callback
+        self.interface_call = interface_call
+        # A stacked provider can call another instance of its own package while opening or handling a request.
+        self.dedicated_worker = bool(interface_call and definition.hardware_interface)
+        if interface_call:
+            self.args["terminals"] = [terminal["id"] for terminal in definition.terminals]
+            self.args["terminal_capabilities"] = terminal_capabilities or {}
         self.state = None
         self.state_at = None
         self.observed_at = None
@@ -702,27 +822,37 @@ class Instance:
         if self.worker and self.worker.process.poll() is None:
             return
         package = self.package
-        with package.lock:
-            if package.worker is None or package.worker.process.poll() is not None:
-                package.worker = package.make_worker()
-            worker = package.worker
+        if self.dedicated_worker:
+            worker = package.make_worker()
+        else:
+            worker_attr = "interface_worker" if self.definition.hardware_interface else "worker"
+            with package.lock:
+                worker = getattr(package, worker_attr)
+                if worker is None or worker.process.poll() is not None:
+                    worker = package.make_worker()
+                    setattr(package, worker_attr, worker)
         ident = self.args["id"]
         with worker.lock:
             worker.listeners[ident] = self.notification
+            if self.interface_call:
+                worker.interface_calls[ident] = self.interface_call
         try:
             worker.call("open", **self.args)
         except (ValueError, RuntimeError) as exc:
             with worker.lock:
                 worker.listeners.pop(ident, None)
+                worker.interface_calls.pop(ident, None)
+            if self.dedicated_worker:
+                worker.close()
             raise type(exc)(redact(self.definition.options_schema, self.args["options"], str(exc))) from None
         self.worker = worker
         self.worker_error = None
 
-    def call(self, method, *, action_schema=(), **args):
+    def call(self, method, *, action_schema=(), action_timeout=None, **args):
         diagnostics = script_output.get()
         start = len(diagnostics) if diagnostics is not None else 0
         try:
-            timeout = self.package.operation_timeout(self.definition.kind, self.args["options"])
+            timeout = action_timeout or self.package.operation_timeout(self.definition.kind, self.args["options"])
             result = self.worker.call(method, id=self.args["id"], response_timeout=timeout, **args)
             if method == "run":
                 for message in result["notifications"]:
@@ -739,6 +869,11 @@ class Instance:
             if diagnostics is not None:
                 diagnostics[start:] = redact(self.definition.options_schema, self.args["options"], diagnostics[start:])
 
+    def exchange(self, capability, values):
+        with self.lock:
+            self.ensure_open()
+            return self.call("exchange", capability=capability, values=values)
+
     def pinpilot_action(self, name, parameters):
         with self.lock:
             spec = next((item for item in self.definition.actions if item["name"] == name), None)
@@ -749,7 +884,8 @@ class Instance:
                 return self.state
             self.ensure_open()
             try:
-                result = self.call("run", name=name, parameters=parameters, action_schema=spec.get("parameters", ()))
+                result = self.call("run", name=name, parameters=parameters, action_schema=spec.get("parameters", ()),
+                                   action_timeout=spec.get("timeout_seconds"))
             except (ValueError, RuntimeError) as exc:
                 raise type(exc)(redact(spec.get("parameters", ()), parameters, str(exc))) from None
             if "result" in spec:
@@ -774,6 +910,10 @@ class Instance:
                         self.worker.call("close", id=self.args["id"])
                     except (RuntimeError, ValueError):
                         self.worker.close()
+                with self.worker.lock:
+                    self.worker.interface_calls.pop(self.args["id"], None)
+                if self.dedicated_worker:
+                    self.worker.close()
 
 
 def redact(schema, options, value):

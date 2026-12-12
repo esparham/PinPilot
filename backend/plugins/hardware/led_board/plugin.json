@@ -81,6 +81,48 @@
           ],
           "hidden": true
         }
+      ],
+      "terminals": [
+        {
+          "id": "LED1",
+          "label": "LED1",
+          "capability": "digital_write",
+          "optional_capabilities": [
+            "pwm_write"
+          ]
+        },
+        {
+          "id": "LED2",
+          "label": "LED2",
+          "capability": "digital_write",
+          "optional_capabilities": [
+            "pwm_write"
+          ]
+        },
+        {
+          "id": "LED3",
+          "label": "LED3",
+          "capability": "digital_write",
+          "optional_capabilities": [
+            "pwm_write"
+          ]
+        },
+        {
+          "id": "LED4",
+          "label": "LED4",
+          "capability": "digital_write",
+          "optional_capabilities": [
+            "pwm_write"
+          ]
+        },
+        {
+          "id": "LED5",
+          "label": "LED5",
+          "capability": "digital_write",
+          "optional_capabilities": [
+            "pwm_write"
+          ]
+        }
       ]
     }
   ]

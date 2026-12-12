@@ -1,0 +1,915 @@
+{
+  "protocol": 2,
+  "plugin_id": "pico-interface",
+  "name": "Raspberry Pi Pico",
+  "version": "1.0.0",
+  "entry": "plugin.py",
+  "downloads": {
+    "main.py": "main.py",
+    "settings.py": "settings.example.py",
+    "settings.example.py": "settings.example.py",
+    "README.md": "README.md"
+  },
+  "devices": [
+    {
+      "kind": "pico_interface",
+      "name": "Raspberry Pi Pico",
+      "category": "hardware",
+      "direction": "bus",
+      "description": "Pair a Pico running PinPilot firmware over USB serial, UART, or MQTT.",
+      "setup_help": {
+        "title": {
+          "en": "Set up Pico firmware",
+          "de": "Pico-Firmware einrichten"
+        },
+        "description": {
+          "en": "Install MicroPython for your Pico model and connect the board to the Pi with a USB data cable. Enter the connection settings below. Install firmware saves those settings, generates settings.py, and uploads it with main.py over USB.",
+          "de": "Installiere MicroPython für dein Pico-Modell und verbinde das Board per USB-Datenkabel mit dem Pi. Gib unten die Verbindungseinstellungen ein. Firmware installieren speichert diese Einstellungen, erzeugt settings.py und überträgt die Datei zusammen mit main.py per USB."
+        },
+        "actions": [
+          {
+            "name": "install_firmware",
+            "label": {
+              "en": "Install firmware",
+              "de": "Firmware installieren"
+            },
+            "confirm": {
+              "en": "Save this interface and replace main.py and settings.py on the selected USB device. The device will restart.",
+              "de": "Diese Schnittstelle speichern und main.py und settings.py auf dem ausgewählten USB-Gerät ersetzen. Das Gerät startet neu."
+            }
+          }
+        ],
+        "links": [
+          {
+            "label": {
+              "en": "Install MicroPython",
+              "de": "MicroPython installieren"
+            },
+            "url": "https://www.raspberrypi.com/documentation/microcontrollers/micropython.html"
+          },
+          {
+            "label": "main.py",
+            "download": "main.py"
+          },
+          {
+            "label": "settings.example.py",
+            "download": "settings.example.py"
+          },
+          {
+            "label": {
+              "en": "Download setup guide",
+              "de": "Einrichtungsanleitung herunterladen"
+            },
+            "download": "README.md"
+          }
+        ]
+      },
+      "hardware_interface": {
+        "layout": "dual_inline",
+        "pins": [
+          {
+            "id": "GP0",
+            "label": "GP0",
+            "position": 1,
+            "role": "gpio"
+          },
+          {
+            "id": "GP1",
+            "label": "GP1",
+            "position": 2,
+            "role": "gpio"
+          },
+          {
+            "id": "GND_3",
+            "label": "GND",
+            "position": 3,
+            "role": "ground"
+          },
+          {
+            "id": "GP2",
+            "label": "GP2",
+            "position": 4,
+            "role": "gpio"
+          },
+          {
+            "id": "GP3",
+            "label": "GP3",
+            "position": 5,
+            "role": "gpio"
+          },
+          {
+            "id": "GP4",
+            "label": "GP4",
+            "position": 6,
+            "role": "gpio"
+          },
+          {
+            "id": "GP5",
+            "label": "GP5",
+            "position": 7,
+            "role": "gpio"
+          },
+          {
+            "id": "GND_8",
+            "label": "GND",
+            "position": 8,
+            "role": "ground"
+          },
+          {
+            "id": "GP6",
+            "label": "GP6",
+            "position": 9,
+            "role": "gpio"
+          },
+          {
+            "id": "GP7",
+            "label": "GP7",
+            "position": 10,
+            "role": "gpio"
+          },
+          {
+            "id": "GP8",
+            "label": "GP8",
+            "position": 11,
+            "role": "gpio"
+          },
+          {
+            "id": "GP9",
+            "label": "GP9",
+            "position": 12,
+            "role": "gpio"
+          },
+          {
+            "id": "GND_13",
+            "label": "GND",
+            "position": 13,
+            "role": "ground"
+          },
+          {
+            "id": "GP10",
+            "label": "GP10",
+            "position": 14,
+            "role": "gpio"
+          },
+          {
+            "id": "GP11",
+            "label": "GP11",
+            "position": 15,
+            "role": "gpio"
+          },
+          {
+            "id": "GP12",
+            "label": "GP12",
+            "position": 16,
+            "role": "gpio"
+          },
+          {
+            "id": "GP13",
+            "label": "GP13",
+            "position": 17,
+            "role": "gpio"
+          },
+          {
+            "id": "GND_18",
+            "label": "GND",
+            "position": 18,
+            "role": "ground"
+          },
+          {
+            "id": "GP14",
+            "label": "GP14",
+            "position": 19,
+            "role": "gpio"
+          },
+          {
+            "id": "GP15",
+            "label": "GP15",
+            "position": 20,
+            "role": "gpio"
+          },
+          {
+            "id": "GP16",
+            "label": "GP16",
+            "position": 21,
+            "role": "gpio"
+          },
+          {
+            "id": "GP17",
+            "label": "GP17",
+            "position": 22,
+            "role": "gpio"
+          },
+          {
+            "id": "GND_23",
+            "label": "GND",
+            "position": 23,
+            "role": "ground"
+          },
+          {
+            "id": "GP18",
+            "label": "GP18",
+            "position": 24,
+            "role": "gpio"
+          },
+          {
+            "id": "GP19",
+            "label": "GP19",
+            "position": 25,
+            "role": "gpio"
+          },
+          {
+            "id": "GP20",
+            "label": "GP20",
+            "position": 26,
+            "role": "gpio"
+          },
+          {
+            "id": "GP21",
+            "label": "GP21",
+            "position": 27,
+            "role": "gpio"
+          },
+          {
+            "id": "GND_28",
+            "label": "GND",
+            "position": 28,
+            "role": "ground"
+          },
+          {
+            "id": "GP22",
+            "label": "GP22",
+            "position": 29,
+            "role": "gpio"
+          },
+          {
+            "id": "RUN_30",
+            "label": "RUN",
+            "position": 30,
+            "role": "control"
+          },
+          {
+            "id": "GP26",
+            "label": "GP26",
+            "position": 31,
+            "role": "gpio"
+          },
+          {
+            "id": "GP27",
+            "label": "GP27",
+            "position": 32,
+            "role": "gpio"
+          },
+          {
+            "id": "AGND_33",
+            "label": "AGND",
+            "position": 33,
+            "role": "ground"
+          },
+          {
+            "id": "GP28",
+            "label": "GP28",
+            "position": 34,
+            "role": "gpio"
+          },
+          {
+            "id": "ADC_VREF_35",
+            "label": "ADC_VREF",
+            "position": 35,
+            "role": "reference"
+          },
+          {
+            "id": "3V3_OUT_36",
+            "label": "3V3_OUT",
+            "position": 36,
+            "role": "power"
+          },
+          {
+            "id": "3V3_EN_37",
+            "label": "3V3_EN",
+            "position": 37,
+            "role": "control"
+          },
+          {
+            "id": "GND_38",
+            "label": "GND",
+            "position": 38,
+            "role": "ground"
+          },
+          {
+            "id": "VSYS_39",
+            "label": "VSYS",
+            "position": 39,
+            "role": "power"
+          },
+          {
+            "id": "VBUS_40",
+            "label": "VBUS",
+            "position": 40,
+            "role": "power"
+          }
+        ],
+        "endpoints": [
+          {
+            "id": "GP0",
+            "pin": "GP0",
+            "capabilities": [
+              "digital_write",
+              "shift_write",
+              "i2c_write",
+              "digital_edges",
+              "dht_read",
+              "pwm_write",
+              "servo_write",
+              "gpio_edges",
+              "distance_read",
+              "rc_read",
+              "i2c_transfer",
+              "spi_transfer"
+            ]
+          },
+          {
+            "id": "GP1",
+            "pin": "GP1",
+            "capabilities": [
+              "digital_write",
+              "shift_write",
+              "i2c_write",
+              "digital_edges",
+              "dht_read",
+              "pwm_write",
+              "servo_write",
+              "gpio_edges",
+              "distance_read",
+              "rc_read",
+              "i2c_transfer",
+              "spi_transfer"
+            ]
+          },
+          {
+            "id": "GP2",
+            "pin": "GP2",
+            "capabilities": [
+              "digital_write",
+              "shift_write",
+              "i2c_write",
+              "digital_edges",
+              "dht_read",
+              "pwm_write",
+              "servo_write",
+              "gpio_edges",
+              "distance_read",
+              "rc_read",
+              "i2c_transfer",
+              "spi_transfer"
+            ]
+          },
+          {
+            "id": "GP3",
+            "pin": "GP3",
+            "capabilities": [
+              "digital_write",
+              "shift_write",
+              "i2c_write",
+              "digital_edges",
+              "dht_read",
+              "pwm_write",
+              "servo_write",
+              "gpio_edges",
+              "distance_read",
+              "rc_read",
+              "i2c_transfer",
+              "spi_transfer"
+            ]
+          },
+          {
+            "id": "GP4",
+            "pin": "GP4",
+            "capabilities": [
+              "digital_write",
+              "shift_write",
+              "i2c_write",
+              "digital_edges",
+              "dht_read",
+              "pwm_write",
+              "servo_write",
+              "gpio_edges",
+              "distance_read",
+              "rc_read",
+              "i2c_transfer",
+              "spi_transfer"
+            ]
+          },
+          {
+            "id": "GP5",
+            "pin": "GP5",
+            "capabilities": [
+              "digital_write",
+              "shift_write",
+              "i2c_write",
+              "digital_edges",
+              "dht_read",
+              "pwm_write",
+              "servo_write",
+              "gpio_edges",
+              "distance_read",
+              "rc_read",
+              "i2c_transfer",
+              "spi_transfer"
+            ]
+          },
+          {
+            "id": "GP6",
+            "pin": "GP6",
+            "capabilities": [
+              "digital_write",
+              "shift_write",
+              "i2c_write",
+              "digital_edges",
+              "dht_read",
+              "pwm_write",
+              "servo_write",
+              "gpio_edges",
+              "distance_read",
+              "rc_read",
+              "i2c_transfer",
+              "spi_transfer"
+            ]
+          },
+          {
+            "id": "GP7",
+            "pin": "GP7",
+            "capabilities": [
+              "digital_write",
+              "shift_write",
+              "i2c_write",
+              "digital_edges",
+              "dht_read",
+              "pwm_write",
+              "servo_write",
+              "gpio_edges",
+              "distance_read",
+              "rc_read",
+              "i2c_transfer",
+              "spi_transfer"
+            ]
+          },
+          {
+            "id": "GP8",
+            "pin": "GP8",
+            "capabilities": [
+              "digital_write",
+              "shift_write",
+              "i2c_write",
+              "digital_edges",
+              "dht_read",
+              "pwm_write",
+              "servo_write",
+              "gpio_edges",
+              "distance_read",
+              "rc_read",
+              "i2c_transfer",
+              "spi_transfer"
+            ]
+          },
+          {
+            "id": "GP9",
+            "pin": "GP9",
+            "capabilities": [
+              "digital_write",
+              "shift_write",
+              "i2c_write",
+              "digital_edges",
+              "dht_read",
+              "pwm_write",
+              "servo_write",
+              "gpio_edges",
+              "distance_read",
+              "rc_read",
+              "i2c_transfer",
+              "spi_transfer"
+            ]
+          },
+          {
+            "id": "GP10",
+            "pin": "GP10",
+            "capabilities": [
+              "digital_write",
+              "shift_write",
+              "i2c_write",
+              "digital_edges",
+              "dht_read",
+              "pwm_write",
+              "servo_write",
+              "gpio_edges",
+              "distance_read",
+              "rc_read",
+              "i2c_transfer",
+              "spi_transfer"
+            ]
+          },
+          {
+            "id": "GP11",
+            "pin": "GP11",
+            "capabilities": [
+              "digital_write",
+              "shift_write",
+              "i2c_write",
+              "digital_edges",
+              "dht_read",
+              "pwm_write",
+              "servo_write",
+              "gpio_edges",
+              "distance_read",
+              "rc_read",
+              "i2c_transfer",
+              "spi_transfer"
+            ]
+          },
+          {
+            "id": "GP12",
+            "pin": "GP12",
+            "capabilities": [
+              "digital_write",
+              "shift_write",
+              "i2c_write",
+              "digital_edges",
+              "dht_read",
+              "pwm_write",
+              "servo_write",
+              "gpio_edges",
+              "distance_read",
+              "rc_read",
+              "i2c_transfer",
+              "spi_transfer"
+            ]
+          },
+          {
+            "id": "GP13",
+            "pin": "GP13",
+            "capabilities": [
+              "digital_write",
+              "shift_write",
+              "i2c_write",
+              "digital_edges",
+              "dht_read",
+              "pwm_write",
+              "servo_write",
+              "gpio_edges",
+              "distance_read",
+              "rc_read",
+              "i2c_transfer",
+              "spi_transfer"
+            ]
+          },
+          {
+            "id": "GP14",
+            "pin": "GP14",
+            "capabilities": [
+              "digital_write",
+              "shift_write",
+              "i2c_write",
+              "digital_edges",
+              "dht_read",
+              "pwm_write",
+              "servo_write",
+              "gpio_edges",
+              "distance_read",
+              "rc_read",
+              "i2c_transfer",
+              "spi_transfer"
+            ]
+          },
+          {
+            "id": "GP15",
+            "pin": "GP15",
+            "capabilities": [
+              "digital_write",
+              "shift_write",
+              "i2c_write",
+              "digital_edges",
+              "dht_read",
+              "pwm_write",
+              "servo_write",
+              "gpio_edges",
+              "distance_read",
+              "rc_read",
+              "i2c_transfer",
+              "spi_transfer"
+            ]
+          },
+          {
+            "id": "GP16",
+            "pin": "GP16",
+            "capabilities": [
+              "digital_write",
+              "shift_write",
+              "i2c_write",
+              "digital_edges",
+              "dht_read",
+              "pwm_write",
+              "servo_write",
+              "gpio_edges",
+              "distance_read",
+              "rc_read",
+              "i2c_transfer",
+              "spi_transfer"
+            ]
+          },
+          {
+            "id": "GP17",
+            "pin": "GP17",
+            "capabilities": [
+              "digital_write",
+              "shift_write",
+              "i2c_write",
+              "digital_edges",
+              "dht_read",
+              "pwm_write",
+              "servo_write",
+              "gpio_edges",
+              "distance_read",
+              "rc_read",
+              "i2c_transfer",
+              "spi_transfer"
+            ]
+          },
+          {
+            "id": "GP18",
+            "pin": "GP18",
+            "capabilities": [
+              "digital_write",
+              "shift_write",
+              "i2c_write",
+              "digital_edges",
+              "dht_read",
+              "pwm_write",
+              "servo_write",
+              "gpio_edges",
+              "distance_read",
+              "rc_read",
+              "i2c_transfer",
+              "spi_transfer"
+            ]
+          },
+          {
+            "id": "GP19",
+            "pin": "GP19",
+            "capabilities": [
+              "digital_write",
+              "shift_write",
+              "i2c_write",
+              "digital_edges",
+              "dht_read",
+              "pwm_write",
+              "servo_write",
+              "gpio_edges",
+              "distance_read",
+              "rc_read",
+              "i2c_transfer",
+              "spi_transfer"
+            ]
+          },
+          {
+            "id": "GP20",
+            "pin": "GP20",
+            "capabilities": [
+              "digital_write",
+              "shift_write",
+              "i2c_write",
+              "digital_edges",
+              "dht_read",
+              "pwm_write",
+              "servo_write",
+              "gpio_edges",
+              "distance_read",
+              "rc_read",
+              "i2c_transfer",
+              "spi_transfer"
+            ]
+          },
+          {
+            "id": "GP21",
+            "pin": "GP21",
+            "capabilities": [
+              "digital_write",
+              "shift_write",
+              "i2c_write",
+              "digital_edges",
+              "dht_read",
+              "pwm_write",
+              "servo_write",
+              "gpio_edges",
+              "distance_read",
+              "rc_read",
+              "i2c_transfer",
+              "spi_transfer"
+            ]
+          },
+          {
+            "id": "GP22",
+            "pin": "GP22",
+            "capabilities": [
+              "digital_write",
+              "shift_write",
+              "i2c_write",
+              "digital_edges",
+              "dht_read",
+              "pwm_write",
+              "servo_write",
+              "gpio_edges",
+              "distance_read",
+              "rc_read",
+              "i2c_transfer",
+              "spi_transfer"
+            ]
+          },
+          {
+            "id": "GP26",
+            "pin": "GP26",
+            "capabilities": [
+              "digital_write",
+              "shift_write",
+              "i2c_write",
+              "digital_edges",
+              "analog_read",
+              "dht_read",
+              "pwm_write",
+              "servo_write",
+              "gpio_edges",
+              "distance_read",
+              "rc_read",
+              "i2c_transfer",
+              "spi_transfer"
+            ]
+          },
+          {
+            "id": "GP27",
+            "pin": "GP27",
+            "capabilities": [
+              "digital_write",
+              "shift_write",
+              "i2c_write",
+              "digital_edges",
+              "analog_read",
+              "dht_read",
+              "pwm_write",
+              "servo_write",
+              "gpio_edges",
+              "distance_read",
+              "rc_read",
+              "i2c_transfer",
+              "spi_transfer"
+            ]
+          },
+          {
+            "id": "GP28",
+            "pin": "GP28",
+            "capabilities": [
+              "digital_write",
+              "shift_write",
+              "i2c_write",
+              "digital_edges",
+              "analog_read",
+              "dht_read",
+              "pwm_write",
+              "servo_write",
+              "gpio_edges",
+              "distance_read",
+              "rc_read",
+              "i2c_transfer",
+              "spi_transfer"
+            ]
+          }
+        ],
+        "upstream": [
+          "GP0",
+          "GP1"
+        ],
+        "upstream_resource": 0
+      },
+      "options": [
+        {
+          "name": "board_id",
+          "label": "Board ID",
+          "type": "text",
+          "default": "bedroom",
+          "required": true
+        },
+        {
+          "name": "transport",
+          "label": "Transport",
+          "type": "text",
+          "default": "serial",
+          "options": [
+            {
+              "value": "serial",
+              "label": "USB serial"
+            },
+            {
+              "value": "uart",
+              "label": "GPIO UART"
+            },
+            {
+              "value": "mqtt",
+              "label": "MQTT"
+            }
+          ]
+        },
+        {
+          "name": "serial_path",
+          "label": "Serial device path",
+          "type": "text",
+          "default": "/dev/ttyACM0",
+          "required": true
+        },
+        {
+          "name": "firmware_usb_path",
+          "label": "Firmware USB path (GPIO UART or MQTT)",
+          "type": "text",
+          "default": "",
+          "help": "Use the Pico's USB serial device path to install firmware when the normal connection uses GPIO UART or MQTT."
+        },
+        {
+          "name": "wifi_ssid",
+          "label": "Pico Wi-Fi network",
+          "type": "text",
+          "default": "",
+          "show_if": {"field": "transport", "equals": "mqtt"}
+        },
+        {
+          "name": "wifi_password",
+          "label": "Pico Wi-Fi password",
+          "type": "secret",
+          "show_if": {"field": "transport", "equals": "mqtt"}
+        },
+        {
+          "name": "broker",
+          "label": "Broker host",
+          "type": "text",
+          "help": "For Pico firmware, use a hostname or IP address the Pico can reach.",
+          "default": "localhost",
+          "show_if": {
+            "field": "transport",
+            "equals": "mqtt"
+          },
+          "required": true
+        },
+        {
+          "name": "port",
+          "label": "Broker port",
+          "type": "integer",
+          "default": 1883,
+          "show_if": {
+            "field": "transport",
+            "equals": "mqtt"
+          },
+          "min": 1,
+          "max": 65535
+        },
+        {
+          "name": "username",
+          "label": "Username",
+          "type": "text",
+          "default": "",
+          "show_if": {
+            "field": "transport",
+            "equals": "mqtt"
+          }
+        },
+        {
+          "name": "password",
+          "label": "Password",
+          "type": "secret",
+          "show_if": {
+            "field": "transport",
+            "equals": "mqtt"
+          }
+        },
+        {
+          "name": "tls",
+          "label": "TLS to broker from PinPilot",
+          "type": "boolean",
+          "default": false,
+          "show_if": {
+            "field": "transport",
+            "equals": "mqtt"
+          }
+        }
+      ],
+      "actions": [
+        {
+          "name": "install_firmware",
+          "label": "Install firmware",
+          "hidden": true,
+          "timeout_seconds": 45
+        },
+        {
+          "name": "check_connection",
+          "label": "Check connection",
+          "hidden": true,
+          "sample_interval_ms": 5000
+        }
+      ]
+    }
+  ]
+}

@@ -44,7 +44,7 @@ class DHTTests(unittest.TestCase):
         for model in ("DHT11", "DHT22"):
             sensor = Mock(temperature=21.5, humidity=48.0)
             drivers = SimpleNamespace(DHT11=Mock(return_value=sensor), DHT22=Mock(return_value=sensor))
-            context = Mock(mock=False, pins=[22])
+            context = Mock(mock=False, pins=[22], access=None)
             with self.subTest(model=model), patch.dict("sys.modules", {
                 "adafruit_dht": drivers,
                 "board": SimpleNamespace(D22=pin),
@@ -63,7 +63,7 @@ class MPU6050Tests(unittest.TestCase):
     @patch("backend.plugins.hardware.mpu6050.plugin.sleep")
     @patch("backend.plugins.hardware.mpu6050.plugin.SMBus")
     def test_reads_signed_axes_at_alternate_address_and_closes_bus(self, open_bus, _sleep):
-        context = Mock(mock=False)
+        context = Mock(mock=False, access=None)
         bus = open_bus.return_value
         bus.read_byte_data.return_value = 0x68
         bus.read_i2c_block_data.return_value = list(pack(">7h", -16_384, 8_192, 16_384, -3_400, -164, 82, 328))
@@ -90,7 +90,7 @@ class MPU6050Tests(unittest.TestCase):
         bus = open_bus.return_value
         bus.read_byte_data.return_value = 0x70
         with self.assertRaisesRegex(ValueError, "got device ID 0x70"):
-            MPU6050(0x68, Mock(mock=False))
+            MPU6050(0x68, Mock(mock=False, access=None))
         bus.write_byte_data.assert_not_called()
         bus.close.assert_called_once_with()
 

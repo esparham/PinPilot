@@ -5,6 +5,7 @@ from threading import Lock
 from gpiozero import InputDevice
 
 from backend.plugins.gpiozero_factory import release_gpio_pins
+from backend.plugins.interface_drivers import EdgeStream
 
 
 class InfraredReceiver:
@@ -17,11 +18,14 @@ class InfraredReceiver:
         self.lock = Lock()
         self.closed = False
         self.input = None
+        self.stream = EdgeStream(context, "up") if context.access else None
+        context.publish({"code": None})
+        if self.stream:
+            return
         try:
             self.input = InputDevice(context.pins[0], pull_up=True)
             self.input.pin.bounce = None
             self.input.pin.edges = "both"
-            context.publish({"code": None})
             self.input.pin.when_changed = self.edge
         except Exception:
             self.close()
@@ -35,7 +39,10 @@ class InfraredReceiver:
             previous, self.last_edge = self.last_edge, ticks
             if previous is None:
                 return
-            duration = self.input.pin_factory.ticks_diff(ticks, previous)
+            if self.stream:
+                duration = ((ticks - previous) % (1 << 30)) / 1_000_000
+            else:
+                duration = self.input.pin_factory.ticks_diff(ticks, previous)
             if level:
                 self.mark = duration
                 return
@@ -63,6 +70,13 @@ class InfraredReceiver:
                 reading = {"code": hex(self.code)}
                 self.context.publish(reading)
                 self.context.emit("button_pressed", reading)
+
+    def run(self, operation, parameters):
+        _, edges, reset = self.stream.read()
+        if reset:
+            self.last_edge, self.mark, self.bit_count = None, 0.0, None
+        for _, _, tick, level in edges:
+            self.edge(tick, level)
 
     def close(self):
         with self.lock:

@@ -11,9 +11,13 @@
       "category": "hardware",
       "description": "Receives NEC infrared remote button codes from an active-low 38 kHz receiver module.",
       "direction": "input",
-      "pin_roles": ["digital_in"],
+      "pin_roles": [
+        "digital_in"
+      ],
       "pin_ui": {
-        "labels": ["OUT"],
+        "labels": [
+          "OUT"
+        ],
         "hint": "Connect the receiver’s 3.3 V-compatible OUT to the selected GPIO and GND to Pi ground. Use the supply voltage specified by the module."
       },
       "status": {
@@ -22,7 +26,12 @@
         "waiting": "Waiting for a remote button press"
       },
       "outputs": [
-        {"name": "code", "label": "Last code", "type": "string", "nullable": true}
+        {
+          "name": "code",
+          "label": "Last code",
+          "type": "string",
+          "nullable": true
+        }
       ],
       "events": [
         {
@@ -30,8 +39,28 @@
           "label": "Button pressed",
           "sample_from_outputs": true,
           "payload": [
-            {"name": "code", "label": "Remote code", "type": "string"}
+            {
+              "name": "code",
+              "label": "Remote code",
+              "type": "string"
+            }
           ]
+        }
+      ],
+      "terminals": [
+        {
+          "id": "OUT",
+          "label": "OUT",
+          "capability": "gpio_edges"
+        }
+      ],
+      "actions": [
+        {
+          "name": "_poll_interface",
+          "label": "Poll interface",
+          "hidden": true,
+          "interface_only": true,
+          "sample_interval_ms": 200
         }
       ]
     }

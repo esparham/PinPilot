@@ -478,6 +478,7 @@ installs use terminal-only first-time setup. Development runs retain browser
 setup by default.
 
 For packaged Python drivers, custom browser panels, and typed automation chains, see the [plugin protocol v2 author guide](docs/plugin-protocol-v2.md).
+For pinout schemas, device bindings, and Pico setup, see [Hardware interface plugins](docs/HARDWARE_INTERFACES.md).
 
 ## Open source
 

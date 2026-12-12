@@ -102,12 +102,14 @@
         {
           "name": "hue_up",
           "label": "Shift hue forward",
-          "parameters": []
+          "parameters": [],
+          "interface_capability": "pwm_write"
         },
         {
           "name": "hue_down",
           "label": "Shift hue backward",
-          "parameters": []
+          "parameters": [],
+          "interface_capability": "pwm_write"
         },
         {
           "name": "set_color",
@@ -144,6 +146,32 @@
             }
           ],
           "hidden": true
+        }
+      ],
+      "terminals": [
+        {
+          "id": "R",
+          "label": "R",
+          "capability": "digital_write",
+          "optional_capabilities": [
+            "pwm_write"
+          ]
+        },
+        {
+          "id": "G",
+          "label": "G",
+          "capability": "digital_write",
+          "optional_capabilities": [
+            "pwm_write"
+          ]
+        },
+        {
+          "id": "B",
+          "label": "B",
+          "capability": "digital_write",
+          "optional_capabilities": [
+            "pwm_write"
+          ]
         }
       ]
     }

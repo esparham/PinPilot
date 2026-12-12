@@ -1,19 +1,29 @@
 from gpiozero import Button, LED
 from backend.plugins import gpio_identifiers as ids
+from backend.plugins.interface_drivers import InterfaceSwitch
 
 
 class LEDDevice:
     def __init__(self, options, context):
         self.context = context
-        self.led = LED(context.pins[0], initial_value=options["initial"])
-        context.publish({"enabled": bool(self.led.value)})
+        self.led = None if context.access else LED(context.pins[0], initial_value=options["initial"])
+        self.set_enabled(options["initial"])
 
     def run(self, name, parameters):
-        self.led.value = parameters["enabled"]
-        self.context.publish({"enabled": bool(self.led.value)})
+        self.set_enabled(parameters["enabled"])
+
+    def set_enabled(self, enabled):
+        if self.led is None:
+            self.context.access("digital_write", {"SIGNAL": enabled})
+        else:
+            self.led.value = enabled
+        self.context.publish({"enabled": enabled})
 
     def close(self):
-        self.led.close()
+        if self.led is not None:
+            self.led.close()
+        else:
+            self.set_enabled(False)
 
 
 class ButtonDevice:
@@ -43,4 +53,6 @@ class ButtonDevice:
 
 
 def open_device(kind, options, context):
+    if kind == "button_v2" and context.access:
+        return InterfaceSwitch(kind, options, context)
     return (ButtonDevice if kind == "button_v2" else LEDDevice)(options, context)

@@ -12,7 +12,8 @@ from backend.board import validate_pin_use
 from backend.db import connect, device_name_keys
 from backend.plugins import get_device_definition, plugin_summaries
 from backend.plugins.base import PinRole
-from backend.plugins.v2 import configuration_options, public_options
+from backend.plugins.interfaces import InterfaceBinding, interface_order, resolve_binding
+from backend.plugins.v2 import KINDS, configuration_options, public_options
 from backend.workflows import Draft, SENSITIVE_KEYS, dump, graph
 
 
@@ -20,6 +21,7 @@ class ProjectDevice(BaseModel):
     id: str = Field(min_length=1, max_length=80)
     kind: str = Field(min_length=1, max_length=80)
     name: str = Field(min_length=1, max_length=100)
+    connection: InterfaceBinding | None = None
     pins: list[int] = Field(default_factory=list, max_length=40)
     options: dict[str, Any] = Field(default_factory=dict)
     omitted_options: list[str] = Field(default_factory=list)
@@ -79,7 +81,7 @@ def export_project():
                 options = {}
             devices.append(ProjectDevice(id=row["id"], kind=row["kind"], name=row["name"],
                                          pins=config.get("pins") or ([config["pin"]] if config.get("pin") is not None else []),
-                                         options=options, workflow_only=config.get("workflow_only", False),
+                                         connection=config.get("connection"), options=options, workflow_only=config.get("workflow_only", False),
                                          omitted_options=sorted(key for key, value in original.items()
                                                                                if value not in (None, "", [], {}, "{}")
                                                                                and value != options.get(key))))
@@ -117,6 +119,22 @@ def preview_project(request, manager):
                     raise ValueError("References a device that is missing from this project")
             except ValueError as exc:
                 errors.append(f"{item.published.name}: {exc}")
+    by_id = {item.id: item for item in devices}
+    try:
+        interface_order(devices, lambda item: item.id, lambda item: item.connection and item.connection.interface_id)
+    except ValueError as exc:
+        errors.append(str(exc))
+    endpoint_owners = set()
+    project_interfaces = {}
+    for active in existing.values():
+        if connection := active.get("connection"):
+            parent = existing.get(connection["interface_id"])
+            if parent:
+                interface = parent["definition"].get("hardware_interface")
+                if interface:
+                    pins = {endpoint["pin"] for endpoint in interface["endpoints"]
+                            if endpoint["id"] in connection["terminals"].values()}
+                    endpoint_owners.update((parent["id"], pin) for pin in pins)
     for item in devices:
         match = request.mapping.get(item.id)
         if match:
@@ -134,10 +152,36 @@ def preview_project(request, manager):
         except ValueError:
             missing.add(item.kind)
             continue
-        if len(item.pins) != definition.pins or len(set(item.pins)) != len(item.pins):
+        if len(item.pins) != (0 if item.connection else definition.pins) or len(set(item.pins)) != len(item.pins):
             errors.append(f"{item.name}: requires {definition.pins} distinct pins")
         roles = definition.pin_roles or (PinRole.DIGITAL,) * definition.pins
-        if (fixed := definition.pin_constraints.get("fixed_bcm")) and item.pins != fixed:
+        if item.connection:
+            parent = by_id.get(item.connection.interface_id)
+            if not parent or parent.id == item.id:
+                errors.append(f"{item.name}: select an interface included in the project")
+            else:
+                try:
+                    mapped = existing.get(request.mapping.get(parent.id))
+                    if mapped:
+                        interface = mapped["definition"].get("hardware_interface")
+                    else:
+                        if parent.id not in project_interfaces:
+                            package = KINDS.get(parent.kind)
+                            if package is None or not package.contract(parent.kind).hardware_interface:
+                                raise ValueError("Provider is not an installed hardware interface")
+                            _, provider, _ = package.resolve(parent.kind, parent.options)
+                            project_interfaces[parent.id] = provider.hardware_interface
+                        interface = project_interfaces[parent.id]
+                    if not interface:
+                        raise ValueError("Provider is not a hardware interface")
+                    _, pins = resolve_binding(definition, interface, item.connection.terminals)
+                    claims = {(request.mapping.get(parent.id, parent.id), pin) for pin in pins}
+                    if claims.intersection(endpoint_owners):
+                        raise ValueError("An interface pin is already assigned")
+                    endpoint_owners.update(claims)
+                except (ValueError, RuntimeError) as exc:
+                    errors.append(f"{item.name}: {exc}")
+        if (fixed := definition.pin_constraints.get("fixed_bcm")) and not item.connection and item.pins != fixed:
             errors.append(f"{item.name}: requires BCM pins {', '.join(map(str, fixed))} in this order")
         for pin, role in zip(item.pins, roles):
             try:
@@ -173,12 +217,16 @@ def import_project(request, manager, workflows, callback):
     try:
         # Open devices before taking the SQLite write lock. Events from these
         # instances are held until their rows and workflows have been saved.
-        for item in request.project.devices:
+        for item in interface_order(request.project.devices, lambda item: item.id,
+                                    lambda item: item.connection and item.connection.interface_id):
             if item.id in mapping:
                 continue
             ident = str(uuid4())
             options = configuration_options(item.kind, item.options)
             config = {"pins": item.pins, "options": options}
+            if item.connection:
+                config["connection"] = item.connection.model_dump()
+                config["connection"]["interface_id"] = mapping[item.connection.interface_id]
             if item.workflow_only:
                 config["workflow_only"] = True
             allocated.append((ident, item, config, {}))

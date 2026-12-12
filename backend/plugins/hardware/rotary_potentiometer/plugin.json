@@ -1,0 +1,101 @@
+{
+  "protocol": 2,
+  "plugin_id": "rotary-potentiometer",
+  "name": "Rotary potentiometer",
+  "version": "1.0.0",
+  "entry": "plugin.py",
+  "devices": [
+    {
+      "kind": "rotary_potentiometer",
+      "category": "hardware",
+      "name": "Rotary potentiometer",
+      "direction": "sensor",
+      "description": "Read the wiper position through a Pico or MCP3008 ADC channel.",
+      "setup_help": {
+        "title": {
+          "en": "Wire the potentiometer",
+          "de": "Potentiometer anschließen"
+        },
+        "description": {
+          "en": "Connect the center wiper to a Pico ADC pin or an MCP3008 channel. Connect the outer terminals to ground and the ADC reference voltage. For a Pico, use 3.3 V.",
+          "de": "Verbinde den mittleren Schleifer mit einem Pico-ADC-Pin oder einem MCP3008-Kanal. Verbinde die äußeren Anschlüsse mit Masse und der ADC-Referenzspannung. Verwende beim Pico 3,3 V."
+        }
+      },
+      "terminals": [
+        {
+          "id": "OUT",
+          "label": "Wiper (OUT)",
+          "capability": "analog_read"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "level",
+          "label": "Position",
+          "type": "number",
+          "unit": "ratio"
+        }
+      ],
+      "actions": [
+        {
+          "name": "read",
+          "label": "Read sensor",
+          "result": [
+            {
+              "name": "level",
+              "label": "Position",
+              "type": "number",
+              "unit": "ratio"
+            }
+          ],
+          "sample_interval_ms": 1000
+        }
+      ],
+      "events": [
+        {
+          "name": "above",
+          "label": "Value above threshold",
+          "payload": [
+            {
+              "name": "level",
+              "label": "Analog level",
+              "type": "number",
+              "unit": "ratio"
+            }
+          ]
+        },
+        {
+          "name": "below",
+          "label": "Value below threshold",
+          "payload": [
+            {
+              "name": "level",
+              "label": "Analog level",
+              "type": "number",
+              "unit": "ratio"
+            }
+          ]
+        }
+      ],
+      "controls": [
+        {
+          "action": "read"
+        }
+      ],
+      "status": {
+        "output": "level",
+        "format": "percent"
+      },
+      "options": [
+        {
+          "name": "threshold",
+          "label": "Threshold",
+          "type": "number",
+          "default": 0.5,
+          "min": 0,
+          "max": 1
+        }
+      ]
+    }
+  ]
+}

@@ -5,6 +5,8 @@ from time import sleep
 
 from smbus2 import SMBus
 
+from backend.plugins.interface_drivers import InterfaceI2C
+
 
 I2C_BUS = 1
 WHO_AM_I = 0x75
@@ -22,23 +24,25 @@ class MPU6050:
         self.address = address
         self.context = context
         self.bus = None
-        if context.mock:
+        if context.mock and not context.access:
             return
 
-        self.bus = SMBus(I2C_BUS)
+        self.bus = InterfaceI2C(context) if context.access else SMBus(I2C_BUS)
         try:
             identity = self.bus.read_byte_data(address, WHO_AM_I)
             if identity != EXPECTED_ID:
                 raise ValueError(f"Expected an MPU6050 at 0x{address:02X}, got device ID 0x{identity:02X}")
 
             self.bus.write_byte_data(address, POWER_MANAGEMENT, 0x80)  # Reset.
-            sleep(0.1)
+            if not context.mock:
+                sleep(0.1)
             self.bus.write_byte_data(address, POWER_MANAGEMENT, 0x01)  # Wake with the gyro PLL.
             self.bus.write_byte_data(address, FILTER_CONFIG, 4)  # 20 Hz gyro low-pass filter.
             self.bus.write_byte_data(address, SAMPLE_RATE_DIVIDER, 19)  # 1 kHz / (1 + 19).
             self.bus.write_byte_data(address, GYRO_CONFIG, 0x18)  # ±2000 °/s.
             self.bus.write_byte_data(address, ACCEL_CONFIG, 0)  # ±2 g.
-            sleep(0.1)
+            if not context.mock:
+                sleep(0.1)
         except Exception:
             self.close()
             raise

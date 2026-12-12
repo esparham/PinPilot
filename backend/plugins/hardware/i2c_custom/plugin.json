@@ -108,6 +108,18 @@
             }
           ]
         }
+      ],
+      "terminals": [
+        {
+          "id": "SDA",
+          "label": "SDA",
+          "capability": "i2c_transfer"
+        },
+        {
+          "id": "SCL",
+          "label": "SCL",
+          "capability": "i2c_transfer"
+        }
       ]
     }
   ]

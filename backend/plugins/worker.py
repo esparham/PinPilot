@@ -3,11 +3,13 @@
 import importlib.util
 import json
 import os
+import queue
 from pathlib import Path
 import sys
 import threading
 import traceback
 from concurrent.futures import ThreadPoolExecutor
+from uuid import uuid4
 
 from backend.plugins.sdk import Context, script_output
 
@@ -55,6 +57,27 @@ def main():
             buffered.append(message)
 
 
+    pending = {}
+    pending_lock = threading.Lock()
+
+    def access(instance, capability, values):
+        ident = uuid4().hex
+        response = queue.Queue(maxsize=1)
+        with pending_lock:
+            pending[ident] = response
+        try:
+            send(instance=instance, interface_request=ident, capability=capability, values=values)
+            try:
+                reply = response.get(timeout=10)
+            except queue.Empty:
+                raise RuntimeError("Hardware interface request timed out") from None
+            if "error" in reply:
+                raise ValueError(reply["error"])
+            return reply["result"]
+        finally:
+            with pending_lock:
+                pending.pop(ident, None)
+
     def invoke(method, args):
         if startup_error:
             raise ValueError(startup_error)
@@ -81,7 +104,10 @@ def main():
                               lambda values: notify(instance=ident, state=values),
                               lambda name, payload: notify(instance=ident, event=name, payload=payload),
                               lambda status: notify(instance=ident, status=status),
-                              lambda values: notify(instance=ident, reading=values))
+                              lambda values: notify(instance=ident, reading=values),
+                              tuple(args.get("terminals", ())),
+                              (lambda capability, values: access(ident, capability, values)) if args.get("terminals") else None,
+                              args.get("terminal_capabilities", {}))
             instance = module.open_device(args["kind"], args["options"], context)
             if callable(getattr(instance, "invoke", None)) and not callable(getattr(instance, "run", None)):
                 close = getattr(instance, "close", None)
@@ -89,6 +115,8 @@ def main():
                     close()
                 raise ValueError("Rename the plugin's invoke hook to run(operation, inputs)")
             instances[ident] = instance
+        elif method == "exchange":
+            return instances[ident].exchange(args["capability"], args["values"])
         elif method == "close":
             close = getattr(instances.pop(ident, None), "close", None)
             if close:
@@ -129,7 +157,14 @@ def main():
     # The host serializes calls per instance. Separate instances can do I/O concurrently.
     with ThreadPoolExecutor(max_workers=8) as executor:
         for line in sys.stdin:
-            executor.submit(respond, json.loads(line))
+            request = json.loads(line)
+            if "interface_reply" in request:
+                with pending_lock:
+                    response = pending.get(request["interface_reply"])
+                    if response:
+                        response.put_nowait(request)
+            else:
+                executor.submit(respond, request)
 
 
 if __name__ == "__main__":
