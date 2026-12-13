@@ -12,10 +12,41 @@ from fastapi.testclient import TestClient
 
 from backend.auth import require_user
 from backend.db import connect, device_name_keys, initialize_database
-from backend.workflows import Draft, Workflows
+from backend.workflows import Draft, TestRun, Workflows
 
 
 class WorkflowControlsTests(unittest.TestCase):
+    def test_merge_collects_only_active_branches_each_iteration(self):
+        def ref(step, *path):
+            return {"$ref": {"step": step, "path": ["result", *path]}}
+
+        workflow = Workflows(None, None, Mock())
+        draft = Draft(name="Merge readings", steps=[
+            {"id": "start", "kind": "trigger", "capability": "manual"},
+            {"id": "loop", "kind": "foreach", "after": "start", "inputs": {"items": [1, 2]}},
+            {"id": "condition", "kind": "if", "after": "loop", "route": "each",
+             "inputs": {"left": ref("loop", "item"), "right": 1}},
+            {"id": "first", "kind": "fields", "after": "condition", "route": "true", "inputs": {"value": "first"}},
+            {"id": "second", "kind": "fields", "after": "condition", "route": "false", "inputs": {"value": "second"}},
+            {"id": "shared", "kind": "fields", "after": "loop", "route": "each", "inputs": {"item": ref("loop", "item")}},
+            {"id": "merge", "kind": "merge", "after": "first", "merge_from": ["second", "shared"]},
+            {"id": "end", "kind": "fields", "after": "merge", "inputs": {"branches": ref("merge", "branches")}},
+        ])
+        for mode in ("workflow", "through"):
+            with self.subTest(mode=mode):
+                result = asyncio.run(workflow.test(TestRun(draft=draft, mode=mode, step_id="end")))
+                self.assertEqual(result["status"], "succeeded", result)
+                iterations = result["steps"]["loop"]["output"]["result"]["iterations"]
+                for index, key in enumerate(("first", "second")):
+                    steps = iterations[index]["steps"]
+                    self.assertEqual(steps["end"]["output"]["result"]["branches"], {
+                        key: {"result": {"value": key}}, "shared": {"result": {"item": index + 1}},
+                    })
+
+        draft.steps[-2].merge_from = ["end"]
+        with self.assertRaisesRegex(ValueError, "cycle"):
+            workflow.validate(draft)
+
     def test_removed_workflow_sources_are_deleted_after_their_last_reference(self):
         detach = AsyncMock()
         renamed = AsyncMock()

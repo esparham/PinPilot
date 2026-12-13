@@ -76,8 +76,9 @@ class StepPosition(BaseModel):
 class Step(BaseModel):
     id: str = Field(min_length=1, max_length=80)
     name: str = Field(default="", max_length=100)
-    kind: Literal["trigger", "action", "fields", "if", "show", "switch", "transform", "foreach", "wait", "gap"]
+    kind: Literal["trigger", "action", "fields", "if", "show", "switch", "transform", "foreach", "wait", "merge", "gap"]
     after: str | None = None
+    merge_from: list[str] = Field(default_factory=list, max_length=MAX_STEPS - 2)
     route: str = Field(default="next", pattern=r"^(next|true|false|default|each|case_[1-9][0-9]{0,5})$")
     device_id: str | None = None
     capability: str | None = None
@@ -117,6 +118,12 @@ class Step(BaseModel):
         if self.kind == "foreach":
             return ("each", "next")
         return ("next",)
+
+    def connections(self):
+        if self.after is not None:
+            yield self.after, self.route
+        for source in self.merge_from:
+            yield source, "next"
 
 
 class Draft(BaseModel):
@@ -238,17 +245,26 @@ def map_values(value, resolve):
     return value
 
 
-def ancestors(step, steps):
-    result = []
-    parent = step.after
-    while parent is not None:
-        if parent in result or parent == step.id:
+def ancestors(step, steps, *, bindings=False):
+    visiting = set()
+    visited = {}
+
+    def walk(node):
+        if node.id in visiting:
             raise ValueError("Workflow connections contain a cycle")
-        if parent not in steps:
-            raise ValueError(f"Step '{step.name or step.id}' has a missing connection")
-        result.append(parent)
-        parent = steps[parent].after
-    return result
+        if node.id in visited:
+            return visited[node.id]
+        visiting.add(node.id)
+        paths = []
+        for parent, _ in node.connections():
+            if parent not in steps:
+                raise ValueError(f"Step '{step_name(node)}' has a missing connection")
+            paths.append({parent} | walk(steps[parent]))
+        visiting.remove(node.id)
+        visited[node.id] = (set.intersection(*paths) if bindings else set.union(*paths)) if paths else set()
+        return visited[node.id]
+
+    return walk(step)
 
 
 def iteration_owners(step, steps):
@@ -270,13 +286,25 @@ def graph(draft, *, check_bindings=True):
         raise ValueError("The trigger must be the first step")
     for step in draft.steps:
         chain = ancestors(step, steps)
+        if step.merge_from and step.kind != "merge":
+            raise ValueError("Only Merge branches can connect to additional steps")
         if step.id == trigger.id:
             continue
         if trigger.id not in chain:
             raise ValueError(f"Step '{step.name or step.id}' must connect to the trigger")
-        parent = steps[step.after]
-        if parent.kind != "gap" and step.route not in parent.routes():
-            raise ValueError(f"Connect '{step_name(step)}' to an available branch on '{step_name(parent)}'")
+        if step.after is None:
+            raise ValueError(f"Step '{step_name(step)}' needs a primary connection")
+        for parent_id, route in step.connections():
+            parent = steps[parent_id]
+            if parent.kind != "gap" and route not in parent.routes():
+                raise ValueError(f"Connect '{step_name(step)}' to an available branch on '{step_name(parent)}'")
+        if step.kind == "merge":
+            sources = [parent for parent, _ in step.connections()]
+            if len(set(sources)) != len(sources):
+                raise ValueError(f"'{step_name(step)}' needs distinct branch connections")
+            scope = tuple(iteration_owners(step, steps))
+            if any(tuple(iteration_owners(steps[source], steps)) != scope for source in step.merge_from):
+                raise ValueError(f"'{step_name(step)}' can only merge outputs within the same loop scope")
         for group in (step.cases, step.rules):
             if len({entry.id for entry in group}) != len(group):
                 raise ValueError(f"'{step_name(step)}' has duplicate cases or rules")
@@ -284,7 +312,7 @@ def graph(draft, *, check_bindings=True):
             raise ValueError(f"'{step_name(step)}' requires an output from an earlier step")
 
         def check(source, path):
-            if source not in chain:
+            if source not in allowed:
                 raise ValueError(f"Step '{step.name or step.id}' can only use outputs from earlier steps on its path")
             origin = steps[source]
             while origin.kind == "wait":
@@ -294,6 +322,7 @@ def graph(draft, *, check_bindings=True):
                 raise ValueError(f"Step '{step.name or step.id}' references an unknown output section")
 
         if check_bindings:
+            allowed = ancestors(step, steps, bindings=True)
             map_values(step.active_inputs(), check)
     return trigger, steps
 
@@ -323,12 +352,16 @@ def _public(row):
 
 
 def step_name(step: Step):
-    return step.name or step.capability or {"show": "Show result", "foreach": "For each", "wait": "Wait"}.get(step.kind, step.kind)
+    return step.name or step.capability or {"show": "Show result", "foreach": "For each", "wait": "Wait",
+                                          "merge": "Merge branches"}.get(step.kind, step.kind)
 
 
 def validate_logic(step, inputs):
     keys = set(inputs)
-    if step.uses_shared_value():
+    if step.kind == "merge":
+        if not step.merge_from or keys:
+            raise ValueError("Connect at least two branch outputs")
+    elif step.uses_shared_value():
         if not step.cases or keys != {"value", *(case.id for case in step.cases)}:
             raise ValueError("Set a value to match and fill in each case")
     elif step.kind == "if":
@@ -731,6 +764,8 @@ class Workflows:
                 raise ValueError("Replace or remove empty workflow steps on this path first")
             if request.mode == "step" and any(iteration_owners(steps[request.step_id], steps)):
                 raise ValueError("Run to here to test a step inside a For each loop")
+            if request.mode == "step" and steps[request.step_id].kind == "merge":
+                raise ValueError("Run to here to test Merge branches")
             if request.mode == "workflow":
                 self.validate(request.draft)
             sample = request.sample
@@ -845,22 +880,39 @@ class Workflows:
         payload_bytes = 0
         executions = 0
         loop_scopes = {step.id: tuple(iteration_owners(step, steps)) for step in draft.steps}
+        dependencies = {step.id: ancestors(step, steps) for step in draft.steps}
+        binding_sources = {step.id: ancestors(step, steps, bindings=True) for step in draft.steps}
+        completed_routes = {}
         children = {}
         for step in draft.steps:
-            children.setdefault(step.after, []).append(step)
+            if step.kind != "merge":
+                children.setdefault(step.after, []).append(step)
         run = {"id": ident, "workflow_id": workflow_id, "revision": revision, "mode": mode,
                "started_at": started, "status": "running", "steps": statuses, "trigger_id": trigger.id}
         needed = set(steps)
         if mode == "step":
             needed = {selected}
         elif mode == "through":
-            needed = {selected, *ancestors(steps[selected], steps)}
+            needed = {selected, *dependencies[selected]}
             full_loops = {step.id for step in draft.steps if step.kind == "foreach"
-                          and (step.id == selected or any(child.id in needed and child.route == "next"
-                                                          for child in children.get(step.id, ())))}
+                          and (step.id == selected or any((step.id, "next") in steps[ident].connections()
+                                                          for ident in needed))}
             needed.update(ident for ident, owners in loop_scopes.items() if full_loops.intersection(owners))
         if any(steps[ident].kind == "gap" for ident in needed):
             raise ValueError("Replace or remove empty workflow steps on this path first")
+        merges = sorted((step for step in draft.steps if step.kind == "merge" and step.id in needed),
+                        key=lambda step: len(dependencies[step.id]))
+        for step in merges:
+            validate_logic(step, step.inputs)
+
+        async def run_merges(owner):
+            for step in merges:
+                if next(iter(loop_scopes[step.id]), None) != owner:
+                    continue
+                if any(statuses.get(source, {}).get("status") == "failed" for source in dependencies[step.id]):
+                    continue
+                if any(completed_routes.get(source) == route for source, route in step.connections()):
+                    await visit(step)
 
         async def report_step(step_id, running):
             if self.on_step_progress and (workflow_id or progress_id):
@@ -890,7 +942,7 @@ class Workflows:
                 if step.id in pins and step.kind != "foreach":
                     status["status"] = "pinned"
                 elif step.kind != "trigger":
-                    allowed = set(ancestors(step, steps))
+                    allowed = binding_sources[step.id]
                     action = self.capability(step) if step.kind == "action" else {}
                     inspecting = step.kind == "show" or action.get("inspection_only")
                     scripted_condition = step.kind == "if" and step.condition_mode == "javascript"
@@ -1002,6 +1054,13 @@ class Workflows:
                         if not isinstance(raw, str):
                             raise ValueError("transform(data) must return a JSON value")
                         data[step.id] = {"result": {"value": json.loads(raw)}}
+                    elif step.kind == "merge":
+                        branches = {source: data[source] for source, route in step.connections()
+                                    if completed_routes.get(source) == route}
+                        data[step.id] = {"result": {"branches": branches}}
+                        status["output"] = recorded({"result": {"branches": {
+                            source: statuses[source].get("output", output) for source, output in branches.items()
+                        }}})
                     elif step.kind == "wait":
                         previous_output = resolve(step.after, [])
                         await asyncio.sleep(inputs["seconds"])
@@ -1018,9 +1077,11 @@ class Workflows:
                         iterations = []
                         body = [ident for ident, owners in loop_scopes.items() if step.id in owners and ident in needed]
                         if body:
+                            completed_routes[step.id] = "each"
                             for index, item in enumerate(items):
                                 for body_id in body:
                                     statuses.pop(body_id, None)
+                                    completed_routes.pop(body_id, None)
                                     if body_id not in pins:
                                         data.pop(body_id, None)
                                 data[step.id] = {"result": {"item": item, "index": index}}
@@ -1029,6 +1090,7 @@ class Workflows:
                                         await visit(child)
                                         if any(statuses.get(ident, {}).get("status") == "failed" for ident in body):
                                             break
+                                await run_merges(step.id)
                                 iteration = {
                                     body_id: {key: entry[key] for key in ("name", "status", "output", "error") if key in entry}
                                     for body_id in body if (entry := statuses.get(body_id)) is not None
@@ -1054,6 +1116,7 @@ class Workflows:
                     status["output"] = recorded(redact_options(fields, inputs, data[step.id]))
                 ready = True
             except Exception as exc:
+                completed_routes.pop(step.id, None)
                 data.pop(step.id, None)
                 error = redact_options(fields, inputs, str(exc))[:1000] or type(exc).__name__
                 if diagnostic := getattr(exc, "script_output", None):
@@ -1067,11 +1130,14 @@ class Workflows:
                 status["duration_ms"] = round((time.monotonic() - stamp) * 1000)
                 await report_step(step.id, False)
             if ready and mode != "step":
+                completed_routes[step.id] = selected_route
                 for child in children.get(step.id, ()):
                     if child.route == selected_route:
                         await visit(child)
 
         await visit(steps[selected] if mode == "step" else trigger)
+        if mode != "step":
+            await run_merges(None)
         for step in steps:
             if step in needed and step not in statuses:
                 statuses[step] = {"status": "skipped", "name": step_name(steps[step])}

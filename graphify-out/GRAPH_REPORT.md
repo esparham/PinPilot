@@ -11,7 +11,7 @@
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `d52c73ba`
+- Built from commit: `fcbb1c0f`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
@@ -195,8 +195,8 @@
   frontend/app/pages/index.vue → frontend/app/composables/usePinpilot.ts
 - `device` --calls--> `usesDataSourcesPage()`  [INFERRED]
   frontend/app/pages/sources/detail.vue → frontend/app/composables/usePinpilot.ts
-- `deleteReadings()` --calls--> `ask()`  [INFERRED]
-  frontend/app/pages/history.vue → frontend/app/composables/useAppConfirm.ts
+- `device_ids()` --calls--> `connect()`  [EXTRACTED]
+  backend/test_workflows.py → backend/db.py
 
 ## Import Cycles
 - None detected.
@@ -751,17 +751,17 @@ Nodes (4): outputStateLabel(), previewResult(), recent, value()
 ## Suggested Questions
 _Questions this graph is uniquely positioned to answer:_
 
-- **Why does `HardwareManager` connect `HardwareManager` to `run_test`, `json`, `PluginV2Tests`, `backend/main.py`, `HardwareInterfaceTests`, `RoadmapTests`, `test_response_map.py`, `test_hardware.py`?**
-  _High betweenness centrality (0.017) - this node is a cross-community bridge._
+- **Why does `ask()` connect `ask` to `ask`, `history.vue`, `invalidate`, `emit`, `ProjectTransfer.vue`, `addDevice`, `requestWork`?**
+  _High betweenness centrality (0.020) - this node is a cross-community bridge._
 - **Are the 4 inferred relationships involving `HardwareManager` (e.g. with `Instance` and `PluginV2Tests`) actually correct?**
   _`HardwareManager` has 4 INFERRED edges - model-reasoned connections that need verification._
 - **What connects `NUXT_DEV_BACKEND_URL`, `PATH`, `PINPILOT_ENABLE_NODE_SCRIPTS` to the rest of the system?**
   _7 weakly-connected nodes found - possible missing edges._
 - **Should `automations.vue` be split into smaller, more focused modules?**
   _Cohesion score 0.014814814814814815 - nodes in this community are weakly interconnected._
-- **Why does `PluginV2Tests` connect `PluginV2Tests` to `json`, `HardwareManager`, `request.py`, `Package`, `test_response_map.py`?**
+- **Why does `connect()` connect `connect` to `PluginV2Tests`, `stored_devices`, `log_activity`, `Workflows`, `plugins/__init__.py`, `cli.py`, `auth.py`, `os`, `projects.py`, `diagnostics.py`, `post`, `backend/main.py`, `workflows.py`, `lifespan`, `RoadmapTests`, `MqttBridge`, `json`, `post`, `AiSource`?**
   _High betweenness centrality (0.016) - this node is a cross-community bridge._
 - **Should `SourceBuilder.vue` be split into smaller, more focused modules?**
   _Cohesion score 0.031746031746031744 - nodes in this community are weakly interconnected._
 - **Why does `@codemirror/autocomplete` connect `package.json` to `JsCodeEditor.vue`, `plugin-development.vue`?**
-  _High betweenness centrality (0.012) - this node is a cross-community bridge._
+  _High betweenness centrality (0.014) - this node is a cross-community bridge._

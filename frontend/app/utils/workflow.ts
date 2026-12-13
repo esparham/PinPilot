@@ -1,7 +1,7 @@
-export type StepKind = 'trigger' | 'action' | 'fields' | 'if' | 'show' | 'switch' | 'transform' | 'foreach' | 'wait' | 'gap'
+export type StepKind = 'trigger' | 'action' | 'fields' | 'if' | 'show' | 'switch' | 'transform' | 'foreach' | 'wait' | 'merge' | 'gap'
 
 const stepIcons: Record<StepKind, string> = {
-  trigger: '↯', action: '↗', fields: '≡', if: '⑂', show: '▤', switch: '⑃', transform: '{ }', foreach: '↻', wait: '◷', gap: '+',
+  trigger: '↯', action: '↗', fields: '≡', if: '⑂', show: '▤', switch: '⑃', transform: '{ }', foreach: '↻', wait: '◷', merge: '⋈', gap: '+',
 }
 const capabilityIcons = new Map([
   ['manual', '▶'], ['__schedule', '◷'], ['__threshold', '≥'], ['__mqtt_message', '⇄'], ['__mqtt_publish', '⇄'],
@@ -21,6 +21,7 @@ export interface Binding { $ref: { step: string; path: OutputPath } }
 export interface StepPosition { x: number; y: number }
 export interface WorkflowStep {
   id: string; name: string; kind: StepKind; after: string | null; route: Route
+  merge_from?: string[]
   device_id: string | null; capability: string | null; inputs: Record<string, any>; comparison: string
   condition_mode?: ConditionMode; condition_js?: string
   cases?: SwitchCase[]; rules?: ComparisonRule[]
@@ -58,7 +59,7 @@ export function useWorkflowLabels() {
   function stepLabel(kind: StepKind) {
     const keys: Record<StepKind, string> = {
       trigger: 'deviceEvent', action: 'deviceAction', fields: 'editFields', if: 'if', show: 'showResult',
-      switch: 'switch', transform: 'transform', foreach: 'forEach', wait: 'workflowWait', gap: 'emptyWorkflowStep',
+      switch: 'switch', transform: 'transform', foreach: 'forEach', wait: 'workflowWait', merge: 'mergeBranches', gap: 'emptyWorkflowStep',
     }
     return t(keys[kind])
   }

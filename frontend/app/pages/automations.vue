@@ -227,7 +227,7 @@ function explain(cause: any): string {
   return typeof detail === 'string' ? detail : Array.isArray(detail)
     ? detail.map(item => item.msg).join('. ') : cause?.message || t('operationFailed')
 }
-function ancestors(step: WorkflowStep | undefined) {
+function primaryAncestors(step: WorkflowStep | undefined) {
   const lineage: WorkflowStep[] = []
   let parent = step?.after
   while (parent && !lineage.some(item => item.id === parent)) {
@@ -238,20 +238,79 @@ function ancestors(step: WorkflowStep | undefined) {
   }
   return lineage
 }
+function ancestors(step: WorkflowStep | undefined, bindings = false) {
+  const visited = new Map<string, Set<string>>()
+  function collect(node: WorkflowStep | undefined): Set<string> {
+    if (!node) return new Set()
+    const cached = visited.get(node.id)
+    if (cached) return cached
+    const result = new Set<string>()
+    visited.set(node.id, result)
+    const paths = [node.after, ...(node.merge_from ?? [])].flatMap(id => {
+      const parent = id ? stepMap.value.get(id) : undefined
+      return parent ? [new Set([...collect(parent), parent.id])] : []
+    })
+    for (const id of paths.flatMap(path => [...path])) {
+      if (!bindings || paths.every(path => path.has(id))) result.add(id)
+    }
+    return result
+  }
+  return [...collect(step)].flatMap(id => stepMap.value.get(id) ?? [])
+}
+function loopScope(step: WorkflowStep | undefined) {
+  return [...primaryAncestors(step), step].flatMap(node => node?.route === 'each' ? [node.after] : [])
+}
 function outputOrigin(step: WorkflowStep) {
-  return step.kind === 'wait' ? ancestors(step).findLast(parent => parent.kind !== 'wait') ?? step : step
+  return step.kind === 'wait' ? primaryAncestors(step).findLast(parent => parent.kind !== 'wait') ?? step : step
 }
 function defaultOutputBinding(step: WorkflowStep) {
   const origin = outputOrigin(step)
   if (!isManualTrigger(origin)) return bindingFor(step.id, [origin.kind === 'trigger' ? 'payload' : 'result'])
 }
-const predecessors = computed(() => ancestors(selected.value))
+const predecessors = computed(() => ancestors(selected.value, true))
 const previousInputStep = computed(() => {
-  const parent = predecessors.value.at(-1)
+  const parent = stepMap.value.get(selected.value?.after || '')
+  if (selected.value?.kind === 'merge') return
   return parent && parent.kind !== 'gap' && !isManualTrigger(parent) ? parent : undefined
 })
 const hasGaps = computed(() => draft.value?.steps.some(step => step.kind === 'gap'))
-const hasGapOnPath = computed(() => predecessors.value.some(step => step.kind === 'gap'))
+const hasGapOnPath = computed(() => ancestors(selected.value).some(step => step.kind === 'gap'))
+function mergeSourceOptions(step: WorkflowStep) {
+  const scope = JSON.stringify(loopScope(step))
+  return (draft.value?.steps ?? []).filter(source => source.id !== step.id && source.id !== step.after
+    && source.kind !== 'gap' && source.kind !== 'trigger'
+    && (!branchOptions(source).length || source.kind === 'foreach')
+    && JSON.stringify(loopScope(source)) === scope
+    && !ancestors(source).some(parent => parent.id === step.id))
+}
+const invalidMerges = computed(() => new Set((draft.value?.steps ?? []).filter(step => {
+  if (step.kind !== 'merge') return false
+  const options = mergeSourceOptions(step)
+  return !step.merge_from?.length || step.merge_from.some(id => !options.some(source => source.id === id))
+}).map(step => step.id)))
+const mergeChoices = computed(() => {
+  const step = selected.value
+  if (step?.kind !== 'merge') return []
+  const options = new Set(mergeSourceOptions(step).map(source => source.id))
+  const connected = new Set(step.merge_from ?? [])
+  return (draft.value?.steps ?? []).filter(source => options.has(source.id) || connected.has(source.id))
+    .map(source => {
+      const branch = [...primaryAncestors(source), source].flatMap(node => {
+        const name = branchLabel(stepMap.value.get(node.after || ''), node.route)
+        return name ? [name] : []
+      }).at(-1)
+      return { id: source.id, label: branch ? `${branch} · ${label(source)}` : label(source),
+        available: options.has(source.id), connected: connected.has(source.id) }
+    })
+})
+const mergePrimary = computed(() => stepMap.value.get(selected.value?.after || ''))
+function toggleMergeSource(id: string, checked: boolean) {
+  const step = selected.value
+  if (step?.kind !== 'merge') return
+  const sources = step.merge_from ?? []
+  step.merge_from = checked ? [...sources, id] : sources.filter(source => source !== id)
+  invalidate(step.id)
+}
 function containsInvalidBinding(value: unknown, allowed: Set<string>): boolean {
   if (bindingValue(value)) return !allowed.has(value.$ref.step)
   return !!value && typeof value === 'object'
@@ -272,7 +331,7 @@ const invalidBindings = computed(() => {
   const invalid = new Map<string, string[]>()
   for (const step of draft.value?.steps ?? []) {
     if (step.kind === 'trigger' || step.kind === 'gap') continue
-    const allowed = new Set(ancestors(step).filter(parent => parent.kind !== 'gap').map(parent => parent.id))
+    const allowed = new Set(ancestors(step, true).filter(parent => parent.kind !== 'gap').map(parent => parent.id))
     const fields = activeStepInputs(step).filter(([, value]) => containsInvalidBinding(value, allowed)).map(([key]) => key)
     if (fields.length) invalid.set(step.id, fields)
   }
@@ -283,13 +342,13 @@ const stepInputErrors = computed(() => ({
   ...runResult.value?.input_errors,
   ...Object.fromEntries(invalidFields.value.map(key => [key, t('chooseAFieldFromPreviousStep')])),
 }))
-const draftTestBlocked = computed(() => hasGaps.value || invalidBindings.value.size > 0)
+const draftTestBlocked = computed(() => hasGaps.value || invalidBindings.value.size > 0 || invalidMerges.value.size > 0)
 const nextSteps = computed(() => (draft.value?.steps ?? []).filter(step => step.after === selectedId.value))
 const nextStepOptions = computed(() => nextSteps.value.map(step => {
   const branch = branchLabel(selected.value, step.route)
   return { value: step.id, label: branch ? `${branch} · ${label(step)}` : label(step) }
 }))
-const iterationPath = computed(() => [...predecessors.value, selected.value].flatMap(step => step?.route === 'each' ? [step.after] : []))
+const iterationPath = computed(() => loopScope(selected.value))
 const addBranches = computed(() => branchOptions(stepMap.value.get(addAt.value?.parent || '')))
 const parentBranches = computed(() => branchOptions(stepMap.value.get(selected.value?.after || '')))
 
@@ -402,7 +461,7 @@ const conditionMissingSources = computed(() => {
   return predecessors.value.filter(step => step.kind !== 'trigger' && sources.has(step.id) && sampleOutput(step) === undefined)
 })
 const failedConditionPrerequisite = computed(() => runResult.value?.status === 'skipped'
-  ? predecessors.value.find(step => results.value[step.id]?.status === 'failed')
+  ? ancestors(selected.value).find(step => results.value[step.id]?.status === 'failed')
   : undefined)
 function skeleton(fields: any[]) {
   return Object.fromEntries(fields.map(field => [field.name, null]))
@@ -426,6 +485,7 @@ function declaredOutput(step: WorkflowStep): Record<string, any> {
   if (step.kind === 'if') return { result: step.condition_mode === 'cases'
     ? { matched: null, branch: null, case: null } : { matched: null } }
   if (step.kind === 'transform') return { result: { value: null } }
+  if (step.kind === 'merge') return { result: { branches: {} } }
   if (step.kind === 'foreach') return { result: iterationPath.value.includes(step.id)
     ? { item: null, index: null } : { count: null, iterations: null } }
   if (step.kind === 'show') return { result: null }
@@ -550,6 +610,7 @@ const sourceTypes = computed(() => (store.board?.devices || []).filter(device =>
 const pickerSections = computed(() => {
   const builtins = [{ id: 'show', kind: 'show' as const, title: t('showResult'), detail: t('inspectPreviousStepOutput') },
     { id: 'fields', kind: 'fields' as const, title: t('editFields'), detail: t('buildAJsonObject') },
+    { id: 'merge', kind: 'merge' as const, title: t('mergeBranches'), detail: t('mergeBranchesHint') },
     { id: 'if', kind: 'if' as const, title: t('if'), detail: t('chooseABranch') },
     { id: 'transform', kind: 'transform' as const, title: t('transform'), detail: t('returnAValueFromJavascript') },
     { id: 'foreach', kind: 'foreach' as const, title: t('forEach'), detail: t('runStepsForEveryItem') },
@@ -689,6 +750,7 @@ const stepNeedsInput = computed(() => inputFields.value.some(needsValue))
 const canTestStep = computed(() => {
   const item = selected.value
   return !!item && !hasGapOnPath.value && !invalidFields.value.length && !stepNeedsInput.value
+    && !invalidMerges.value.has(item.id) && !ancestors(item).some(parent => invalidMerges.value.has(parent.id))
     && (item.kind !== 'fields' || !!inputFields.value.length)
     && (item.kind !== 'action' || !!capability(item))
     && (selectedSource.value?.definition.setup_editor !== 'http' || !!selectedSource.value.copyFrom || !!item.inputs.url)
@@ -1257,7 +1319,7 @@ async function runSelectedStep() {
   if (busy.value || !canTestStep.value || !await ensureSelectedSource() || !canTestStep.value) return
   await run('through')
 }
-function insertStep(option: { kind: 'source'; source: DeviceDefinition } | { kind: 'action'; device: string; action: string } | { kind: 'fields' | 'if' | 'transform' | 'foreach' | 'wait' | 'show' }) {
+function insertStep(option: { kind: 'source'; source: DeviceDefinition } | { kind: 'action'; device: string; action: string } | { kind: 'fields' | 'if' | 'transform' | 'foreach' | 'wait' | 'show' | 'merge' }) {
   if (!draft.value || !addAt.value || (!addAt.value.gap && draft.value.steps.length >= 50)) return
   const parent = stepMap.value.get(addAt.value.parent)
   const before = addAt.value.before ? stepMap.value.get(addAt.value.before) : undefined
@@ -1324,6 +1386,9 @@ function removeStep(leaveGap = true, id = selectedId.value) {
   for (const child of children) {
     child.after = gap?.id ?? node.after
     child.route = replacement?.routes.get(child.id) ?? (gap ? child.route : node.route)
+  }
+  for (const item of draft.value.steps) {
+    if (item.merge_from?.includes(id)) item.merge_from = item.merge_from.filter(source => source !== id)
   }
   if (pending) pendingSource.value = undefined
   draft.value.steps = draft.value.steps.flatMap(item => item.id === id ? (gap ? [gap] : []) : [item])
@@ -1473,7 +1538,7 @@ async function replayStep() {
     if (!node) return
     node.inputs = JSON.parse(original.inputs)
     testDraft.pins = {}
-    const mode = node.kind === 'foreach' || ancestors(node).some(parent => parent.kind === 'foreach') ? 'through' : 'step'
+    const mode = node.kind === 'foreach' || node.kind === 'merge' || ancestors(node).some(parent => parent.kind === 'foreach') ? 'through' : 'step'
     replayResult.value = await $fetch<WorkflowRun>('/api/workflows/test', {
       method: 'POST',
       body: { draft: testDraft, mode, step_id: node.id, sample: JSON.parse(original.sample), previous: JSON.parse(original.fixtures), replay: true },
@@ -1720,6 +1785,7 @@ onBeforeUnmount(() => clearInterval(scheduleTimer))
           <h2 class="text-base font-semibold text-white">{{ $t('workflowCanvas') }}</h2>
           <p v-if="hasGaps" class="mt-1 text-xs text-amber-200">{{ $t('resolveWorkflowGaps') }}</p>
           <p v-if="invalidBindings.size" class="mt-1 text-xs text-amber-200">{{ $t('reviewInvalidWorkflowBindings') }}</p>
+          <p v-if="invalidMerges.size" class="mt-1 text-xs text-amber-200">{{ $t('reviewMergeBranches') }}</p>
           <p v-if="hasEffects" class="mt-1 text-xs text-slate-400">{{ $t('testsExecuteDeviceActionsAndCanSend') }}</p>
         </div>
         <div class="flex flex-wrap gap-2">
@@ -2051,7 +2117,19 @@ onBeforeUnmount(() => clearInterval(scheduleTimer))
               <template v-if="stage === 'configure'">
                 <section id="workflow-input-pane" tabindex="-1" aria-labelledby="workflow-input-data" class="workflow-dialog-inputs space-y-3">
                   <h3 id="workflow-input-data" class="step-pane-title">{{ inspecting ? $t('chooseOutputToShow') : choosingComparisonValue ? $t('valueToCheck') : scriptedStep && !buildingConditionData ? $t('chooseDataForJavascript') : $t('inputData') }}</h3>
-                  <template v-if="previousInputStep">
+                  <template v-if="selected.kind === 'merge'">
+                    <p class="text-sm text-slate-400">{{ $t('mergeBranchesBehavior') }}</p>
+                    <p v-if="mergePrimary" class="text-sm">{{ $t('mergePrimaryBranch', [label(mergePrimary)]) }}</p>
+                    <fieldset class="space-y-2" :disabled="!!busy">
+                      <legend class="mb-2 text-sm font-medium">{{ $t('mergeAdditionalBranches') }}</legend>
+                      <AppSwitch v-for="source in mergeChoices" :key="source.id"
+                        :model-value="source.connected" @update:model-value="toggleMergeSource(source.id, $event)">
+                        {{ source.label }}<span v-if="!source.available" class="text-amber-200"> · {{ $t('mergeBranchUnavailable') }}</span>
+                      </AppSwitch>
+                      <p v-if="!mergeChoices.length" class="text-sm text-slate-400">{{ $t('noMergeBranches') }}</p>
+                    </fieldset>
+                  </template>
+                  <template v-else-if="previousInputStep">
                     <p class="text-xs text-slate-400">{{ $t('from') }} {{ label(previousInputStep) }}</p>
                     <details v-if="canEditPreviousSample" class="detail">
                       <summary>{{ $t('enterSampleJson') }}</summary>
@@ -2100,10 +2178,11 @@ onBeforeUnmount(() => clearInterval(scheduleTimer))
                     :binding-choices="bindingChoices" :picked="picked" :binding-label="bindingLabel" :resolve-sample="pluginInputSample" :can-run="canTestStep"
                     @input="setInput" @run="runSelectedStep()"
                     @settings-pending="instanceSettingsPending = $event" @saved="sourceSaved" />
-                  <h3 v-if="!usesPluginForm && !comparisonEditor" class="step-pane-title">{{ $t('stepParameters') }}</h3>
+                  <h3 v-if="!usesPluginForm && !comparisonEditor && selected.kind !== 'merge'" class="step-pane-title">{{ $t('stepParameters') }}</h3>
                   <p v-if="recordingReading" class="text-xs text-slate-400">{{ $t('recordCurrentReadingHint') }}</p>
                   <p v-if="hasGapOnPath" class="text-xs text-amber-200">{{ $t('resolveWorkflowGaps') }}</p>
                   <p v-if="invalidFields.length" role="status" class="text-xs text-amber-200">{{ $t('reviewInvalidWorkflowBindings') }}</p>
+                  <p v-if="invalidMerges.has(selected.id)" class="text-xs text-amber-200">{{ $t('reviewMergeBranches') }}</p>
                   <p v-if="pluginSettingsBlockRun" class="text-xs text-amber-200">{{ $t('savePluginSettingsBeforeRunning') }}</p>
                   <div v-if="selected.kind === 'if'" class="condition-type">
                     <span class="text-xs font-medium text-slate-200">{{ $t('conditionType') }}</span>

@@ -118,9 +118,15 @@ const layout = computed(() => {
       branch: branchLabel(props.steps.find(item => item.id === step.after), step.route),
     }] : []
   })
+  const mergeEdges = nodes.flatMap(node => (node.step.merge_from ?? []).flatMap(id => {
+    const source = positions.get(id)
+    return source ? [{ id: JSON.stringify([id, node.step.id]), path: connector(source, node).path,
+      complete: ['succeeded', 'pinned'].includes(status(id) ?? '') && ['succeeded', 'pinned'].includes(status(node.step.id) ?? '') }] : []
+  }))
   return {
     nodes,
     emptyBranches,
+    mergeEdges,
     width: Math.max(margin, ...bounds.map(position => position.x)) + width + margin * 2,
     height: Math.max(margin, ...bounds.map(position => position.y)) + height + margin * 2,
   }
@@ -208,7 +214,7 @@ onMounted(() => {
   if (props.selected) reveal(props.selected)
 })
 
-const outgoing = computed(() => new Set(props.steps.map(step => step.after)))
+const outgoing = computed(() => new Set(props.steps.flatMap(step => [step.after, ...(step.merge_from ?? [])])))
 
 function status(id: string) {
   return props.pins[id] ? 'pinned' : props.results[id]?.status
@@ -344,6 +350,8 @@ onBeforeUnmount(() => {
               :d="node.edge!.path" fill="none" stroke="currentColor" />
             <path v-for="branch in layout.emptyBranches" :key="`branch-${branch.parentId}-${branch.route}`"
               class="workflow-edge workflow-edge-empty" :d="branch.edge.path" fill="none" stroke="currentColor" />
+            <path v-for="edge in layout.mergeEdges" :key="edge.id" class="workflow-edge"
+              :class="{ 'workflow-edge-complete': edge.complete }" :d="edge.path" fill="none" stroke="currentColor" />
           </svg>
           <template v-for="node in layout.nodes" :key="`edge-${node.step.id}`">
             <span v-if="node.edge && node.branch" class="workflow-edge-label absolute max-w-32 truncate text-[11px]"
@@ -393,14 +401,11 @@ onBeforeUnmount(() => {
               <button v-if="node.parent" type="button" class="canvas-button step-remove"
                 :aria-label="$t(node.step.kind === 'gap' ? 'removeWorkflowGap' : 'removeStep')" :disabled="disabled"
                 @click="node.step.kind === 'gap' ? emit('skip', node.step.id) : emit('remove', node.step.id)">{{ $t('remove') }}</button>
-              <button v-if="allowAdd && node.step.kind !== 'gap'" type="button" class="canvas-button"
-                :aria-label="$t('addStepAfterValue', [label(node.step)])" :title="$t('addStep')"
-                @click="emit('append', node.step.id)"><span aria-hidden="true">+</span></button>
             </div>
             <span v-if="allowAdd || outgoing.has(node.step.id)" class="step-port step-port-out" aria-hidden="true" />
             <span v-if="node.parent" class="step-port step-port-in" aria-hidden="true" />
-            <div v-if="node.step.kind !== 'gap' && allowAdd && node.step.id !== selected" class="step-tail"
-              :class="{ 'step-tail-open': !outgoing.has(node.step.id) && node.step.kind !== 'if' && node.step.kind !== 'switch' }">
+            <div v-if="node.step.kind !== 'gap' && allowAdd" class="step-tail"
+              :class="{ 'step-tail-open': node.step.id === selected || (!outgoing.has(node.step.id) && node.step.kind !== 'if' && node.step.kind !== 'switch') }">
               <button type="button" class="step-plus" :aria-label="$t('addStepAfterValue', [label(node.step)])"
                 :title="$t('addStep')" @click="emit('append', node.step.id)">+</button>
             </div>
@@ -529,7 +534,7 @@ onBeforeUnmount(() => {
   color: var(--step-accent, var(--color-emerald-300)); font-size: 1.15rem; line-height: 1;
 }
 .step-card[data-kind="if"], .step-card[data-kind="switch"], .step-card[data-kind="foreach"], .step-card[data-kind="wait"] { --step-accent: var(--color-amber-300); }
-.step-card[data-kind="transform"], .step-card[data-kind="fields"] { --step-accent: var(--color-sky-300); }
+.step-card[data-kind="transform"], .step-card[data-kind="fields"], .step-card[data-kind="merge"] { --step-accent: var(--color-sky-300); }
 .step-card[data-kind="show"] { --step-accent: var(--color-violet-300); }
 .step-status { margin-left: auto; flex: none; color: var(--color-emerald-300); }
 .step-card[data-status="failed"] .step-status { color: var(--color-rose-300); }
