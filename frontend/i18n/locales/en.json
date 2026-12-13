@@ -498,6 +498,8 @@
   "sharedI2cPin": "{0} · Physical pin {1} (BCM {2})",
   "sharedI2cPinUsers": "Also used by {0}",
   "hardwareWorkspace": "Hardware workspace",
+  "expandSidebar": "Expand sidebar",
+  "collapseSidebar": "Collapse sidebar",
   "greaterThan": "Greater than",
   "green": "Green",
   "blue": "Blue",

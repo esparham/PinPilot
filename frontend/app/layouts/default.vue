@@ -7,6 +7,17 @@ const { gpioModeLabel } = useGpioModeLabel()
 const store = usePinpilot()
 const route = useRoute()
 const ready = ref(false)
+const sidebarCollapsed = ref(false)
+const sidebarToggleLabel = computed(() => t(sidebarCollapsed.value ? 'expandSidebar' : 'collapseSidebar'))
+
+function toggleSidebar() {
+  sidebarCollapsed.value = !sidebarCollapsed.value
+  try {
+    localStorage.setItem('pinpilot.sidebarCollapsed', String(sidebarCollapsed.value))
+  } catch {
+    // Keep the toggle usable when browser storage is unavailable.
+  }
+}
 
 const sourceCount = computed(() => standaloneSources(store.devices, store.board).length)
 const workflowCount = computed(() => store.workflows.length)
@@ -129,6 +140,11 @@ function onGlobalKey(event: KeyboardEvent) {
 }
 
 onMounted(async () => {
+  try {
+    sidebarCollapsed.value = localStorage.getItem('pinpilot.sidebarCollapsed') === 'true'
+  } catch {
+    // Use the default layout when browser storage is unavailable.
+  }
   window.addEventListener('keydown', onGlobalKey)
   try {
     const session = await store.checkSession()
@@ -147,21 +163,33 @@ const appMark = useAppMark()
 </script>
 
 <template>
-  <div class="flex min-h-dvh flex-col lg:grid lg:grid-cols-[252px_minmax(0,1fr)]">
-    <aside class="border-b border-white/[.08] bg-sidebar lg:fixed lg:inset-y-0 lg:left-0 lg:z-20 lg:flex lg:w-[252px] lg:flex-col lg:border-b-0 lg:border-r">
-      <div class="flex items-center gap-3 px-5 py-5 lg:px-6 lg:py-7">
-        <img :src="appMark" alt="" class="size-10 shrink-0">
-        <div>
-          <p class="text-sm font-bold tracking-wide">PinPilot</p>
-          <p class="mt-0.5 text-[10px] uppercase tracking-[.2em] text-slate-500">{{ $t('hardwareWorkspace') }}</p>
+  <div class="flex min-h-dvh flex-col lg:grid lg:grid-cols-[var(--sidebar-width)_minmax(0,1fr)]"
+    :style="{ '--sidebar-width': sidebarCollapsed ? '72px' : '252px' }">
+    <aside class="border-b border-white/[.08] bg-sidebar lg:fixed lg:inset-y-0 lg:left-0 lg:z-20 lg:flex lg:w-[var(--sidebar-width)] lg:flex-col lg:border-b-0 lg:border-r">
+      <div class="flex items-center justify-between gap-2 px-5 py-5 lg:px-3 lg:py-7" :class="{ 'lg:justify-center': sidebarCollapsed }">
+        <div class="flex items-center gap-3" :class="{ 'lg:hidden': sidebarCollapsed }">
+          <img :src="appMark" alt="" class="size-10 shrink-0">
+          <div>
+            <p class="text-sm font-bold tracking-wide">PinPilot</p>
+            <p class="mt-0.5 text-[10px] uppercase tracking-[.2em] text-slate-500">{{ $t('hardwareWorkspace') }}</p>
+          </div>
         </div>
+        <button type="button" class="hidden size-8 shrink-0 place-items-center rounded-lg text-slate-400 hover:bg-white/[.06] hover:text-white lg:grid"
+          :aria-label="sidebarToggleLabel" :title="sidebarToggleLabel" :aria-expanded="!sidebarCollapsed"
+          @click="toggleSidebar">
+          <svg aria-hidden="true" class="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+            stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" :class="{ 'rotate-180': sidebarCollapsed }">
+            <path d="m15 6-6 6 6 6" />
+          </svg>
+        </button>
       </div>
 
       <nav class="flex gap-1 overflow-x-auto px-3 pb-3 lg:block lg:flex-1 lg:space-y-1 lg:px-3">
         <NuxtLink
           v-for="item in nav" :key="item.id" :to="item.to"
           class="workspace-nav-link group flex shrink-0 items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm transition lg:w-full"
-          :class="activeId === item.id ? 'bg-emerald-300/10 font-semibold text-emerald-200 ring-1 ring-inset ring-emerald-300/10' : 'text-slate-400 hover:bg-white/[.04] hover:text-white'"
+          :class="[activeId === item.id ? 'bg-emerald-300/10 font-semibold text-emerald-200 ring-1 ring-inset ring-emerald-300/10' : 'text-slate-400 hover:bg-white/[.04] hover:text-white', { 'lg:justify-center lg:px-0': sidebarCollapsed }]"
+          :title="sidebarCollapsed ? item.label : undefined"
         >
           <svg
             aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor"
@@ -170,8 +198,9 @@ const appMark = useAppMark()
           >
             <path :d="item.icon" />
           </svg>
-          {{ item.label }}
-          <span v-if="item.count" :title="item.countLabel" class="ml-auto min-w-5 rounded-md bg-white/[.06] px-1.5 py-0.5 text-center text-[10px] tabular-nums text-slate-400">
+          <span :class="{ 'lg:sr-only': sidebarCollapsed }">{{ item.label }}</span>
+          <span v-if="item.count" :title="item.countLabel" class="ml-auto min-w-5 rounded-md bg-white/[.06] px-1.5 py-0.5 text-center text-[10px] tabular-nums text-slate-400"
+            :class="{ 'lg:hidden': sidebarCollapsed }">
             <template v-if="item.countLabel"><span aria-hidden="true">{{ item.count }}</span><span class="sr-only">{{ item.countLabel }}</span></template>
             <template v-else>{{ item.count }}</template>
           </span>
@@ -179,7 +208,7 @@ const appMark = useAppMark()
       </nav>
 
       <div class="hidden p-4 lg:block">
-        <div class="rounded-2xl border border-white/[.08] bg-white/[.025] p-4">
+        <div v-if="!sidebarCollapsed" class="rounded-2xl border border-white/[.08] bg-white/[.025] p-4">
           <div class="flex items-center justify-between">
             <span class="text-xs text-slate-400">{{ $t('gpioRuntime') }}</span>
             <span class="flex items-center gap-1.5 text-[10px]" :class="store.connected ? 'text-emerald-300' : 'text-slate-500'">
@@ -189,8 +218,9 @@ const appMark = useAppMark()
           <p class="mt-3 text-sm font-semibold capitalize">{{ $t('gpioModeValue', [gpioModeLabel(store.gpioMode)]) }}</p>
           <p class="mt-1 text-[11px] leading-relaxed text-slate-500">{{ store.board?.name || $t('boardLoading') }}</p>
         </div>
-        <div class="mt-4 flex items-center justify-between border-t border-white/[.07] pt-4">
-          <div>
+        <div class="flex items-center border-t border-white/[.07] pt-4"
+          :class="sidebarCollapsed ? 'justify-center' : 'mt-4 justify-between'">
+          <div v-if="!sidebarCollapsed">
             <p class="text-xs font-medium">{{ store.user?.username }}</p>
             <p class="mt-0.5 text-[10px] text-slate-600">{{ $t('administrator') }}</p>
           </div>
