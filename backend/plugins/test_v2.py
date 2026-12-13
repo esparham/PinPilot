@@ -103,6 +103,24 @@ class PluginV2Tests(unittest.TestCase):
         response = self.client.post("/api/plugins", json={"filename": "retired.py", "source": "pass"})
         self.assertEqual(response.status_code, 405)
 
+    def test_workflow_source_copy_keeps_saved_secrets_and_uses_its_own_settings(self):
+        source_id = self.device("http_json_source", options={
+            "url": "http://example.test/reading", "method": "GET",
+            "auth_type": "bearer", "token": "test-token",
+        })
+        payload = {"name": "Workflow HTTP", "kind": "http_json_source", "copy_source_id": source_id,
+                   "options": {"url": "http://example.test/reading", "method": "POST", "auth_type": "bearer"}}
+        self.assertEqual(self.client.post("/api/devices", json=payload).status_code, 422)
+        copied = self.request("POST", "devices", json={**payload, "workflow_only": True})
+
+        with connect() as db:
+            configs = {row["id"]: json.loads(row["config_json"]) for row in db.execute("SELECT id,config_json FROM devices")}
+        self.assertEqual(configs[source_id]["options"]["method"], "GET")
+        self.assertEqual(configs[copied["id"]]["options"]["method"], "POST")
+        self.assertEqual(configs[copied["id"]]["options"]["token"], "test-token")
+        self.assertTrue(configs[copied["id"]]["workflow_only"])
+        self.assertNotIn("test-token", json.dumps(self.request("GET", "devices")))
+
     def test_device_status_uses_a_declared_output_and_is_exposed_to_the_ui(self):
         device = self.request("POST", "devices", json={"name": "Motion", "kind": "pir", "pin": 17})
         self.assertEqual(device["definition"]["status"], {

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { definitionFor, deviceNameTaken, excludeUnusedWorkflowDevices, usesDataSourcesPage, numericDevicePorts, publishedSourcePorts, usePinpilot, type Device, type DeviceDefinition } from '~/composables/usePinpilot'
+import { definitionFor, deviceNameTaken, usesDataSourcesPage, numericDevicePorts, publishedSourcePorts, usePinpilot, type Device, type DeviceDefinition } from '~/composables/usePinpilot'
 import { bindingFor, bindingKey, bindingValue, isManualTrigger, pathLabel, readDraggedOutput, useWorkflowLabels, workflowIcon, workflowOutputDragType, type Binding, type ConditionMode, type FieldChoice, type OutputPath,
   type Route, type StepKind, type StepRun, type Workflow, type WorkflowDraft, type WorkflowRun, type WorkflowStep } from '~/utils/workflow'
 
@@ -23,7 +23,7 @@ const pickerSearch = ref('')
 const newRoute = ref<Route>('true')
 type Stage = 'trigger' | 'sample' | 'pick' | 'configure' | 'test' | 'review' | 'runs'
 const stage = ref<Stage>('review')
-const pendingSource = ref<{ stepId: string; definition: DeviceDefinition; name: string; replacement?: { node: WorkflowStep; routes: Map<string, Route> } }>()
+const pendingSource = ref<{ stepId: string; definition: DeviceDefinition; name: string; copyFrom?: Device; originalInputs?: WorkflowStep['inputs']; replacement?: { node: WorkflowStep; routes: Map<string, Route> } }>()
 const sourceBuilder = ref<{ save: () => Promise<boolean>; canSave: boolean; saving: boolean }>()
 const showSampleEditor = ref(false)
 const expandedFields = ref(new Set<string>())
@@ -92,6 +92,7 @@ const triggerEvent = ref('')
 const triggerSettings = ref<Record<string, any>>({})
 const thresholdDevice = ref('')
 const triggerSourceToCreate = ref<DeviceDefinition>()
+const triggerSourceCopy = ref<Device>()
 const sampledReading = '__sampled_reading'
 const webhookTrigger = '__webhook_received'
 const webhookSend = '__webhook_send'
@@ -131,6 +132,17 @@ const stepMap = computed(() => new Map(draft.value?.steps.map(step => [step.id, 
 const currentDevice = computed(() => store.devices.find(device => device.id === selected.value?.device_id))
 const selectedSource = computed(() => pendingSource.value?.stepId === selectedId.value ? pendingSource.value : undefined)
 const currentDefinition = computed(() => selectedSource.value?.definition ?? definitionFor(store.board, currentDevice.value))
+const currentSource = computed(() => currentDevice.value && usesDataSourcesPage(currentDevice.value, store.board)
+  ? currentDevice.value : undefined)
+function isSharedSource(source: Device) {
+  return !source.workflow_only || workflows.value.some(workflow => workflow.id !== current.value?.id
+    && (workflow.draft.steps.some(step => step.device_id === source.id) || workflow.published_device_ids?.includes(source.id)))
+}
+const sharedSourceSettings = computed(() => !!currentSource.value && !selectedSource.value && isSharedSource(currentSource.value))
+function sourceScopeLabel(source: Device) {
+  if (!usesDataSourcesPage(source, store.board)) return ''
+  return t(isSharedSource(source) ? 'sharedSource' : 'workflowLocalSource')
+}
 const instanceSettingsPending = ref(false)
 const recordReading = '__record_reading'
 const recordingReading = computed(() => selected.value?.capability === recordReading)
@@ -272,13 +284,20 @@ const webhookAction = computed(() => ({
     { name: 'credential_id', label: t('savedBearerToken'), type: 'text', saved_credential: true, literalOnly: true, required: false },
   ],
 }))
-const triggerCandidates = computed(() => {
-  const used = new Set(draft.value?.steps.map(step => step.device_id))
+const workflowDevices = computed(() => {
+  const used = new Set([
+    ...(draft.value?.steps.map(step => step.device_id) ?? []),
+    ...(current.value?.draft.steps.map(step => step.device_id) ?? []),
+    ...(current.value?.published_device_ids ?? []),
+  ])
   return store.devices.filter(device => !device.workflow_only || used.has(device.id) || createdDeviceIds.has(device.id))
 })
-const numericDevices = computed(() => triggerCandidates.value.filter(device => numericPorts(device).length))
+const numericDevices = computed(() => workflowDevices.value.filter(device => numericPorts(device).length))
 const thresholdPorts = computed(() => numericPorts(numericDevices.value.find(device => device.id === thresholdDevice.value)))
-const triggerDevices = computed(() => triggerCandidates.value.filter(device => definitionFor(store.board, device)?.events?.length))
+const triggerDevices = computed(() => workflowDevices.value.filter(device => definitionFor(store.board, device)?.events?.length))
+const chosenTriggerSource = computed(() => workflowDevices.value.find(device => device.id ===
+  (triggerChoice.value === '__threshold' ? thresholdDevice.value : triggerChoice.value)
+  && usesDataSourcesPage(device, store.board)))
 const thresholdSourceTypes = computed(() => (store.board?.devices || []).filter(source =>
   usesDataSourcesPage(source) && source.actions?.some(action => action.sample_interval_ms)
   && source.outputs?.some(port => port.type === 'number' || port.type === 'integer')))
@@ -299,7 +318,7 @@ const triggerGroups = computed(() => [
   { title: t('integrations'), options: ['__mqtt_message', webhookTrigger].map(value => ({ value, label: t(specialLabels[value]!), detail: '', icon: workflowIcon('trigger', value) })) },
   { title: t('deviceEvents'), options: triggerDevices.value.map(device => {
     const definition = definitionFor(store.board, device)
-    return { value: device.id, label: device.name, detail: definition?.name || '', events: definition?.events || [],
+    return { value: device.id, label: device.name, detail: [definition?.name, sourceScopeLabel(device)].filter(Boolean).join(' · '), events: definition?.events || [],
       icon: workflowIcon('trigger', undefined, definition?.icon) }
   }) },
 ].map(group => ({
@@ -496,10 +515,11 @@ const pickerSections = computed(() => {
     { id: webhookSend, kind: 'action' as const, title: webhookAction.value.label, detail: 'HTTP POST', device: '__integration', action: webhookSend },
     { id: '__mqtt_publish', kind: 'action' as const, title: mqttAction.value.label, detail: 'MQTT', device: '__integration', action: '__mqtt_publish' },
   ]
-  const deviceGroups = excludeUnusedWorkflowDevices(store.devices, workflows.value, draft.value).map(device => ({
+  const deviceGroups = workflowDevices.value.map(device => ({
     id: device.id,
     name: device.name,
     source: usesDataSourcesPage(device, store.board),
+    workflowOnly: device.workflow_only,
     options: deviceActions(device)
       .filter(action => device.kind !== 'result_viewer' || action.name !== 'show_result')
       .filter(action => matchesPicker(action.label, device.name, definitionFor(store.board, device)?.name || ''))
@@ -509,7 +529,9 @@ const pickerSections = computed(() => {
       })),
   })).filter(group => group.options.length)
   return [
-    { id: 'new-sources', title: t('availableSourceTypes'), groups: [{
+    { id: 'shared-sources', title: t('useSharedSource'), groups: deviceGroups.filter(group => group.source && !group.workflowOnly) },
+    { id: 'local-sources', title: t('workflowLocalSources'), groups: deviceGroups.filter(group => group.source && group.workflowOnly) },
+    { id: 'new-sources', title: t('createSourceForWorkflow'), groups: [{
       id: 'new-sources',
       options: sourceTypes.value
         .filter(source => matchesPicker(source.name, source.description, ...sourceActions(source).map(action => action.label)))
@@ -521,14 +543,13 @@ const pickerSections = computed(() => {
     { id: 'logic', title: t('logicAndData'), groups: [{ id: 'logic', options: builtins.filter(option => matchesPicker(option.title, option.detail))
       .map(option => ({ ...option, icon: workflowIcon(option.kind) })) }] },
     { id: 'devices', title: t('devices'), groups: deviceGroups.filter(group => !group.source) },
-    { id: 'sources', title: t('dataSources'), groups: deviceGroups.filter(group => group.source) },
   ].filter(section => section.groups.some(group => group.options.length))
 })
 function matchesPicker(...words: string[]) {
   const searchable = words.join(' ').toLocaleLowerCase(locale.value)
   return pickerSearch.value.trim().toLocaleLowerCase(locale.value).split(/\s+/).every(word => searchable.includes(word))
 }
-function newSourceName(source: DeviceDefinition) {
+function newSourceName(source: Pick<Device, 'name'>) {
   const base = source.name.slice(0, 94)
   let name = base
   for (let suffix = 2; deviceNameTaken(store.devices, name); suffix++) name = `${base} ${suffix}`
@@ -605,7 +626,7 @@ const canTestStep = computed(() => {
   return !!item && !hasGapOnPath.value && !invalidFields.value.length && !stepNeedsInput.value
     && (item.kind !== 'fields' || !!inputFields.value.length)
     && (item.kind !== 'action' || !!capability(item))
-    && (selectedSource.value?.definition.setup_editor !== 'http' || !!item.inputs.url)
+    && (selectedSource.value?.definition.setup_editor !== 'http' || !!selectedSource.value.copyFrom || !!item.inputs.url)
     && (item.kind !== 'show' || !!shownSource.value)
     && (!scriptedStep.value || !!item.condition_js?.trim())
 })
@@ -754,7 +775,7 @@ function setInputExpanded(name: string, event: Event) {
 }
 function review() {
   const returningFromStep = workflowDialogOpen.value
-  triggerSourceToCreate.value = undefined
+  closeTriggerSourceBuilder()
   addAt.value = null
   stage.value = 'review'
   if (returningFromStep) nextTick(() => workspace.value?.querySelector<HTMLElement>('.step-card[aria-pressed="true"]')?.focus())
@@ -766,12 +787,19 @@ function jumpToWorkflowPane(id: string) {
 }
 async function dismissWorkflowDialog() {
   if (busy.value || sourceBuilder.value?.saving) return
-  if ((instanceSettingsPending.value || (selectedSource.value && Object.keys(selected.value?.inputs ?? {}).length)) && !await ask({
+  const pending = selectedSource.value
+  const inputs = selected.value?.inputs ?? {}
+  const inputsChanged = pending?.copyFrom ? JSON.stringify(inputs) !== JSON.stringify(pending.originalInputs) : Object.keys(inputs).length > 0
+  if ((instanceSettingsPending.value || (pending && inputsChanged)) && !await ask({
     title: t('discardSourceChanges'),
     description: t('changesSinceTheLastSaveWillBe'),
     action: t('discardChanges'),
   })) return
-  if (selectedSource.value) removeStep(false)
+  if (pending?.copyFrom && selected.value) {
+    selected.value.inputs = pending.originalInputs ?? {}
+    pendingSource.value = undefined
+    review()
+  } else if (selectedSource.value) removeStep(false)
   else review()
 }
 function appendAfterSelected() {
@@ -825,7 +853,7 @@ async function save() {
       await saveDraft()
       announce(t('draftSaved'))
     } else if (savingSource) {
-      announce(t('sharedSourceSettingsSaved'))
+      announce(t('sourceSettingsSaved'))
     }
   })
 }
@@ -1042,6 +1070,14 @@ function chooseAdd(parent: string, before?: string, fromDialog = false, gap?: st
 }
 function sourceSaved(deviceId: string) {
   if (selectedSource.value && selected.value) {
+    const stepId = selected.value.id
+    if (selectedSource.value.copyFrom && draft.value) {
+      for (const item of draft.value.steps) {
+        if (item.id === stepId || ancestors(item).some(parent => parent.id === stepId)) {
+          delete draft.value.pins[item.id]
+        }
+      }
+    }
     createdDeviceIds.add(deviceId)
     selected.value.device_id = deviceId
     pendingSource.value = undefined
@@ -1049,8 +1085,23 @@ function sourceSaved(deviceId: string) {
   }
   stepSourceSaved(deviceId)
 }
+function copySourceToWorkflow() {
+  if (!sharedSourceSettings.value || !selected.value || !currentSource.value || !currentDefinition.value) return
+  pendingSource.value = { stepId: selected.value.id, definition: currentDefinition.value,
+    name: newSourceName(currentSource.value), copyFrom: currentSource.value,
+    originalInputs: JSON.parse(JSON.stringify(selected.value.inputs)) }
+}
 function triggerSourceSaved(deviceId: string) {
   createdDeviceIds.add(deviceId)
+  if (triggerSourceCopy.value) {
+    if (triggerChoice.value === '__threshold') {
+      thresholdDevice.value = deviceId
+      if (!thresholdPorts.value.some(port => port.name === triggerSettings.value.port)) triggerSettings.value.port = ''
+    } else {
+      triggerChoice.value = deviceId
+    }
+    return
+  }
   if (!choosingTrigger.value && triggerChoice.value === '__threshold') {
     thresholdDevice.value = deviceId
     triggerSettings.value.port = thresholdPorts.value.length === 1 ? thresholdPorts.value[0]!.name : ''
@@ -1058,6 +1109,17 @@ function triggerSourceSaved(deviceId: string) {
   }
   selectTriggerDevice(deviceId)
   if (!trigger.value?.capability) applyTrigger(true)
+}
+function copyTriggerSource() {
+  const source = chosenTriggerSource.value
+  const definition = definitionFor(store.board, source)
+  if (!source || !definition || !isSharedSource(source)) return
+  triggerSourceCopy.value = source
+  triggerSourceToCreate.value = definition
+}
+function closeTriggerSourceBuilder() {
+  triggerSourceToCreate.value = undefined
+  triggerSourceCopy.value = undefined
 }
 async function ensureSelectedSource() {
   return !selectedSource.value || !!await sourceBuilder.value?.save()
@@ -1613,7 +1675,7 @@ onBeforeUnmount(() => clearInterval(scheduleTimer))
                   </div>
                 </section>
                 <section v-if="matchingReadingSourceTypes.length">
-                  <h3 class="mb-1 text-xs font-semibold text-slate-400">{{ $t('availableSourceTypes') }}</h3>
+                  <h3 class="mb-1 text-xs font-semibold text-slate-400">{{ $t('createSourceForWorkflow') }}</h3>
                   <div class="picker-options">
                     <button v-for="source in matchingReadingSourceTypes" :key="source.kind" type="button" class="picker-row"
                       aria-haspopup="dialog" @click="triggerSourceToCreate = source">
@@ -1669,13 +1731,13 @@ onBeforeUnmount(() => clearInterval(scheduleTimer))
                   </template>
                 </template>
                 <template v-else-if="triggerChoice === '__threshold'">
-                  <AppSelect v-if="thresholdSourceTypes.length" :model-value="''" :label="$t('createDataSource')" :placeholder="$t('createDataSource')"
+                  <AppSelect v-if="thresholdSourceTypes.length" :model-value="''" :label="$t('createSourceForWorkflow')" :placeholder="$t('createSourceForWorkflow')"
                     :options="thresholdSourceTypes.map(source => ({ value: source.kind, label: source.name }))"
                     @update:model-value="triggerSourceToCreate = thresholdSourceTypes.find(source => source.kind === $event)" />
                   <div class="grid gap-3 sm:grid-cols-2">
                     <div class="field-label">{{ $t('device') }}
                       <AppSelect :label="$t('device')" :model-value="thresholdDevice"
-                        :options="numericDevices.map(device => ({ value: device.id, label: device.name }))"
+                        :options="numericDevices.map(device => ({ value: device.id, label: [device.name, sourceScopeLabel(device)].filter(Boolean).join(' · ') }))"
                         @update:model-value="thresholdDevice = $event; triggerSettings.port = ''" />
                     </div>
                     <div class="field-label">{{ $t('numericPort') }}
@@ -1699,6 +1761,8 @@ onBeforeUnmount(() => clearInterval(scheduleTimer))
                 <button v-else-if="triggerChoice === webhookTrigger" type="button" class="device-action" aria-haspopup="dialog"
                   @click="webhookDetailsOpen = true">{{ $t('webhookConnection') }}</button>
                 <p v-else-if="triggerChoice === 'manual'" class="text-sm text-slate-400">{{ $t('useRunNowAfterPublishingTheWorkflow') }}</p>
+                <button v-if="chosenTriggerSource && isSharedSource(chosenTriggerSource)" type="button" class="device-action"
+                  aria-haspopup="dialog" @click="copyTriggerSource">{{ $t('copySourceToWorkflow') }}</button>
                 <p v-if="triggerSourceChanged && triggerChoiceReady && triggerConsumers.length" class="text-sm text-amber-200">
                   {{ triggerChoice === 'manual' ? $t('manualRunsProvideAnEmptyTriggerPayload') : $t('theNewEventMayProvideDifferentFields') }}
                   {{ $t('reviewTheTriggerInputsUsedBy') }} {{ triggerConsumers.map(label).join(', ') }}.
@@ -1750,8 +1814,8 @@ onBeforeUnmount(() => clearInterval(scheduleTimer))
       </Teleport>
       <SourceBuilder v-if="stage === 'trigger' && triggerSourceToCreate" ref="sourceBuilder" workflow-source
         :kind="triggerSourceToCreate.kind" :kind-name="triggerSourceToCreate.name" :kind-description="triggerSourceToCreate.description"
-        :initial-name="newSourceName(triggerSourceToCreate)" :definition="triggerSourceToCreate"
-        @saved="triggerSourceSaved" @close="triggerSourceToCreate = undefined" />
+        :initial-name="newSourceName(triggerSourceCopy || triggerSourceToCreate)" :definition="triggerSourceToCreate" :copy-from="triggerSourceCopy"
+        @saved="triggerSourceSaved" @close="closeTriggerSourceBuilder" />
     </template>
 
       <AppModal v-if="webhookDetailsOpen && current" aria-labelledby="webhook-dialog-title"
@@ -1778,7 +1842,10 @@ onBeforeUnmount(() => clearInterval(scheduleTimer))
           <header class="workflow-dialog-header">
             <div class="min-w-0 flex-1">
               <h2 id="workflow-dialog-title" ref="dialogHeading" data-modal-focus tabindex="-1" class="wrap-anywhere text-base font-semibold leading-tight text-white focus:outline-none">{{ selected && stage !== 'sample' ? label(selected) : $t('getASample') }}</h2>
-              <p v-if="selected && (currentDevice || selectedSource) && stage === 'configure' && (currentDevice?.name || selectedSource?.name) !== label(selected)" class="mt-0.5 break-words text-xs text-slate-400">{{ currentDevice?.name || selectedSource?.name }}</p>
+              <p v-if="selected && (currentDevice || selectedSource) && stage === 'configure'" class="mt-0.5 break-words text-xs text-slate-400">
+                {{ selectedSource?.name || currentDevice?.name }}
+                <span v-if="selectedSource || currentSource" class="ml-1">· {{ $t(sharedSourceSettings ? 'sharedSource' : 'workflowLocalSource') }}</span>
+              </p>
             </div>
             <div class="flex shrink-0 items-center gap-2">
               <button v-if="stage !== 'sample'" type="button" class="primary" :disabled="!!busy || sourceBuilder?.saving || pluginSettingsBlockRun || !canTestStep"
@@ -1865,9 +1932,16 @@ onBeforeUnmount(() => clearInterval(scheduleTimer))
                       :actions="actionOptions"
                       @rename="selected.name = $event" @branch="changeBranch" @action="setCapability" />
                   </fieldset>
+                  <button v-if="usesPluginForm && sharedSourceSettings" type="button" class="device-action" :disabled="!!busy"
+                    @click="copySourceToWorkflow">{{ $t('copySourceToWorkflow') }}</button>
+                  <p v-if="selectedSource?.copyFrom && currentDefinition?.kind === 'file_logger'" class="text-xs text-slate-400">
+                    {{ $t('copiedLoggerPathHint') }}
+                  </p>
                   <SourceBuilder v-if="selected.kind === 'action' && currentDefinition" v-show="usesPluginForm"
-                    ref="sourceBuilder" :key="selected.id" :device="currentDevice" :kind="currentDefinition.kind"
-                    :initial-name="selectedSource?.name" :workflow-source="!!selectedSource"
+                    ref="sourceBuilder" :key="selectedSource?.copyFrom ? selected.id + '-copy' : selected.id"
+                    :device="selectedSource ? undefined : currentDevice" :kind="currentDefinition.kind"
+                    :initial-name="selectedSource?.name" :workflow-source="!!selectedSource" :copy-from="selectedSource?.copyFrom"
+                    :shared-source="sharedSourceSettings"
                     :kind-name="currentDefinition.name" :kind-description="currentDefinition.description"
                     :definition="currentDefinition" :workflow-output="stepOutput" :disabled="!!busy" embedded
                     :action-fields="inputFields" :action-inputs="selected.inputs" :input-errors="stepInputErrors"
@@ -1999,7 +2073,7 @@ onBeforeUnmount(() => clearInterval(scheduleTimer))
             </div>
             <div class="stage-footer workflow-dialog-footer">
               <div class="flex flex-wrap items-center gap-2">
-                <button v-if="selected.after" type="button" class="device-action text-rose-300! hover:text-rose-200! disabled:opacity-40"
+                <button v-if="selected.after && !selectedSource?.copyFrom" type="button" class="device-action text-rose-300! hover:text-rose-200! disabled:opacity-40"
                   :disabled="!!busy || sourceBuilder?.saving || (instanceSettingsPending && !selectedSource)" @click="removeStep()">{{ $t('removeStep') }}</button>
                 <button v-if="stage === 'test'" type="button" class="device-action disabled:opacity-40" :disabled="!!busy"
                   @click="stage = 'configure'; openDefaultInputs()">{{ $t('back') }}</button>

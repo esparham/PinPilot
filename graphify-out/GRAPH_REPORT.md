@@ -1,17 +1,17 @@
-# Graph Report - PinPilot  (2026-12-12)
+# Graph Report - PinPilot  (2026-12-13)
 
 ## Corpus Check
 - 219 files · ~166,065 words
 - Verdict: corpus is large enough that graph structure adds value.
-- Unclassified: 9 file(s) not represented in the graph (top: (none) 3, .example 1, .Dockerfile 1)
+- Unclassified: 10 file(s) not represented in the graph (top: (none) 4, .example 1, .Dockerfile 1)
 
 ## Summary
-- 2723 nodes · 5361 edges · 157 communities (116 shown, 41 thin omitted)
-- Extraction: 94% EXTRACTED · 6% INFERRED · 0% AMBIGUOUS · INFERRED: 295 edges (avg confidence: 0.86)
+- 2723 nodes · 5360 edges · 157 communities (116 shown, 41 thin omitted)
+- Extraction: 95% EXTRACTED · 5% INFERRED · 0% AMBIGUOUS · INFERRED: 294 edges (avg confidence: 0.86)
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `bb49d2a3`
+- Built from commit: `fcecc99d`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
@@ -169,19 +169,19 @@
 7. `gpio_hooks()` - 24 edges
 8. `HardwareInterfaceTests` - 23 edges
 9. `RoadmapTests` - 23 edges
-10. `definitionFor()` - 22 edges
+10. `run_test()` - 22 edges
 
 ## Surprising Connections (you probably didn't know these)
-- `definition` --calls--> `definitionFor()`  [INFERRED]
-  frontend/app/pages/sources/detail.vue → frontend/app/pages/hardware.vue
-- `status` --calls--> `statusText()`  [INFERRED]
-  frontend/app/components/HardwareDeviceControls.vue → frontend/app/composables/usePinpilot.ts
 - `device` --calls--> `usesDataSourcesPage()`  [INFERRED]
   frontend/app/pages/sources/detail.vue → frontend/app/composables/usePinpilot.ts
+- `status` --calls--> `statusText()`  [INFERRED]
+  frontend/app/components/HardwareDeviceControls.vue → frontend/app/composables/usePinpilot.ts
+- `definition` --calls--> `definitionFor()`  [INFERRED]
+  frontend/app/pages/sources/detail.vue → frontend/app/pages/hardware.vue
+- `get_board()` --indirect_call--> `i2c_header_routes()`  [INFERRED]
+  backend/main.py → backend/board.py
 - `HardwareManager` --uses--> `Instance`  [INFERRED]
   backend/hardware.py → backend/plugins/v2.py
-- `HardwareInterfaceTests` --uses--> `HardwareManager`  [INFERRED]
-  backend/plugins/test_interfaces.py → backend/hardware.py
 
 ## Import Cycles
 - None detected.
@@ -661,16 +661,16 @@ Nodes (7): lines, pins, props, signals, store, wires, usesPin()
 _Questions this graph is uniquely positioned to answer:_
 
 - **Why does `HardwareManager` connect `HardwareManager` to `json`, `HardwareInterfaceTests`, `workflows.py`, `RoadmapTests`, `PluginV2Tests`, `test_hardware.py`, `run_test`, `.add_package_instance`, `backend/main.py`, `.test_bundled_pir_reports_motion_and_clear`?**
-  _High betweenness centrality (0.025) - this node is a cross-community bridge._
+  _High betweenness centrality (0.023) - this node is a cross-community bridge._
 - **Are the 6 inferred relationships involving `HardwareManager` (e.g. with `Instance` and `HardwareInterfaceTests`) actually correct?**
   _`HardwareManager` has 6 INFERRED edges - model-reasoned connections that need verification._
 - **What connects `NUXT_DEV_BACKEND_URL`, `PATH`, `PINPILOT_ENABLE_NODE_SCRIPTS` to the rest of the system?**
   _7 weakly-connected nodes found - possible missing edges._
 - **Should `automations.vue` be split into smaller, more focused modules?**
   _Cohesion score 0.016129032258064516 - nodes in this community are weakly interconnected._
-- **Why does `PluginV2Tests` connect `PluginV2Tests` to `json`, `request.py`, `v2.py`, `HardwareManager`?**
-  _High betweenness centrality (0.015) - this node is a cross-community bridge._
+- **Why does `connect()` connect `connect` to `json`, `workflows.py`, `workflows.py`, `script_source/plugin.py`, `PluginV2Tests`, `MqttBridge`, `RoadmapTests`, `initialize_database`, `projects.py`, `plugins/__init__.py`, `Workflows`, `request.py`, `diagnostics.py`, `backend/main.py`, `.validate`, `_public`?**
+  _High betweenness centrality (0.019) - this node is a cross-community bridge._
 - **Should `SourceBuilder.vue` be split into smaller, more focused modules?**
   _Cohesion score 0.031746031746031744 - nodes in this community are weakly interconnected._
-- **Should `HardwareInterfaceTests` be split into smaller, more focused modules?**
-  _Cohesion score 0.13071895424836602 - nodes in this community are weakly interconnected._
+- **Why does `PluginV2Tests` connect `PluginV2Tests` to `json`, `request.py`, `v2.py`, `HardwareManager`?**
+  _High betweenness centrality (0.013) - this node is a cross-community bridge._

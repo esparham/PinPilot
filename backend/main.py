@@ -415,7 +415,7 @@ class LoginPayload(BaseModel):
     password: str
 
 
-class DeviceCreate(BaseModel):
+class DeviceConfig(BaseModel):
     connection: InterfaceBinding | None = None
     workflow_only: bool = False
     name: str = Field(min_length=1, max_length=100)
@@ -423,6 +423,10 @@ class DeviceCreate(BaseModel):
     pin: int | None = Field(default=None, ge=0, le=53)
     pins: list[int] | None = None
     options: dict[str, Any] = Field(default_factory=dict)
+
+
+class DeviceCreate(DeviceConfig):
+    copy_source_id: str | None = None
 
 
 class HttpPreviewPayload(BaseModel):
@@ -833,10 +837,21 @@ async def create_device(payload: DeviceCreate) -> dict[str, Any]:
     pins = list(payload.pins) if payload.pins is not None else ([payload.pin] if payload.pin is not None else [])
     if len(pins) != (0 if payload.connection else catalog[payload.kind]["pins"]):
         raise HTTPException(status_code=422, detail=f"{payload.kind} requires {catalog[payload.kind]['pins']} pin(s)")
+    options = v2.configuration_options(payload.kind, payload.options)
+    package = v2.KINDS.get(payload.kind)
     with closing(connect()) as db:
         name = checked_device_name(db, payload.name)
+        if payload.copy_source_id:
+            if not payload.workflow_only:
+                raise HTTPException(status_code=422, detail="A source copy must be workflow-local.")
+            source = db.execute("SELECT kind,config_json FROM devices WHERE id=?", (payload.copy_source_id,)).fetchone()
+            if not source or source["kind"] != payload.kind:
+                raise HTTPException(status_code=422, detail="The original source is unavailable or has changed type.")
+            saved = json.loads(source["config_json"]).get("options", {})
+            if package:
+                options = v2.merge_options(package.public_schema(payload.kind), saved, options)
     device_id = str(uuid4())
-    config = {"pins": pins, "options": v2.configuration_options(payload.kind, payload.options)}
+    config = {"pins": pins, "options": options}
     if payload.workflow_only: config["workflow_only"] = True
     if payload.connection: config["connection"] = payload.connection.model_dump()
     if pins: config["pin"] = pins[0]
@@ -846,9 +861,10 @@ async def create_device(payload: DeviceCreate) -> dict[str, Any]:
         with connect() as db:
             db.execute("INSERT INTO devices(id,name,kind,config_json,state_json) VALUES(?,?,?,?,?)", (device_id, name, payload.kind, json.dumps(config), json.dumps(state)))
     except (ValueError, OSError, ImportError, RuntimeError, TypeError, KeyError) as exc:
-        logger.warning("Could not add device %r (%s): %s", name, payload.kind, scrub(str(exc)))
+        detail = v2.redact(package.public_schema(payload.kind), options, str(exc)) if package else str(exc)
+        logger.warning("Could not add device %r (%s): %s", name, payload.kind, scrub(detail))
         await asyncio.to_thread(manager.remove, device_id)
-        raise HTTPException(status_code=409, detail=str(exc)) from exc
+        raise HTTPException(status_code=409, detail=detail) from exc
     state.update(name=name, workflow_only=config.get("workflow_only", False))
     await sio.emit("device_state", {"device": state})
     return state
@@ -873,7 +889,7 @@ def require_disconnected(device_id, *, on_upgrade=False):
 
 
 @api.put("/api/devices/{device_id}", dependencies=[Depends(require_user), Depends(device_mutation)])
-async def update_device(device_id: str, payload: DeviceCreate) -> dict[str, Any]:
+async def update_device(device_id: str, payload: DeviceConfig) -> dict[str, Any]:
     catalog = {device["kind"]: device for device in device_catalog()}
     if payload.kind not in catalog:
         raise HTTPException(status_code=400, detail="Unsupported device kind")
