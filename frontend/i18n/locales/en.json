@@ -919,10 +919,13 @@
   "themeDaylight": "Daylight",
   "themeDusk": "Dusk",
   "interfaceSize": "Interface size",
+  "interfaceFont": "Font family",
   "layoutDensity": "Layout density",
   "interfaceMotion": "Motion",
   "interfaceContrast": "Contrast",
   "appearanceChoice": {
+    "atkinson": "Atkinson Hyperlegible Next",
+    "plex": "IBM Plex Sans",
     "lower": "Lower",
     "standard": "Standard",
     "higher": "Higher",

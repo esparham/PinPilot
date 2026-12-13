@@ -18,7 +18,7 @@
   }
 }
 
-:root { font-family: Inter, ui-sans-serif, system-ui, sans-serif; background: var(--color-canvas); color: var(--page-ink); }
+:root { font-family: var(--font-sans); background: var(--color-canvas); color: var(--page-ink); }
 body { margin: 0; min-width: 360px; background: radial-gradient(ellipse at 80% -20%, var(--page-glow) 0%, transparent 45%), var(--color-canvas); }
 .overview-hero { background: radial-gradient(ellipse at 80% 0%, rgb(var(--brand-rgb) / .12), transparent 45%), linear-gradient(120deg, var(--hero-start), var(--hero-mid) 62%, var(--hero-end)); }
 button, input, select { font: inherit; }

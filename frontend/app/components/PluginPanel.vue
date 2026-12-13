@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { Device } from '~/composables/usePinpilot'
+import { getAppearanceFont } from '~/composables/useAppearancePreferences'
 
 const props = defineProps<{
   url: string; kind: string; mode: 'setup' | 'live'
@@ -10,9 +11,43 @@ const frame = ref<HTMLIFrameElement>()
 let loaded = false
 let ready = false
 let busy = false
+let themeObserver: MutationObserver | undefined
+
+const themeColors = {
+  canvas: '--color-canvas',
+  panel: '--color-panel',
+  dialog: '--color-dialog',
+  control: '--color-control',
+  input: '--color-input',
+  text: '--page-ink',
+  mutedText: '--color-slate-400',
+  brand: '--brand',
+  accent: '--accent-rgb',
+  accentText: '--primary-ink',
+}
 
 function send(type: string, body: object = {}) {
-  frame.value?.contentWindow?.postMessage({ protocol: 2, type, ...body }, '*')
+  // Public device options and ports can contain Vue proxies, which postMessage cannot clone.
+  const message = JSON.parse(JSON.stringify({ protocol: 2, type, ...body }))
+  frame.value?.contentWindow?.postMessage(message, '*')
+}
+function readHostTheme() {
+  const root = document.documentElement
+  const { theme, accent, uiSize, density, motion, contrast, uiFont } = root.dataset
+  const font = getAppearanceFont(uiFont)
+  const style = getComputedStyle(root)
+  const colors = Object.fromEntries(Object.entries(themeColors).map(([name, token]) => {
+    const value = style.getPropertyValue(token).trim()
+    return [name, name === 'accent' ? `rgb(${value})` : value]
+  }))
+  return {
+    name: theme,
+    accent: accent || 'theme',
+    colorScheme: style.colorScheme,
+    appearance: { size: uiSize, density, motion, contrast },
+    colors,
+    font,
+  }
 }
 function sendState() {
   if (ready && props.mode === 'live') send('state', {
@@ -22,13 +57,20 @@ function sendState() {
 function initialize() {
   if (loaded) {
     ready = false
+    themeObserver?.disconnect()
     if (props.mode === 'setup') emit('valid', false)
     return
   }
   loaded = true
   ready = true
   // Setup frames start from saved public options. Draft credentials stay in the editing frame.
-  send('init', { kind: props.kind, options: props.device?.options || {} })
+  send('init', { kind: props.kind, options: props.device?.options || {}, theme: readHostTheme() })
+  // Read the applied CSS after the host updates its root attributes and accent style.
+  themeObserver = new MutationObserver(() => send('theme', { theme: readHostTheme() }))
+  themeObserver.observe(document.documentElement, {
+    attributes: true,
+    attributeFilter: ['data-theme', 'data-accent', 'style', 'data-ui-size', 'data-density', 'data-motion', 'data-contrast', 'data-ui-font'],
+  })
   sendState()
 }
 
@@ -66,7 +108,10 @@ async function receive(event: MessageEvent) {
 }
 watch(() => props.device, sendState, { deep: true })
 onMounted(() => window.addEventListener('message', receive))
-onBeforeUnmount(() => window.removeEventListener('message', receive))
+onBeforeUnmount(() => {
+  themeObserver?.disconnect()
+  window.removeEventListener('message', receive)
+})
 </script>
 
 <template>

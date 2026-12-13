@@ -121,7 +121,8 @@ Load package styles and classic scripts using relative URLs within `web/`. For a
 
 | Direction | Message |
 | --- | --- |
-| Host → panel | `init` with `kind` and public `options` |
+| Host → panel | `init` with `kind`, public `options`, and the current `theme` |
+| Host → panel | `theme` with a fresh `theme` snapshot when the host appearance changes |
 | Setup panel → host | `draft` with replacement `options`, or `invalidDraft` to disable save |
 | Setup panel → host | `preview` with optional request `id` |
 | Host → setup panel | `previewResult` with `id` and `result`, containing `definition` and `preview` |
@@ -129,6 +130,43 @@ Load package styles and classic scripts using relative URLs within `web/`. For a
 | Live panel → host | `action` with optional `id`, action name in `action`, and `parameters` |
 | Host → live panel | `actionResult` with `id` and `result` |
 | Host → panel | `error` with `id` and `message` |
+
+Setup and live panels receive the same theme data.
+
+- `name` is the active theme ID. `accent` is the accent preset ID, with `theme` meaning the theme's default accent.
+- `colorScheme` is `light` or `dark`.
+- `appearance` contains the host's `size`, `density`, `motion`, and `contrast` preferences. A `motion` value of `system` follows the panel's own `prefers-reduced-motion` media query.
+- `colors` contains ready-to-use CSS colors for `canvas`, `panel`, `dialog`, `control`, `input`, `text`, `mutedText`, `brand`, `accent`, and `accentText`. Use `accentText` for text on accent-filled controls.
+- `font` contains the preset ID in `value` and a CSS font stack in `family`. If PinPilot bundles the selected font, `face` contains its `name`, WOFF2 data URL in `source`, and CSS `weight` range. The default stack has a null `face`.
+
+Register a message listener while the panel loads. The same handler can apply the initial snapshot and later updates, for example by making the colors available to the panel's own CSS.
+
+```js
+const installedFonts = new Set()
+
+window.addEventListener('message', ({ source, data }) => {
+  if (source !== window.parent || data?.protocol !== 2) return
+  if (data.type !== 'init' && data.type !== 'theme') return
+  if (!data.theme) return
+
+  const root = document.documentElement
+  root.style.colorScheme = data.theme.colorScheme
+  root.style.setProperty('--panel-background', data.theme.colors.dialog)
+  root.style.setProperty('--panel-text', data.theme.colors.text)
+  root.style.setProperty('--panel-accent', data.theme.colors.accent)
+
+  const font = data.theme.font
+  if (font) root.style.fontFamily = font.family
+  if (font?.face && !installedFonts.has(font.face.name)) {
+    const { name, source, weight } = font.face
+    const bytes = Uint8Array.from(atob(source.split(',')[1]), char => char.charCodeAt(0))
+    document.fonts.add(new FontFace(name, bytes, { weight, display: 'swap' }))
+    installedFonts.add(name)
+  }
+})
+```
+
+Load bundled font bytes through `FontFace` so they work inside the sandbox. Style text and controls with the inherited font or set their `font-family` explicitly. Give the panel default styles for the time before initialization and for older PinPilot versions.
 
 The host form saves configuration. A preview performs the plugin's sample operation, which can include a real HTTP request, without installing the draft or triggering its connections.
 
