@@ -14,8 +14,17 @@
       ],
       "status": {
         "outputs": [
-          { "output": "light", "labels": { "true": "light", "false": "dark" } },
-          { "output": "level", "format": "percent" }
+          {
+            "output": "light",
+            "labels": {
+              "true": "light",
+              "false": "dark"
+            }
+          },
+          {
+            "output": "level",
+            "format": "percent"
+          }
         ]
       },
       "icon": "☼",
@@ -112,6 +121,13 @@
             }
           ],
           "sample_interval_ms": 1000
+        }
+      ],
+      "terminals": [
+        {
+          "id": "SIGNAL",
+          "label": "SIGNAL",
+          "capability": "rc_read"
         }
       ]
     }

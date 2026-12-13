@@ -1,0 +1,91 @@
+{
+  "protocol": 2,
+  "plugin_id": "analog-input",
+  "name": "Analog input",
+  "version": "1.0.0",
+  "entry": "plugin.py",
+  "devices": [
+    {
+      "kind": "analog_input",
+      "category": "hardware",
+      "name": "Analog input",
+      "direction": "sensor",
+      "description": "Read a compatible ADC channel.",
+      "terminals": [
+        {
+          "id": "OUT",
+          "label": "OUT",
+          "capability": "analog_read"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "level",
+          "label": "Analog level",
+          "type": "number",
+          "unit": "ratio"
+        }
+      ],
+      "actions": [
+        {
+          "name": "read",
+          "label": "Read sensor",
+          "result": [
+            {
+              "name": "level",
+              "label": "Analog level",
+              "type": "number",
+              "unit": "ratio"
+            }
+          ],
+          "sample_interval_ms": 1000
+        }
+      ],
+      "events": [
+        {
+          "name": "above",
+          "label": "Value above threshold",
+          "payload": [
+            {
+              "name": "level",
+              "label": "Analog level",
+              "type": "number",
+              "unit": "ratio"
+            }
+          ]
+        },
+        {
+          "name": "below",
+          "label": "Value below threshold",
+          "payload": [
+            {
+              "name": "level",
+              "label": "Analog level",
+              "type": "number",
+              "unit": "ratio"
+            }
+          ]
+        }
+      ],
+      "controls": [
+        {
+          "action": "read"
+        }
+      ],
+      "status": {
+        "output": "level",
+        "format": "percent"
+      },
+      "options": [
+        {
+          "name": "threshold",
+          "label": "Threshold",
+          "type": "number",
+          "default": 0.5,
+          "min": 0,
+          "max": 1
+        }
+      ]
+    }
+  ]
+}

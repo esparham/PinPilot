@@ -43,6 +43,7 @@ class DraftTest(DraftConfiguration):
     action: str = Field(default="", max_length=80)
     parameters: dict = Field(default_factory=dict)
     previous: dict | None = None
+    capability: str = Field(default="", max_length=120)
 
 
 def check_path(name):
@@ -184,7 +185,7 @@ def run_test(draft, board):
         package, _ = stage(Path(directory), draft.files)
         if draft.kind not in package.devices:
             raise ValueError(f"Unknown device kind: {draft.kind}")
-        if draft.operation not in {"open", "action"}:
+        if draft.operation not in {"open", "action", "exchange"}:
             raise ValueError("Unknown test operation")
 
         schema = package.public_schema(draft.kind)
@@ -196,7 +197,7 @@ def run_test(draft, board):
         result = state = error = None
         inputs = draft.parameters
         worker = v2.Worker(package.root, draft=True)
-        package.worker = worker
+        package.worker = package.interface_worker = worker
 
         def capture():
             with worker.process.stderr as stream:
@@ -221,7 +222,14 @@ def run_test(draft, board):
                                      if item["name"] == draft.action), [])
             instance = v2.Instance(package, definition, "draft", options, draft.pins, resources, True, callback)
             try:
-                if draft.operation == "action":
+                if draft.operation == "exchange":
+                    interface = definition.hardware_interface
+                    endpoints = {endpoint["id"]: endpoint for endpoint in interface["endpoints"]} if interface else {}
+                    if not inputs or any(draft.capability not in endpoints.get(key, {}).get("capabilities", [])
+                                         for key in inputs):
+                        raise ValueError("Select an advertised capability and supply compatible endpoint IDs")
+                    result = instance.exchange(draft.capability, inputs)
+                elif draft.operation == "action":
                     def resolve(source, path):
                         if source != "previous" or draft.previous is None:
                             raise ValueError("Supply the predecessor sample to resolve this binding")

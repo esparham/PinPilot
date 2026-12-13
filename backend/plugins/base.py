@@ -133,7 +133,11 @@ class ActionSpec(_Capability, total=False):
     publish_result: bool
     inspection_only: bool
     hidden: bool
+    local_only: bool
+    interface_only: bool
+    interface_capability: str
     sample_interval_ms: int
+    timeout_seconds: int
 
 
 class EventSpec(_Capability, total=False):
@@ -168,6 +172,10 @@ class DeviceDefinition:
     controls: tuple[dict[str, Any], ...] = ()
     pin_ui: dict[str, Any] = field(default_factory=dict)
 
+    hardware_interface: dict[str, Any] | None = None
+    terminals: tuple[dict[str, Any], ...] = ()
+    setup_help: dict[str, Any] | None = None
+
     def __post_init__(self) -> None:
         # Treat a bare string as one pin role, rather than a tuple of characters.
         if isinstance(self.pin_roles, str):
@@ -192,7 +200,10 @@ class DeviceDefinition:
                 "protocol": self.protocol, "bundled": self.bundled, "preview": self.preview, "panels": self.panels, "setup_editor": self.setup_editor,
                 **({"status": self.status} if self.status is not None else {}),
                 **({"controls": list(self.controls)} if self.controls else {}),
-                **({"pin_ui": self.pin_ui} if self.pin_ui else {})}
+                **({"pin_ui": self.pin_ui} if self.pin_ui else {}),
+                **({"hardware_interface": self.hardware_interface} if self.hardware_interface else {}),
+                **({"terminals": list(self.terminals)} if self.terminals else {}),
+                **({"setup_help": self.setup_help} if self.setup_help else {})}
 
 
 @dataclass(frozen=True)

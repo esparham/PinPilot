@@ -21,6 +21,7 @@ const store = usePinpilot()
 const gpioMode = toRef(store, 'gpioMode')
 const appearance = useAppearancePreferences()
 const appearanceFields = [
+  { key: 'font', label: 'interfaceFont' },
   { key: 'size', label: 'interfaceSize' },
   { key: 'density', label: 'layoutDensity' },
   { key: 'motion', label: 'interfaceMotion' },

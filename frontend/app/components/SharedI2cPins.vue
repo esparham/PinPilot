@@ -1,30 +1,33 @@
 <script setup lang="ts">
 import { usePinpilot, usesPin, type Device } from '~/composables/usePinpilot'
 
-const props = defineProps<{ device?: Device }>()
+const props = defineProps<{ device?: Device; showPinout?: boolean }>()
 const store = usePinpilot()
+const signals = ['SDA', 'SCL'] as const
 
-const pins = computed(() => {
+const lines = computed(() => {
   const header = store.board?.pins || []
   const claimed = props.device?.shared_i2c_pins
-  const lines = claimed?.length
+  return claimed?.length
     ? claimed.map(bcm => header.find(pin => pin.bcm === bcm))
     : ['i2c_sda', 'i2c_scl'].map(role => header.find(pin => pin.functions.includes(role)))
-  return lines.flatMap((pin, index) => {
-    if (!pin || pin.bcm === null) return []
-    const bcm = pin.bcm
-    const signal = pin.functions.includes('i2c_sda') ? 'SDA'
-      : pin.functions.includes('i2c_scl') ? 'SCL' : ['SDA', 'SCL'][index] ?? pin.label
-    const users = store.devices.filter(device => device.id !== props.device?.id && usesPin(device, bcm))
-    return [{ ...pin, signal, users }]
-  })
 })
+const pins = computed(() => lines.value.flatMap((pin, index) => {
+  if (!pin || pin.bcm === null) return []
+  const bcm = pin.bcm
+  const signal = signals[index] ?? pin.signal ?? pin.label
+  const users = store.devices.filter(device => device.id !== props.device?.id && usesPin(device, bcm))
+  return [{ ...pin, signal, users }]
+}))
+const wires = computed(() => Object.fromEntries(pins.value.map(pin => [
+  String(pin.bcm), { label: pin.signal, capability: 'i2c_transfer' },
+])))
 </script>
 
 <template>
   <div class="space-y-1 text-xs text-slate-400">
-    <p class="font-medium text-slate-200">{{ $t(device?.shared_i2c_pins?.length ? 'sharedI2cPins' : 'sharedI2cHeaderPins') }}</p>
-    <ul class="space-y-1">
+    <p v-if="!showPinout" class="font-medium text-slate-200">{{ $t(device?.shared_i2c_pins?.length ? 'sharedI2cPins' : 'sharedI2cHeaderPins') }}</p>
+    <ul v-if="!showPinout" class="space-y-1">
       <li v-for="pin in pins" :key="pin.physical">
         <span>{{ $t('sharedI2cPin', [pin.signal, pin.physical, pin.bcm]) }}</span>
         <span v-if="pin.users.length" class="text-amber-200">
@@ -32,5 +35,6 @@ const pins = computed(() => {
         </span>
       </li>
     </ul>
+    <BoardPinout v-if="showPinout && store.board" :board="store.board" :wires="wires" read-only class="mt-3" />
   </div>
 </template>

@@ -13,6 +13,7 @@ from time import monotonic, sleep
 from gpiozero import DigitalOutputDevice
 
 from backend.plugins.gpiozero_factory import open_bus, release_gpio_pins
+from backend.plugins.interface_drivers import InterfaceSPI
 
 
 COMMAND, IRQ, ERROR, FIFO, FIFO_LEVEL, CONTROL, FRAMING = 1, 4, 6, 9, 10, 12, 13
@@ -21,12 +22,29 @@ CLASSIC_BLOCKS = {0x09: 20, 0x08: 64, 0x18: 256}
 BLOCK_SIZE = 16
 
 
+class InterfaceReset:
+    def __init__(self, context):
+        self.access = context.access
+
+    def off(self):
+        self.access("digital_write", {"RST": False})
+
+    def on(self):
+        self.access("digital_write", {"RST": True})
+
+    def close(self):
+        self.off()
+
+
 class RC522:
-    def __init__(self, reset_pin, cleanup):
-        self.reset_pin = DigitalOutputDevice(reset_pin, initial_value=False)
-        cleanup.callback(release_gpio_pins, [reset_pin])
+    def __init__(self, context, cleanup):
+        self.interface = bool(context.access)
+        self.reset_pin = InterfaceReset(context) if context.access else DigitalOutputDevice(context.pins[-1], initial_value=False)
+        if not context.access:
+            cleanup.callback(release_gpio_pins, context.pins[-1:])
         cleanup.callback(self.reset_pin.close)
-        self.spi = open_bus("spi_custom", {"max_speed_hz": 1_000_000})
+        self.spi = (InterfaceSPI(context, speed=1_000_000) if context.access
+                    else open_bus("spi_custom", {"max_speed_hz": 1_000_000}))
         cleanup.callback(self.spi.close)
         self.reset()
 
@@ -61,7 +79,7 @@ class RC522:
         self.write(FIFO, *frame)
 
     def wait_for(self, interrupt):
-        deadline = monotonic() + 0.04
+        deadline = monotonic() + (0.25 if self.interface else 0.04)
         while monotonic() < deadline:
             irq = self.read(IRQ)
             if irq & 0x03:  # Error or timer interrupt.
@@ -86,7 +104,7 @@ class RC522:
         self.write(FIFO_LEVEL, 0x80)
         self.write(FIFO, *frame)
         self.write(COMMAND, 0x03)  # Calculate CRC.
-        deadline = monotonic() + 0.01
+        deadline = monotonic() + (0.25 if self.interface else 0.01)
         while monotonic() < deadline:
             if self.read(0x05) & 0x04:
                 return bytes((self.read(0x22), self.read(0x21)))
@@ -182,7 +200,7 @@ class Reader:
         self.key_type = options["key_type"]
         self.antenna_enabled = True
         with ExitStack() as cleanup:
-            self.chip = None if context.mock else RC522(context.pins[-1], cleanup)
+            self.chip = None if context.mock else RC522(context, cleanup)
             context.publish({"uid": None})
             self.cleanup = cleanup.pop_all()
 

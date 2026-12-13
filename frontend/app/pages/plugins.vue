@@ -211,7 +211,9 @@ async function copyPlugin(pluginId = selectedPlugin.value?.plugin_id) {
       </button>
     </form>
   </div>
-  <PluginDetailsDialog v-if="selectedPlugin" :plugin="selectedPlugin" :busy="busy" :copy-error="copyError"
-    @dismiss="selectedPlugin = null" @uninstall="uninstallPlugin" @copy="copyPlugin()" />
+  <AppModalTransition>
+    <PluginDetailsDialog v-if="selectedPlugin" :plugin="selectedPlugin" :busy="busy" :copy-error="copyError"
+      @dismiss="selectedPlugin = null" @uninstall="uninstallPlugin" @copy="copyPlugin()" />
+  </AppModalTransition>
   </div>
 </template>

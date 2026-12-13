@@ -5,6 +5,8 @@ export interface Device {
   id: string; name: string; kind: string; direction?: string; pin: number | null; pins?: number[]; shared_i2c_pins?: number[]
   value: any; ports?: Record<string, any>; mock: boolean; available?: boolean; workflow_only?: boolean
   error?: string; options?: Record<string, any>; field_errors?: Record<string, string>
+  connection?: { interface_id: string; terminals: Record<string, string> }
+  upstream_pins?: number[]
   configured_secret_options?: string[]
   state_at?: number | null
   last_read_at?: number | null
@@ -47,7 +49,31 @@ export interface DeviceControl {
   off_label?: string
   mock_only?: boolean
 }
+export interface HardwareInterface {
+  layout?: 'block' | 'dual_inline'
+  pins: Array<{ id: string; label: string; position: number; role: string; functions?: string[] }>
+  upstream?: string[]
+  endpoints: Array<{ id: string; pin: string; capabilities: string[] }>
+}
+export interface HardwarePinConnection {
+  label: string
+  capability?: string
+}
+export type PluginText = string | Record<string, string>
+export interface PluginSetupAction {
+  name: string
+  label: PluginText
+  confirm: PluginText
+}
 export interface DeviceDefinition {
+  setup_help?: {
+    title: PluginText
+    description: PluginText
+    links: Array<{ label: PluginText; url: string; download?: string }>
+    actions?: PluginSetupAction[]
+  }
+  hardware_interface?: HardwareInterface
+  terminals?: Array<{ id: string; label: string; capability: string; pin?: string; optional_capabilities?: string[] }>
   kind: string; name: string; direction: string; interface: string; pins: number
   virtual?: boolean; description: string; icon?: string
   protocol?: number; bundled?: boolean; setup_editor?: string; panels?: { setup?: string; live?: string }; preview?: boolean
@@ -81,7 +107,8 @@ interface PluginCatalog {
 export interface Board {
   model: string; name: string; detected: boolean; detected_model?: string
   header_size: number; gpio_mode: string
-  pins: Array<{ physical: number; label: string; bcm: number | null; kind: string; functions: string[]; reserved: boolean }>
+  i2c_routes?: Array<{ bus: number; pins: [number, number] }>
+  pins: Array<{ physical: number; label: string; bcm: number | null; kind: string; signal?: string | null; functions: string[]; reserved: boolean }>
   models: Array<{ model: string; name: string }>
   devices: DeviceDefinition[]
 }
@@ -248,8 +275,9 @@ export function usePinpilot() {
       return device
     },
     async updateDevice(id: string, payload: object) {
-      await $fetch(`/api/devices/${id}`, { method: 'PUT', body: payload, credentials: 'include' })
+      const device = await $fetch<Device>(`/api/devices/${id}`, { method: 'PUT', body: payload, credentials: 'include' })
       await store.load()
+      return device
     },
     async deleteDevice(id: string) { await $fetch(`/api/devices/${id}`, { method: 'DELETE', credentials: 'include' }); await store.load() },
     async executeAction(device: Device, action: string, parameters: Record<string, any> = {}) {
@@ -334,10 +362,20 @@ export function usesPin(device: Device, bcm: number): boolean {
   return (device.pins || [device.pin]).includes(bcm) || Boolean(device.shared_i2c_pins?.includes(bcm))
 }
 
+export function hardwarePinCapability(device: Device, definition: DeviceDefinition | undefined, bcm: number, upstream: boolean) {
+  if (device.shared_i2c_pins?.includes(bcm)) return 'i2c_transfer'
+  const gpioPins = device.pins?.length ? device.pins : [device.pin]
+  const role = definition?.pin_roles?.[gpioPins.indexOf(bcm)]
+  if (role || !upstream) return role
+  if (definition?.interface === 'spi') return 'spi_transfer'
+  if (device.kind === 'pico_interface' && device.options?.transport === 'uart') return 'uart_serial'
+}
+
 export function usesDataSourcesPage(component: Device | DeviceDefinition, board: Board | null = null): boolean {
   if (component.direction === 'source') return true
-  const deviceInterface = 'pin' in component ? definitionFor(board, component)?.interface : component.interface
-  if (deviceInterface && deviceInterface !== 'virtual') return false
+  const definition = 'pin' in component ? definitionFor(board, component) : component
+  if (definition?.hardware_interface || definition?.terminals?.length || ('connection' in component && component.connection)) return false
+  if (definition?.interface && definition.interface !== 'virtual') return false
   if ('pin' in component) return component.pin === null && !component.pins?.length
   return component.pins === 0
 }

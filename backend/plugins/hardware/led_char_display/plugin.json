@@ -64,6 +64,48 @@
             }
           ]
         }
+      ],
+      "terminals": [
+        {
+          "id": "A",
+          "label": "A",
+          "capability": "digital_write"
+        },
+        {
+          "id": "B",
+          "label": "B",
+          "capability": "digital_write"
+        },
+        {
+          "id": "C",
+          "label": "C",
+          "capability": "digital_write"
+        },
+        {
+          "id": "D",
+          "label": "D",
+          "capability": "digital_write"
+        },
+        {
+          "id": "E",
+          "label": "E",
+          "capability": "digital_write"
+        },
+        {
+          "id": "F",
+          "label": "F",
+          "capability": "digital_write"
+        },
+        {
+          "id": "G",
+          "label": "G",
+          "capability": "digital_write"
+        },
+        {
+          "id": "DP",
+          "label": "DP",
+          "capability": "digital_write"
+        }
       ]
     }
   ]

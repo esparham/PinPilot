@@ -69,6 +69,24 @@
           "label": "Stop",
           "parameters": []
         }
+      ],
+      "terminals": [
+        {
+          "id": "FORWARD",
+          "label": "FORWARD",
+          "capability": "digital_write",
+          "optional_capabilities": [
+            "pwm_write"
+          ]
+        },
+        {
+          "id": "BACKWARD",
+          "label": "BACKWARD",
+          "capability": "digital_write",
+          "optional_capabilities": [
+            "pwm_write"
+          ]
+        }
       ]
     }
   ]

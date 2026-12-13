@@ -14,8 +14,14 @@
       ],
       "status": {
         "outputs": [
-          { "output": "temperature_c", "format": "text" },
-          { "output": "humidity_percent", "format": "text" }
+          {
+            "output": "temperature_c",
+            "format": "text"
+          },
+          {
+            "output": "humidity_percent",
+            "format": "text"
+          }
         ],
         "message": "valueCValueRh"
       },
@@ -51,8 +57,14 @@
           "type": "text",
           "default": "DHT22",
           "options": [
-            { "value": "DHT11", "label": "DHT11" },
-            { "value": "DHT22", "label": "DHT22" }
+            {
+              "value": "DHT11",
+              "label": "DHT11"
+            },
+            {
+              "value": "DHT22",
+              "label": "DHT22"
+            }
           ]
         }
       ],
@@ -78,6 +90,13 @@
             }
           ],
           "sample_interval_ms": 2000
+        }
+      ],
+      "terminals": [
+        {
+          "id": "DATA",
+          "label": "Data",
+          "capability": "dht_read"
         }
       ]
     }

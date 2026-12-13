@@ -1,0 +1,483 @@
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import Mock, call, patch
+
+from backend.plugins import development
+from backend.plugins.hardware.lcd1602 import plugin as lcd1602
+from backend.plugins.hardware.shift_register_74hc595 import plugin as shift_register
+from backend.plugins.v2 import READ_STATE, Package
+
+from backend.hardware import HardwareManager
+from backend.plugins.v2 import KINDS
+
+
+class HardwareInterfaceTests(unittest.TestCase):
+    def setUp(self):
+        self.manager = HardwareManager("mock")
+        for kind in ("shift_register_74hc595", "led", "led_char_display", "mcp3008_interface", "analog_input", "pico_interface", "pca9685_interface"):
+            self.addCleanup(KINDS[kind].close)
+        self.addCleanup(self.manager.close)
+
+    def test_lcd1602_uses_configured_linux_i2c_bus_and_pins(self):
+        kind = "lcd1602_pcf8574"
+        self.addCleanup(KINDS[kind].close)
+        default = self.manager.add_device("default-lcd", kind, {})
+        self.assertEqual(default["shared_i2c_pins"], [2, 3])
+        options = {"bus": 3, "sda_gpio": 4, "scl_gpio": 5, "address": 39}
+        custom = self.manager.add_device("other-lcd", kind, {"options": options})
+        self.assertEqual(custom["shared_i2c_pins"], [4, 5])
+        with self.assertRaisesRegex(ValueError, "reserved"):
+            self.manager.allocate_pins("digital", [4])
+        with self.assertRaisesRegex(ValueError, "distinct SDA and SCL"):
+            self.manager.add_device("missing-pins", kind, {"options": {"bus": 4}})
+        with self.assertRaisesRegex(ValueError, "distinct SDA and SCL"):
+            self.manager.add_device("duplicate-pins", kind, {"options": {"bus": 4, "sda_gpio": 6, "scl_gpio": 6}})
+        with patch("smbus2.SMBus") as open_bus, patch.object(lcd1602, "LCD1602"):
+            lcd1602.open_device(kind, options, Mock(access=None, mock=False))
+            open_bus.assert_called_once_with(3)
+
+    def test_shift_register_clock_sequence_across_writes(self):
+        lines = Mock()
+        with patch.object(shift_register, "DigitalOutputDevice", side_effect=[lines.data, lines.clock, lines.latch]):
+            register = shift_register.ShiftRegister([17, 22, 27])
+        self.addCleanup(register.close)
+        register.exchange("digital_write", {"Q1": True})
+
+        for enabled in (True, False) * 4:
+            lines.reset_mock()
+            register.exchange("digital_write", {"Q0": enabled})
+            expected = [call.latch.off()]
+            for bit in (False,) * 6 + (True, enabled):
+                expected.extend([call.clock.off(), call.data.on() if bit else call.data.off(), call.clock.on()])
+            self.assertEqual(lines.mock_calls, [*expected, call.latch.on()])
+
+    def test_move_display_and_claim_outputs(self):
+        hardware = self.manager
+        kind = "led_char_display"
+        hardware.add_device("display", kind, {"pins": [5, 6, 12, 13, 16, 17, 18, 19]})
+        hardware.execute_action("display", "write_text", {"text": "7"})
+        hardware.add_device("register", "shift_register_74hc595", {"pins": [20, 21, 22]})
+        config = {"connection": {"interface_id": "register", "terminals": dict(
+            zip(("A", "B", "C", "D", "E", "F", "G", "DP"), (f"Q{i}" for i in range(8))))}}
+        hardware.add_device("display", kind, config)
+        self.assertEqual(hardware.execute_action("display", "write_text", {"text": "7"})["ports"], {"value": "7"})
+        with self.assertRaisesRegex(ValueError, "already assigned"):
+            hardware.add_device("other", kind, config)
+
+    def test_adc_channels_and_provider_compatibility(self):
+        hardware = self.manager
+        hardware.add_device("adc", "mcp3008_interface", {})
+        hardware.add_device("pico", "pico_interface", {})
+        channels = hardware.execute_action("adc", READ_STATE)["action_result"]["channels"]
+        self.assertEqual(set(channels), {f"CH{i}" for i in range(8)})
+        for level in channels.values():
+            self.assertAlmostEqual(level, 0.0, places=3)
+        for ident, parent, endpoint in (("one", "adc", "CH0"), ("two", "adc", "CH1"), ("three", "pico", "GP26")):
+            hardware.add_device(ident, "analog_input", {"connection": {
+                "interface_id": parent, "terminals": {"OUT": endpoint},
+            }})
+            level = hardware.execute_action(ident, "read")["action_result"]["level"]
+            self.assertGreaterEqual(level, 0)
+            self.assertLessEqual(level, 1)
+        with self.assertRaisesRegex(ValueError, "analog_read"):
+            hardware.add_device("invalid", "analog_input", {"connection": {
+                "interface_id": "pico", "terminals": {"OUT": "GP0"},
+            }})
+
+        hardware.add_device("temperature", "dht22", {"connection": {
+            "interface_id": "pico", "terminals": {"DATA": "GP12"},
+        }})
+        self.assertEqual(hardware.execute_action("temperature", "read")["action_result"]["temperature_c"], 22.0)
+
+    def test_stock_devices_use_pico_and_keep_their_actions(self):
+        hardware = self.manager
+        hardware.add_device("pico", "pico_interface", {})
+        cases = {
+            "relay": ("on", {}, "value", True),
+            "buzzer": ("toggle", {}, "value", True),
+            "led_board": ("on", {}, "value", [1] * 5),
+            "led_bar_graph": ("on", {}, "value", 1),
+            "motor": ("forward", {}, "value", None),
+            "rgb_led": ("set_color", {"color": "#807020"}, "value", [128 / 255, 112 / 255, 32 / 255]),
+            "servo": ("set_position", {"position": 0.5}, "value", 0.5),
+            "angular_servo": ("servo_max", {}, "value", 1),
+            "led_v2": ("set_enabled", {"enabled": True}, "enabled", True),
+            "button": ("_poll_interface", {}, "value", False),
+            "button_v2": ("_poll_interface", {}, "pressed", False),
+            "pir": ("_poll_interface", {}, "value", False),
+            "rotary_encoder": ("_poll_interface", {}, "value", 0),
+            "infrared_receiver": ("_poll_interface", {}, "code", None),
+            "distance": ("read", {}, "distance_m", 0.343),
+            "light_sensor": ("read", {}, "level", 0.75),
+            "mcp3008": ("read", {}, "level", 0),
+            "mpu6050": ("read", {}, "accel_z_g", 1),
+            "lcd1602_pcf8574": ("read_state", {}, None, None),
+            "rc522": ("scan_tag", {}, "uid", None),
+            "i2c_custom": ("read_register", {"register": 0, "length": 1}, None, None),
+            "spi_custom": ("transfer_register", {"register": 0}, None, None),
+            "rotary_potentiometer": ("read", {}, "level", 0),
+        }
+        for kind, (action, params, port, expected) in cases.items():
+            with self.subTest(kind=kind):
+                package = KINDS[kind]
+                self.addCleanup(package.close)
+                terminals = package.contract(kind).terminals
+                endpoints = ["GP26"] if kind == "rotary_potentiometer" else [f"GP{i + 2}" for i in range(len(terminals))]
+                hardware.add_device("stock", kind, {"connection": {"interface_id": "pico", "terminals": dict(
+                    zip((terminal["id"] for terminal in terminals), endpoints))}})
+                try:
+                    result = hardware.execute_action("stock", action, params)
+                    if port and kind == "motor":
+                        self.assertTrue(result["ports"][port]["active"])
+                    elif port:
+                        self.assertEqual(result["ports"][port], expected)
+                finally:
+                    hardware.remove("stock")
+
+    def test_digital_devices_use_shift_register_and_adc_potentiometer(self):
+        hardware = self.manager
+        hardware.add_device("register", "shift_register_74hc595", {"pins": [20, 21, 22]})
+        for kind, action, params in (
+            ("relay", "on", {}), ("buzzer", "on", {}), ("led_board", "on", {}),
+            ("led_bar_graph", "on", {}), ("rgb_led", "set_color", {"color": "#ff00ff"}),
+            ("led_v2", "set_enabled", {"enabled": True}), ("motor", "backward", {}),
+        ):
+            with self.subTest(kind=kind):
+                package = KINDS[kind]
+                self.addCleanup(package.close)
+                terminals = package.contract(kind).terminals
+                hardware.add_device("digital", kind, {"connection": {"interface_id": "register", "terminals": {
+                    terminal["id"]: f"Q{i}" for i, terminal in enumerate(terminals)
+                }}})
+                try:
+                    hardware.execute_action("digital", action, params)
+                    if kind == "rgb_led":
+                        self.assertEqual(hardware.describe("digital")["ports"]["value"], [1, 0, 1])
+                        self.assertNotIn("hue_up", [action["name"] for action in hardware.definition("digital").actions])
+                        with self.assertRaisesRegex(ValueError, "fully on or off"):
+                            hardware.execute_action("digital", "set_color", {"color": "#aaaaaa"})
+                finally:
+                    hardware.remove("digital")
+        self.addCleanup(KINDS["rotary_potentiometer"].close)
+        hardware.add_device("pico", "pico_interface", {})
+        hardware.add_device("adc", "mcp3008_interface", {"connection": {
+            "interface_id": "pico", "terminals": {"MOSI": "GP2", "MISO": "GP3", "SCLK": "GP4", "CS": "GP5"},
+        }})
+        self.assertEqual(hardware.execute_action("adc", READ_STATE)["action_result"], {
+            "channels": dict.fromkeys((f"CH{i}" for i in range(8)), 0.0),
+        })
+        hardware.add_device("dial", "rotary_potentiometer", {"connection": {
+            "interface_id": "adc", "terminals": {"OUT": "CH7"},
+        }})
+        self.assertEqual(hardware.execute_action("dial", "read")["ports"], {"level": 0})
+        with self.assertRaisesRegex(ValueError, "analog_read"):
+            hardware.add_device("invalid", "rotary_potentiometer", {"connection": {
+                "interface_id": "register", "terminals": {"OUT": "Q0"},
+            }})
+
+    def test_third_party_interface_draft_exercises_and_exports_driver(self):
+        bundled = KINDS["shift_register_74hc595"]
+        files = {
+            "plugin.json": (bundled.root / "plugin.json").read_text()
+            .replace("shift-register-74hc595", "example-shifter")
+            .replace("shift_register_74hc595", "example_shifter"),
+            "plugin.py": (bundled.root / "plugin.py").read_text(),
+        }
+        draft = development.DraftTest(files=files, kind="example_shifter", pins=[20, 21, 22],
+                                      operation="exchange", capability="digital_write", parameters={"Q0": True})
+        result = development.run_test(draft, self.manager.board)
+        self.assertIsNone(result["error"])
+        with tempfile.TemporaryDirectory() as path:
+            package, _ = development.stage(Path(path), files)
+            self.assertIsInstance(package, Package)
+            self.manager.add_device("third_party", "example_shifter", {"pins": [20, 21, 22]}, package=package)
+            self.manager.remove("third_party")
+            package.close()
+
+    def test_led_uses_binary_controls_with_shift_register(self):
+        hardware = self.manager
+        hardware.add_device("register", "shift_register_74hc595", {"pins": [20, 21, 22]})
+        outputs = dict.fromkeys((f"Q{i}" for i in range(8)), False)
+        self.assertEqual(hardware.execute_action("register", READ_STATE)["action_result"], {"latched_outputs": outputs})
+        for name, pin in (("indicator", "Q0"), ("status", "Q1")):
+            hardware.add_device(name, "led", {"connection": {
+                "interface_id": "register", "terminals": {"SIGNAL": pin},
+            }})
+        self.assertEqual(hardware.execute_action("indicator", "on")["ports"], {"value": 1.0})
+        self.assertEqual(hardware.execute_action("status", "toggle")["ports"], {"value": 1.0})
+        self.assertEqual(hardware.execute_action("indicator", "off")["ports"], {"value": 0.0})
+        self.assertEqual(hardware.describe("status")["ports"], {"value": 1.0})
+        outputs["Q1"] = True
+        self.assertEqual(hardware.execute_action("register", READ_STATE)["action_result"], {"latched_outputs": outputs})
+        self.assertEqual([control["type"] for control in hardware.definition("indicator").controls], ["toggle"])
+        with self.assertRaisesRegex(ValueError, "Unknown action: set_brightness"):
+            hardware.execute_action("indicator", "set_brightness", {"brightness": 0.5})
+
+    def test_move_register_under_pico_with_attached_led(self):
+        hardware = self.manager
+        hardware.add_device("register", "shift_register_74hc595", {"pins": [17, 22, 27]})
+        hardware.add_device("pico", "pico_interface", {})
+        hardware.add_device("test_led", "led", {"connection": {
+            "interface_id": "register", "terminals": {"SIGNAL": "Q2"},
+        }})
+        hardware.add_device("register", "shift_register_74hc595", {"connection": {
+            "interface_id": "pico", "terminals": {"SER": "GP2", "SRCLK": "GP3", "RCLK": "GP4"},
+        }})
+        self.assertEqual(hardware.execute_action("test_led", "on")["ports"], {"value": 1.0})
+        with self.assertRaisesRegex(ValueError, "already assigned"):
+            hardware.add_device("other", "led", {"connection": {
+                "interface_id": "pico", "terminals": {"SIGNAL": "GP2"},
+            }})
+        with self.assertRaisesRegex(ValueError, "cycle"):
+            hardware.add_device("pico", "shift_register_74hc595", {"connection": {
+                "interface_id": "register", "terminals": {"SER": "Q0", "SRCLK": "Q1", "RCLK": "Q3"},
+            }})
+        with self.assertRaisesRegex(ValueError, "Disconnect attached"):
+            hardware.remove("register")
+        hardware.add_device("register", "shift_register_74hc595", {"pins": [17, 22, 27]})
+        self.assertEqual(hardware.execute_action("test_led", "off")["ports"], {"value": 0.0})
+
+    def test_pca9685_uses_pwm_channels_with_existing_led_actions(self):
+        hardware = self.manager
+        hardware.add_device("pico", "pico_interface", {})
+        hardware.add_device("i2c_pwm", "pca9685_interface", {})
+        hardware.add_device("remote_pwm", "pca9685_interface", {"connection": {
+            "interface_id": "pico", "terminals": {"SDA": "GP0", "SCL": "GP1"},
+        }})
+        for led, parent in (("desk", "i2c_pwm"), ("remote", "remote_pwm")):
+            duty_cycles = dict.fromkeys((f"LED{i}" for i in range(16)), 0.0)
+            self.assertEqual(hardware.execute_action(parent, READ_STATE)["action_result"], {
+                "configured_frequency_hz": 200, "last_written_duty_cycles": duty_cycles,
+            })
+            hardware.add_device(led, "led", {"connection": {
+                "interface_id": parent, "terminals": {"SIGNAL": "LED2"},
+            }, "options": {"initial_value": 0.25}})
+            self.assertEqual(hardware.describe(led)["ports"], {"value": 0.25})
+            self.assertEqual([control["type"] for control in hardware.definition(led).controls], ["toggle", "range"])
+            self.assertEqual(hardware.execute_action(led, "set_brightness", {"brightness": 0.5})["ports"], {"value": 0.5})
+            hardware.execute_action(led, "off")
+            self.assertEqual(hardware.execute_action(led, "on")["ports"], {"value": 0.5})
+            duty_cycles["LED2"] = 0.5
+            self.assertEqual(hardware.execute_action(parent, READ_STATE)["action_result"]["last_written_duty_cycles"],
+                             duty_cycles)
+
+    def pico_firmware(self, machine):
+        import ast
+        import sys
+        from types import SimpleNamespace
+
+        source = KINDS["pico_interface"].root / "downloads" / "main.py"
+        firmware = ast.parse(source.read_text())
+        firmware.body.pop()  # The last statement starts the board's transport loop.
+        namespace = {}
+        with patch.dict(sys.modules, {"machine": machine, "settings": SimpleNamespace(BOARD_ID="test", TRANSPORT="usb")}):
+            exec(compile(firmware, str(source), "exec"), namespace)
+        return namespace
+
+    def test_pico_firmware_spi_uses_mosi_pin_and_returns_miso_bytes(self):
+        machine = Mock()
+        machine.Pin.side_effect = lambda number, *args, **kwargs: Mock(number=number)
+        machine.SoftSPI.return_value.write_readinto.side_effect = (
+            lambda sent, received: received.__setitem__(slice(None), sent)
+        )
+        namespace = self.pico_firmware(machine)
+        result = namespace["exchange"]("spi_transfer", {
+            "GP2": {"data": [1, 16, 24], "mode": 0, "speed": 500_000},
+            "GP3": None, "GP4": "clock", "GP5": "select",
+        })
+        self.assertEqual(result, {"GP3": [1, 16, 24]})
+        self.assertEqual(machine.SoftSPI.call_args.kwargs["mosi"].number, 2)
+        self.assertEqual(machine.SoftSPI.call_args.kwargs["miso"].number, 3)
+
+    def test_pico_read_state_action_reports_mock_connection(self):
+        self.manager.add_device("pico", "pico_interface", {"options": {"board_id": "test"}})
+        self.assertEqual(self.manager.execute_action("pico", READ_STATE)["action_result"], {
+            "board_id": "test", "transport": "serial", "connected": True, "simulated": True,
+        })
+
+    def test_pico_usb_recovers_from_setup_error_and_partial_frames(self):
+        import json
+        import os
+        import pty
+        import select
+        import termios
+        from concurrent.futures import ThreadPoolExecutor
+
+        from backend.plugins.hardware.pico_interface.plugin import Pico
+
+        master, slave = pty.openpty()
+        self.addCleanup(os.close, master)
+        self.addCleanup(os.close, slave)
+        context = Mock(mock=False)
+        pico = Pico({"board_id": "test", "transport": "serial", "serial_path": os.ttyname(slave)}, context)
+        self.addCleanup(pico.close)
+        with patch.object(termios, "tcgetattr", side_effect=termios.error(5, "Input/output error")):
+            state = pico.run(READ_STATE, {})
+        self.assertFalse(state["connected"])
+        self.assertIn("Input/output error", state["error"])
+        self.assertIsNone(pico.fd)
+        self.assertFalse(context.publish_status.call_args.args[0]["available"])
+
+        def board_reply():
+            pending = b'{"id":"interrupted'
+            while pending.count(b"\n") < 2:
+                self.assertTrue(select.select([master], [], [], 2)[0])
+                pending += os.read(master, 4096)
+            stale, packet, _ = pending.split(b"\n", 2)
+            self.assertEqual(stale, b'{"id":"interrupted!')
+            request = json.loads(packet)
+            self.assertEqual(request["capability"], "hello")
+            reply = {**request, "result": {"capabilities": ["digital_write"]}}
+            os.write(master, b'{"id":"interrupted\n' + json.dumps(reply).encode() + b"\n")
+
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            board = pool.submit(board_reply)
+            self.assertEqual(pico.run(READ_STATE, {}), {
+                "board_id": "test", "transport": "serial", "connected": True, "capabilities": ["digital_write"],
+            })
+            board.result()
+
+    def test_pico_firmware_usb_resynchronizes_after_an_interrupted_command(self):
+        import json
+        from io import BytesIO
+        from types import SimpleNamespace
+
+        class EndOfInput(Exception):
+            pass
+
+        machine = Mock()
+        firmware = self.pico_firmware(machine)
+        firmware["time"] = SimpleNamespace(ticks_ms=lambda: 0, ticks_diff=lambda now, then: now - then)
+        hello = {"version": 1, "id": "hello", "board": "test", "capability": "hello", "values": {}}
+        stale = {**hello, "id": "stale", "capability": "digital_write", "values": {"GP3": True}}
+        data = (json.dumps(stale) + "!\n" + json.dumps(hello) + "\n").encode()
+        source, sink = BytesIO(data), BytesIO()
+
+        def poll(timeout):
+            if source.tell() == len(data):
+                raise EndOfInput
+            return [(source, 1)]
+
+        firmware["sys"] = SimpleNamespace(stdin=SimpleNamespace(buffer=source), stdout=SimpleNamespace(buffer=sink))
+        firmware["select"] = SimpleNamespace(POLLIN=1, poll=lambda: SimpleNamespace(register=Mock(), poll=poll))
+        with self.assertRaises(EndOfInput):
+            firmware["serial"]()
+        self.assertEqual(json.loads(sink.getvalue())["id"], "hello")
+        machine.Pin.assert_called_once_with("LED", machine.Pin.OUT, value=0)
+
+    def test_pico_status_led_shows_contact_activity_and_expiry(self):
+        import json
+        from types import SimpleNamespace
+
+        machine = Mock()
+        led = Mock()
+        machine.Pin.side_effect = lambda number, *args, **kwargs: led if number == "LED" else Mock()
+        firmware = self.pico_firmware(machine)
+        clock = Mock(return_value=0)
+        firmware["time"] = SimpleNamespace(ticks_ms=clock, ticks_diff=lambda now, then: now - then)
+        request = {"version": 1, "id": "test-request", "board": "test", "capability": "hello", "values": {}}
+        firmware["tick"]()
+        clock.return_value = 120
+        firmware["tick"]()
+        self.assertIsNone(firmware["response"](json.dumps({**request, "board": "other"})))
+        self.assertIn("result", json.loads(firmware["response"](json.dumps(request))))
+        firmware["tick"]()
+        request.update(capability="digital_write", values={"GP3": True})
+        firmware["response"](json.dumps(request))
+        firmware["tick"]()
+        clock.return_value = 240
+        firmware["tick"]()
+        clock.return_value = 12120
+        firmware["tick"]()
+        self.assertEqual(led.value.call_args_list, [call(True), call(False), call(True), call(False), call(True), call(False)])
+
+    def test_pico_installs_firmware_with_saved_interface_settings(self):
+        from types import SimpleNamespace
+
+        from backend.plugins.hardware.pico_interface import plugin
+
+        options = {
+            "board_id": "garden", "transport": "mqtt", "firmware_usb_path": "/dev/ttyACM0",
+            "broker": "pi.local", "port": 1883, "username": "pico", "password": "quote'\"\n",
+            "wifi_ssid": "Garden Wi-Fi", "wifi_password": "test wireless",
+        }
+        pico = plugin.Pico(options, Mock(mock=False))
+        with patch("serial.tools.list_ports.comports", return_value=[
+            SimpleNamespace(device="/dev/ttyACM0", vid=0x2E8A, pid=0x0005),
+        ]), patch.object(plugin.subprocess, "run") as upload:
+            def inspect(command, **kwargs):
+                settings_file = Path(command[command.index("cp") + 1])
+                settings = {}
+                exec(settings_file.read_text(), settings)
+                self.assertEqual({key: value for key, value in settings.items() if key != "__builtins__"}, {
+                    "BOARD_ID": "garden", "TRANSPORT": "mqtt", "MQTT_HOST": "pi.local", "MQTT_PORT": 1883,
+                    "MQTT_USERNAME": b"pico", "MQTT_PASSWORD": options["password"].encode(),
+                    "WIFI_SSID": "Garden Wi-Fi", "WIFI_PASSWORD": options["wifi_password"],
+                })
+                self.assertEqual(command[3:5], ["connect", "/dev/ttyACM0"])
+                self.assertIn(str(KINDS["pico_interface"].root / "downloads" / "main.py"), command)
+                self.assertEqual(command[-1], "reset")
+                self.assertNotIn(options["password"], command)
+                self.assertEqual(kwargs["stdout"], plugin.subprocess.DEVNULL)
+
+            upload.side_effect = inspect
+            pico.run("install_firmware", {})
+        upload.assert_called_once()
+        self.assertEqual(plugin.firmware_settings({"board_id": "usb", "transport": "serial"}),
+                         "BOARD_ID = 'usb'\nTRANSPORT = 'usb'\n")
+
+    def test_encoder_keeps_cross_pin_order_and_workflow_events(self):
+        from backend.plugins.interface_drivers import InterfaceEncoder
+        from backend.plugins.sdk import Context
+
+        publish, emit, access = Mock(), Mock(), Mock()
+        context = Context("encoder", [], [], True, publish, emit, terminals=("A", "B"), access=access)
+        encoder = InterfaceEncoder({"bounce_time": 0}, context)
+        self.addCleanup(encoder.close)
+        access.side_effect = [
+            {name: {"session": "pico", "level": True, "edges": []} for name in ("A", "B")},
+            {
+                "A": {"session": "pico", "level": True, "edges": [[0, 1, 0], [2, 3, 1]]},
+                "B": {"session": "pico", "level": True, "edges": [[1, 2, 0], [3, 4, 1]]},
+            },
+        ]
+        encoder.run("_poll_interface", {})
+        encoder.run("_poll_interface", {})
+        self.assertEqual(emit.call_args_list, [call("clockwise", {"value": 1}), call("rotated", {"value": 1})])
+
+    def test_pca9685_servo_requires_50_hz(self):
+        hardware = self.manager
+        self.addCleanup(KINDS["servo"].close)
+        hardware.add_device("pwm", "pca9685_interface", {})
+        config = {"connection": {"interface_id": "pwm", "terminals": {"SIGNAL": "LED0"}}}
+        with self.assertRaisesRegex(ValueError, "servo_write"):
+            hardware.add_device("servo", "servo", config)
+        hardware.add_device("pwm", "pca9685_interface", {"options": {"frequency": 50}})
+        hardware.add_device("servo", "servo", config)
+        self.assertEqual(hardware.execute_action("servo", "servo_max")["ports"], {"value": 1})
+
+    def test_pca9685_writes_only_the_addressed_channel(self):
+        from backend.plugins.hardware.pca9685_interface import plugin
+        from backend.plugins.sdk import Context
+
+        with self.assertRaisesRegex(ValueError, "broadcast address"):
+            plugin.resolve("pca9685_interface", {"address": 0x70})
+        with patch.object(plugin, "SMBus") as bus:
+            context = Context("pwm", [], [], False, Mock(), Mock())
+            controller = plugin.open_device("pca9685_interface", {"address": 64, "frequency": 200}, context)
+        self.addCleanup(controller.close)
+        writes = bus.return_value.write_i2c_block_data
+        writes.assert_any_call(64, 0xFE, [30])
+        writes.reset_mock()
+        controller.exchange("pwm_write", {"LED3": 0.5, "LED8": 1})
+        controller.exchange("digital_write", {"LED3": False})
+        self.assertEqual(writes.call_args_list, [
+            call(64, 0x12, [0, 0, 0, 8]),
+            call(64, 0x26, [0, 16, 0, 0]),
+            call(64, 0x12, [0, 0, 0, 16]),
+        ])
+        writes.side_effect = OSError("I2C write failed")
+        with self.assertRaises(OSError):
+            controller.exchange("pwm_write", {"LED8": 0.75})
+        self.assertEqual(controller.run(READ_STATE, {})["last_written_duty_cycles"]["LED8"], 1.0)

@@ -2,13 +2,14 @@
 import '~/assets/css/main.css'
 import { themeOptions, useAppTheme } from '~/composables/useAppTheme'
 import { accentOptions } from '~/composables/useAppAccent'
+import { getAppearanceFont } from '~/composables/useAppearancePreferences'
 
 const appearance = useAppearancePreferences()
 const savedAppearance = useCookie<Partial<typeof appearance.value>>('pinpilot-appearance', {
   maxAge: 60 * 60 * 24 * 365,
   sameSite: 'lax',
 })
-for (const key of ['size', 'density', 'motion', 'contrast'] as const) {
+for (const key of ['size', 'density', 'motion', 'contrast', 'font'] as const) {
   const value = savedAppearance.value?.[key]
   if (value && appearanceOptions[key].includes(value)) appearance.value[key] = value
 }
@@ -27,6 +28,7 @@ accent.value = accentOptions.find(option => option.value === savedAccent.value)?
 watch(accent, value => { savedAccent.value = value })
 
 const selectedAccent = computed(() => accentOptions.find(option => option.value === accent.value))
+const font = computed(() => getAppearanceFont(appearance.value.font))
 useHead(() => ({
   title: t('appTitle'),
   htmlAttrs: {
@@ -34,13 +36,19 @@ useHead(() => ({
     'data-density': appearance.value.density,
     'data-motion': appearance.value.motion,
     'data-contrast': appearance.value.contrast,
+    'data-ui-font': font.value.value,
     'data-theme': theme.value,
     'data-accent': selectedAccent.value?.dark ? accent.value : undefined,
     lang: localeProperties.value.language,
-    style: selectedAccent.value?.dark
-      ? `--chosen-accent-rgb:${theme.value === 'daylight' ? selectedAccent.value.light : selectedAccent.value.dark}`
-      : undefined,
+    style: [
+      `--font-sans:${font.value.family}`,
+      selectedAccent.value?.dark && `--chosen-accent-rgb:${theme.value === 'daylight' ? selectedAccent.value.light : selectedAccent.value.dark}`,
+    ].filter(Boolean).join(';'),
   },
+  style: font.value.face ? [{
+    key: 'interface-font',
+    textContent: `@font-face { font-family: "${font.value.face.name}"; src: url("${font.value.face.source}") format("woff2"); font-weight: ${font.value.face.weight}; font-display: swap; }`,
+  }] : [],
   link: [{ key: 'app-icon', rel: 'icon', type: 'image/svg+xml', href: appMark.value }],
 }))
 </script>

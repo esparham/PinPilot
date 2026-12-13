@@ -60,6 +60,18 @@
           ],
           "sample_interval_ms": 1000
         }
+      ],
+      "terminals": [
+        {
+          "id": "TRIG",
+          "label": "TRIG",
+          "capability": "distance_read"
+        },
+        {
+          "id": "ECHO",
+          "label": "ECHO",
+          "capability": "distance_read"
+        }
       ]
     }
   ]

@@ -1,3 +1,7 @@
+<script lang="ts">
+const modalStack: HTMLElement[] = []
+</script>
+
 <script setup lang="ts">
 defineOptions({ inheritAttrs: false })
 defineProps<{ dismissOnBackdrop?: boolean }>()
@@ -6,10 +10,12 @@ const overlay = ref<HTMLElement | null>(null)
 const panel = ref<HTMLElement | null>(null)
 let opener: HTMLElement | null = null
 
-function syncBackground(excluded?: HTMLElement | null) {
-  const overlays = [...document.querySelectorAll<HTMLElement>('[data-app-modal]')].filter(item => item !== excluded)
-  const top = overlays.at(-1)
-  for (const item of overlays) item.inert = item !== top
+function syncBackground() {
+  const top = modalStack.at(-1)
+  modalStack.forEach((item, index) => {
+    item.inert = item !== top
+    item.style.zIndex = String(100 + index)
+  })
   const root = document.getElementById('__nuxt')
   if (root) root.inert = !!top
 }
@@ -33,6 +39,8 @@ function handleKey(event: KeyboardEvent) {
 
 onBeforeMount(() => { opener = document.activeElement as HTMLElement | null })
 onMounted(() => {
+  if (!overlay.value) return
+  modalStack.push(overlay.value)
   const alreadyFocused = panel.value?.contains(document.activeElement)
   syncBackground()
   if (!alreadyFocused) (panel.value?.querySelector<HTMLElement>('[data-modal-focus]') ?? panel.value)?.focus({ preventScroll: true })
@@ -40,18 +48,21 @@ onMounted(() => {
 })
 onBeforeUnmount(() => {
   document.removeEventListener('keydown', handleKey)
-  syncBackground(overlay.value)
+  if (overlay.value) {
+    overlay.value.inert = true
+    const index = modalStack.indexOf(overlay.value)
+    if (index >= 0) modalStack.splice(index, 1)
+  }
+  syncBackground()
   if (opener?.isConnected) opener.focus({ preventScroll: true })
 })
 </script>
 
 <template>
-  <Teleport to="body">
-    <div ref="overlay" data-app-modal class="fixed inset-0 z-[100] grid grid-cols-[minmax(0,1fr)] place-items-center bg-scrim/75 p-3 backdrop-blur-sm"
-      @click.self="dismissOnBackdrop && emit('dismiss')">
-      <section v-bind="$attrs" ref="panel" role="dialog" aria-modal="true" tabindex="-1" class="min-w-0 focus:outline-none">
-        <slot />
-      </section>
-    </div>
-  </Teleport>
+  <div ref="overlay" data-app-modal class="fixed inset-0 z-[100] grid grid-cols-[minmax(0,1fr)] place-items-center bg-scrim/75 p-3 backdrop-blur-sm"
+    @click.self="dismissOnBackdrop && emit('dismiss')">
+    <section v-bind="$attrs" ref="panel" role="dialog" aria-modal="true" tabindex="-1" class="min-w-0 focus:outline-none">
+      <slot />
+    </section>
+  </div>
 </template>

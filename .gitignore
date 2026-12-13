@@ -9,6 +9,7 @@ frontend/.output/
 .env
 .DS_Store
 /pinpilot_*.deb
+/firmware/pico/settings.py
 
 # Graphify generated artifacts (keep GRAPH_REPORT.md tracked)
 graphify-out/*

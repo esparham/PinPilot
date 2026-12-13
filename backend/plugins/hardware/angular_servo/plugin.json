@@ -92,6 +92,13 @@
             }
           ]
         }
+      ],
+      "terminals": [
+        {
+          "id": "SIGNAL",
+          "label": "SIGNAL",
+          "capability": "servo_write"
+        }
       ]
     }
   ]

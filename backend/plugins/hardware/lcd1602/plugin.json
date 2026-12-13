@@ -11,12 +11,43 @@
       "category": "hardware",
       "direction": "output",
       "interface": "i2c",
-      "description": "16×2 HD44780 character display with a PCF8574 I²C backpack on bus 1.",
+      "description": "16×2 HD44780 character display with a PCF8574 I²C backpack.",
       "status": {
-        "outputs": ["line_1", "line_2"],
+        "outputs": [
+          "line_1",
+          "line_2"
+        ],
         "message": "{0}\n{1}"
       },
       "options": [
+        {
+          "name": "bus",
+          "label": "Linux I²C bus",
+          "hidden": true,
+          "type": "integer",
+          "default": 1,
+          "min": 0
+        },
+        {
+          "name": "sda_gpio",
+          "label": "SDA (BCM GPIO)",
+          "hidden": true,
+          "type": "integer",
+          "default": null,
+          "nullable": true,
+          "min": 0,
+          "max": 53
+        },
+        {
+          "name": "scl_gpio",
+          "label": "SCL (BCM GPIO)",
+          "hidden": true,
+          "type": "integer",
+          "default": null,
+          "nullable": true,
+          "min": 0,
+          "max": 53
+        },
         {
           "name": "address",
           "label": "I²C address (decimal)",
@@ -523,6 +554,18 @@
               "required": true
             }
           ]
+        }
+      ],
+      "terminals": [
+        {
+          "id": "SDA",
+          "label": "SDA",
+          "capability": "i2c_write"
+        },
+        {
+          "id": "SCL",
+          "label": "SCL",
+          "capability": "i2c_write"
         }
       ]
     }

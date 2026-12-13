@@ -38,11 +38,19 @@
       "icon": "◈",
       "name": "LED",
       "category": "hardware",
-      "description": "Single channel PWM LED; use a current limiting resistor.",
+      "description": "LED with PWM on the Pi header or a compatible hardware interface. Use a current-limiting resistor.",
       "direction": "output",
       "interface": "gpio",
       "pin_roles": [
         "software_pwm"
+      ],
+      "terminals": [
+        {
+          "id": "SIGNAL",
+          "label": "Signal",
+          "capability": "digital_write",
+          "optional_capabilities": ["pwm_write"]
+        }
       ],
       "outputs": [
         {
@@ -87,16 +95,19 @@
         },
         {
           "name": "brightness_up",
+          "interface_capability": "pwm_write",
           "label": "Increase brightness",
           "parameters": []
         },
         {
           "name": "brightness_down",
+          "interface_capability": "pwm_write",
           "label": "Decrease brightness",
           "parameters": []
         },
         {
           "name": "set_brightness",
+          "interface_capability": "pwm_write",
           "label": "Set brightness",
           "parameters": [
             {

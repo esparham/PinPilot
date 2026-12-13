@@ -58,7 +58,22 @@
               "required": true,
               "default": false
             }
-          ]
+          ],
+          "local_only": true
+        },
+        {
+          "name": "_poll_interface",
+          "label": "Poll interface",
+          "hidden": true,
+          "interface_only": true,
+          "sample_interval_ms": 200
+        }
+      ],
+      "terminals": [
+        {
+          "id": "SW",
+          "label": "SW",
+          "capability": "gpio_edges"
         }
       ]
     },
@@ -107,6 +122,13 @@
               "default": false
             }
           ]
+        }
+      ],
+      "terminals": [
+        {
+          "id": "SIGNAL",
+          "label": "SIGNAL",
+          "capability": "digital_write"
         }
       ]
     }

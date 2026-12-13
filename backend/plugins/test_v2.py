@@ -103,6 +103,24 @@ class PluginV2Tests(unittest.TestCase):
         response = self.client.post("/api/plugins", json={"filename": "retired.py", "source": "pass"})
         self.assertEqual(response.status_code, 405)
 
+    def test_workflow_source_copy_keeps_saved_secrets_and_uses_its_own_settings(self):
+        source_id = self.device("http_json_source", options={
+            "url": "http://example.test/reading", "method": "GET",
+            "auth_type": "bearer", "token": "test-token",
+        })
+        payload = {"name": "Workflow HTTP", "kind": "http_json_source", "copy_source_id": source_id,
+                   "options": {"url": "http://example.test/reading", "method": "POST", "auth_type": "bearer"}}
+        self.assertEqual(self.client.post("/api/devices", json=payload).status_code, 422)
+        copied = self.request("POST", "devices", json={**payload, "workflow_only": True})
+
+        with connect() as db:
+            configs = {row["id"]: json.loads(row["config_json"]) for row in db.execute("SELECT id,config_json FROM devices")}
+        self.assertEqual(configs[source_id]["options"]["method"], "GET")
+        self.assertEqual(configs[copied["id"]]["options"]["method"], "POST")
+        self.assertEqual(configs[copied["id"]]["options"]["token"], "test-token")
+        self.assertTrue(configs[copied["id"]]["workflow_only"])
+        self.assertNotIn("test-token", json.dumps(self.request("GET", "devices")))
+
     def test_device_status_uses_a_declared_output_and_is_exposed_to_the_ui(self):
         device = self.request("POST", "devices", json={"name": "Motion", "kind": "pir", "pin": 17})
         self.assertEqual(device["definition"]["status"], {
@@ -140,6 +158,34 @@ class PluginV2Tests(unittest.TestCase):
         self.assertEqual(updated["ports"][control["output"]], [1, 0, 0])
         with self.assertRaisesRegex(ValueError, "must reference a declared action"):
             v2._control_specs([{"action": "missing"}], [], [], "controls")
+
+    def test_setup_help_links_to_declared_package_download(self):
+        downloads = self.folder / "downloads"
+        downloads.mkdir()
+        (downloads / "template.txt").write_text("Example device configuration")
+        (downloads / "unlisted.txt").touch()
+        (self.folder / "plugin.py").touch()
+        (self.folder / "plugin.json").write_text(json.dumps({
+            "protocol": 2, "plugin_id": "example", "name": "Example", "version": "1",
+            "entry": "plugin.py", "downloads": {"configure.txt": "template.txt"},
+            "devices": [{
+                "kind": "example", "category": "hardware", "name": "Example",
+                "setup_help": {
+                    "title": {"en": "Configure", "de": "Einrichten"},
+                    "description": "Copy this template to the device.",
+                    "links": [{"label": "Download template", "download": "configure.txt"}],
+                },
+            }],
+        }))
+        package = v2.Package(self.folder)
+        help_spec = package.contract("example").public_dict()["setup_help"]
+        self.assertEqual(help_spec["title"]["de"], "Einrichten")
+        link, = help_spec["links"]
+        with patch.dict(v2.PACKAGES, {package.id: package}):
+            response = self.client.get(link["url"])
+            self.assertEqual(response.text, "Example device configuration")
+            self.assertEqual(response.headers["content-disposition"], 'attachment; filename="configure.txt"')
+            self.assertEqual(self.client.get("/api/plugin-downloads/example/unlisted.txt").status_code, 404)
 
     def test_mpu6050_publishes_mock_readings_and_shares_i2c_pins_by_address(self):
         device = self.device("mpu6050", pins=[2, 3])

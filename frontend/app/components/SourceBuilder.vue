@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { AppModal } from '#components'
 import { bindingValue, type Binding, type FieldChoice } from '~/utils/workflow'
-import { deviceNameTaken, usePinpilot, type FieldMapping, type PreviewResult } from '~/composables/usePinpilot'
+import { deviceNameTaken, usePinpilot, type Device, type FieldMapping, type PreviewResult } from '~/composables/usePinpilot'
 
 const { t } = useI18n()
 
@@ -23,6 +23,8 @@ const props = defineProps<{
   kindDescription: string
   definition?: any
   workflowSource?: boolean
+  copyFrom?: Device
+  sharedSource?: boolean
   embedded?: boolean
   disabled?: boolean
   workflowOutput?: Record<string, any>
@@ -133,10 +135,8 @@ const pins = ref<number[]>(fixedPins.value?.slice() ?? [])
 const validPins = computed(() => !pinCount.value || (pins.value.length === pinCount.value
   && Array.from(pins.value).every(pin => Number.isInteger(pin) && pin >= 0)
   && new Set(pins.value).size === pinCount.value))
-const options = ref<Record<string, any>>({ ...defaultsFromSchema(),
-  ...(props.workflowSource && isHttp.value ? { url: '' } : {}),
-  ...(props.device?.options || {}) })
-const fields = ref<FieldMapping[]>(normaliseFields(props.device?.options?.fields))
+const options = ref<Record<string, any>>(initialOptions(props.device))
+const fields = ref<FieldMapping[]>(normaliseFields(options.value.fields))
 
 const preview = ref<PreviewResult | null>(null)
 let testingWorkflowRequest = false
@@ -146,7 +146,7 @@ function useWorkflowResponse() {
     status_code: result.status_code, ok: result.ok, content_type: '',
     data: result.response_body, paths: [], ports: props.workflowOutput?.state?.ports,
   } : null
-  if (preview.value?.ok && testingWorkflowRequest) step.value = 2
+  if (preview.value?.ok && testingWorkflowRequest && !props.sharedSource) step.value = 2
   testingWorkflowRequest = false
 }
 watch(() => props.workflowOutput, () => {
@@ -164,6 +164,13 @@ function defaultsFromSchema(): Record<string, any> {
   const options = props.definition?.options_schema || []
   return Object.fromEntries(options.filter((option: { default?: unknown }) => option.default !== undefined)
     .map((option: { name: string; default: unknown }) => [option.name, option.default]))
+}
+function initialOptions(device?: Device) {
+  const saved = device ?? props.copyFrom
+  const initial = { ...defaultsFromSchema(), ...(props.workflowSource && isHttp.value ? { url: '' } : {}),
+    ...JSON.parse(JSON.stringify(saved?.options ?? {})) }
+  for (const key of props.copyFrom?.configured_secret_options ?? []) delete initial[key]
+  return initial
 }
 
 function setHttpCredential(id: string | undefined) {
@@ -316,10 +323,8 @@ function resetFor(device: any) {
   name.value = device?.name || props.initialName || props.kindName
   pins.value = fixedPins.value?.slice() ?? []
   validPanel.value = true
-  options.value = { ...defaultsFromSchema(),
-    ...(props.workflowSource && isHttp.value ? { url: '' } : {}),
-    ...(device?.options || {}) }
-  fields.value = normaliseFields(device?.options?.fields)
+  options.value = initialOptions(device)
+  fields.value = normaliseFields(options.value.fields)
   if (props.embedded && isHttp.value) useWorkflowResponse()
   else preview.value = null
   genericPreview.value = null
@@ -368,7 +373,7 @@ async function testRequest() {
   previewError.value = ''
   message.value = ''
   try {
-    preview.value = await store.previewHttpSource({ ...options.value, js_transform: '', fields: fields.value }, props.device?.id)
+    preview.value = await store.previewHttpSource({ ...options.value, js_transform: '', fields: fields.value }, (props.device ?? props.copyFrom)?.id)
     if (preview.value.ok) {
       if (step.value === 1) step.value = 2
     }
@@ -417,7 +422,7 @@ async function testSource() {
   if (hasScriptEditor.value) genericPreview.value = null
   try {
     const result = await $fetch<{ preview: Record<string, any> }>('/api/plugin-packages/preview/' + props.kind, {
-      method: 'POST', body: { options: options.value, instance_id: props.device?.id },
+      method: 'POST', body: { options: options.value, instance_id: (props.device ?? props.copyFrom)?.id },
     })
     genericPreview.value = result.preview || {}
     if (!hasScriptEditor.value) {
@@ -441,7 +446,7 @@ async function validateConfiguration() {
 }
 
 async function save() {
-  if (busy.value || !canSave.value) return false
+  if (props.sharedSource || busy.value || !canSave.value) return false
   busy.value = true
   try {
     if (!await validateConfiguration()) return false
@@ -450,6 +455,7 @@ async function save() {
       kind: props.kind,
       pins: props.device?.pins ?? (props.device?.pin != null ? [props.device.pin] : pinCount.value ? pins.value : undefined),
       workflow_only: props.workflowSource,
+      copy_source_id: props.copyFrom?.id,
       options: isHttp.value ? { ...options.value, fields: fields.value } : options.value,
     }
     let deviceId: string
@@ -531,7 +537,7 @@ function portType(name: string, value: any): string {
       hasScriptEditor ? 'h-[calc(100dvh-1.5rem)] max-w-[96rem]' : 'h-[min(52rem,calc(100dvh-1.5rem))] max-w-5xl']">
       <header v-if="!embedded" class="flex shrink-0 items-start justify-between gap-4 border-b border-white/[.08] p-4 sm:p-5">
         <div class="min-w-0">
-          <p class="eyebrow">{{ device ? $t('editDataSource') : $t('newDataSource') }}</p>
+          <p class="eyebrow">{{ $t(workflowSource ? 'createSourceForWorkflow' : device ? 'editDataSource' : 'newDataSource') }}</p>
           <h2 id="source-builder-title" data-modal-focus tabindex="-1" class="mt-1 break-words text-xl font-semibold focus:outline-none">{{ kindName }}</h2>
           <p class="mt-1 max-w-2xl text-xs leading-relaxed text-slate-400">
             {{ kindDescription }}
@@ -543,7 +549,7 @@ function portType(name: string, value: any): string {
       </header>
 
       <!-- HTTP: the three-step flow, because it has three real concerns -->
-      <div v-if="isHttp" class="flex shrink-0 flex-wrap items-center gap-1 border-b border-white/[.08]"
+      <div v-if="isHttp && !sharedSource" class="flex shrink-0 flex-wrap items-center gap-1 border-b border-white/[.08]"
         :class="embedded ? 'pb-3' : 'px-3 py-3 sm:px-5'">
         <button
           v-for="item in httpSteps" :key="item.id"
@@ -567,8 +573,8 @@ function portType(name: string, value: any): string {
         <!-- ================= HTTP flow ================= -->
         <template v-if="isHttp">
           <div v-if="step === 1" class="space-y-4">
-            <HttpRequestLayout v-model:method="options.method" v-model:auth="options.auth_type">
-              <template #source>
+            <HttpRequestLayout v-model:method="options.method" v-model:auth="options.auth_type" :hide-authentication="sharedSource">
+              <template v-if="!sharedSource" #source>
                 <div class="grid gap-1.5">
                   <label class="field-label" for="src-name">{{ $t('sourceName') }}</label>
                   <input id="src-name" v-model="name" maxlength="100" :aria-invalid="duplicateName || undefined" class="w-full rounded-xl border border-white/[.09] bg-inset/20 px-3 py-2.5 text-sm text-slate-200 outline-none focus:border-emerald-300/40" :placeholder="kindName">
@@ -596,25 +602,25 @@ function portType(name: string, value: any): string {
                     </div>
                   </template>
                 </WorkflowValue>
-                <div v-else class="grid gap-1.5">
+                <div v-else-if="!sharedSource" class="grid gap-1.5">
                   <label class="field-label" for="src-url">{{ $t('requestUrl') }}</label>
                   <input id="src-url" v-model="options.url" class="w-full rounded-xl border border-white/[.09] bg-inset/20 px-3 py-2.5 font-mono text-xs text-slate-200 outline-none focus:border-emerald-300/40" placeholder="https://api.example.com/data">
                   <p v-if="workflowOnly" class="text-xs text-slate-400">{{ $t('workflowRequestUrlHint') }}</p>
                 </div>
               </template>
               <template #credentials>
-                <CredentialPicker v-if="['bearer', 'basic', 'api_key'].includes(options.auth_type)"
+                <CredentialPicker v-if="!sharedSource && ['bearer', 'basic', 'api_key'].includes(options.auth_type)"
                   :model-value="options.credential_id" :empty-label="$t('enterSecretForThisSource')"
                   @update:model-value="setHttpCredential" />
-                <div v-if="options.auth_type === 'bearer' && !options.credential_id" class="grid gap-1.5">
+                <div v-if="!sharedSource && options.auth_type === 'bearer' && !options.credential_id" class="grid gap-1.5">
                   <label class="field-label" for="src-token">{{ $t('bearerToken') }}</label>
                   <input id="src-token" v-model="options.token" type="password" autocomplete="off" class="field-control" :placeholder="$t('token')">
                 </div>
-                <div v-else-if="options.auth_type === 'basic'" class="grid grid-cols-1 gap-3 @min-[30rem]/source:grid-cols-2">
+                <div v-else-if="!sharedSource && options.auth_type === 'basic'" class="grid grid-cols-1 gap-3 @min-[30rem]/source:grid-cols-2">
                   <label class="field-label" for="src-user">{{ $t('username') }}<input id="src-user" v-model="options.username" autocomplete="off" class="field-control"></label>
                   <label v-if="!options.credential_id" class="field-label" for="src-password">{{ $t('password') }}<input id="src-password" v-model="options.password" type="password" autocomplete="off" class="field-control"></label>
                 </div>
-                <div v-else-if="options.auth_type === 'api_key'" class="grid grid-cols-1 gap-3 @min-[30rem]/source:grid-cols-2">
+                <div v-else-if="!sharedSource && options.auth_type === 'api_key'" class="grid grid-cols-1 gap-3 @min-[30rem]/source:grid-cols-2">
                   <label class="field-label" for="src-key-name">{{ $t('headerName') }}<input id="src-key-name" v-model="options.api_key_name" class="field-control" placeholder="X-API-Key"></label>
                   <label v-if="!options.credential_id" class="field-label" for="src-key-value">{{ $t('apiKey') }}<input id="src-key-value" v-model="options.api_key_value" type="password" autocomplete="off" class="field-control"></label>
                 </div>
@@ -625,7 +631,7 @@ function portType(name: string, value: any): string {
                 <details class="rounded-xl border border-white/[.08] bg-inset/10 p-3">
                   <summary class="cursor-pointer text-xs font-medium text-slate-300">{{ $t('headersQueryBodyAndTimeout') }}</summary>
                   <div class="mt-3 grid grid-cols-1 items-start gap-3 @min-[36rem]/source:grid-cols-2">
-                    <label class="field-label @min-[36rem]/source:col-span-2">{{ $t('timeoutSeconds') }}<input v-model.number="options.timeout_seconds" type="number" min="1" max="60" class="field-control max-w-40"></label>
+                    <label v-if="!sharedSource" class="field-label @min-[36rem]/source:col-span-2">{{ $t('timeoutSeconds') }}<input v-model.number="options.timeout_seconds" type="number" min="1" max="60" class="field-control max-w-40"></label>
                     <template v-if="fieldByName.headers">
                       <WorkflowValue v-for="key in ['headers', 'query']" :key="key" native
                         v-bind="actionBinding({ ...fieldByName[key], default: savedRequestValue(key) })"
@@ -647,7 +653,7 @@ function portType(name: string, value: any): string {
                         </template>
                       </WorkflowValue>
                     </template>
-                    <template v-else>
+                    <template v-else-if="!sharedSource">
                       <label class="field-label">{{ $t('headersJson') }}<textarea v-model="options.headers_json" rows="3" spellcheck="false" class="field-control font-mono text-xs" /></label>
                       <label class="field-label">{{ $t('queryParametersJson') }}<textarea v-model="options.query_json" rows="3" spellcheck="false" class="field-control font-mono text-xs" /></label>
                       <div class="space-y-2 @min-[36rem]/source:col-span-2">
@@ -759,6 +765,10 @@ function portType(name: string, value: any): string {
         </template>
 
         <!-- ================= Generic plugin flow ================= -->
+        <template v-else-if="sharedSource">
+          <WorkflowValue v-for="field in actionFields" :key="field.name" native v-bind="actionBinding(field)"
+            @update:model-value="emit('input', field.name, $event)" />
+        </template>
         <template v-else>
           <div class="grid min-w-0 items-start gap-4" :class="{ 'xl:grid-cols-2': !embedded }">
             <section class="min-w-0 space-y-4">
@@ -854,7 +864,7 @@ function portType(name: string, value: any): string {
         </template>
       </div>
 
-      <footer v-if="!embedded || isHttp" class="flex shrink-0 flex-wrap items-center justify-between gap-3 border-t border-white/[.08]"
+      <footer v-if="!embedded || (isHttp && !sharedSource)" class="flex shrink-0 flex-wrap items-center justify-between gap-3 border-t border-white/[.08]"
         :class="embedded ? 'pt-3' : 'p-3 sm:p-5'">
         <p class="text-[11px] text-slate-500">
           <span v-if="advanceHint" class="text-amber-200/80">{{ advanceHint }}</span>

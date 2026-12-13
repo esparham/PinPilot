@@ -130,16 +130,16 @@ def release_gpio_pins(pins):
             del factory.pins[info]
 
 
-def create_driver(kind: str, pins: list[int], options: dict[str, Any], on_event: Any) -> Any:
+def create_driver(kind: str, pins: list[int], options: dict[str, Any], on_event: Any, *, pin_factory=None) -> Any:
     if kind == "led":
         obj = DimmableLED(pins[0], active_high=bool(options.get("active_high", True)),
                           initial_value=float(options.get("initial_value", 0.0)))
     elif kind == "rgb_led":
         color = rgb_channels(options.get("initial_value", (0, 0, 0)))
         obj = ColorRememberingRGBLED(*pins, active_high=bool(options.get("active_high", True)),
-                                    initial_value=color, pin_factory=rgb_pin_factory())
-    elif kind == "led_board": obj = LEDBoard(*pins, pwm=bool(options.get("pwm", True)))
-    elif kind == "led_bar_graph": obj = LEDBarGraph(*pins, pwm=bool(options.get("pwm", True)))
+                                    initial_value=color, pin_factory=pin_factory or rgb_pin_factory())
+    elif kind == "led_board": obj = LEDBoard(*pins, pwm=bool(options.get("pwm", True)), pin_factory=pin_factory)
+    elif kind == "led_bar_graph": obj = LEDBarGraph(*pins, pwm=bool(options.get("pwm", True)), pin_factory=pin_factory)
     elif kind == "led_char_display":
         obj = LEDCharDisplay(*pins[:7], dp=pins[7], active_high=bool(options.get("active_high", True)))
     elif kind == "traffic_lights": obj = TrafficLights(*pins[:3])
@@ -156,7 +156,7 @@ def create_driver(kind: str, pins: list[int], options: dict[str, Any], on_event:
         bounce_time = float(options.get("bounce_time", 0.0))
         obj = RotaryEncoder(pins[0], pins[1], wrap=bool(options.get("wrap", False)),
                             max_steps=int(options.get("max_steps", 0)),
-                            threshold_steps=tuple(int(value) for value in threshold_steps))
+                            threshold_steps=tuple(int(value) for value in threshold_steps), pin_factory=pin_factory)
         if bounce_time:
             # GPIO Zero assigns bounce_time on the pin, but pin drivers use bounce.
             try:
@@ -167,8 +167,8 @@ def create_driver(kind: str, pins: list[int], options: dict[str, Any], on_event:
         obj.when_rotated = on_event(ids.ROTATED) if on_event else None
         obj.when_rotated_clockwise = on_event(ids.CLOCKWISE) if on_event else None
         obj.when_rotated_counter_clockwise = on_event(ids.COUNTERCLOCKWISE) if on_event else None
-    elif kind == "relay": obj = DigitalOutputDevice(pins[0], active_high=bool(options.get("active_high", True)), initial_value=False)
-    elif kind == "buzzer": obj = Buzzer(pins[0], active_high=bool(options.get("active_high", True)))
+    elif kind == "relay": obj = DigitalOutputDevice(pins[0], active_high=bool(options.get("active_high", True)), initial_value=False, pin_factory=pin_factory)
+    elif kind == "buzzer": obj = Buzzer(pins[0], active_high=bool(options.get("active_high", True)), pin_factory=pin_factory)
     elif kind == "pir":
         obj = MotionSensor(pins[0], queue_len=1)
         obj.when_motion = on_event(ids.MOTION) if on_event else None
@@ -200,11 +200,11 @@ def create_driver(kind: str, pins: list[int], options: dict[str, Any], on_event:
             factory.pin(pins[0], pin_class=MockTriggerPin, echo_pin=echo, echo_time=0.002)
         obj = DistanceSensor(echo=pins[1], trigger=pins[0], pin_factory=factory,
                              max_distance=float(options.get("max_distance", 4.0)), partial=True)
-    elif kind == "servo": obj = Servo(pins[0], min_pulse_width=float(options.get("min_pulse_width", 0.001)), max_pulse_width=float(options.get("max_pulse_width", 0.002)))
-    elif kind == "angular_servo": obj = AngularServo(pins[0], min_angle=float(options.get("min_angle", -90)), max_angle=float(options.get("max_angle", 90)))
-    elif kind == "motor": obj = Motor(forward=pins[0], backward=pins[1], pwm=bool(options.get("pwm", True)))
+    elif kind == "servo": obj = Servo(pins[0], min_pulse_width=float(options.get("min_pulse_width", 0.001)), max_pulse_width=float(options.get("max_pulse_width", 0.002)), pin_factory=pin_factory)
+    elif kind == "angular_servo": obj = AngularServo(pins[0], min_angle=float(options.get("min_angle", -90)), max_angle=float(options.get("max_angle", 90)), pin_factory=pin_factory)
+    elif kind == "motor": obj = Motor(forward=pins[0], backward=pins[1], pwm=bool(options.get("pwm", True)), pin_factory=pin_factory)
     elif kind == "robot":
-        left = Motor(forward=pins[0], backward=pins[1], pwm=bool(options.get("pwm", True)))
+        left = Motor(forward=pins[0], backward=pins[1], pwm=bool(options.get("pwm", True)), pin_factory=pin_factory)
         right = Motor(forward=pins[2], backward=pins[3], pwm=bool(options.get("pwm", True)))
         obj = Robot(left=left, right=right)
     elif kind in {"i2c_custom", "spi_custom"}:

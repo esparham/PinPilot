@@ -79,25 +79,27 @@ async function remove(item: Credential) {
     <p v-else-if="status === 'success'" class="empty-state">{{ $t('noSavedCredentials') }}</p>
     <p v-if="message && !formOpen" role="alert" class="text-sm text-rose-300">{{ message }}</p>
 
-    <AppModal v-if="formOpen" :aria-labelledby="formTitle" class="panel w-full max-w-md" @dismiss="!busy && closeForm()">
-      <form class="space-y-4" @submit.prevent="save">
-        <h4 :id="formTitle" class="section-title">{{ $t(editing ? 'editCredential' : 'addCredential') }}</h4>
-        <label class="field-label">{{ $t('credentialName') }}
-          <input v-model="name" required maxlength="100" class="field-control" autocomplete="off" :disabled="busy" data-modal-focus>
-        </label>
-        <label class="field-label">{{ $t('credentialSecret') }}
-          <input v-model="secret" type="password" :required="!editing" maxlength="16384" class="field-control"
-            autocomplete="new-password" :disabled="busy">
-        </label>
-        <p v-if="editing" class="text-xs text-slate-400">{{ $t('credentialRotationHint') }}</p>
-        <p v-if="message" role="alert" class="text-sm text-rose-300">{{ message }}</p>
-        <div class="flex justify-end gap-2">
-          <button type="button" class="rounded-lg border border-white/15 px-4 py-2 text-sm text-slate-200 hover:bg-white/5 disabled:opacity-40"
-            :disabled="busy" @click="closeForm()">{{ $t('cancel') }}</button>
-          <button type="submit" class="rounded-lg bg-emerald-300 px-4 py-2 text-sm font-semibold text-slate-950 hover:bg-emerald-200 disabled:opacity-40"
-            :disabled="busy || !name.trim()">{{ $t('save') }}</button>
-        </div>
-      </form>
-    </AppModal>
+    <AppModalTransition>
+      <AppModal v-if="formOpen" :aria-labelledby="formTitle" class="panel w-full max-w-md" @dismiss="!busy && closeForm()">
+        <form class="space-y-4" @submit.prevent="save">
+          <h4 :id="formTitle" class="section-title">{{ $t(editing ? 'editCredential' : 'addCredential') }}</h4>
+          <label class="field-label">{{ $t('credentialName') }}
+            <input v-model="name" required maxlength="100" class="field-control" autocomplete="off" :disabled="busy" data-modal-focus>
+          </label>
+          <label class="field-label">{{ $t('credentialSecret') }}
+            <input v-model="secret" type="password" :required="!editing" maxlength="16384" class="field-control"
+              autocomplete="new-password" :disabled="busy">
+          </label>
+          <p v-if="editing" class="text-xs text-slate-400">{{ $t('credentialRotationHint') }}</p>
+          <p v-if="message" role="alert" class="text-sm text-rose-300">{{ message }}</p>
+          <div class="flex justify-end gap-2">
+            <button type="button" class="rounded-lg border border-white/15 px-4 py-2 text-sm text-slate-200 hover:bg-white/5 disabled:opacity-40"
+              :disabled="busy" @click="closeForm()">{{ $t('cancel') }}</button>
+            <button type="submit" class="rounded-lg bg-emerald-300 px-4 py-2 text-sm font-semibold text-slate-950 hover:bg-emerald-200 disabled:opacity-40"
+              :disabled="busy || !name.trim()">{{ $t('save') }}</button>
+          </div>
+        </form>
+      </AppModal>
+    </AppModalTransition>
   </div>
 </template>

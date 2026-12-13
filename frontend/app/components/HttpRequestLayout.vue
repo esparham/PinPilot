@@ -1,5 +1,6 @@
 <script setup lang="ts">
 const { t } = useI18n()
+defineProps<{ hideAuthentication?: boolean }>()
 const method = defineModel<string>('method')
 const auth = defineModel<string>('auth')
 
@@ -26,7 +27,7 @@ const authOptions = computed(() => [
 
     <slot name="url" />
 
-    <div class="grid grid-cols-1 gap-4 @min-[29rem]:grid-cols-2">
+    <div v-if="!hideAuthentication" class="grid grid-cols-1 gap-4 @min-[29rem]:grid-cols-2">
       <div class="grid gap-1.5">
         <span class="field-label">{{ $t('authentication') }}</span>
         <AppSelect :label="$t('authentication')" :model-value="auth || 'none'" :options="authOptions" @change="auth = $event" />

@@ -1,0 +1,75 @@
+{
+  "protocol": 2,
+  "plugin_id": "interface-button",
+  "name": "Interface push button",
+  "version": "1.0.0",
+  "entry": "plugin.py",
+  "devices": [
+    {
+      "kind": "interface_button",
+      "name": "Interface push button",
+      "direction": "input",
+      "category": "hardware",
+      "description": "Button with pull-up and local edge detection. Connect the switch between the selected input and ground.",
+      "terminals": [
+        {
+          "id": "SW",
+          "label": "Switch",
+          "capability": "digital_edges"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "value",
+          "label": "Pressed",
+          "type": "boolean"
+        }
+      ],
+      "events": [
+        {
+          "name": "pressed",
+          "label": "Pressed",
+          "payload": [
+            {
+              "name": "value",
+              "label": "Pressed",
+              "type": "boolean"
+            }
+          ]
+        },
+        {
+          "name": "released",
+          "label": "Released",
+          "payload": [
+            {
+              "name": "value",
+              "label": "Pressed",
+              "type": "boolean"
+            }
+          ]
+        }
+      ],
+      "actions": [
+        {
+          "name": "read",
+          "label": "Read button",
+          "result": [
+            {
+              "name": "value",
+              "label": "Pressed",
+              "type": "boolean"
+            }
+          ],
+          "sample_interval_ms": 250
+        }
+      ],
+      "status": {
+        "output": "value",
+        "labels": {
+          "true": "pressed",
+          "false": "released"
+        }
+      }
+    }
+  ]
+}

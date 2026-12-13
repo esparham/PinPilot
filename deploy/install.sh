@@ -35,10 +35,11 @@ fi
 if ! getent group gpio >/dev/null; then groupadd --system gpio; fi
 if ! getent group i2c >/dev/null; then groupadd --system i2c; fi
 if ! getent group spi >/dev/null; then groupadd --system spi; fi
+if ! getent group dialout >/dev/null; then groupadd --system dialout; fi
 if ! getent passwd "${APP_USER}" >/dev/null; then
   useradd --system --home-dir "${STATE_DIR}" --shell /usr/sbin/nologin "${APP_USER}"
 fi
-usermod -a -G gpio,i2c,spi "${APP_USER}"
+usermod -a -G gpio,i2c,spi,dialout "${APP_USER}"
 
 node -e 'const [major, minor] = process.versions.node.split(".").map(Number); if (major < 22 || (major === 22 && minor < 22)) { console.error("Node.js 22.22 or newer is required."); process.exit(1); }'
 

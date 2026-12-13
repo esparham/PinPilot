@@ -1,0 +1,207 @@
+{
+  "protocol": 2,
+  "plugin_id": "shift-register-74hc595",
+  "name": "74HC595",
+  "version": "1.0.0",
+  "entry": "plugin.py",
+  "devices": [
+    {
+      "kind": "shift_register_74hc595",
+      "category": "hardware",
+      "name": "74HC595",
+      "direction": "bus",
+      "hardware_interface": {
+        "layout": "dual_inline",
+        "pins": [
+          {
+            "id": "Q1",
+            "label": "Q1",
+            "position": 1,
+            "role": "digital_write"
+          },
+          {
+            "id": "Q2",
+            "label": "Q2",
+            "position": 2,
+            "role": "digital_write"
+          },
+          {
+            "id": "Q3",
+            "label": "Q3",
+            "position": 3,
+            "role": "digital_write"
+          },
+          {
+            "id": "Q4",
+            "label": "Q4",
+            "position": 4,
+            "role": "digital_write"
+          },
+          {
+            "id": "Q5",
+            "label": "Q5",
+            "position": 5,
+            "role": "digital_write"
+          },
+          {
+            "id": "Q6",
+            "label": "Q6",
+            "position": 6,
+            "role": "digital_write"
+          },
+          {
+            "id": "Q7",
+            "label": "Q7",
+            "position": 7,
+            "role": "digital_write"
+          },
+          {
+            "id": "GND",
+            "label": "GND",
+            "position": 8,
+            "role": "ground"
+          },
+          {
+            "id": "Q7S",
+            "label": "Q7S",
+            "position": 9,
+            "role": "cascade"
+          },
+          {
+            "id": "SRCLR",
+            "label": "SRCLR",
+            "position": 10,
+            "role": "control"
+          },
+          {
+            "id": "SRCLK",
+            "label": "SRCLK",
+            "position": 11,
+            "role": "signal"
+          },
+          {
+            "id": "RCLK",
+            "label": "RCLK",
+            "position": 12,
+            "role": "signal"
+          },
+          {
+            "id": "OE",
+            "label": "OE",
+            "position": 13,
+            "role": "control"
+          },
+          {
+            "id": "SER",
+            "label": "SER",
+            "position": 14,
+            "role": "signal"
+          },
+          {
+            "id": "Q0",
+            "label": "Q0",
+            "position": 15,
+            "role": "digital_write"
+          },
+          {
+            "id": "VCC",
+            "label": "VCC",
+            "position": 16,
+            "role": "power"
+          }
+        ],
+        "upstream": [
+          "SER",
+          "SRCLK",
+          "RCLK"
+        ],
+        "endpoints": [
+          {
+            "id": "Q0",
+            "pin": "Q0",
+            "capabilities": [
+              "digital_write"
+            ]
+          },
+          {
+            "id": "Q1",
+            "pin": "Q1",
+            "capabilities": [
+              "digital_write"
+            ]
+          },
+          {
+            "id": "Q2",
+            "pin": "Q2",
+            "capabilities": [
+              "digital_write"
+            ]
+          },
+          {
+            "id": "Q3",
+            "pin": "Q3",
+            "capabilities": [
+              "digital_write"
+            ]
+          },
+          {
+            "id": "Q4",
+            "pin": "Q4",
+            "capabilities": [
+              "digital_write"
+            ]
+          },
+          {
+            "id": "Q5",
+            "pin": "Q5",
+            "capabilities": [
+              "digital_write"
+            ]
+          },
+          {
+            "id": "Q6",
+            "pin": "Q6",
+            "capabilities": [
+              "digital_write"
+            ]
+          },
+          {
+            "id": "Q7",
+            "pin": "Q7",
+            "capabilities": [
+              "digital_write"
+            ]
+          }
+        ]
+      },
+      "pin_roles": [
+        "digital",
+        "digital",
+        "digital"
+      ],
+      "terminals": [
+        {"id": "SER", "label": "SER", "pin": "SER", "capability": "shift_write"},
+        {"id": "SRCLK", "label": "SRCLK", "pin": "SRCLK", "capability": "shift_write"},
+        {"id": "RCLK", "label": "RCLK", "pin": "RCLK", "capability": "shift_write"}
+      ],
+      "pin_ui": {
+        "labels": [
+          "SER",
+          "SRCLK",
+          "RCLK"
+        ]
+      },
+      "actions": [
+        {
+          "name": "__read_state",
+          "label": "Read current state",
+          "inspection_only": true,
+          "result": [
+            {"name": "latched_outputs", "label": "Last latched outputs", "type": "object", "required": true}
+          ]
+        }
+      ],
+      "description": "Eight latched digital outputs. Tie SRCLR high and OE low for always-enabled operation."
+    }
+  ]
+}

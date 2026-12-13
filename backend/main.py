@@ -28,10 +28,11 @@ from backend.auth import (
     socket_is_authenticated, verify_password, web_setup_enabled,
 )
 from backend.activity import activity
-from backend.board import BOARD_MODELS, board_info
+from backend.board import BOARD_MODELS, board_info, i2c_header_routes
 from backend.db import connect, device_name_keys, initialize_database
 from backend.diagnostics import DiagnosticHandler, flush_logs, persist_logs, record_log, router as diagnostics_router, scrub
 from backend.hardware import HardwareManager
+from backend.plugins.interfaces import InterfaceBinding, interface_order
 from backend.plugins import configured_outputs, device_catalog, get_device_definition, plugin_errors, plugin_summaries
 from backend.plugins import REJECTED_PACKAGES, check_package, package_directory, refresh_plugins
 from backend.plugins import v2
@@ -104,6 +105,7 @@ def device_listing() -> list[dict[str, Any]]:
         schema = package.public_schema(row["kind"]) if package else ()
         result.append({**state, "name": row["name"], "direction": direction,
                        "workflow_only": config.get("workflow_only", False),
+                       **({"connection": config["connection"]} if config.get("connection") else {}),
                        "options": v2.public_options(schema, options) if package else {},
                        "configured_secret_options": [field["name"] for field in schema
                                                      if field["type"] == "secret" and options.get(field["name"])],
@@ -332,8 +334,13 @@ async def lifespan(_: FastAPI):
     if board_model:
         manager.set_board(board_model)
     sio._pinpilot_loop = asyncio.get_running_loop()
-    for row in stored_devices():
-        config = json.loads(row["config_json"])
+    rows = [(row, json.loads(row["config_json"])) for row in stored_devices()]
+    try:
+        rows = interface_order(rows, lambda pair: pair[0]["id"],
+                               lambda pair: (pair[1].get("connection") or {}).get("interface_id"))
+    except ValueError as exc:
+        logger.error("%s", exc)
+    for row, config in rows:
         try:
             kind = row["kind"]
             cb = lambda event, ident=row["id"]: button_callback(ident, event)
@@ -408,13 +415,18 @@ class LoginPayload(BaseModel):
     password: str
 
 
-class DeviceCreate(BaseModel):
+class DeviceConfig(BaseModel):
+    connection: InterfaceBinding | None = None
     workflow_only: bool = False
     name: str = Field(min_length=1, max_length=100)
     kind: str
     pin: int | None = Field(default=None, ge=0, le=53)
     pins: list[int] | None = None
     options: dict[str, Any] = Field(default_factory=dict)
+
+
+class DeviceCreate(DeviceConfig):
+    copy_source_id: str | None = None
 
 
 class HttpPreviewPayload(BaseModel):
@@ -523,7 +535,10 @@ async def logout(response: Response, pinpilot_session: str | None = Cookie(defau
 
 @api.get("/api/board", dependencies=[Depends(require_user)])
 async def get_board() -> dict[str, Any]:
-    return {**manager.board, "gpio_mode": "mock" if manager.mock else "real", "models": [{"model": k, "name": v[0]} for k, v in BOARD_MODELS.items()], "devices": device_catalog()}
+    board = manager.board
+    routes = await asyncio.to_thread(i2c_header_routes, board, mock=manager.mock)
+    return {**board, "i2c_routes": routes, "gpio_mode": "mock" if manager.mock else "real",
+            "models": [{"model": k, "name": v[0]} for k, v in BOARD_MODELS.items()], "devices": device_catalog()}
 
 
 @api.get("/api/plugins", dependencies=[Depends(require_user)])
@@ -591,6 +606,7 @@ async def install_package(request: Request):
         kinds = previous.devices if previous else candidate.devices
         rows = [row for row in stored_devices() if row["kind"] in kinds]
         for row in rows:
+            require_disconnected(row["id"], on_upgrade=True)
             kind = row["kind"]
             if kind not in candidate.devices:
                 raise ValueError(f"Upgrade removes configured kind '{kind}'")
@@ -653,6 +669,19 @@ async def plugin_asset(plugin_id: str, asset: str):
         "Content-Security-Policy": "sandbox allow-scripts; default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'self'; base-uri 'none'; form-action 'none'",
         "X-Content-Type-Options": "nosniff", "Cache-Control": "no-cache",
     })
+
+
+@api.get("/api/plugin-downloads/{plugin_id}/{filename}", dependencies=[Depends(require_user)])
+async def plugin_download(plugin_id: str, filename: str):
+    package = v2.PACKAGES.get(plugin_id)
+    if package is None:
+        raise HTTPException(status_code=404)
+    try:
+        path = package.download_path(filename)
+    except (KeyError, ValueError):
+        raise HTTPException(status_code=404) from None
+    return FileResponse(path, filename=filename, media_type="application/octet-stream",
+                        headers={"X-Content-Type-Options": "nosniff", "Cache-Control": "private, no-store"})
 
 
 @api.post("/api/plugin-packages/preview/{kind}", dependencies=[Depends(require_user)])
@@ -806,13 +835,25 @@ async def create_device(payload: DeviceCreate) -> dict[str, Any]:
     catalog = {device["kind"]: device for device in device_catalog()}
     if payload.kind not in catalog: raise HTTPException(status_code=400, detail="Unsupported device kind")
     pins = list(payload.pins) if payload.pins is not None else ([payload.pin] if payload.pin is not None else [])
-    if len(pins) != catalog[payload.kind]["pins"]:
+    if len(pins) != (0 if payload.connection else catalog[payload.kind]["pins"]):
         raise HTTPException(status_code=422, detail=f"{payload.kind} requires {catalog[payload.kind]['pins']} pin(s)")
+    options = v2.configuration_options(payload.kind, payload.options)
+    package = v2.KINDS.get(payload.kind)
     with closing(connect()) as db:
         name = checked_device_name(db, payload.name)
+        if payload.copy_source_id:
+            if not payload.workflow_only:
+                raise HTTPException(status_code=422, detail="A source copy must be workflow-local.")
+            source = db.execute("SELECT kind,config_json FROM devices WHERE id=?", (payload.copy_source_id,)).fetchone()
+            if not source or source["kind"] != payload.kind:
+                raise HTTPException(status_code=422, detail="The original source is unavailable or has changed type.")
+            saved = json.loads(source["config_json"]).get("options", {})
+            if package:
+                options = v2.merge_options(package.public_schema(payload.kind), saved, options)
     device_id = str(uuid4())
-    config = {"pins": pins, "options": v2.configuration_options(payload.kind, payload.options)}
+    config = {"pins": pins, "options": options}
     if payload.workflow_only: config["workflow_only"] = True
+    if payload.connection: config["connection"] = payload.connection.model_dump()
     if pins: config["pin"] = pins[0]
     cb = lambda event: button_callback(device_id, event)
     try:
@@ -820,9 +861,10 @@ async def create_device(payload: DeviceCreate) -> dict[str, Any]:
         with connect() as db:
             db.execute("INSERT INTO devices(id,name,kind,config_json,state_json) VALUES(?,?,?,?,?)", (device_id, name, payload.kind, json.dumps(config), json.dumps(state)))
     except (ValueError, OSError, ImportError, RuntimeError, TypeError, KeyError) as exc:
-        logger.warning("Could not add device %r (%s): %s", name, payload.kind, scrub(str(exc)))
+        detail = v2.redact(package.public_schema(payload.kind), options, str(exc)) if package else str(exc)
+        logger.warning("Could not add device %r (%s): %s", name, payload.kind, scrub(detail))
         await asyncio.to_thread(manager.remove, device_id)
-        raise HTTPException(status_code=409, detail=str(exc)) from exc
+        raise HTTPException(status_code=409, detail=detail) from exc
     state.update(name=name, workflow_only=config.get("workflow_only", False))
     await sio.emit("device_state", {"device": state})
     return state
@@ -837,13 +879,22 @@ async def ensure_result_viewer() -> dict[str, Any]:
     return await create_device(DeviceCreate(name="Result Viewer", kind="result_viewer", workflow_only=True))
 
 
+def require_disconnected(device_id, *, on_upgrade=False):
+    if any((json.loads(row["config_json"]).get("connection") or {}).get("interface_id") == device_id
+           for row in stored_devices()):
+        detail = "Disconnect attached devices before changing the interface"
+        if on_upgrade:
+            raise ValueError(detail)
+        raise HTTPException(status_code=409, detail=detail)
+
+
 @api.put("/api/devices/{device_id}", dependencies=[Depends(require_user), Depends(device_mutation)])
-async def update_device(device_id: str, payload: DeviceCreate) -> dict[str, Any]:
+async def update_device(device_id: str, payload: DeviceConfig) -> dict[str, Any]:
     catalog = {device["kind"]: device for device in device_catalog()}
     if payload.kind not in catalog:
         raise HTTPException(status_code=400, detail="Unsupported device kind")
     pins = list(payload.pins) if payload.pins is not None else ([payload.pin] if payload.pin is not None else [])
-    if len(pins) != catalog[payload.kind]["pins"]:
+    if len(pins) != (0 if payload.connection else catalog[payload.kind]["pins"]):
         raise HTTPException(status_code=422, detail=f"{payload.kind} requires {catalog[payload.kind]['pins']} pin(s)")
     with closing(connect()) as db:
         row = db.execute("SELECT * FROM devices WHERE id=?", (device_id,)).fetchone()
@@ -851,9 +902,12 @@ async def update_device(device_id: str, payload: DeviceCreate) -> dict[str, Any]
             raise HTTPException(status_code=404, detail="Device not found")
         name = checked_device_name(db, payload.name, row)
 
+    if row["kind"] != payload.kind:
+        require_disconnected(device_id)
     old_config = json.loads(row["config_json"] or "{}")
     config = {"pins": pins, "options": v2.configuration_options(payload.kind, payload.options)}
     if old_config.get("workflow_only"): config["workflow_only"] = True
+    if payload.connection: config["connection"] = payload.connection.model_dump()
     if pins: config["pin"] = pins[0]
     package = v2.KINDS.get(payload.kind)
     if package and row["kind"] == payload.kind:
@@ -867,11 +921,20 @@ async def update_device(device_id: str, payload: DeviceCreate) -> dict[str, Any]
         raise HTTPException(status_code=422, detail=detail) from exc
     callback = lambda event: button_callback(device_id, event)
     try:
+        previous_definition = manager.definition(device_id)
+    except KeyError:
+        previous_definition = None
+    try:
         state = await asyncio.to_thread(manager.add_device, device_id, payload.kind, config, callback)
     except (ValueError, OSError, ImportError, RuntimeError, TypeError, KeyError) as exc:
         logger.warning("Could not update device %r (%s): %s", name, payload.kind, scrub(str(exc)))
         try:
-            await asyncio.to_thread(manager.add_device, device_id, row["kind"], old_config, callback)
+            try:
+                unchanged = previous_definition is not None and manager.definition(device_id) is previous_definition
+            except KeyError:
+                unchanged = False
+            if not unchanged:
+                await asyncio.to_thread(manager.add_device, device_id, row["kind"], old_config, callback)
             restore_errors.pop(device_id, None)
         except Exception as restore_exc:
             restore_errors[device_id] = str(restore_exc)
@@ -888,6 +951,7 @@ async def update_device(device_id: str, payload: DeviceCreate) -> dict[str, Any]
 
 @api.delete("/api/devices/{device_id}", status_code=204, dependencies=[Depends(require_user), Depends(device_mutation)])
 async def delete_device(device_id: str) -> None:
+    require_disconnected(device_id)
     with connect() as db:
         cursor = db.execute("DELETE FROM devices WHERE id=?", (device_id,))
     if cursor.rowcount == 0: raise HTTPException(status_code=404, detail="Device not found")
@@ -930,11 +994,13 @@ async def control_output(device_id: str, command: DeviceCommand) -> dict[str, An
         raise HTTPException(status_code=404, detail=str(exc)) from exc
 
 
-async def run_device_action(device_id, action, parameters, chain=None, path=(), draft=False, *, background=False):
+async def run_device_action(device_id, action, parameters, chain=None, path=(), draft=False, *, background=False, manual=False):
     definition = manager.definition(device_id)
     action_spec = next((item for item in definition.actions if item.get("name") == action), None)
     if action_spec is None:
         raise ValueError(f"Action '{action}' is not declared for {definition.name}")
+    if not manual and any(item["name"] == action for item in (definition.setup_help or {}).get("actions", [])):
+        raise ValueError(f"Action '{action}' must be run manually from hardware setup")
     if action_spec.get("publish_result"):
         parameters = redact_workflow_data(parameters)
     async with action_slot(device_id):
@@ -993,7 +1059,7 @@ def action_output(state, result, spec):
 @api.post("/api/devices/{device_id}/actions", dependencies=[Depends(require_user)])
 async def execute_device_action(device_id: str, command: DeviceAction) -> dict[str, Any]:
     try:
-        state, result, spec = await run_device_action(device_id, command.action, command.parameters)
+        state, result, spec = await run_device_action(device_id, command.action, command.parameters, manual=True)
     except (KeyError, StopIteration) as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     except (ValueError, TypeError, OSError, RuntimeError) as exc:
