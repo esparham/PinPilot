@@ -254,7 +254,7 @@ async def telemetry_loop(stopping: asyncio.Event) -> None:
     previous = {}
     triggers = TimedTriggers()
     readings = {}
-    next_read = {}
+    last_read_started = {}
     failures = set()
 
     async def read(device_id, action, reading_event):
@@ -275,31 +275,39 @@ async def telemetry_loop(stopping: asyncio.Event) -> None:
         while not stopping.is_set():
             devices = await asyncio.to_thread(manager.list_devices)
             now = time.monotonic()
+            next_tick = now + 0.2
             watched, sampled = triggers.measurement_devices()
             sampled.update(source for source, event, future in workflows.captures.values()
                            if event == SAMPLED_READING and not future.done())
+            recording = sensor_history.polling_devices()
             sampling = set()
             for device in devices:
                 ident = device["id"]
                 definition = device["definition"]
-                if definition["direction"] == "source" and ident not in watched and ident not in sampled:
+                if definition["direction"] == "source" and ident not in watched and ident not in sampled and ident not in recording:
                     continue
                 measurement = next((action for action in definition["actions"]
                                     if action.get("sample_interval_ms")), None)
                 if measurement is None:
                     continue
                 sampling.add(ident)
-                cadence = max(watched.get(ident, 0), measurement["sample_interval_ms"] / 1000, 0.2)
+                cadence = max(measurement["sample_interval_ms"] / 1000, 0.2)
+                if ident not in recording:
+                    cadence = max(cadence, watched.get(ident, 0))
                 device["threshold_cadence"] = cadence
+                due = last_read_started.get(ident, -cadence) + cadence
                 task = readings.get(ident)
-                if now >= next_read.get(ident, 0) and (task is None or task.done()) and ident not in action_counts:
-                    next_read[ident] = now + cadence
+                if due > now:
+                    next_tick = min(next_tick, due)
+                elif (task is None or task.done()) and ident not in action_counts:
+                    last_read_started[ident] = now
+                    next_tick = min(next_tick, now + cadence)
                     reading_event = None
                     if ident in sampled:
                         reading_event = next((event for event in definition["events"] if event["name"] == SAMPLED_READING), None)
                     readings[ident] = asyncio.create_task(read(ident, measurement["name"], reading_event))
             readings = {ident: task for ident, task in readings.items() if not task.done()}
-            next_read = {ident: scheduled for ident, scheduled in next_read.items() if ident in sampling}
+            last_read_started = {ident: started for ident, started in last_read_started.items() if ident in sampling}
             failures.intersection_update(sampling)
             sensor_history.poll(devices, time.time())
             for row, payload in triggers.sensor_events(
@@ -312,7 +320,7 @@ async def telemetry_loop(stopping: asyncio.Event) -> None:
                 if previous.get(ident) != fingerprint:
                     previous[ident] = fingerprint
                     await sio.emit("device_state", {"device": device})
-            await asyncio.sleep(0.2)
+            await asyncio.sleep(max(0, next_tick - time.monotonic()))
     finally:
         if readings:
             await asyncio.gather(*readings.values())

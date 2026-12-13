@@ -216,6 +216,30 @@ class RoadmapTests(unittest.TestCase):
         self.assertEqual(len(stopped["samples"]), 2)
         self.assertEqual(self.request("PUT", history, {"enabled": True})["interval_seconds"], 1)
 
+    def test_history_can_follow_a_measurement_action_without_a_workflow(self):
+        device = self.request("POST", "/api/devices", {"kind": "system_clock", "name": "Clock"})
+        history = f"/api/sensors/{device['id']}/timestamp/history"
+        self.assertEqual(self.request("GET", history)["polling_interval_ms"], 1000)
+        self.request("PUT", history, {"enabled": False, "interval_seconds": 30})
+        self.request("PUT", history, {"enabled": True, "use_polling_interval": True})
+        deadline = time.monotonic() + 5
+        while time.monotonic() < deadline:
+            result = self.request("GET", history)
+            if len(result["samples"]) >= 2:
+                break
+            time.sleep(0.05)
+        self.assertTrue(result["use_polling_interval"])
+        self.assertEqual(result["interval_seconds"], 30)
+        self.assertGreaterEqual(len(result["samples"]), 2)
+        self.assertEqual(result["samples"][0]["published"], 0)
+        self.assertEqual(result["samples"][0]["interval_seconds"], 1)
+        self.assertGreater(result["samples"][1]["at"] - result["samples"][0]["at"], 0.75)
+        stopped = self.request("PUT", history, {"enabled": False})
+        self.assertTrue(stopped["use_polling_interval"])
+        custom = self.request("PUT", history, {"enabled": False, "use_polling_interval": False})
+        self.assertFalse(custom["use_polling_interval"])
+        self.assertEqual(custom["interval_seconds"], 30)
+
     def test_hardware_samples_without_a_workflow_and_shares_reads_with_thresholds(self):
         led = self.request("POST", "/api/devices", {"kind": "led", "name": "Alert", "pin": 18})
         action = {"device_id": led["id"], "capability": "on"}

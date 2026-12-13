@@ -3,11 +3,12 @@ import { useI18n } from '#imports'
 import { definitionFor, excludeUnusedWorkflowDevices, exportedDevicePorts, outputStateLabel, usePinpilot } from '~/composables/usePinpilot'
 
 type Sample = { id: number; at: number; value: unknown; unit: string | null; interval_seconds: number | null; published: 0 | 1 }
-type RecordingSettings = { enabled: boolean; interval_seconds: number; mode: 'sampled' | 'published' }
+type RecordingSettings = { enabled: boolean; interval_seconds: number; polling_interval_ms: number | null; use_polling_interval: boolean; mode: 'sampled' | 'published' }
 type History = RecordingSettings & { unit: string | null; samples: Sample[]; start: number; end: number }
 
 const { t, locale } = useI18n()
 const store = usePinpilot()
+const { ask } = useAppConfirm()
 const route = useRoute()
 const selectedDeviceId = ref('')
 const selectedPort = ref('')
@@ -55,6 +56,9 @@ const refreshInterval = computed(() => {
   const recording = history.value
   if (!recording?.enabled) return 0
   if (recording.mode === 'published') return 5
+  if (recording.use_polling_interval && recording.polling_interval_ms) {
+    return Math.max(1, Math.min(5, recording.polling_interval_ms / 1000))
+  }
   return recording.samples.length ? recording.interval_seconds : Math.min(5, recording.interval_seconds)
 })
 const emptyHistoryMessage = computed(() => {
@@ -63,22 +67,35 @@ const emptyHistoryMessage = computed(() => {
   if (recording.mode === 'published') return 'historyAwaitingPublication'
   return 'historyNoSamples'
 })
+const savedInterval = computed(() => history.value?.use_polling_interval ? '' : history.value?.interval_seconds ?? 60)
 const intervalSeconds = computed({
-  get: () => intervalDraft.value ?? history.value?.interval_seconds ?? 60,
+  get: () => intervalDraft.value ?? savedInterval.value,
   set: (seconds: number | string) => { intervalDraft.value = seconds },
 })
-const validInterval = computed(() => typeof intervalSeconds.value === 'number'
-  && Number.isInteger(intervalSeconds.value) && intervalSeconds.value >= 1 && intervalSeconds.value <= 3600)
+const usePolling = computed(() => intervalSeconds.value === '' && !!history.value?.polling_interval_ms)
+const validInterval = computed(() => usePolling.value || (typeof intervalSeconds.value === 'number'
+  && Number.isInteger(intervalSeconds.value) && intervalSeconds.value >= 1 && intervalSeconds.value <= 3600))
+const pollingPlaceholder = computed(() => {
+  const ms = history.value?.polling_interval_ms
+  return ms ? t('historyPollingInterval', { seconds: (ms / 1000).toLocaleString(locale.value) }) : undefined
+})
 const timeRanges = computed(() => [
   { value: String(5 / 60), label: t('historyLastFiveMinutes') },
   { value: '24', label: t('last24Hours') },
   { value: '168', label: t('last7Days') },
 ])
-const timestamp = computed(() => new Intl.DateTimeFormat(locale.value, {
+const timestampOptions = {
   year: 'numeric', month: 'short', day: 'numeric',
   hour: '2-digit', minute: '2-digit', second: '2-digit',
+} as const
+const timestamp = computed(() => new Intl.DateTimeFormat(locale.value, timestampOptions))
+const preciseTimestamp = computed(() => new Intl.DateTimeFormat(locale.value, {
+  ...timestampOptions, fractionalSecondDigits: 3,
 }))
 const date = (at: number) => timestamp.value.format(at * 1000)
+const sampleDate = (sample: Sample) => sample.interval_seconds !== null && sample.interval_seconds < 1
+  ? preciseTimestamp.value.format(sample.at * 1000)
+  : date(sample.at)
 const value = (reading: unknown) => {
   const status = definitionFor(store.board, selected.value)?.status
   const label = outputStateLabel(t, status, selectedPort.value, reading)
@@ -160,13 +177,42 @@ async function setRecording(enabled: boolean, saveInterval: boolean) {
   try {
     const result = await $fetch<RecordingSettings>(path, {
       method: 'PUT',
-      body: { enabled, interval_seconds: saveInterval ? intervalSeconds.value : undefined },
+      body: {
+        enabled,
+        use_polling_interval: saveInterval ? usePolling.value : undefined,
+        interval_seconds: saveInterval && !usePolling.value ? intervalSeconds.value : undefined,
+      },
     })
     Object.assign(current, result)
     if (saveInterval && path === selectedKey.value) intervalDraft.value = null
     await refresh()
   } catch {
     error.value = t('historyUnavailable')
+  } finally {
+    changing.value = false
+  }
+}
+
+async function deleteReadings() {
+  const path = selectedKey.value
+  const sensor = selected.value
+  const port = sensor?.ports.find(item => item.value === selectedPort.value)
+  if (!path || !sensor || !port) return
+  const confirmed = await ask({
+    title: t('historyDeleteReadings'),
+    description: t('historyDeleteDescription', { device: sensor.name, output: port.label }),
+    action: t('delete'),
+  })
+  if (!confirmed) return
+  changing.value = true
+  try {
+    await $fetch(path, { method: 'DELETE' })
+    if (path === selectedKey.value) {
+      expandedSampleId.value = undefined
+      await refreshHistory()
+    }
+  } catch {
+    error.value = t('historyDeleteFailed')
   } finally {
     changing.value = false
   }
@@ -346,7 +392,7 @@ function selectSensor(id: string, port = '') {
           <div v-if="latest && showChart && typeof latest.value === 'number'" class="min-w-0 sm:text-end">
             <div class="history-muted text-xs">{{ $t('historyLatest') }}</div>
             <strong class="break-words text-xl font-semibold tabular-nums">{{ value(latest.value) }} {{ latest.unit || history?.unit }}</strong>
-            <time class="history-muted block text-xs" :datetime="new Date(latest.at * 1000).toISOString()">{{ date(latest.at) }}</time>
+            <time class="history-muted block text-xs" :datetime="new Date(latest.at * 1000).toISOString()">{{ sampleDate(latest) }}</time>
           </div>
         </header>
 
@@ -361,16 +407,18 @@ function selectSensor(id: string, port = '') {
             <AppSelect class="history-select" :model-value="String(hours)" :label="$t('historyRange')"
               :options="timeRanges" :disabled="changing" @update:model-value="hours = Number($event)" />
           </div>
-          <div v-if="history?.mode === 'sampled'" class="min-w-0 flex-1 basis-44">
-            <label for="recording-interval" class="history-muted mb-1 block text-xs font-medium">{{ $t('historyInterval') }}</label>
+          <form v-if="history?.mode === 'sampled'" class="grid min-w-0 flex-1 basis-64 gap-1"
+            @submit.prevent="setRecording(history.enabled, true)">
+            <label for="recording-interval" class="history-muted text-xs font-medium">{{ $t('historyInterval') }}</label>
             <div class="flex gap-2">
-              <input id="recording-interval" v-model.number="intervalSeconds" type="number" min="1" max="3600" step="1" required
+              <input id="recording-interval" v-model.number="intervalSeconds" type="number" min="1" max="3600" step="1"
+                :placeholder="pollingPlaceholder" :required="!history.polling_interval_ms"
+                :title="pollingPlaceholder ? $t('historyPollingHint') : undefined"
                 class="history-control min-w-0 flex-1" :disabled="changing || loading" :aria-invalid="!validInterval" />
-              <button type="button" class="history-control"
-                :disabled="changing || loading || !validInterval || intervalSeconds === history.interval_seconds"
-                @click="setRecording(history.enabled, true)">{{ $t('save') }}</button>
+              <button type="submit" class="history-control"
+                :disabled="changing || loading || !validInterval || intervalSeconds === savedInterval">{{ $t('save') }}</button>
             </div>
-          </div>
+          </form>
         </div>
         <p v-if="history?.mode === 'sampled' && !validInterval" class="history-muted" role="status">{{ $t('historyIntervalInvalid') }}</p>
         <div class="flex flex-wrap items-center gap-2">
@@ -386,6 +434,8 @@ function selectSensor(id: string, port = '') {
           <span v-if="history" class="history-muted text-sm tabular-nums">
             {{ $t('historyLastChecked', { time: date(history.end) }) }}
           </span>
+          <button v-if="history" type="button" class="history-control sm:ms-auto"
+            :disabled="changing || loading" @click="deleteReadings">{{ $t('historyDeleteReadings') }}</button>
         </div>
         <p v-if="error" role="alert">{{ error }}</p>
         <p v-if="loading && !history" role="status" class="history-muted">{{ $t('historyLoading') }}</p>
@@ -412,7 +462,7 @@ function selectSensor(id: string, port = '') {
                 <div class="min-w-0 flex-1 basis-40">
                   <div class="history-muted flex flex-wrap items-baseline gap-x-2 text-xs tabular-nums">
                     <span v-if="index === 0" class="font-semibold">{{ $t('historyLatest') }}</span>
-                    <time :datetime="new Date(sample.at * 1000).toISOString()">{{ date(sample.at) }}</time>
+                    <time :datetime="new Date(sample.at * 1000).toISOString()">{{ sampleDate(sample) }}</time>
                   </div>
                   <p class="mt-1 text-sm tabular-nums" :class="sample.expandable ? 'truncate font-mono' : 'wrap-anywhere'">
                     {{ sample.preview }} {{ sample.unit || history.unit }}
