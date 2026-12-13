@@ -1,3 +1,7 @@
+<script lang="ts">
+const modalStack: HTMLElement[] = []
+</script>
+
 <script setup lang="ts">
 defineOptions({ inheritAttrs: false })
 defineProps<{ dismissOnBackdrop?: boolean }>()
@@ -7,9 +11,11 @@ const panel = ref<HTMLElement | null>(null)
 let opener: HTMLElement | null = null
 
 function syncBackground() {
-  const overlays = [...document.querySelectorAll<HTMLElement>('[data-app-modal]:not([data-closing])')]
-  const top = overlays.at(-1)
-  for (const item of overlays) item.inert = item !== top
+  const top = modalStack.at(-1)
+  modalStack.forEach((item, index) => {
+    item.inert = item !== top
+    item.style.zIndex = String(100 + index)
+  })
   const root = document.getElementById('__nuxt')
   if (root) root.inert = !!top
 }
@@ -33,6 +39,8 @@ function handleKey(event: KeyboardEvent) {
 
 onBeforeMount(() => { opener = document.activeElement as HTMLElement | null })
 onMounted(() => {
+  if (!overlay.value) return
+  modalStack.push(overlay.value)
   const alreadyFocused = panel.value?.contains(document.activeElement)
   syncBackground()
   if (!alreadyFocused) (panel.value?.querySelector<HTMLElement>('[data-modal-focus]') ?? panel.value)?.focus({ preventScroll: true })
@@ -42,7 +50,8 @@ onBeforeUnmount(() => {
   document.removeEventListener('keydown', handleKey)
   if (overlay.value) {
     overlay.value.inert = true
-    overlay.value.setAttribute('data-closing', '')
+    const index = modalStack.indexOf(overlay.value)
+    if (index >= 0) modalStack.splice(index, 1)
   }
   syncBackground()
   if (opener?.isConnected) opener.focus({ preventScroll: true })
