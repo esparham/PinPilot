@@ -7,6 +7,8 @@ class RotaryPotentiometer:
             raise ValueError("Connect the potentiometer through an analog hardware interface")
         self.context = context
         self.threshold = options["threshold"]
+        self.deadband = options["deadband"]
+        self.published_level = None
         self.above = None
 
     def run(self, operation, inputs):
@@ -19,7 +21,10 @@ class RotaryPotentiometer:
             raise
 
         state = {"level": level}
-        self.context.publish(state)
+        if (self.published_level is None or level in (0, 1)
+                or abs(level - self.published_level) >= self.deadband):
+            self.published_level = level
+        self.context.publish({"level": self.published_level})
         above = level >= self.threshold
         if self.above is not None and above != self.above:
             self.context.emit("above" if above else "below", state)

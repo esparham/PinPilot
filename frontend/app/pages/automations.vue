@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { definitionFor, deviceNameTaken, usesDataSourcesPage, numericDevicePorts, publishedSourcePorts, usePinpilot, type Device, type DeviceDefinition } from '~/composables/usePinpilot'
-import { bindingFor, bindingKey, bindingValue, isManualTrigger, pathLabel, readDraggedOutput, useWorkflowLabels, workflowIcon, workflowOutputDragType, type Binding, type ConditionMode, type FieldChoice, type OutputPath,
+import { bindingFor, bindingKey, bindingValue, isManualTrigger, pathLabel, readDraggedOutput, usesSharedValue, useWorkflowLabels, workflowIcon, workflowOutputDragType, type Binding, type ConditionMode, type FieldChoice, type OutputPath,
   type Route, type StepKind, type StepRun, type Workflow, type WorkflowDraft, type WorkflowRun, type WorkflowStep } from '~/utils/workflow'
 
 const { locale, t } = useI18n()
@@ -16,6 +16,18 @@ const visibleWorkflows = computed(() => {
 const route = useRoute()
 const router = useRouter()
 const current = ref<Workflow | null>(null)
+const testProgress = ref<{ workflowId: string; id: string }>()
+const stepProgress = computed(() => {
+  const steps = new Map<string, 'running' | 'finished'>()
+  const workflowId = current.value?.id
+  if (!workflowId) return steps
+  for (const event of Object.values(store.workflowStepProgress)) {
+    const matchesTest = testProgress.value?.workflowId === workflowId && event.progress_id === testProgress.value.id
+    if (event.workflow_id !== workflowId && !matchesTest) continue
+    if (event.running || !steps.has(event.step_id)) steps.set(event.step_id, event.running ? 'running' : 'finished')
+  }
+  return steps
+})
 const draft = ref<WorkflowDraft | null>(null)
 const selectedId = ref('')
 const addAt = ref<{ parent: string; before?: string; gap?: string } | null>(null)
@@ -30,7 +42,9 @@ const showSampleEditor = ref(false)
 const expandedFields = ref(new Set<string>())
 const conditionModes = computed(() => [
   { value: 'comparison', label: t('compareValues') }, { value: 'all', label: t('allRulesMatch') },
-  { value: 'any', label: t('anyRuleMatches') }, { value: 'javascript', label: 'JavaScript' },
+  { value: 'any', label: t('anyRuleMatches') }, { value: 'cases', label: t('conditionCases') },
+  { value: 'match', label: t('matchOneValue') },
+  { value: 'javascript', label: 'JavaScript' },
 ])
 const comparisonOptions = computed(() => [
   { value: 'eq', label: t('equals') }, { value: 'ne', label: t('doesNotEqual') },
@@ -51,20 +65,30 @@ const liveRun = ref<WorkflowRun>()
 const showingLiveRun = ref(false)
 const displayedResults = computed(() => showingLiveRun.value && liveRun.value ? liveRun.value.steps : results.value)
 const inspectionPreviewId = ref('')
-const logEntries = computed(() => {
-  const ids = new Set(Object.keys(displayedResults.value))
-  if (inspectionPreviewId.value) ids.add(inspectionPreviewId.value)
-  return [...ids].flatMap(id => {
-    const item = stepMap.value.get(id)
-    return item ? [item] : []
-  })
-})
-const loggedStep = computed(() => logEntries.value.find(step => step.id === logStep.value)
+const logEntries = computed(() => draft.value?.steps ?? [])
+const loggedStep = computed(() => stepMap.value.get(logStep.value)
+  ?? selected.value
   ?? logEntries.value.find(step => displayedResults.value[step.id]?.status === 'failed')
   ?? (showingLiveRun.value ? logEntries.value.find(step => inspectsOutput(step) && displayedResults.value[step.id]?.output) : undefined)
-  ?? logEntries.value.at(-1))
+  ?? logEntries.value.filter(step => displayedResults.value[step.id]).at(-1)
+  ?? logEntries.value[0])
 const loggedResult = computed(() => loggedStep.value ? displayedResults.value[loggedStep.value.id] : undefined)
-const loggedInspection = computed(() => inspectionValue(loggedStep.value, loggedResult.value?.output))
+const loggedPreview = computed(() => !!loggedStep.value && !showingLiveRun.value && loggedStep.value.id === inspectionPreviewId.value)
+const loggedOutput = computed(() => {
+  const step = loggedStep.value
+  if (!step || showingLiveRun.value) return loggedResult.value?.output
+  return draft.value?.pins[step.id] ?? loggedResult.value?.output ?? sampleOutput(step)
+})
+const loggedInspection = computed(() => showingLiveRun.value && !loggedOutput.value
+  ? undefined : inspectionValue(loggedStep.value, loggedOutput.value))
+function logStatus(step: WorkflowStep) {
+  const result = displayedResults.value[step.id]
+  if (!showingLiveRun.value) {
+    if (step.id === inspectionPreviewId.value) return t('resultPreview')
+    if (draft.value?.pins[step.id]) return runStatusLabel('pinned')
+  }
+  return result ? runStatusLabel(result.status) : t('noStepResult')
+}
 const picked = ref<Binding | null>(null)
 const sampleText = ref('')
 const fieldName = ref('')
@@ -85,6 +109,9 @@ const javascriptCondition = computed(() => selected.value?.kind === 'if' && sele
 const transformStep = computed(() => selected.value?.kind === 'transform')
 const scriptedStep = computed(() => javascriptCondition.value || transformStep.value)
 const groupedCondition = computed(() => selected.value?.kind === 'if' && ['all', 'any'].includes(selected.value.condition_mode || ''))
+const caseCondition = computed(() => selected.value?.kind === 'if' && selected.value.condition_mode === 'cases')
+const sharedValueCondition = computed(() => usesSharedValue(selected.value))
+const comparisonEditor = computed(() => selected.value?.kind === 'if' || selected.value?.kind === 'switch')
 const trigger = computed(() => draft.value?.steps.find(step => step.kind === 'trigger'))
 const triggerChoice = ref('')
 const triggerName = ref('')
@@ -211,6 +238,13 @@ function ancestors(step: WorkflowStep | undefined) {
   }
   return lineage
 }
+function outputOrigin(step: WorkflowStep) {
+  return step.kind === 'wait' ? ancestors(step).findLast(parent => parent.kind !== 'wait') ?? step : step
+}
+function defaultOutputBinding(step: WorkflowStep) {
+  const origin = outputOrigin(step)
+  if (!isManualTrigger(origin)) return bindingFor(step.id, [origin.kind === 'trigger' ? 'payload' : 'result'])
+}
 const predecessors = computed(() => ancestors(selected.value))
 const previousInputStep = computed(() => {
   const parent = predecessors.value.at(-1)
@@ -226,8 +260,12 @@ function containsInvalidBinding(value: unknown, allowed: Set<string>): boolean {
 function activeStepInputs(step: WorkflowStep) {
   if (step.kind !== 'if') return Object.entries(step.inputs)
   const grouped = (step.rules ?? []).flatMap(rule => [`${rule.id}_left`, `${rule.id}_right`])
-  const inactive = step.condition_mode === 'all' || step.condition_mode === 'any'
-    ? ['left', 'right', 'data'] : [...grouped, ...(step.condition_mode === 'javascript' ? ['left', 'right'] : ['data'])]
+  const cases = (step.cases ?? []).flatMap(item => [`${item.id}_left`, `${item.id}_right`])
+  const shared = step.cases?.length ? ['value', ...step.cases.map(item => item.id)] : []
+  const inactive = step.condition_mode === 'match' ? [...grouped, ...cases, 'left', 'right', 'data']
+    : step.condition_mode === 'cases' ? [...grouped, ...shared, 'left', 'right', 'data']
+      : step.condition_mode === 'all' || step.condition_mode === 'any' ? [...cases, ...shared, 'left', 'right', 'data']
+        : [...cases, ...shared, ...grouped, ...(step.condition_mode === 'javascript' ? ['left', 'right'] : ['data'])]
   return Object.entries(step.inputs).filter(([key]) => !inactive.includes(key))
 }
 const invalidBindings = computed(() => {
@@ -370,6 +408,7 @@ function skeleton(fields: any[]) {
   return Object.fromEntries(fields.map(field => [field.name, null]))
 }
 function declaredOutput(step: WorkflowStep): Record<string, any> {
+  step = outputOrigin(step)
   const spec = capability(step)
   if (step.kind === 'trigger') {
     const device = store.devices.find(item => item.id === step.device_id)
@@ -382,8 +421,10 @@ function declaredOutput(step: WorkflowStep): Record<string, any> {
     }
     return { result: skeleton(spec?.result || []), state: { ports: skeleton(device?.configured_outputs ?? []), value: null } }
   }
-  if (step.kind === 'if') return { result: { matched: null } }
-  if (step.kind === 'switch') return { result: { value: null, branch: null, case: null } }
+  if (usesSharedValue(step)) return { result: { value: null, branch: null, case: null,
+    ...(step.kind === 'if' ? { matched: null } : {}) } }
+  if (step.kind === 'if') return { result: step.condition_mode === 'cases'
+    ? { matched: null, branch: null, case: null } : { matched: null } }
   if (step.kind === 'transform') return { result: { value: null } }
   if (step.kind === 'foreach') return { result: iterationPath.value.includes(step.id)
     ? { item: null, index: null } : { count: null, iterations: null } }
@@ -449,14 +490,15 @@ const shownBinding = computed(() => {
   return bindingValue(input) ? input : undefined
 })
 const choosingComparisonValue = computed(() => selected.value?.kind === 'if'
-  && !javascriptCondition.value && !groupedCondition.value && !!previousInputStep.value)
+  && !javascriptCondition.value && !groupedCondition.value && !caseCondition.value
+  && !sharedValueCondition.value && !!previousInputStep.value)
 const comparisonBinding = computed(() => {
   const input = selected.value?.inputs.left
   return bindingValue(input) ? input : undefined
 })
 const conditionData = computed(() => selected.value?.inputs.data)
 const conditionBinding = computed(() => bindingValue(conditionData.value) ? conditionData.value : undefined)
-const logicInput = computed(() => selected.value?.kind === 'switch' ? 'value' : selected.value?.kind === 'foreach' ? 'items' : undefined)
+const logicInput = computed(() => sharedValueCondition.value ? 'value' : selected.value?.kind === 'foreach' ? 'items' : undefined)
 const logicBinding = computed(() => {
   const input = logicInput.value ? selected.value?.inputs[logicInput.value] : undefined
   return bindingValue(input) ? input : undefined
@@ -509,9 +551,9 @@ const pickerSections = computed(() => {
   const builtins = [{ id: 'show', kind: 'show' as const, title: t('showResult'), detail: t('inspectPreviousStepOutput') },
     { id: 'fields', kind: 'fields' as const, title: t('editFields'), detail: t('buildAJsonObject') },
     { id: 'if', kind: 'if' as const, title: t('if'), detail: t('chooseABranch') },
-    { id: 'switch', kind: 'switch' as const, title: t('switch'), detail: t('matchACase') },
     { id: 'transform', kind: 'transform' as const, title: t('transform'), detail: t('returnAValueFromJavascript') },
-    { id: 'foreach', kind: 'foreach' as const, title: t('forEach'), detail: t('runStepsForEveryItem') }]
+    { id: 'foreach', kind: 'foreach' as const, title: t('forEach'), detail: t('runStepsForEveryItem') },
+    { id: 'wait', kind: 'wait' as const, title: t('workflowWait'), detail: t('workflowWaitHint') }]
   const integrations = [
     { id: webhookSend, kind: 'action' as const, title: webhookAction.value.label, detail: 'HTTP POST', device: '__integration', action: webhookSend },
     { id: '__mqtt_publish', kind: 'action' as const, title: mqttAction.value.label, detail: 'MQTT', device: '__integration', action: '__mqtt_publish' },
@@ -615,12 +657,30 @@ const inputFields = computed<any[]>(() => {
     { name: `${rule.id}_left`, label: t('valueToCheck'), type: 'json', raw_text: true, rule, number: index + 1 },
     { name: `${rule.id}_right`, label: t('compareAgainst'), type: 'json', raw_text: true },
   ])
+  if (caseCondition.value) return (step.cases || []).flatMap((item, index) => [
+    { name: `${item.id}_left`, label: t('valueToCheck'), type: 'json', raw_text: true, case: item, number: index + 1 },
+    { name: `${item.id}_right`, label: t('compareAgainst'), type: 'json', raw_text: true },
+  ])
+  if (sharedValueCondition.value) return [{ name: 'value', label: t('valueToMatch'), type: 'json', raw_text: true },
+    ...(step.cases || []).map((item, index) => ({ name: item.id, label: t('compareAgainst'), type: 'json', raw_text: true, case: item, number: index + 1 }))]
   if (step.kind === 'if') return [{ name: 'left', label: t('valueToCheck'), type: 'json', raw_text: true },
       { name: 'right', label: t('compareAgainst'), type: 'json', raw_text: true }]
-  if (step.kind === 'switch') return [{ name: 'value', label: t('valueToMatch'), type: 'json', raw_text: true },
-    ...(step.cases || []).map((item, index) => ({ name: item.id, label: t('matchValue'), type: 'json', raw_text: true, case: item, number: index + 1 }))]
   if (step.kind === 'foreach') return [{ name: 'items', label: t('arrayToProcess'), type: 'array' }]
+  if (step.kind === 'wait') return [{ name: 'seconds', label: t('workflowWaitSeconds'), type: 'number', min: 0, max: 300, literalOnly: true }]
   return Object.keys(step.inputs).map(name => ({ name, label: name, type: 'json', raw_text: true }))
+})
+const comparisonRows = computed(() => {
+  const step = selected.value
+  if (!step || !comparisonEditor.value || javascriptCondition.value) return []
+  const fields = inputFields.value
+  if (sharedValueCondition.value) {
+    return fields.slice(1).map(field => ({ left: undefined, right: field, comparison: field.case,
+      case: field.case, rule: undefined, number: field.number }))
+  }
+  return fields.filter((_, index) => index % 2 === 0).map((field, index) => ({
+    left: field, right: fields[index * 2 + 1], comparison: field.case ?? field.rule ?? step,
+    case: field.case, rule: field.rule, number: field.number,
+  }))
 })
 function needsValue(field: any) {
   return (field.required ?? field.default === undefined) && selected.value?.inputs[field.name] === undefined
@@ -633,6 +693,7 @@ const canTestStep = computed(() => {
     && (item.kind !== 'action' || !!capability(item))
     && (selectedSource.value?.definition.setup_editor !== 'http' || !!selectedSource.value.copyFrom || !!item.inputs.url)
     && (item.kind !== 'show' || !!shownSource.value)
+    && (!(caseCondition.value || sharedValueCondition.value) || !!item.cases?.length)
     && (!scriptedStep.value || !!item.condition_js?.trim())
 })
 const runOptions = computed(() => history.value.map(item => ({
@@ -646,6 +707,11 @@ function select(id: string) {
   picked.value = null
   fieldName.value = ''
   expandedFields.value.clear()
+}
+function selectCanvasStep(id: string) {
+  select(id)
+  logStep.value = id
+  runLogOpen.value = true
 }
 function load(item: Workflow) {
   createdDeviceIds.clear()
@@ -961,7 +1027,7 @@ function pickOutput(binding: Binding) {
   } else if (logicInput.value) {
     setInput(logicInput.value, binding)
     picked.value = null
-  } else picked.value = binding
+  } else if (!javascriptCondition.value) picked.value = binding
 }
 function canDropShownOutput(event: DragEvent) {
   return stage.value === 'configure' && selected.value?.kind === 'show' && !busy.value
@@ -988,12 +1054,52 @@ function dropShownOutput(event: DragEvent) {
 }
 function setConditionMode(mode: ConditionMode) {
   const node = selected.value
-  if (node?.kind !== 'if') return
+  if (node?.kind !== 'if' || !draft.value || mode === node.condition_mode) return
+  const usesCases = mode === 'cases' || mode === 'match'
+  const hadCases = node.condition_mode === 'cases' || node.condition_mode === 'match'
+  if (usesCases || hadCases) {
+    const children = nextSteps.value
+    if (usesCases) {
+      if (!node.cases?.length) {
+        node.cases = [{ id: 'case_1', name: '', comparison: node.comparison }]
+      }
+      const firstCase = node.cases[0]!.id
+      const inputs = node.inputs
+      function copyInput(target: string, ...sources: string[]) {
+        const source = sources.find(key => Object.hasOwn(inputs, key))
+        if (source && !Object.hasOwn(inputs, target)) inputs[target] = inputs[source]
+      }
+      if (mode === 'match') {
+        copyInput('value', `${firstCase}_left`, 'left')
+        copyInput(firstCase, `${firstCase}_right`, 'right')
+        for (const item of node.cases) copyInput(item.id, `${item.id}_right`)
+      } else {
+        copyInput(`${firstCase}_left`, 'value', 'left')
+        copyInput(`${firstCase}_right`, firstCase, 'right')
+        for (const item of node.cases.slice(1)) {
+          copyInput(`${item.id}_left`, 'value')
+          copyInput(`${item.id}_right`, item.id)
+        }
+      }
+      if (!hadCases) {
+        for (const child of children) child.route = child.route === 'true' ? firstCase : 'default'
+      }
+    } else {
+      const firstCase = node.cases?.[0]?.id
+      if (children.some(child => child.route !== firstCase && child.route !== 'default')) {
+        announce(t('reassignCasesBeforeChangingCondition'), true)
+        return
+      }
+      for (const child of children) child.route = child.route === 'default' ? 'false' : 'true'
+    }
+    delete draft.value.pins[node.id]
+  }
   picked.value = null
   node.condition_mode = mode
   const parent = node.after ? stepMap.value.get(node.after) : undefined
-  if (mode === 'javascript' && node.inputs.data === undefined && parent && !isManualTrigger(parent)) {
-    node.inputs.data = bindingFor(parent.id, [parent.kind === 'trigger' ? 'payload' : 'result'])
+  if (mode === 'javascript' && node.inputs.data === undefined && parent) {
+    const binding = defaultOutputBinding(parent)
+    if (binding) node.inputs.data = binding
   }
   if ((mode === 'all' || mode === 'any') && !node.rules?.length) {
     node.rules = [{ id: 'rule_1', comparison: node.comparison }]
@@ -1006,21 +1112,24 @@ function setConditionMode(mode: ConditionMode) {
 }
 function addCase() {
   const node = selected.value
-  if (node?.kind !== 'switch') return
+  if (!node || (!sharedValueCondition.value && !caseCondition.value)) return
   const cases = node.cases ??= []
   if (cases.length >= 20) return
   let next = 1
   while (cases.some(item => item.id === `case_${next}`)) next += 1
   const id = `case_${next}` as const
-  cases.push({ id, name: '' })
-  expandedFields.value.add(id)
+  cases.push({ id, name: '', comparison: 'eq' })
   invalidate(node.id)
 }
 function removeCase(id: string) {
   const node = selected.value
   if (!node?.cases || node.cases.length <= 1 || draft.value?.steps.some(step => step.after === node.id && step.route === id)) return
   node.cases = node.cases.filter(item => item.id !== id)
-  setInput(id, undefined)
+  delete node.inputs[id]
+  delete node.inputs[`${id}_left`]
+  delete node.inputs[`${id}_right`]
+  if (draft.value?.pins[node.id]?.result?.branch === id) delete draft.value.pins[node.id]
+  invalidate(node.id)
 }
 function addRule() {
   const node = selected.value
@@ -1031,7 +1140,6 @@ function addRule() {
   while (rules.some(item => item.id === `rule_${next}`)) next += 1
   const id = `rule_${next}` as const
   rules.push({ id, comparison: 'eq' })
-  expandedFields.value.add(`${id}_left`).add(`${id}_right`)
   invalidate(node.id)
 }
 function removeRule(id: string) {
@@ -1073,6 +1181,10 @@ function chooseAdd(parent: string, before?: string, fromDialog = false, gap?: st
     pickerOpener = null
     pickerInput.value?.focus()
   })
+}
+function chooseAddOnBranch(parent: string, branch: Route) {
+  chooseAdd(parent)
+  newRoute.value = branch
 }
 function openPickerCategory(id: string) {
   pickerCategoryId.value = id
@@ -1145,7 +1257,7 @@ async function runSelectedStep() {
   if (busy.value || !canTestStep.value || !await ensureSelectedSource() || !canTestStep.value) return
   await run('through')
 }
-function insertStep(option: { kind: 'source'; source: DeviceDefinition } | { kind: 'action'; device: string; action: string } | { kind: 'fields' | 'if' | 'switch' | 'transform' | 'foreach' | 'show' }) {
+function insertStep(option: { kind: 'source'; source: DeviceDefinition } | { kind: 'action'; device: string; action: string } | { kind: 'fields' | 'if' | 'transform' | 'foreach' | 'wait' | 'show' }) {
   if (!draft.value || !addAt.value || (!addAt.value.gap && draft.value.steps.length >= 50)) return
   const parent = stepMap.value.get(addAt.value.parent)
   const before = addAt.value.before ? stepMap.value.get(addAt.value.before) : undefined
@@ -1166,14 +1278,12 @@ function insertStep(option: { kind: 'source'; source: DeviceDefinition } | { kin
     node.capability = option.action
     if (option.action === recordReading) node.inputs.port = numericPorts(store.devices.find(device => device.id === option.device))[0]?.name
   }
-  if (inspectsOutput(node) && !isManualTrigger(parent)) {
-    node.inputs.value = bindingFor(parent.id, [parent.kind === 'trigger' ? 'payload' : 'result'])
+  if (inspectsOutput(node) || node.kind === 'transform') {
+    const binding = defaultOutputBinding(parent)
+    if (binding) node.inputs[inspectsOutput(node) ? 'value' : 'data'] = binding
   }
-  if (node.kind === 'switch') node.cases = [{ id: 'case_1', name: '' }]
-  if (node.kind === 'transform' && !isManualTrigger(parent)) {
-    node.inputs.data = bindingFor(parent.id, [parent.kind === 'trigger' ? 'payload' : 'result'])
-  }
-  const defaultChildRoute = node.kind === 'if' ? 'true' : node.kind === 'switch' ? 'default' : 'next'
+  if (node.kind === 'wait') node.inputs.seconds = 1
+  const defaultChildRoute = node.kind === 'if' ? 'true' : 'next'
   if (gap) {
     draft.value.steps = draft.value.steps.map(item => item.id === gap.id ? node : item)
     const routes = branchOptions(node).map(option => option.value)
@@ -1217,8 +1327,14 @@ function removeStep(leaveGap = true, id = selectedId.value) {
   }
   if (pending) pendingSource.value = undefined
   draft.value.steps = draft.value.steps.flatMap(item => item.id === id ? (gap ? [gap] : []) : [item])
-  select(gap?.id ?? node.after)
+  const nextId = gap?.id ?? node.after
+  select(nextId)
+  if (logStep.value === id) logStep.value = nextId
   review()
+}
+function removeCanvasStep(id: string, leaveGap = true) {
+  removeStep(leaveGap, id)
+  nextTick(() => workspace.value?.querySelector<HTMLElement>('.step-card[aria-pressed="true"]')?.focus({ preventScroll: true }))
 }
 function addField() {
   const name = fieldName.value.trim()
@@ -1278,19 +1394,21 @@ async function capture() {
 }
 async function run(mode: 'step' | 'through' | 'workflow') {
   const stepId = mode === 'through' ? selectedId.value : trigger.value?.id
-  if (!draft.value || !stepId || (mode === 'workflow' && draftTestBlocked.value)
+  if (!current.value || !draft.value || !stepId || (mode === 'workflow' && draftTestBlocked.value)
     || (pluginSettingsBlockRun.value && stepId === selectedId.value)) return
   const testDraft = draft.value
+  const workflowId = current.value.id
   await requestWork(t('running'), async () => {
     const sample = parseSample()
     const fallback_sample = sample === undefined ? latestTriggerReading() : undefined
+    const progressId = Array.from(crypto.getRandomValues(new Uint8Array(16)), value => value.toString(16).padStart(2, '0')).join('')
+    testProgress.value = { workflowId, id: progressId }
     const result = await $fetch<WorkflowRun>('/api/workflows/test', {
-      method: 'POST', body: { draft: testDraft, mode, step_id: stepId, sample, fallback_sample },
+      method: 'POST', body: { draft: testDraft, mode, step_id: stepId, sample, fallback_sample, progress_id: progressId },
     })
     showingLiveRun.value = false
     if (result.steps[inspectionPreviewId.value]) inspectionPreviewId.value = ''
     if (mode === 'workflow') {
-      logStep.value = ''
       results.value = {}
       outputs.value = {}
     } else {
@@ -1308,10 +1426,6 @@ async function run(mode: 'step' | 'through' | 'workflow') {
     if (Object.keys(result.steps).length) {
       runLogOpen.value = true
       if (mode !== 'workflow') logStep.value = stepId
-      else if (result.status === 'succeeded') {
-        const display = logEntries.value.find(item => inspectsOutput(item) && result.steps[item.id]?.output)
-        logStep.value = display?.id ?? (trigger.value?.capability === webhookTrigger ? stepId : '')
-      }
     }
     if (result.status === 'failed') {
       announce(Object.values(result.steps).find(item => item.error)?.error || t('aStepFailed'), true)
@@ -1408,7 +1522,6 @@ watch([() => current.value?.id, latestRunActivity], async ([id, activityId], _, 
     if (!run || controller.signal.aborted || run.id === liveRun.value?.id) return
     liveRun.value = run
     showingLiveRun.value = true
-    logStep.value = inspectionPreviewId.value
     runLogOpen.value = true
     if (stage.value === 'runs' && activityId) {
       history.value = [run, ...history.value.filter(item => item.id !== run.id)].slice(0, 30)
@@ -1423,7 +1536,6 @@ watch(webhookReceipt, receipt => {
   if (!receipt || node?.capability !== webhookTrigger || (liveRun.value?.started_at ?? 0) >= receipt.received_at) return
   results.value[node.id] = { status: 'succeeded', output: { payload: receipt.payload } }
   showingLiveRun.value = false
-  logStep.value = node.id
   runLogOpen.value = true
 })
 watch([stage, choosingTrigger, triggerSourceToCreate], () => {
@@ -1618,9 +1730,13 @@ onBeforeUnmount(() => clearInterval(scheduleTimer))
       </div>
       <section v-if="stage !== 'runs'" ref="workspace" class="workflow-workspace">
         <div class="min-w-0">
-          <WorkflowCanvas :steps="draft.steps" :selected="selectedId" :results="results" :label="label" :icon="stepIcon" :pins="draft.pins"
+          <WorkflowCanvas :key="current.id" :steps="draft.steps" :selected="selectedId" :results="displayedResults"
+            :step-progress="stepProgress"
+            :label="label" :icon="stepIcon" :pins="showingLiveRun ? {} : draft.pins"
             :invalid-bindings="invalidBindings" :disabled="!!busy" :trigger-ready="triggerReady" :allow-add="triggerReady && !busy && draft.steps.length < 50"
-            @select="openStep" @skip="removeStep(false, $event)" @append="chooseAdd" @insert="id => chooseAdd(stepMap.get(id)!.after!, id)"
+            @select="selectCanvasStep" @edit="openStep" @remove="removeCanvasStep"
+            @skip="removeCanvasStep($event, false)" @append="chooseAdd" @append-branch="chooseAddOnBranch"
+            @insert="id => chooseAdd(stepMap.get(id)!.after!, id)"
             @move="(id, position) => { if (stepMap.get(id)) stepMap.get(id)!.position = position }" />
           <details class="workflow-log" :open="runLogOpen" @toggle="runLogOpen = ($event.currentTarget as HTMLDetailsElement).open">
             <summary>
@@ -1630,26 +1746,25 @@ onBeforeUnmount(() => clearInterval(scheduleTimer))
             <div v-if="loggedStep" class="workflow-log-body">
               <div class="workflow-log-list">
                 <button v-for="item in logEntries" :key="item.id" type="button" class="picker-row"
-                  :aria-pressed="loggedStep.id === item.id" @click="logStep = item.id; select(item.id)">
+                  :aria-pressed="loggedStep.id === item.id" @click="selectCanvasStep(item.id)">
                   <span class="min-w-0 break-words">{{ label(item) }}</span>
-                  <span class="text-xs text-slate-400">{{ item.id === inspectionPreviewId ? $t('resultPreview') : runStatusLabel(displayedResults[item.id]!.status) }}</span>
+                  <span class="text-xs text-slate-400">{{ logStatus(item) }}</span>
                 </button>
               </div>
               <section class="workflow-log-data" :aria-label="$t('stepResult')">
-                <p class="mb-2 text-xs text-slate-400">
-                  <template v-if="loggedStep.id === inspectionPreviewId">{{ $t('resultPreview') }}</template>
-                  <template v-else-if="loggedResult">
-                    {{ runStatusLabel(loggedResult.status) }}<template v-if="loggedResult.duration_ms !== undefined"> · {{ loggedResult.duration_ms }} ms</template>
-                  </template>
+                <h3 class="mb-1 break-words text-sm font-semibold">{{ label(loggedStep) }}</h3>
+                <p v-if="loggedPreview || loggedResult || loggedOutput" class="mb-2 text-xs text-slate-400">
+                  {{ logStatus(loggedStep) }}<template v-if="!loggedPreview && loggedResult?.duration_ms !== undefined"> · {{ loggedResult.duration_ms }} ms</template>
                 </p>
                 <p v-if="loggedResult?.error" class="mb-2 break-words text-sm text-rose-300">{{ loggedResult.error }}</p>
                 <pre v-if="loggedResult?.script_output" class="mb-2 whitespace-pre-wrap break-words text-xs">{{ loggedResult.script_output }}</pre>
                 <WorkflowOutput v-if="loggedInspection !== null && typeof loggedInspection === 'object'"
                   :key="loggedStep.id" :step="loggedStep.id" :value="loggedInspection" />
                 <ResultValue v-else-if="loggedInspection !== undefined" :value="loggedInspection" />
-                <p v-else-if="loggedStep.id === inspectionPreviewId" class="text-xs text-slate-400">{{ $t('theCurrentSampleDoesNotContainThis') }}</p>
-                <WorkflowOutput v-else-if="loggedResult?.output"
-                  :key="loggedStep.id" :step="loggedStep.id" :value="loggedResult.output" />
+                <p v-else-if="loggedPreview" class="text-xs text-slate-400">{{ $t('theCurrentSampleDoesNotContainThis') }}</p>
+                <WorkflowOutput v-else-if="loggedOutput"
+                  :key="loggedStep.id" :step="loggedStep.id" :value="loggedOutput" />
+                <p v-else-if="!loggedResult" class="text-xs text-slate-400">{{ $t('noStepResult') }}</p>
                 <details v-if="loggedResult?.inputs" class="detail mt-2">
                   <summary>{{ $t('resolvedInputs') }}</summary>
                   <pre class="mt-2 whitespace-pre-wrap break-all text-xs">{{ JSON.stringify(loggedResult.inputs, null, 2) }}</pre>
@@ -1890,8 +2005,10 @@ onBeforeUnmount(() => clearInterval(scheduleTimer))
               <button type="button" class="rounded-lg px-2 py-1 text-xl text-slate-400 hover:bg-white/5" :aria-label="$t('closeWorkflowStep')" :disabled="!!busy" @click="dismissWorkflowDialog">×</button>
             </div>
           </header>
-          <div v-if="busy || message" role="status" class="workflow-dialog-status break-words text-sm"
-            :class="error ? 'text-rose-200' : 'text-slate-200'">{{ busy ? `${busy}…` : message }}</div>
+          <div v-if="busy || message || stepProgress.get(selectedId) === 'running'" role="status" class="workflow-dialog-status break-words text-sm"
+            :class="stepProgress.get(selectedId) === 'running' ? 'text-emerald-300' : error ? 'text-rose-200' : 'text-slate-200'">
+            {{ stepProgress.get(selectedId) === 'running' ? $t('runStatus.running') : busy ? `${busy}…` : message }}
+          </div>
 
           <template v-if="stage === 'sample'">
             <div class="workflow-dialog-body space-y-4">
@@ -1956,7 +2073,7 @@ onBeforeUnmount(() => clearInterval(scheduleTimer))
                         map @pick="pickOutput" />
                     </div>
                     <p v-if="picked" class="break-words text-xs text-emerald-200">
-                      {{ $t('selectedOutputHint', [pathLabel(picked.$ref.path) || $t('wholeOutput')]) }}
+                      {{ $t(comparisonEditor ? 'selectedComparisonOutputHint' : 'selectedOutputHint', [pathLabel(picked.$ref.path) || $t('wholeOutput')]) }}
                     </p>
                   </template>
                   <p v-else class="text-sm text-slate-400">{{ $t('noPreviousStepOutputs') }}</p>
@@ -1983,13 +2100,14 @@ onBeforeUnmount(() => clearInterval(scheduleTimer))
                     :binding-choices="bindingChoices" :picked="picked" :binding-label="bindingLabel" :resolve-sample="pluginInputSample" :can-run="canTestStep"
                     @input="setInput" @run="runSelectedStep()"
                     @settings-pending="instanceSettingsPending = $event" @saved="sourceSaved" />
-                  <h3 v-if="!usesPluginForm" class="step-pane-title">{{ $t('stepParameters') }}</h3>
+                  <h3 v-if="!usesPluginForm && !comparisonEditor" class="step-pane-title">{{ $t('stepParameters') }}</h3>
                   <p v-if="recordingReading" class="text-xs text-slate-400">{{ $t('recordCurrentReadingHint') }}</p>
                   <p v-if="hasGapOnPath" class="text-xs text-amber-200">{{ $t('resolveWorkflowGaps') }}</p>
                   <p v-if="invalidFields.length" role="status" class="text-xs text-amber-200">{{ $t('reviewInvalidWorkflowBindings') }}</p>
                   <p v-if="pluginSettingsBlockRun" class="text-xs text-amber-200">{{ $t('savePluginSettingsBeforeRunning') }}</p>
-                  <div v-if="selected.kind === 'if'" class="field-label">{{ $t('evaluateTheConditionWith') }}
-                    <AppSelect :label="$t('conditionType')" :model-value="selected.condition_mode || 'comparison'"
+                  <div v-if="selected.kind === 'if'" class="condition-type">
+                    <span class="text-xs font-medium text-slate-200">{{ $t('conditionType') }}</span>
+                    <AppSelect class="comparison-select" :label="$t('conditionType')" :model-value="selected.condition_mode || 'comparison'"
                       :options="conditionModes" :disabled="!!busy" @update:model-value="setConditionMode($event as ConditionMode)" />
                   </div>
 
@@ -2002,39 +2120,66 @@ onBeforeUnmount(() => clearInterval(scheduleTimer))
                           @update:model-value="setInput('value', bindingChoices.find(choice => choice.value === $event)?.binding)" />
                       </div>
                     </template>
-                    <section v-if="inputFields.length && !usesPluginForm" class="space-y-2" :aria-label="$t('inputs')">
+                    <section v-if="comparisonEditor && !javascriptCondition" class="comparison-fields space-y-3" :aria-label="$t('inputs')">
+                      <WorkflowValue v-if="sharedValueCondition && inputFields[0]" :key="selected.id" embedded compact
+                        :field="inputFields[0]" :model-value="selected.inputs.value" :choices="bindingChoices"
+                        :picked="picked" :binding-label="bindingLabel" :error="stepInputErrors.value"
+                        @update:model-value="setInput('value', $event)" />
+                      <div v-for="row in comparisonRows" :key="`${selected.id}-${row.right.name}`"
+                        :class="(row.case || row.rule) && 'space-y-2 rounded-lg border border-slate-700/60 p-2.5'">
+                        <div v-if="row.case || row.rule" class="comparison-case-header">
+                          <input v-if="row.case" v-model="row.case.name" class="field-control"
+                            maxlength="60" :aria-label="$t('caseName', [row.number])"
+                            :placeholder="$t('caseValue', [row.number])" @input="invalidate(selected.id)">
+                          <span v-else class="text-sm font-medium">{{ $t('rule') }} {{ row.number }}</span>
+                          <button v-if="row.case" type="button" class="workflow-button workflow-button-danger comparison-remove"
+                            :disabled="(selected.cases?.length || 0) <= 1 || draft.steps.some(step => step.after === selected?.id && step.route === row.case.id)"
+                            :aria-label="$t('removeCaseValue', [row.number])" :title="$t('removeCaseValue', [row.number])"
+                            @click="removeCase(row.case.id)"><span aria-hidden="true">×</span></button>
+                          <button v-else-if="(selected.rules?.length || 0) > 1" type="button" class="workflow-button workflow-button-danger comparison-remove"
+                            :aria-label="$t('removeRuleValue', [row.number])" :title="$t('removeRuleValue', [row.number])"
+                            @click="removeRule(row.rule.id)"><span aria-hidden="true">×</span></button>
+                        </div>
+                        <div class="comparison-row" :class="{ 'comparison-row-with-left': row.left }">
+                          <WorkflowValue v-if="row.left" embedded compact :field="row.left"
+                            :model-value="selected.inputs[row.left.name]" :choices="bindingChoices" :picked="picked"
+                            :binding-label="bindingLabel" :error="stepInputErrors[row.left.name]"
+                            @update:model-value="setInput(row.left.name, $event)" />
+                          <div class="space-y-1">
+                            <span class="flex min-h-8 items-center text-xs font-medium text-slate-200">{{ $t('comparison') }}</span>
+                            <AppSelect class="comparison-select" :model-value="row.comparison.comparison || 'eq'"
+                              :label="row.case ? $t('caseComparison', [row.number]) : row.rule ? $t('ruleValueComparison', [row.number]) : $t('comparison')"
+                              :options="comparisonOptions" @update:model-value="row.comparison.comparison = $event; invalidate(selected.id)" />
+                          </div>
+                          <WorkflowValue embedded compact :field="row.right"
+                            :model-value="selected.inputs[row.right.name]" :choices="bindingChoices" :picked="picked"
+                            :binding-label="bindingLabel" :error="stepInputErrors[row.right.name]"
+                            @update:model-value="setInput(row.right.name, $event)" />
+                        </div>
+                      </div>
+                      <div v-if="groupedCondition || sharedValueCondition || caseCondition" class="flex flex-wrap items-center gap-x-3 gap-y-1">
+                        <button v-if="groupedCondition" type="button" class="workflow-button workflow-button-accent comparison-add"
+                          :disabled="(selected.rules?.length || 0) >= 20" @click="addRule">
+                          <span aria-hidden="true">+</span> {{ $t('addRule') }}
+                        </button>
+                        <template v-else>
+                          <button type="button" class="workflow-button workflow-button-accent comparison-add"
+                            :disabled="(selected.cases?.length || 0) >= 20" @click="addCase">
+                            <span aria-hidden="true">+</span> {{ $t('addCase') }}
+                          </button>
+                          <p class="text-xs text-slate-400">{{ $t('theFirstMatchingCaseRunsIfNo') }}</p>
+                        </template>
+                      </div>
+                    </section>
+                    <section v-else-if="inputFields.length && !usesPluginForm" class="space-y-2" :aria-label="$t('inputs')">
                       <h4 v-if="!inspecting && selected.kind !== 'if'" class="text-sm font-semibold text-slate-100">{{ $t('inputs') }}</h4>
                       <template v-for="field in inputFields" :key="`${selected.id}-${selected.capability}-${field.name}`">
-                        <div v-if="field.case || field.rule" class="flex items-center justify-between gap-2 border-t border-slate-700/60 pt-2">
-                          <label v-if="field.case" class="field-label min-w-0 flex-1">
-                            {{ $t('caseName', [field.number]) }}
-                            <input v-model="field.case.name" class="field-control" maxlength="60" :placeholder="$t('caseValue', [field.number])" @input="invalidate(selected.id)">
-                          </label>
-                          <span v-else class="text-sm font-semibold text-slate-100">{{ $t('rule') }} {{ field.number }}</span>
-                          <button v-if="field.case" type="button" class="secondary"
-                            :disabled="(selected.cases?.length || 0) <= 1 || draft.steps.some(step => step.after === selected?.id && step.route === field.case.id)"
-                            :aria-label="$t('removeCaseValue', [field.number])" @click="removeCase(field.case.id)">{{ $t('remove') }}</button>
-                          <button v-else-if="(selected.rules?.length || 0) > 1" type="button" class="secondary"
-                            :aria-label="$t('removeRuleValue', [field.number])" @click="removeRule(field.rule.id)">{{ $t('remove') }}</button>
-                        </div>
                         <WorkflowInputRow :field="field" :model-value="selected.inputs[field.name]" :choices="field.literalOnly ? [] : bindingChoices"
                           :picked="field.literalOnly ? null : picked" :binding-label="bindingLabel"
                           :open="expandedFields.has(field.name)" :error="stepInputErrors[field.name]"
                           :clear-label="selected.kind === 'action' && field.required === false ? $t('resetInput') : undefined"
                           :required="needsValue(field)" :removable="selected.kind === 'fields'"
                           @toggle="setInputExpanded(field.name, $event)" @update:model-value="setInput(field.name, $event)" @remove="removeField(field.name)" />
-                        <div v-if="selected.kind === 'if' && field.name === 'left'" class="field-label">{{ $t('comparison') }}
-                          <AppSelect v-model="selected.comparison" :label="$t('comparison')" :options="comparisonOptions" @change="invalidate(selected.id)" />
-                        </div>
-                        <div v-if="field.rule" class="field-label">{{ $t('comparison') }}
-                          <AppSelect v-model="field.rule.comparison" :label="$t('ruleValueComparison', [field.number])"
-                            :options="comparisonOptions" @change="invalidate(selected.id)" />
-                        </div>
-                      </template>
-                      <button v-if="groupedCondition" type="button" class="secondary" :disabled="(selected.rules?.length || 0) >= 20" @click="addRule">{{ $t('addRule') }}</button>
-                      <template v-if="selected.kind === 'switch'">
-                        <button type="button" class="secondary" :disabled="(selected.cases?.length || 0) >= 20" @click="addCase">{{ $t('addCase') }}</button>
-                        <p class="text-xs text-slate-400">{{ $t('theFirstMatchingCaseRunsIfNo') }}</p>
                       </template>
                       <p v-if="selected.kind === 'foreach'" class="text-xs text-slate-400"><i18n-t scope="global" keypath="loopBranchHint"><template #each><strong>{{ $t('forEveryItem') }}</strong></template><template #next><strong>{{ $t('afterTheLoop') }}</strong></template></i18n-t></p>
                     </section>
@@ -2082,8 +2227,8 @@ onBeforeUnmount(() => clearInterval(scheduleTimer))
                     :key="selected.id" :step="selected.id" :value="inspectionResult" />
                   <ResultValue v-else-if="inspectionResult !== undefined" :value="inspectionResult" />
                   <ResultValue v-else-if="transformStep && stepOutput?.result && Object.hasOwn(stepOutput.result, 'value')" :value="stepOutput.result.value" />
-                  <p v-else-if="selected.kind === 'switch' && stepOutput?.result?.case" class="rounded-lg border border-slate-700/60 p-3 text-sm">
-                    {{ $t('takesThe') }} <strong>{{ stepOutput.result.case }}</strong> {{ $t('branch2') }}
+                  <p v-else-if="(sharedValueCondition || caseCondition) && stepOutput?.result?.case" class="rounded-lg border border-slate-700/60 p-3 text-sm">
+                    {{ $t('takesThe') }} <strong>{{ branchLabel(selected, stepOutput.result.branch) || stepOutput.result.case }}</strong> {{ $t('branch2') }}
                   </p>
                   <p v-else-if="selected.kind === 'if' && typeof stepOutput?.result?.matched === 'boolean'" class="rounded-lg border border-slate-700/60 p-3 text-sm">
                     {{ $t('takesThe') }} <strong>{{ stepOutput.result.matched ? $t('true') : $t('false') }}</strong> {{ $t('branch2') }}
@@ -2345,6 +2490,72 @@ details[open] > .picker-group .picker-chevron { transform: rotate(45deg); }
     min-height: 6rem;
     resize: none;
   }
+}
+.comparison-fields { container-type: inline-size; }
+.condition-type {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .5rem .75rem;
+}
+.condition-type .comparison-select { width: min(100%, 13rem); }
+.comparison-case-header {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: .5rem;
+  min-height: 2rem;
+}
+.comparison-case-header .field-control {
+  max-width: 13rem;
+  min-height: 2rem;
+  margin-top: 0;
+  padding-block: .35rem;
+}
+.comparison-remove {
+  display: grid;
+  place-items: center;
+  width: 2rem;
+  height: 2rem;
+  min-height: 2rem;
+  padding: 0;
+  font-size: 1.15rem;
+  line-height: 1;
+}
+.comparison-add {
+  display: inline-flex;
+  align-items: center;
+  gap: .4rem;
+}
+.comparison-add > span { font-size: 1rem; line-height: 1; }
+.workflow-dialog-settings .comparison-fields :deep(.compact-value-control) {
+  min-height: 2rem;
+  max-height: 6rem;
+  margin-top: 0;
+  padding-block: .35rem;
+}
+.comparison-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: .5rem;
+}
+.comparison-select { margin-top: 0; }
+.comparison-select :deep(.app-select-trigger) {
+  min-height: 2rem;
+  padding: .3rem .6rem;
+  border-color: rgb(var(--overlay-rgb) / .2);
+  background: var(--color-raised);
+}
+.comparison-select :deep(.app-select-trigger:hover),
+.comparison-select :deep(.app-select-trigger:focus-visible) {
+  border-color: rgb(var(--accent-rgb) / .55);
+}
+@container (min-width: 24rem) {
+  .comparison-row { grid-template-columns: minmax(8rem, 11rem) minmax(0, 1fr); align-items: start; }
+  .comparison-row-with-left { grid-template-columns: minmax(0, 1fr); }
+}
+@container (min-width: 32rem) {
+  .comparison-row-with-left { grid-template-columns: minmax(0, 1fr) minmax(8rem, 11rem) minmax(0, 1fr); }
 }
 .workflow-dialog-inputs, .workflow-dialog-settings {
   border-bottom: 1px solid rgb(71 85 105 / .55);

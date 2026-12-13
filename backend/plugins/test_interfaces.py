@@ -5,6 +5,7 @@ from unittest.mock import Mock, call, patch
 
 from backend.plugins import development
 from backend.plugins.hardware.lcd1602 import plugin as lcd1602
+from backend.plugins.hardware.rotary_potentiometer.plugin import RotaryPotentiometer
 from backend.plugins.hardware_interfaces.shift_register_74hc595 import plugin as shift_register
 from backend.plugins.v2 import READ_STATE, Package
 
@@ -18,6 +19,17 @@ class HardwareInterfaceTests(unittest.TestCase):
         for kind in ("shift_register_74hc595", "led", "led_char_display", "mcp3008_interface", "analog_input", "pico_interface", "pca9685_interface"):
             self.addCleanup(KINDS[kind].close)
         self.addCleanup(self.manager.close)
+
+    def test_potentiometer_publishes_changes_outside_its_deadband(self):
+        context = Mock()
+        readings = [0.25, 0.253, 0.247, 0.27, 0.271]
+        context.access.side_effect = [{"OUT": value} for value in readings]
+        dial = RotaryPotentiometer({"threshold": 0.5, "deadband": 0.01}, context)
+
+        self.assertEqual([dial.run("read", {})["level"] for _ in readings], readings)
+        self.assertEqual(context.publish.call_args_list, [
+            call({"level": value}) for value in [0.25, 0.25, 0.25, 0.27, 0.27]
+        ])
 
     def test_lcd1602_uses_configured_linux_i2c_bus_and_pins(self):
         kind = "lcd1602_pcf8574"

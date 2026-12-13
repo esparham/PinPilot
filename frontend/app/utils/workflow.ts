@@ -1,7 +1,7 @@
-export type StepKind = 'trigger' | 'action' | 'fields' | 'if' | 'show' | 'switch' | 'transform' | 'foreach' | 'gap'
+export type StepKind = 'trigger' | 'action' | 'fields' | 'if' | 'show' | 'switch' | 'transform' | 'foreach' | 'wait' | 'gap'
 
 const stepIcons: Record<StepKind, string> = {
-  trigger: '↯', action: '↗', fields: '≡', if: '⑂', show: '▤', switch: '⑃', transform: '{ }', foreach: '↻', gap: '+',
+  trigger: '↯', action: '↗', fields: '≡', if: '⑂', show: '▤', switch: '⑃', transform: '{ }', foreach: '↻', wait: '◷', gap: '+',
 }
 const capabilityIcons = new Map([
   ['manual', '▶'], ['__schedule', '◷'], ['__threshold', '≥'], ['__mqtt_message', '⇄'], ['__mqtt_publish', '⇄'],
@@ -13,8 +13,8 @@ export function workflowIcon(kind: StepKind, capability?: string | null, pluginI
 }
 
 export type Route = 'next' | 'true' | 'false' | 'each' | 'default' | `case_${number}`
-export type ConditionMode = 'comparison' | 'javascript' | 'all' | 'any'
-export interface SwitchCase { id: `case_${number}`; name: string }
+export type ConditionMode = 'comparison' | 'javascript' | 'all' | 'any' | 'cases' | 'match'
+export interface SwitchCase { id: `case_${number}`; name: string; comparison?: string }
 export interface ComparisonRule { id: `rule_${number}`; comparison: string }
 export type OutputPath = (string | number)[]
 export interface Binding { $ref: { step: string; path: OutputPath } }
@@ -37,6 +37,9 @@ export interface Workflow {
 export function isManualTrigger(step?: WorkflowStep) {
   return step?.kind === 'trigger' && !step.device_id && step.capability === 'manual'
 }
+export function usesSharedValue(step?: WorkflowStep) {
+  return step?.kind === 'switch' || (step?.kind === 'if' && step.condition_mode === 'match')
+}
 export interface StepRun {
   status: 'succeeded' | 'failed' | 'pinned' | 'skipped'
   inputs?: Record<string, any>; output?: Record<string, any>; error?: string; duration_ms?: number
@@ -55,17 +58,17 @@ export function useWorkflowLabels() {
   function stepLabel(kind: StepKind) {
     const keys: Record<StepKind, string> = {
       trigger: 'deviceEvent', action: 'deviceAction', fields: 'editFields', if: 'if', show: 'showResult',
-      switch: 'switch', transform: 'transform', foreach: 'forEach', gap: 'emptyWorkflowStep',
+      switch: 'switch', transform: 'transform', foreach: 'forEach', wait: 'workflowWait', gap: 'emptyWorkflowStep',
     }
     return t(keys[kind])
   }
 
   function branchOptions(step?: WorkflowStep): { value: Route; label: string }[] {
-    if (step?.kind === 'if') return [{ value: 'true', label: t('whenTrue') }, { value: 'false', label: t('whenFalse') }]
-    if (step?.kind === 'switch') return [
+    if (step && (usesSharedValue(step) || (step.kind === 'if' && step.condition_mode === 'cases'))) return [
       ...(step.cases || []).map((item, index) => ({ value: item.id, label: item.name.trim() || t('caseValue', [index + 1]) })),
       { value: 'default', label: t('default') },
     ]
+    if (step?.kind === 'if') return [{ value: 'true', label: t('whenTrue') }, { value: 'false', label: t('whenFalse') }]
     if (step?.kind === 'foreach') return [{ value: 'each', label: t('forEveryItem') }, { value: 'next', label: t('afterTheLoop') }]
     return []
   }

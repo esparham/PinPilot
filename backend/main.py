@@ -37,7 +37,7 @@ from backend.plugins import configured_outputs, device_catalog, get_device_defin
 from backend.plugins import REJECTED_PACKAGES, check_package, package_directory, refresh_plugins
 from backend.plugins import v2
 from backend.plugins import development
-from backend.plugins.base import SAMPLED_READING
+from backend.plugins.base import SAMPLED_READING, VALUE_CHANGED
 from backend.plugins.response_map import MappingError, build_ports, run_js_transform
 from backend.plugins.sdk import PUBLISHED_READING, script_output
 from backend.workflows import MAX_BYTES, WEBHOOK_SEND, WEBHOOK_TRIGGER, Workflows, coerce_binding, recorded, redact as redact_workflow_data
@@ -246,7 +246,8 @@ async def dispatch_event(device_id, event, payload=None, chain=None, path=()):
     with connect() as db:
         published = workflows.triggered(db, device_id, event)
 
-    await workflows.dispatch(published, payload, chain, path)
+    potentiometer_reading = state["kind"] == "rotary_potentiometer" and event == VALUE_CHANGED
+    await workflows.dispatch(published, payload, chain, path, sampled=potentiometer_reading)
 
 
 async def telemetry_loop(stopping: asyncio.Event) -> None:
@@ -1184,9 +1185,16 @@ class PinPilotStaticFiles(StaticFiles):
         return response
 
 
+async def emit_workflow_step_progress(event):
+    try:
+        await sio.emit("workflow_step_progress", event)
+    except Exception:
+        logger.exception("Could not send workflow step progress")
+
+
 workflows = Workflows(lambda device_id: manager.definition(device_id), invoke_workflow_action,
                       log_activity, detach_device=detach_device, device_lock=package_lock,
-                      on_device_renamed=emit_device_rename)
+                      on_device_renamed=emit_device_rename, on_step_progress=emit_workflow_step_progress)
 api.include_router(workflows.router)
 
 

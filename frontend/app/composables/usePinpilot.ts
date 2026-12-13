@@ -132,10 +132,15 @@ export interface FieldMapping {
 
 type Recording = { device_id: string; port: string }
 
+type WorkflowStepProgress = {
+  workflow_id: string | null; progress_id: string | null; run_id: string; step_id: string; running: boolean
+}
+
 type PinpilotState = {
   devices: Device[]; workflows: Workflow[]; board: Board | null
   plugins: PluginSummary[]; pluginErrors: PluginCatalog['errors']; retiredTimers: PluginCatalog['retired_timers']; activity: ActivityEntry[]; webhookReceipts: WorkflowWebhookReceipt[]
   connected: boolean; gpioMode: string; error: string
+  workflowStepProgress: Record<string, WorkflowStepProgress>
   authenticated: boolean; setupRequired: boolean
   recordings: Recording[] | null; recordingsError: boolean
   user: { id: string; username: string } | null
@@ -148,7 +153,7 @@ export function usePinpilot() {
   const { t } = useI18n()
   const state = useState<PinpilotState>('pinpilot-state', () => ({
     devices: [], workflows: [], board: null, plugins: [], pluginErrors: [], retiredTimers: [],
-    activity: [], webhookReceipts: [], connected: false, gpioMode: 'unknown', error: '',
+    activity: [], webhookReceipts: [], workflowStepProgress: {}, connected: false, gpioMode: 'unknown', error: '',
     authenticated: false, setupRequired: false, user: null, recordings: null, recordingsError: false,
   }))
   const data = state.value
@@ -249,7 +254,10 @@ export function usePinpilot() {
         ...(import.meta.dev ? { transports: ['polling'] } : {}),
       })
       liveSocket.on('connect', () => { store.connected = true })
-      liveSocket.on('disconnect', () => { store.connected = false })
+      liveSocket.on('disconnect', () => {
+        store.connected = false
+        store.workflowStepProgress = {}
+      })
       liveSocket.on('device_snapshot', ({ devices }: { devices: Device[] }) => { replaceDevices(devices) })
       liveSocket.on('device_state', ({ device }: { device: Device }) => {
         const index = store.devices.findIndex((item: Device) => item.id === device.id)
@@ -263,6 +271,16 @@ export function usePinpilot() {
       })
       liveSocket.on('workflow_webhook_received', (receipt: WorkflowWebhookReceipt) => {
         store.webhookReceipts = [receipt, ...store.webhookReceipts.filter(item => item.workflow_id !== receipt.workflow_id)].slice(0, 30)
+      })
+      liveSocket.on('workflow_step_progress', (event: WorkflowStepProgress) => {
+        const key = `${event.run_id}:${event.step_id}`
+        store.workflowStepProgress[key] = event
+        if (!event.running) {
+          const entry = store.workflowStepProgress[key]
+          setTimeout(() => {
+            if (store.workflowStepProgress[key] === entry) delete store.workflowStepProgress[key]
+          }, 450)
+        }
       })
       liveSocket.on('activity', (entry: ActivityEntry) => {
         store.activity = [entry, ...store.activity].slice(0, 200)
