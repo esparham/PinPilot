@@ -125,17 +125,19 @@ onBeforeUnmount(() => document.removeEventListener('pointerdown', onOutside))
       <span :class="selected ? 'text-slate-100' : 'text-slate-500'">{{ selected?.label || (placeholder ?? $t('chooseAnOption')) }}</span>
       <svg class="size-4 shrink-0 text-slate-400 transition" :class="open && 'rotate-180'" viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="m5 7.5 5 5 5-5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
     </button>
-    <div v-if="open" :id="listId" ref="menu" class="app-select-menu" role="listbox" :aria-label="label"
-      :popover="floating ? 'manual' : undefined" :style="floating ? { 'position-anchor': anchor } : undefined">
-      <p v-if="searchable && !visibleOptions.length" role="option" aria-disabled="true" class="app-select-option app-select-option-disabled">
-        {{ emptySearchLabel ?? $t('noMatchingPlugins') }}
-      </p>
-      <button v-for="option in visibleOptions" :id="optionId(option)" :key="option.value" type="button" role="option" tabindex="-1"
-        :aria-selected="option.value === modelValue" :disabled="option.disabled" class="app-select-option"
-        :class="[option.value === modelValue && 'app-select-option-selected', optionId(option) === active && 'app-select-option-active', option.disabled && 'app-select-option-disabled']"
-        @mousedown="searchable && $event.preventDefault()" @click="choose(option)">
-        <span>{{ option.label }}</span><span v-if="option.value === modelValue" aria-hidden="true" class="text-emerald-300">✓</span>
-      </button>
-    </div>
+    <Transition name="menu" @before-leave="element => element.setAttribute('inert', '')">
+      <div v-if="open" :id="listId" ref="menu" class="app-select-menu" role="listbox" :aria-label="label"
+        :popover="floating ? 'manual' : undefined" :style="floating ? { 'position-anchor': anchor } : undefined">
+        <p v-if="searchable && !visibleOptions.length" role="option" aria-disabled="true" class="app-select-option app-select-option-disabled">
+          {{ emptySearchLabel ?? $t('noMatchingPlugins') }}
+        </p>
+        <button v-for="option in visibleOptions" :id="optionId(option)" :key="option.value" type="button" role="option" tabindex="-1"
+          :aria-selected="option.value === modelValue" :disabled="option.disabled" class="app-select-option"
+          :class="[option.value === modelValue && 'app-select-option-selected', optionId(option) === active && 'app-select-option-active', option.disabled && 'app-select-option-disabled']"
+          @mousedown="searchable && $event.preventDefault()" @click="choose(option)">
+          <span>{{ option.label }}</span><span v-if="option.value === modelValue" aria-hidden="true" class="text-emerald-300">✓</span>
+        </button>
+      </div>
+    </Transition>
   </div>
 </template>

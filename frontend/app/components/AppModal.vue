@@ -6,8 +6,8 @@ const overlay = ref<HTMLElement | null>(null)
 const panel = ref<HTMLElement | null>(null)
 let opener: HTMLElement | null = null
 
-function syncBackground(excluded?: HTMLElement | null) {
-  const overlays = [...document.querySelectorAll<HTMLElement>('[data-app-modal]')].filter(item => item !== excluded)
+function syncBackground() {
+  const overlays = [...document.querySelectorAll<HTMLElement>('[data-app-modal]:not([data-closing])')]
   const top = overlays.at(-1)
   for (const item of overlays) item.inert = item !== top
   const root = document.getElementById('__nuxt')
@@ -40,18 +40,20 @@ onMounted(() => {
 })
 onBeforeUnmount(() => {
   document.removeEventListener('keydown', handleKey)
-  syncBackground(overlay.value)
+  if (overlay.value) {
+    overlay.value.inert = true
+    overlay.value.setAttribute('data-closing', '')
+  }
+  syncBackground()
   if (opener?.isConnected) opener.focus({ preventScroll: true })
 })
 </script>
 
 <template>
-  <Teleport to="body">
-    <div ref="overlay" data-app-modal class="fixed inset-0 z-[100] grid grid-cols-[minmax(0,1fr)] place-items-center bg-scrim/75 p-3 backdrop-blur-sm"
-      @click.self="dismissOnBackdrop && emit('dismiss')">
-      <section v-bind="$attrs" ref="panel" role="dialog" aria-modal="true" tabindex="-1" class="min-w-0 focus:outline-none">
-        <slot />
-      </section>
-    </div>
-  </Teleport>
+  <div ref="overlay" data-app-modal class="fixed inset-0 z-[100] grid grid-cols-[minmax(0,1fr)] place-items-center bg-scrim/75 p-3 backdrop-blur-sm"
+    @click.self="dismissOnBackdrop && emit('dismiss')">
+    <section v-bind="$attrs" ref="panel" role="dialog" aria-modal="true" tabindex="-1" class="min-w-0 focus:outline-none">
+      <slot />
+    </section>
+  </div>
 </template>

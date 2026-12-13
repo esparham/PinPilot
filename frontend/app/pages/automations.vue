@@ -1477,7 +1477,7 @@ onBeforeUnmount(() => clearInterval(scheduleTimer))
 </script>
 
 <template>
-  <section class="mx-auto space-y-4" :class="draft ? 'max-w-[1500px]' : 'max-w-5xl'">
+  <section class="mx-auto max-w-[1500px] space-y-4">
     <Teleport to="body">
       <div v-if="!workflowDialogOpen && (busy || message)" class="fixed bottom-3 right-3 z-40 flex w-max max-w-[calc(100%-1.5rem)] items-start gap-4 rounded-xl border bg-dialog px-4 py-3 text-sm shadow-xl sm:max-w-sm"
         :class="error ? 'border-rose-400/35 text-rose-200' : 'border-emerald-400/25 text-slate-100'">
@@ -1662,6 +1662,7 @@ onBeforeUnmount(() => clearInterval(scheduleTimer))
       </section>
 
       <Teleport to="body">
+      <Transition name="menu" @before-leave="element => element.setAttribute('inert', '')">
         <aside v-if="pickerOpen" class="workflow-picker" data-select-overlay aria-labelledby="workflow-picker-title" :inert="!!triggerSourceToCreate"
           @keydown.esc.stop="stage === 'pick' && pickerCategory ? backToPickerCategories() : dismissWorkflowDialog()">
           <header class="picker-header">
@@ -1841,6 +1842,7 @@ onBeforeUnmount(() => clearInterval(scheduleTimer))
             <p v-else class="text-sm text-slate-400">{{ $t('noMatchingSteps') }}</p>
           </div>
         </aside>
+      </Transition>
       </Teleport>
       <SourceBuilder v-if="stage === 'trigger' && triggerSourceToCreate" ref="sourceBuilder" workflow-source
         :kind="triggerSourceToCreate.kind" :kind-name="triggerSourceToCreate.name" :kind-description="triggerSourceToCreate.description"
@@ -1848,6 +1850,7 @@ onBeforeUnmount(() => clearInterval(scheduleTimer))
         @saved="triggerSourceSaved" @close="closeTriggerSourceBuilder" />
     </template>
 
+    <AppModalTransition>
       <AppModal v-if="webhookDetailsOpen && current" aria-labelledby="webhook-dialog-title"
         class="max-h-[calc(100dvh-1.5rem)] w-full max-w-xl overflow-auto rounded-2xl border border-slate-400/20 bg-dialog text-slate-200 shadow-2xl"
         @dismiss="webhookDetailsOpen = false">
@@ -1862,7 +1865,9 @@ onBeforeUnmount(() => clearInterval(scheduleTimer))
             @toggle-token="toggleWebhookToken(current.id)" />
         </div>
       </AppModal>
+    </AppModalTransition>
 
+    <AppModalTransition>
       <AppModal v-if="draft && current && workflowDialogOpen"
         class="w-full rounded-2xl border border-slate-400/20 bg-dialog text-slate-200 shadow-2xl"
         :class="stage === 'configure' ? 'h-[min(68rem,calc(100dvh-1.5rem))] max-w-[110rem]' : 'h-[min(52rem,calc(100dvh-1.5rem))] max-w-[44rem]'"
@@ -2127,6 +2132,7 @@ onBeforeUnmount(() => clearInterval(scheduleTimer))
           </template>
         </div>
       </AppModal>
+    </AppModalTransition>
 
 
 

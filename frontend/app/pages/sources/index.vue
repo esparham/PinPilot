@@ -169,48 +169,50 @@ function workflowsUsing(deviceId: string) {
       </div>
     </section>
 
-    <AppModal v-if="pickerOpen" aria-labelledby="source-picker-title" dismiss-on-backdrop @dismiss="pickerOpen = false"
-      class="flex max-h-[calc(100dvh-1.5rem)] w-full max-w-3xl flex-col overflow-hidden rounded-2xl border border-white/10 bg-dialog shadow-2xl">
-      <header class="flex shrink-0 items-start justify-between gap-4 border-b border-white/[.08] p-4 sm:p-5">
-        <div class="min-w-0">
-          <h2 id="source-picker-title" class="text-xl font-semibold">{{ $t('availableSourceTypes') }}</h2>
-          <p class="mt-1 text-xs text-slate-400">{{ $t('theseRunOnTheHostAndNeed') }}</p>
+    <AppModalTransition>
+      <AppModal v-if="pickerOpen" aria-labelledby="source-picker-title" dismiss-on-backdrop @dismiss="pickerOpen = false"
+        class="flex max-h-[calc(100dvh-1.5rem)] w-full max-w-3xl flex-col overflow-hidden rounded-2xl border border-white/10 bg-dialog shadow-2xl">
+        <header class="flex shrink-0 items-start justify-between gap-4 border-b border-white/[.08] p-4 sm:p-5">
+          <div class="min-w-0">
+            <h2 id="source-picker-title" class="text-xl font-semibold">{{ $t('availableSourceTypes') }}</h2>
+            <p class="mt-1 text-xs text-slate-400">{{ $t('theseRunOnTheHostAndNeed') }}</p>
+          </div>
+          <button type="button" class="rounded-lg px-3 py-1 text-xl text-slate-400 hover:bg-white/5"
+            :aria-label="$t('closeDialog')" @click="pickerOpen = false">×</button>
+        </header>
+        <div class="shrink-0 px-4 pt-4 sm:px-5 sm:pt-5">
+          <input v-model="pluginSearch" type="search" data-modal-focus class="field-control"
+            :placeholder="$t('searchPlugins')" :aria-label="$t('searchPlugins')">
         </div>
-        <button type="button" class="rounded-lg px-3 py-1 text-xl text-slate-400 hover:bg-white/5"
-          :aria-label="$t('closeDialog')" @click="pickerOpen = false">×</button>
-      </header>
-      <div class="shrink-0 px-4 pt-4 sm:px-5 sm:pt-5">
-        <input v-model="pluginSearch" type="search" data-modal-focus class="field-control"
-          :placeholder="$t('searchPlugins')" :aria-label="$t('searchPlugins')">
-      </div>
-      <div class="grid min-h-0 gap-3 overflow-y-auto p-4 sm:grid-cols-2 sm:p-5">
-        <article
-          v-for="definition in matchingSources" :key="definition.kind"
-          class="flex flex-col rounded-2xl border border-white/10 bg-card p-4 transition hover:border-violet-200/25 hover:bg-violet-200/[.025]"
-        >
-          <div class="flex items-start justify-between gap-3">
-            <div>
-              <p class="font-semibold text-slate-100">{{ definition.name }}</p>
-              <p class="mt-1 text-xs leading-5 text-slate-400">{{ definition.description }}</p>
+        <div class="grid min-h-0 gap-3 overflow-y-auto p-4 sm:grid-cols-2 sm:p-5">
+          <article
+            v-for="definition in matchingSources" :key="definition.kind"
+            class="flex flex-col rounded-2xl border border-white/10 bg-card p-4 transition hover:border-violet-200/25 hover:bg-violet-200/[.025]"
+          >
+            <div class="flex items-start justify-between gap-3">
+              <div>
+                <p class="font-semibold text-slate-100">{{ definition.name }}</p>
+                <p class="mt-1 text-xs leading-5 text-slate-400">{{ definition.description }}</p>
+              </div>
+              <span class="rounded-lg bg-violet-200/[.08] px-2 py-1 text-[9px] uppercase tracking-wider text-violet-100">
+                {{ sourceTag(definition.kind) }}
+              </span>
             </div>
-            <span class="rounded-lg bg-violet-200/[.08] px-2 py-1 text-[9px] uppercase tracking-wider text-violet-100">
-              {{ sourceTag(definition.kind) }}
-            </span>
-          </div>
-          <div class="mt-3 flex grow flex-wrap content-start gap-1.5">
-            <span v-for="port in definition.outputs || []" :key="port.name" class="rounded-md border border-white/[.07] px-2 py-1 text-[9px] text-slate-400">
-              {{ port.label || port.name }}
-            </span>
-          </div>
-          <button type="button" class="mt-4 w-full rounded-xl border border-violet-200/20 bg-violet-200/[.08] px-3 py-2.5 text-xs font-semibold text-violet-50 hover:bg-violet-200/[.14]" @click="openNew(definition)">
-            {{ $t('addValue', [definition.name]) }} <span aria-hidden="true" class="ml-1">→</span>
-          </button>
-        </article>
-        <p v-if="!matchingSources.length" role="status" class="text-xs text-slate-400 sm:col-span-2">
-          {{ $t(sourceDefinitions.length ? 'noMatchingPlugins' : 'noVirtualSourceTypesAreInstalled') }}
-        </p>
-      </div>
-    </AppModal>
+            <div class="mt-3 flex grow flex-wrap content-start gap-1.5">
+              <span v-for="port in definition.outputs || []" :key="port.name" class="rounded-md border border-white/[.07] px-2 py-1 text-[9px] text-slate-400">
+                {{ port.label || port.name }}
+              </span>
+            </div>
+            <button type="button" class="mt-4 w-full rounded-xl border border-violet-200/20 bg-violet-200/[.08] px-3 py-2.5 text-xs font-semibold text-violet-50 hover:bg-violet-200/[.14]" @click="openNew(definition)">
+              {{ $t('addValue', [definition.name]) }} <span aria-hidden="true" class="ml-1">→</span>
+            </button>
+          </article>
+          <p v-if="!matchingSources.length" role="status" class="text-xs text-slate-400 sm:col-span-2">
+            {{ $t(sourceDefinitions.length ? 'noMatchingPlugins' : 'noVirtualSourceTypesAreInstalled') }}
+          </p>
+        </div>
+      </AppModal>
+    </AppModalTransition>
 
     <SourceBuilder
       v-if="builderOpen"

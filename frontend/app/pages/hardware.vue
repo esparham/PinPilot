@@ -484,10 +484,10 @@ function removeDevice(device: Device) { void run(() => store.deleteDevice(device
     </section>
   </div>
 
-  <div v-if="deviceModalOpen" class="fixed inset-0 z-[80] grid place-items-center bg-black/75 p-4 backdrop-blur-sm"
-    @click.self="!busy && closeDeviceModal()" @keydown.esc="!busy && closeDeviceModal()">
-    <section class="flex max-h-[92dvh] w-full flex-col overflow-hidden rounded-2xl border border-white/10 bg-dialog shadow-2xl"
-      :class="hasPinout ? 'max-w-6xl' : 'max-w-2xl'" role="dialog" aria-modal="true" aria-labelledby="device-dialog-title">
+  <AppModalTransition>
+    <AppModal v-if="deviceModalOpen" dismiss-on-backdrop @dismiss="!busy && closeDeviceModal()"
+      class="flex max-h-[92dvh] w-full flex-col overflow-hidden rounded-2xl border border-white/10 bg-dialog shadow-2xl"
+      :class="hasPinout ? 'max-w-6xl' : 'max-w-2xl'" aria-labelledby="device-dialog-title">
       <header class="flex shrink-0 items-start justify-between gap-4 border-b border-white/10 px-5 py-4 sm:px-7">
         <div>
           <p class="eyebrow">{{ editingDeviceId ? $t('editConnection') : interfacePinLabel || $t(chosenDevice?.pins === 0 ? 'hardware' : 'gpioSetup') }}</p>
@@ -496,7 +496,7 @@ function removeDevice(device: Device) { void run(() => store.deleteDevice(device
         <button type="button" class="rounded-lg px-3 py-1 text-xl text-slate-400 hover:bg-white/5"
           :aria-label="$t('closeDialog')" :disabled="busy" @click="closeDeviceModal">×</button>
       </header>
-      <form class="flex min-h-0 flex-col" data-select-overlay :aria-busy="busy" @submit.prevent="submitDevice">
+      <form class="flex min-h-0 flex-col" :aria-busy="busy" @submit.prevent="submitDevice">
         <div class="min-h-0 overflow-y-auto"
           :class="hasPinout && 'lg:grid lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] lg:overflow-hidden'">
           <div class="min-w-0 space-y-4 px-5 py-4 sm:px-7" :class="hasPinout && 'lg:overflow-y-auto'">
@@ -590,7 +590,7 @@ function removeDevice(device: Device) { void run(() => store.deleteDevice(device
           </div>
         </footer>
       </form>
-    </section>
-  </div>
+    </AppModal>
+  </AppModalTransition>
 
 </template>

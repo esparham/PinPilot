@@ -163,9 +163,9 @@ const appMark = useAppMark()
 </script>
 
 <template>
-  <div class="flex min-h-dvh flex-col lg:grid lg:grid-cols-[var(--sidebar-width)_minmax(0,1fr)]"
+  <div class="flex min-h-dvh flex-col lg:grid lg:grid-cols-[var(--sidebar-width)_minmax(0,1fr)] lg:transition-[grid-template-columns] lg:duration-200 lg:ease-out"
     :style="{ '--sidebar-width': sidebarCollapsed ? '72px' : '252px' }">
-    <aside class="border-b border-white/[.08] bg-sidebar lg:fixed lg:inset-y-0 lg:left-0 lg:z-20 lg:flex lg:w-[var(--sidebar-width)] lg:flex-col lg:border-b-0 lg:border-r">
+    <aside class="border-b border-white/[.08] bg-sidebar lg:fixed lg:inset-y-0 lg:left-0 lg:z-20 lg:flex lg:w-[var(--sidebar-width)] lg:flex-col lg:overflow-x-clip lg:border-b-0 lg:border-r lg:transition-[width] lg:duration-200 lg:ease-out">
       <div class="flex items-center justify-between gap-2 px-5 py-5 lg:px-3 lg:py-7" :class="{ 'lg:justify-center': sidebarCollapsed }">
         <div class="flex items-center gap-3" :class="{ 'lg:hidden': sidebarCollapsed }">
           <img :src="appMark" alt="" class="size-10 shrink-0">
@@ -174,7 +174,7 @@ const appMark = useAppMark()
             <p class="mt-0.5 text-[10px] uppercase tracking-[.2em] text-slate-500">{{ $t('hardwareWorkspace') }}</p>
           </div>
         </div>
-        <button type="button" class="hidden size-8 shrink-0 place-items-center rounded-lg text-slate-400 hover:bg-white/[.06] hover:text-white lg:grid"
+        <button type="button" class="hidden size-8 shrink-0 place-items-center rounded-lg text-slate-400 transition-colors hover:bg-white/[.06] hover:text-white lg:grid"
           :aria-label="sidebarToggleLabel" :title="sidebarToggleLabel" :aria-expanded="!sidebarCollapsed"
           @click="toggleSidebar">
           <svg aria-hidden="true" class="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor"
@@ -234,7 +234,7 @@ const appMark = useAppMark()
     </aside>
 
     <div class="flex min-w-0 flex-1 flex-col lg:col-start-2">
-      <header class="sticky top-0 z-10 flex min-h-14 items-center justify-between gap-4 border-b border-white/[.08] bg-canvas/90 px-5 py-2 backdrop-blur-xl md:px-8 xl:px-10">
+      <header class="sticky top-0 z-10 flex min-h-14 items-center justify-between gap-4 border-b border-white/[.08] bg-canvas/90 px-3 py-2 backdrop-blur-xl md:px-4 xl:px-5">
         <h1 class="text-lg font-semibold tracking-tight">{{ title }}</h1>
         <div class="flex items-center gap-2 md:gap-3">
           <NuxtLink :to="pageHelp" class="text-sm text-slate-400 underline underline-offset-4 hover:text-slate-100">
@@ -251,7 +251,7 @@ const appMark = useAppMark()
         </div>
       </header>
 
-      <main class="w-full flex-1 px-4 py-4 md:px-8 xl:px-10 2xl:px-14">
+      <main class="w-full flex-1 px-3 py-3 md:px-4 xl:px-5">
         <div v-if="store.error" class="mb-5 flex items-center justify-between rounded-xl border border-rose-400/25 bg-rose-400/[.07] px-4 py-3 text-sm text-rose-200">
           {{ store.error }}<button class="ml-3 underline" @click="store.load()">{{ $t('retry') }}</button>
         </div>
@@ -261,29 +261,31 @@ const appMark = useAppMark()
     </div>
 
     <AppConfirmation />
-    <AppModal v-if="paletteOpen" dismiss-on-backdrop :aria-label="$t('commandPalette')"
-      class="mt-[8vh] w-full max-w-xl self-start overflow-hidden rounded-2xl border border-white/10 bg-dialog shadow-2xl"
-      @dismiss="closePalette">
-      <input
-        v-model="paletteQuery" data-modal-focus role="combobox" aria-expanded="true" aria-autocomplete="list"
-        :aria-label="$t('jumpToASectionDeviceOrAutomation')" :aria-controls="paletteListId" :aria-activedescendant="activePaletteId"
-        class="w-full border-0 border-b border-white/[.08] bg-transparent px-4 py-4 text-sm text-white outline-none placeholder:text-slate-500 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-emerald-300/50"
-        :placeholder="$t('jumpToASectionDeviceOrAutomation')"
-        @keydown="onPaletteKey"
-      >
-      <div :id="paletteListId" role="listbox" :aria-label="$t('commandPalette')" class="max-h-80 overflow-y-auto p-2">
-        <button
-          v-for="(item, index) in filteredPalette" :id="paletteOptionId(index)" :key="item.id"
-          type="button" role="option" tabindex="-1" :aria-selected="index === paletteIndex"
-          class="flex w-full items-center justify-between gap-3 rounded-lg px-3 py-2.5 text-left text-sm"
-          :class="index === paletteIndex ? 'bg-emerald-300/10 text-emerald-100' : 'text-slate-300 hover:bg-white/[.05]'"
-          @mousedown.prevent @click="runPaletteItem(item)" @mousemove="paletteIndex = index"
+    <AppModalTransition>
+      <AppModal v-if="paletteOpen" dismiss-on-backdrop :aria-label="$t('commandPalette')"
+        class="mt-[8vh] w-full max-w-xl self-start overflow-hidden rounded-2xl border border-white/10 bg-dialog shadow-2xl"
+        @dismiss="closePalette">
+        <input
+          v-model="paletteQuery" data-modal-focus role="combobox" aria-expanded="true" aria-autocomplete="list"
+          :aria-label="$t('jumpToASectionDeviceOrAutomation')" :aria-controls="paletteListId" :aria-activedescendant="activePaletteId"
+          class="w-full border-0 border-b border-white/[.08] bg-transparent px-4 py-4 text-sm text-white outline-none placeholder:text-slate-500 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-emerald-300/50"
+          :placeholder="$t('jumpToASectionDeviceOrAutomation')"
+          @keydown="onPaletteKey"
         >
-          <span class="truncate">{{ item.label }}</span>
-          <span class="shrink-0 text-[10px] uppercase tracking-wider text-slate-500">{{ item.group }} · {{ item.hint }}</span>
-        </button>
-      </div>
-      <p v-if="!filteredPalette.length" role="status" class="px-3 pb-6 pt-2 text-center text-xs text-slate-500">{{ $t('nothingMatches', [paletteQuery]) }}</p>
-    </AppModal>
+        <div :id="paletteListId" role="listbox" :aria-label="$t('commandPalette')" class="max-h-80 overflow-y-auto p-2">
+          <button
+            v-for="(item, index) in filteredPalette" :id="paletteOptionId(index)" :key="item.id"
+            type="button" role="option" tabindex="-1" :aria-selected="index === paletteIndex"
+            class="flex w-full items-center justify-between gap-3 rounded-lg px-3 py-2.5 text-left text-sm"
+            :class="index === paletteIndex ? 'bg-emerald-300/10 text-emerald-100' : 'text-slate-300 hover:bg-white/[.05]'"
+            @mousedown.prevent @click="runPaletteItem(item)" @mousemove="paletteIndex = index"
+          >
+            <span class="truncate">{{ item.label }}</span>
+            <span class="shrink-0 text-[10px] uppercase tracking-wider text-slate-500">{{ item.group }} · {{ item.hint }}</span>
+          </button>
+        </div>
+        <p v-if="!filteredPalette.length" role="status" class="px-3 pb-6 pt-2 text-center text-xs text-slate-500">{{ $t('nothingMatches', [paletteQuery]) }}</p>
+      </AppModal>
+    </AppModalTransition>
   </div>
 </template>

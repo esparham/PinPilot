@@ -525,11 +525,11 @@ async function execute(task: 'validate' | 'export' | 'test' | 'install' | 'resol
               :options="(device?.hardware_interface ? ['open', 'exchange', 'action'] : ['open', 'action']).map(value => ({ value, label: value === 'exchange' ? $t('interfaceExchange') : $t(`pluginDevelopment.${value}`) }))" />
           </div>
           <template v-if="operation === 'exchange'">
-            <label class="field-label">{{ $t('interfaceCapability') }}
-              <select v-model="capability" class="field-control">
-                <option v-for="name in interfaceCapabilities" :key="name" :value="name">{{ name }}</option>
-              </select>
-            </label>
+            <div class="field-label">
+              {{ $t('interfaceCapability') }}
+              <AppSelect v-model="capability" :label="$t('interfaceCapability')"
+                :options="interfaceCapabilities.map(name => ({ value: name, label: name }))" />
+            </div>
             <label class="field-label">{{ $t('pluginDevelopment.parameters') }}
               <textarea v-model="parameters" class="field-control font-mono" rows="2" spellcheck="false" placeholder='{"Q0": true}' />
             </label>

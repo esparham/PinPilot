@@ -6,12 +6,12 @@
 - Unclassified: 10 file(s) not represented in the graph (top: (none) 4, .example 1, .Dockerfile 1)
 
 ## Summary
-- 2747 nodes · 5389 edges · 160 communities (126 shown, 34 thin omitted)
-- Extraction: 95% EXTRACTED · 5% INFERRED · 0% AMBIGUOUS · INFERRED: 284 edges (avg confidence: 0.86)
+- 2747 nodes · 5392 edges · 162 communities (128 shown, 34 thin omitted)
+- Extraction: 95% EXTRACTED · 5% INFERRED · 0% AMBIGUOUS · INFERRED: 287 edges (avg confidence: 0.86)
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `cdc0a3f8`
+- Built from commit: `b8534677`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
@@ -72,6 +72,7 @@
 - JsTransformEditor.vue
 - PluginActionRunner.vue
 - ref
+- standaloneSources
 - usesDataSourcesPage
 - post
 - CredentialSettings.vue
@@ -85,6 +86,7 @@
 - ask
 - guide.ts
 - [[chapter]].vue
+- controlActive
 - Workflows
 - FieldMapper.vue
 - ScriptFilesEditor.vue
@@ -165,14 +167,14 @@
 
 ## God Nodes (most connected - your core abstractions)
 1. `connect()` - 84 edges
-2. `HardwareManager` - 45 edges
+2. `HardwareManager` - 46 edges
 3. `PluginV2Tests` - 42 edges
 4. `Workflows` - 41 edges
 5. `LCD1602` - 35 edges
 6. `initialize_database()` - 28 edges
-7. `gpio_hooks()` - 24 edges
-8. `RoadmapTests` - 23 edges
-9. `HardwareInterfaceTests` - 22 edges
+7. `HardwareInterfaceTests` - 25 edges
+8. `gpio_hooks()` - 24 edges
+9. `RoadmapTests` - 23 edges
 10. `run_test()` - 22 edges
 
 ## Surprising Connections (you probably didn't know these)
@@ -184,13 +186,13 @@
   frontend/app/pages/index.vue → frontend/app/composables/usePinpilot.ts
 - `device` --calls--> `usesDataSourcesPage()`  [INFERRED]
   frontend/app/pages/sources/detail.vue → frontend/app/composables/usePinpilot.ts
-- `RoadmapTests` --uses--> `SensorHistory`  [INFERRED]
-  backend/test_roadmap.py → backend/sensor_history.py
+- `HardwareInterfaceTests` --uses--> `HardwareManager`  [INFERRED]
+  backend/plugins/test_interfaces.py → backend/hardware.py
 
 ## Import Cycles
 - None detected.
 
-## Communities (160 total, 34 thin omitted)
+## Communities (162 total, 34 thin omitted)
 
 ### Community 0 - "automations.vue"
 Cohesion: 0.02
@@ -337,7 +339,7 @@ Cohesion: 0.10
 Nodes (14): node_executable(), run_node(), open_device(), preview(), resolve(), run(), script_files(), script_source() (+6 more)
 
 ### Community 38 - "Pico"
-Cohesion: 0.06
+Cohesion: 0.07
 Nodes (6): firmware_settings(), open_device(), Pico, open_device(), ShiftRegister, HardwareInterfaceTests
 
 ### Community 39 - "lifespan"
@@ -404,6 +406,10 @@ Nodes (14): busy, canRun, choices, inputs, message, operation, operations, props
 Cohesion: 0.12
 Nodes (9): { data: health }, { repositoryUrl, licenseText }, hasActions, headingId, open, props, runner, emit (+1 more)
 
+### Community 56 - "standaloneSources"
+Cohesion: 0.50
+Nodes (4): standaloneSources(), sourceCount, sources, sources
+
 ### Community 57 - "usesDataSourcesPage"
 Cohesion: 0.11
 Nodes (22): usesDataSourcesPage(), actionOptions, capabilities(), chosenTriggerSource, copyTriggerSource(), currentSource, deviceActions(), isSharedSource() (+14 more)
@@ -451,6 +457,10 @@ Nodes (12): chapter(), Chapter, chapterGroups, chapters, codeLanguages, Heading,
 ### Community 69 - "[[chapter]].vue"
 Cohesion: 0.15
 Nodes (11): searchGuide(), appMark, article, chapter, query, results, route, searching (+3 more)
+
+### Community 70 - "controlActive"
+Cohesion: 0.67
+Nodes (3): active, controlActive(), switchedOn
 
 ### Community 71 - "Workflows"
 Cohesion: 0.07
@@ -501,8 +511,8 @@ Cohesion: 0.07
 Nodes (15): ColorRememberingRGBLED, create_driver(), DimmableLED, factory_for(), create(), hex_rgb_channels(), invoke_driver(), MockBus (+7 more)
 
 ### Community 86 - "pages/index.vue"
-Cohesion: 0.12
-Nodes (16): active, controlActive(), standaloneSources(), sourceCount, enabledWorkflows, hardware, hardwareDefinition(), outputs (+8 more)
+Cohesion: 0.22
+Nodes (9): enabledWorkflows, hardware, hardwareDefinition(), outputs, problems, publishedPorts, recentWorkflows, store (+1 more)
 
 ### Community 87 - "dev-backend.sh"
 Cohesion: 0.22
@@ -705,16 +715,16 @@ Nodes (3): addDraft(), manifest, readManifest()
 _Questions this graph is uniquely positioned to answer:_
 
 - **Why does `connect()` connect `connect` to `json`, `workflows.py`, `RoadmapTests`, `diagnostics.py`, `v2.py`, `lifespan`, `PluginV2Tests`, `Workflows`, `projects.py`, `plugins/__init__.py`, `Any`, `ai/plugin.py`, `stored_devices`, `backend/main.py`, `post`, `workflows.py`?**
-  _High betweenness centrality (0.015) - this node is a cross-community bridge._
-- **Are the 4 inferred relationships involving `HardwareManager` (e.g. with `Instance` and `MotionSensorTests`) actually correct?**
-  _`HardwareManager` has 4 INFERRED edges - model-reasoned connections that need verification._
+  _High betweenness centrality (0.020) - this node is a cross-community bridge._
+- **Are the 5 inferred relationships involving `HardwareManager` (e.g. with `Instance` and `HardwareInterfaceTests`) actually correct?**
+  _`HardwareManager` has 5 INFERRED edges - model-reasoned connections that need verification._
 - **What connects `NUXT_DEV_BACKEND_URL`, `PATH`, `PINPILOT_ENABLE_NODE_SCRIPTS` to the rest of the system?**
   _7 weakly-connected nodes found - possible missing edges._
 - **Should `automations.vue` be split into smaller, more focused modules?**
   _Cohesion score 0.015151515151515152 - nodes in this community are weakly interconnected._
-- **Why does `HardwareManager` connect `HardwareManager` to `v2.py`, `RoadmapTests`, `Pico`, `test_hardware.py`, `projects.py`, `test_hardware.py`, `test_response_map.py`, `backend/main.py`, `workflows.py`, `run_test`?**
-  _High betweenness centrality (0.014) - this node is a cross-community bridge._
+- **Why does `PluginV2Tests` connect `PluginV2Tests` to `v2.py`, `test_response_map.py`, `run_test`?**
+  _High betweenness centrality (0.018) - this node is a cross-community bridge._
 - **Should `SourceBuilder.vue` be split into smaller, more focused modules?**
   _Cohesion score 0.031746031746031744 - nodes in this community are weakly interconnected._
-- **Why does `@codemirror/autocomplete` connect `package.json` to `JsCodeEditor.vue`, `plugin-development.vue`?**
-  _High betweenness centrality (0.011) - this node is a cross-community bridge._
+- **Why does `HardwareManager` connect `HardwareManager` to `v2.py`, `RoadmapTests`, `Pico`, `test_hardware.py`, `projects.py`, `test_hardware.py`, `test_response_map.py`, `backend/main.py`, `workflows.py`, `run_test`?**
+  _High betweenness centrality (0.015) - this node is a cross-community bridge._
