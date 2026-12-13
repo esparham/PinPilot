@@ -934,6 +934,19 @@
           "label": "Check connection",
           "hidden": true,
           "sample_interval_ms": 5000
+        },
+        {
+          "name": "__read_state",
+          "label": "Read current state",
+          "inspection_only": true,
+          "result": [
+            {"name": "board_id", "label": "Board ID", "type": "string", "required": true},
+            {"name": "transport", "label": "Transport", "type": "string", "required": true},
+            {"name": "connected", "label": "Connected", "type": "boolean", "required": true},
+            {"name": "capabilities", "label": "Capabilities", "type": "array", "items": {"type": "string"}},
+            {"name": "error", "label": "Error", "type": "string"},
+            {"name": "simulated", "label": "Simulated", "type": "boolean"}
+          ]
         }
       ]
     }

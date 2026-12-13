@@ -204,12 +204,21 @@ class Pico:
     def run(self, operation, inputs):
         if operation == "install_firmware":
             return self.install_firmware()
+        state = {"board_id": self.options["board_id"], "transport": self.options["transport"]}
         try:
-            self.exchange("hello", {})
+            reply = self.exchange("hello", {})
         except (ValueError, OSError) as exc:
             self.context.publish_status({"available": False, "error": str(exc)})
+            state.update(connected=False, error=str(exc))
         else:
             self.context.publish_status({"available": True, "error": None})
+            state["connected"] = True
+            if isinstance(reply, dict) and "capabilities" in reply:
+                state["capabilities"] = reply["capabilities"]
+        if operation == "__read_state":
+            if self.context.mock:
+                state["simulated"] = True
+            return state
 
     def install_firmware(self):
         if self.context.mock:

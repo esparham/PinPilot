@@ -178,6 +178,16 @@
       },
       "interface": "spi",
       "description": "Eight analog inputs on SPI0. GPIO10 → DIN, GPIO9 → DOUT, GPIO11 → CLK, and GPIO8 or GPIO7 → CS.",
+      "actions": [
+        {
+          "name": "__read_state",
+          "label": "Read current state",
+          "inspection_only": true,
+          "result": [
+            {"name": "channels", "label": "Analog input levels (0–1)", "type": "object", "required": true}
+          ]
+        }
+      ],
       "options": [
         {
           "name": "chip_select",

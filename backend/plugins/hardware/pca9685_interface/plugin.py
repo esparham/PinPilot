@@ -26,6 +26,7 @@ class PWMController:
         self.frequency = options["frequency"]
         self.access = context.access
         self.bus = None
+        self.duty_cycles = {}
         try:
             if not self.access and not context.mock:
                 self.bus = SMBus(1)
@@ -57,6 +58,7 @@ class PWMController:
         else:
             data = [0, 0, counts & 0xFF, counts >> 8]
         self.write(CHANNEL_BASE + channel * 4, data)
+        self.duty_cycles[f"LED{channel}"] = counts / 4096
 
     def exchange(self, capability, values):
         if capability == "digital_write":
@@ -73,6 +75,9 @@ class PWMController:
             raise ValueError("Unsupported PCA9685 operation")
         for endpoint in sorted(values, key=values.get):
             self.set_duty(int(endpoint[3:]), values[endpoint])
+
+    def run(self, operation, inputs):
+        return {"configured_frequency_hz": self.frequency, "last_written_duty_cycles": self.duty_cycles.copy()}
 
     def close(self):
         if self.bus is not None:

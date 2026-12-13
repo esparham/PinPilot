@@ -39,6 +39,9 @@ class ShiftRegister:
         self.shift(bits)
         self.bits = bits
 
+    def run(self, operation, inputs):
+        return {"latched_outputs": {f"Q{index}": value for index, value in enumerate(self.bits)}}
+
     def close(self):
         for line in reversed(self.lines):
             line.close()

@@ -25,6 +25,9 @@ class Converter:
             readings[endpoint] = self.channels[endpoint].value
         return readings
 
+    def run(self, operation, inputs):
+        return {"channels": self.exchange("analog_read", dict.fromkeys(f"CH{i}" for i in range(8)))}
+
     def close(self):
         for channel in self.channels.values():
             channel.close()
