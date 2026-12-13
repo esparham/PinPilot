@@ -107,6 +107,7 @@ interface PluginCatalog {
 export interface Board {
   model: string; name: string; detected: boolean; detected_model?: string
   header_size: number; gpio_mode: string
+  i2c_routes?: Array<{ bus: number; pins: [number, number] }>
   pins: Array<{ physical: number; label: string; bcm: number | null; kind: string; signal?: string | null; functions: string[]; reserved: boolean }>
   models: Array<{ model: string; name: string }>
   devices: DeviceDefinition[]

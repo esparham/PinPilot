@@ -85,10 +85,9 @@ function wiresFor(device: Device) {
     const configuredIndex = gpioPins.indexOf(gpio)
     const label = definition?.pin_ui?.labels?.[configuredIndex]
     const role = definition?.pin_roles?.[configuredIndex]
-    const i2c = device.shared_i2c_pins?.includes(gpio)
-      && props.board.pins.find(item => item.bcm === gpio)?.functions.find(item => item.startsWith('i2c_'))
+    const i2c = ['SDA', 'SCL'][device.shared_i2c_pins?.indexOf(gpio) ?? -1]
     const signal = role && role !== 'digital' ? role.replace(/^(i2c|spi|uart)_/, '').toUpperCase()
-      : i2c ? i2c.replace('i2c_', '').toUpperCase() : undefined
+      : i2c
     return {
       from: `GPIO ${gpio}`, to: pin?.label ?? (label ? t(label, [], { missingWarn: false, fallbackWarn: false })
         : definition?.terminals?.[index]?.label ?? signal ?? `GPIO ${gpio}`),

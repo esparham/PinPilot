@@ -6,6 +6,7 @@
   "hardwarePinLink": "Pin-Verbindung",
   "hardwareBoardPin": "{0}, physischer Pin {1}",
   "hardwareAssignPinTo": "Wähle einen Pin für {0}.",
+  "hardwareNoI2cRoute": "Kein passendes I²C-Pinpaar verfügbar. Aktiviere einen I²C-Bus für die Stiftleiste oder gib seine Pins frei.",
   "hardwarePowerPin": "{0} Versorgung",
   "hardwareInterfaces": "Hardware-Schnittstellen",
   "hardwareSetupCompleted": "Einrichtung abgeschlossen.",

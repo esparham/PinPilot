@@ -92,7 +92,7 @@ const interfaceOptions = computed(() => [
 const connectionComplete = computed(() => interfaceId.value
   ? connectedTerminals.value.length > 0 && connectedTerminals.value.every(terminal =>
     endpointsFor(terminal).some(endpoint => endpoint.id === terminalMap.value[terminal.id]))
-  : supportsDirectConnection.value && pinsCount.value === chosenDevice.value?.pins)
+  : supportsDirectConnection.value && (usesI2cPinPicker.value ? !!selectedI2cRoute.value : pinsCount.value === chosenDevice.value?.pins))
 function endpointsFor(terminal: (typeof connectedTerminals.value)[number]) {
   const parent = parentInterface.value
   if (!parent) return []
@@ -211,9 +211,26 @@ const chosenDevice = computed(() => store.board?.devices.find(device => device.k
 const selectedPins = computed(() => pinText.value.split(',').map(value => value.trim()).filter(Boolean).map(Number).filter(Number.isInteger))
 const pinsCount = computed(() => selectedPins.value.length)
 const editingDevice = computed(() => devices.value.find(device => device.id === editingDeviceId.value))
-const requiredPinRoles = computed(() => chosenDevice.value?.pin_roles || [])
-const showBoardPinout = computed(() => !interfaceId.value && supportsDirectConnection.value && !!chosenDevice.value?.pins)
-const showSharedI2cPins = computed(() => !interfaceId.value && chosenDevice.value?.interface === 'i2c' && chosenDevice.value.pins === 0)
+const usesI2cPinPicker = computed(() => kind.value === 'lcd1602_pcf8574' && !interfaceId.value)
+const gpioPinCount = computed(() => usesI2cPinPicker.value ? 2 : chosenDevice.value?.pins ?? 0)
+const requiredPinRoles = computed(() => usesI2cPinPicker.value ? ['i2c_sda', 'i2c_scl'] : chosenDevice.value?.pin_roles || [])
+const showBoardPinout = computed(() => !interfaceId.value && supportsDirectConnection.value && gpioPinCount.value > 0)
+const showSharedI2cPins = computed(() => !interfaceId.value && chosenDevice.value?.interface === 'i2c' && gpioPinCount.value === 0)
+const i2cRoutes = computed(() => {
+  const routes = [...(store.board?.i2c_routes ?? [])]
+  const saved = editingDevice.value
+  const [sda, scl] = saved?.shared_i2c_pins ?? []
+  const bus = saved?.options?.bus ?? 1
+  if (sda !== undefined && scl !== undefined && !routes.some(route => route.bus === bus)) {
+    routes.push({ bus, pins: [sda, scl] })
+  }
+  return routes.filter(route => route.pins.every(bcm => store.devices.every(device =>
+    device.id === editingDeviceId.value || !occupiesGpio(device, bcm) ||
+    ((device.options?.bus ?? 1) === route.bus && route.pins.every((pin, index) => device.shared_i2c_pins?.[index] === pin))
+  )))
+})
+const selectedI2cRoute = computed(() => i2cRoutes.value.find(route =>
+  route.pins.length === pinsCount.value && route.pins.every((pin, index) => pin === selectedPins.value[index])))
 const hasPinout = computed(() => showBoardPinout.value || showSharedI2cPins.value
   || !!chosenDevice.value?.hardware_interface || !!(parentPinout.value && activeTerminal.value))
 const softwarePwmUnavailable = computed(() => requiredPinRoles.value.includes('software_pwm')
@@ -231,7 +248,12 @@ const pinWarnings = computed(() => [...new Set(selectedPins.value.flatMap(bcm =>
 }))])
 function pinAvailable(pin: (typeof headerPins.value)[number], spec = chosenDevice.value, index = selectedPins.value.length) {
   const { bcm } = pin
-  if (pin.kind !== 'gpio' || pin.reserved || bcm === null || !spec || index >= spec.pins) return false
+  if (pin.kind !== 'gpio' || pin.reserved || bcm === null || !spec) return false
+  if (spec.kind === 'lcd1602_pcf8574') {
+    return i2cRoutes.value.some(route => route.pins[index] === bcm
+      && selectedPins.value.slice(0, index).every((selected, slot) => route.pins[slot] === selected))
+  }
+  if (index >= spec.pins) return false
   const role = spec.pin_roles?.[index]
   if (role && role !== 'digital' && !pin.functions.includes(role)) return false
   const fixed = spec.pin_constraints?.fixed_bcm
@@ -273,7 +295,9 @@ async function addDevice(action?: PluginSetupAction) {
     }
     let options: object
     try { options = { ...JSON.parse(optionsText.value), ...pluginOptions.value } } catch { throw new Error(t('advancedOptionsMustBeValidJson')) }
-    const payload = { name: name.value.trim(), kind: kind.value, ...(interfaceId.value ? { connection: { interface_id: interfaceId.value, terminals: terminalMap.value } } : { pins: selectedPins.value }), options }
+    const route = usesI2cPinPicker.value ? selectedI2cRoute.value : undefined
+    if (route) options = { ...options, bus: route.bus, sda_gpio: route.pins[0], scl_gpio: route.pins[1] }
+    const payload = { name: name.value.trim(), kind: kind.value, ...(interfaceId.value ? { connection: { interface_id: interfaceId.value, terminals: terminalMap.value } } : { pins: route ? [] : selectedPins.value }), options }
     const device = editingDeviceId.value
       ? await store.updateDevice(editingDeviceId.value, payload)
       : await store.createDevice(payload)
@@ -321,7 +345,7 @@ function openPin(bcm: number) {
   }
   name.value = ''; optionsText.value = '{}'
   pluginOptions.value = defaultsFor(kind.value)
-  pinText.value = pin && pinAvailable(pin, chosenDevice.value, 0) ? String(bcm) : ''
+  pinText.value = !usesI2cPinPicker.value && pin && pinAvailable(pin, chosenDevice.value, 0) ? String(bcm) : ''
   deviceModalOpen.value = true
 }
 async function openInterfacePin(parent: Device, pin: string) {
@@ -351,7 +375,8 @@ function openEdit(device: Device) {
   interfaceId.value = device.connection?.interface_id || ''
   terminalMap.value = { ...device.connection?.terminals }
   editingDeviceId.value = device.id; kind.value = device.kind; name.value = device.name
-  pinText.value = (device.pins || [device.pin]).join(', ')
+  const pins = usesI2cPinPicker.value ? device.shared_i2c_pins : device.pins || [device.pin]
+  pinText.value = pins?.join(', ') ?? ''
   const details = device.options || {}
   pluginOptions.value = defaultsFor(kind.value, details)
   optionsText.value = JSON.stringify(Object.fromEntries(Object.entries(details).filter(([key]) => !(chosenDevice.value?.options_schema || []).some(field => field.name === key))), null, 2); deviceModalOpen.value = true
@@ -373,7 +398,7 @@ function changeDeviceKind(next: string) {
   interfaceId.value = ''; terminalMap.value = {}
   kind.value = next
   const compatiblePins: number[] = []
-  for (const bcm of selectedPins.value) {
+  for (const bcm of usesI2cPinPicker.value ? [] : selectedPins.value) {
     const pin = headerPins.value.find(item => item.bcm === bcm)
     if (!pin || !pinAvailable(pin, chosenDevice.value, compatiblePins.length)) break
     compatiblePins.push(bcm)
@@ -533,21 +558,21 @@ function removeDevice(device: Device) { void run(() => store.deleteDevice(device
             <div v-if="store.board && chosenDevice && showBoardPinout" class="space-y-2">
               <div class="flex items-center justify-between">
                 <span class="text-sm font-medium text-slate-200">{{ $t('selectGpioPins') }}</span>
-                <span class="text-xs text-slate-400">{{ pinsCount }} / {{ chosenDevice.pins }}</span>
+                <span class="text-xs text-slate-400">{{ pinsCount }} / {{ gpioPinCount }}</span>
               </div>
               <p class="text-xs text-slate-400">{{ pinSelectionHint }}</p>
-              <p v-if="!softwarePwmUnavailable && pinsCount < chosenDevice.pins && gpioSignalLabel(pinsCount)" class="text-sm text-slate-400">
+              <p v-if="!softwarePwmUnavailable && pinsCount < gpioPinCount && gpioSignalLabel(pinsCount)" class="text-sm text-slate-400">
                 {{ $t('hardwareAssignPinTo', [gpioSignalLabel(pinsCount)]) }}
               </p>
               <BoardPinout :board="store.board" :selectable-pins="selectablePins" :selected-pins="selectedPins"
                 :wires="draftGpioWires" @pin="selectPin" />
               <p v-for="warning in pinWarnings" :key="warning" class="text-xs text-amber-200">{{ warning }}</p>
-              <p v-if="!softwarePwmUnavailable && pinsCount < chosenDevice.pins && selectablePins.length === pinsCount" class="text-xs text-amber-200/70">
-                {{ $t('noCompatibleFreeGpioPinsRemainFor') }}
+              <p v-if="!softwarePwmUnavailable && pinsCount < gpioPinCount && selectablePins.length === pinsCount" class="text-xs text-amber-200/70">
+                {{ $t(usesI2cPinPicker ? 'hardwareNoI2cRoute' : 'noCompatibleFreeGpioPinsRemainFor') }}
               </p>
             </div>
             <HardwarePinout v-if="chosenDevice?.hardware_interface" :name="chosenDevice.name" :hardware="chosenDevice.hardware_interface" :wires="upstreamWires(chosenDevice, parentInterface, terminalMap)" />
-            <SharedI2cPins v-if="showSharedI2cPins" :device="editingDevice"
+            <SharedI2cPins v-if="showSharedI2cPins" :device="editingDevice" show-pinout
               class="rounded-xl border border-white/[.08] p-3" />
           </div>
         </div>

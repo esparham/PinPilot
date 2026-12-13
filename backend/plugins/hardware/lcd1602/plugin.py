@@ -8,10 +8,16 @@ from backend.plugins.interface_drivers import InterfaceI2C
 WIDTH = 16
 RAM_WIDTH = 40
 GLYPHS = "①②③④⑤⑥⑦⑧"
+DEFAULT_BUS = 1
 
 
 def resolve(kind, options):
-    return {"resources": [{"type": "i2c", "bus": 1, "address": options["address"]}]}
+    bus = options.get("bus", DEFAULT_BUS)
+    lines = [options.get("sda_gpio"), options.get("scl_gpio")]
+    resource = {"type": "i2c", "bus": bus, "address": options["address"]}
+    if bus != DEFAULT_BUS or any(pin is not None for pin in lines):
+        resource["lines"] = lines
+    return {"resources": [resource]}
 
 
 def open_device(kind, options, context):
@@ -21,7 +27,7 @@ def open_device(kind, options, context):
     elif not context.mock:
         from smbus2 import SMBus
 
-        bus = SMBus(1)
+        bus = SMBus(options.get("bus", DEFAULT_BUS))
     try:
         lcd = LCD1602(bus, options, context)
         context.publish(lcd.state())

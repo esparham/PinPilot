@@ -4,6 +4,7 @@ from pathlib import Path
 from unittest.mock import Mock, call, patch
 
 from backend.plugins import development
+from backend.plugins.hardware.lcd1602 import plugin as lcd1602
 from backend.plugins.hardware.shift_register_74hc595 import plugin as shift_register
 from backend.plugins.v2 import Package
 
@@ -17,6 +18,24 @@ class HardwareInterfaceTests(unittest.TestCase):
         for kind in ("shift_register_74hc595", "led", "led_char_display", "mcp3008_interface", "analog_input", "pico_interface", "pca9685_interface"):
             self.addCleanup(KINDS[kind].close)
         self.addCleanup(self.manager.close)
+
+    def test_lcd1602_uses_configured_linux_i2c_bus_and_pins(self):
+        kind = "lcd1602_pcf8574"
+        self.addCleanup(KINDS[kind].close)
+        default = self.manager.add_device("default-lcd", kind, {})
+        self.assertEqual(default["shared_i2c_pins"], [2, 3])
+        options = {"bus": 3, "sda_gpio": 4, "scl_gpio": 5, "address": 39}
+        custom = self.manager.add_device("other-lcd", kind, {"options": options})
+        self.assertEqual(custom["shared_i2c_pins"], [4, 5])
+        with self.assertRaisesRegex(ValueError, "reserved"):
+            self.manager.allocate_pins("digital", [4])
+        with self.assertRaisesRegex(ValueError, "distinct SDA and SCL"):
+            self.manager.add_device("missing-pins", kind, {"options": {"bus": 4}})
+        with self.assertRaisesRegex(ValueError, "distinct SDA and SCL"):
+            self.manager.add_device("duplicate-pins", kind, {"options": {"bus": 4, "sda_gpio": 6, "scl_gpio": 6}})
+        with patch("smbus2.SMBus") as open_bus, patch.object(lcd1602, "LCD1602"):
+            lcd1602.open_device(kind, options, Mock(access=None, mock=False))
+            open_bus.assert_called_once_with(3)
 
     def test_shift_register_clock_sequence_across_writes(self):
         lines = Mock()

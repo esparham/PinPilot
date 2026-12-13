@@ -11,7 +11,7 @@ from gpiozero import Device
 from gpiozero.pins.mock import MockFactory, MockPWMPin
 from gpiozero.pins.native import NativeFactory
 
-from backend.board import board_info, validate_pin_use
+from backend.board import board_info, default_i2c_pins, validate_pin_use
 from backend.plugins import get_device_definition, gpiozero_factory
 from backend.plugins.base import DeviceDirection
 from backend.plugins.interfaces import InterfaceBinding, connected_definition, interface_order, resolve_binding
@@ -96,8 +96,14 @@ class HardwareManager:
                     raise ValueError("Invalid bus endpoint")
                 group = (kind, bus)
                 key = (*group, endpoint)
-                default_lines = [2, 3] if kind == "i2c" else [10, 9, 11]
-                lines = tuple(resource.get("lines", default_lines))
+                if "lines" in resource:
+                    lines = tuple(resource["lines"])
+                elif kind == "i2c":
+                    lines = tuple(default_i2c_pins(self.board))
+                else:
+                    lines = (10, 9, 11)
+                if kind == "i2c" and lines and (len(lines) != 2 or None in lines or lines[0] == lines[1]):
+                    raise ValueError("An I²C route requires distinct SDA and SCL GPIOs")
                 exclusive = tuple(resource.get("exclusive", [8 - endpoint] if kind == "spi" and bus == 0 and endpoint in (0, 1) else []))
             elif resource["type"] == "os":
                 path = resource.get("path")

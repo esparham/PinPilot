@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import os
 from pathlib import Path
+import re
+from struct import iter_unpack
 from typing import Any
 
 from backend.plugins.base import PinRole
@@ -125,6 +127,62 @@ def board_info(selected_model: str | None = None, *, software_pwm: bool = True) 
             "reserved": bcm in (0, 1) if bcm is not None else True,
         })
     return {"model": key, "name": name, "detected_model": detected_text, "detected": detected, "header_size": header_size, "pins": pin_rows}
+
+
+def default_i2c_pins(board):
+    return [next((pin["bcm"] for pin in board["pins"] if role in pin["functions"]), None)
+            for role in (PinRole.I2C_SDA, PinRole.I2C_SCL)]
+
+
+def _dt_property(path):
+    try:
+        return path.read_bytes()
+    except OSError:
+        return b""
+
+
+def _dt_cells(path):
+    data = _dt_property(path)
+    return [value for (value,) in iter_unpack(">I", data)] if len(data) % 4 == 0 else []
+
+
+def _i2c_adapter_pins(node, phandles, header_gpio):
+    if b"i2c-gpio" in _dt_property(node / "compatible").split(b"\0"):
+        cells = _dt_cells(node / "gpios") or (
+            _dt_cells(node / "sda-gpios") + _dt_cells(node / "scl-gpios"))
+        if len(cells) == 6 and header_gpio and phandles.get(cells[0]) == phandles.get(cells[3]) == header_gpio:
+            return cells[1], cells[4]
+        return ()
+    for handle in _dt_cells(node / "pinctrl-0"):
+        group = phandles.get(handle)
+        if group is None:
+            continue
+        pins = _dt_cells(group / "brcm,pins")
+        if not pins:
+            declared = (_dt_property(group / "pins") or
+                        _dt_property(group / "pin-sda" / "pins") + _dt_property(group / "pin-scl" / "pins"))
+            names = declared.rstrip(b"\0").split(b"\0")
+            if all(re.fullmatch(rb"gpio[0-9]+", name) for name in names):
+                pins = [int(name[4:]) for name in names]
+        if len(pins) == 2:
+            return pins
+    return ()
+
+
+def i2c_header_routes(board, *, mock=False, tree=Path("/sys/firmware/devicetree/base"),
+                      adapters=Path("/sys/bus/i2c/devices"), dev=Path("/dev")):
+    if mock:
+        return [{"bus": 1, "pins": default_i2c_pins(board)}]
+    nodes = [(int(adapter.name[4:]), adapter / "of_node") for adapter in adapters.glob("i2c-*")
+             if adapter.name[4:].isdigit() and (dev / adapter.name).exists() and (adapter / "of_node").is_dir()]
+    if not nodes:
+        return []
+    phandles = {cells[0]: path.parent for path in tree.rglob("phandle") if (cells := _dt_cells(path)) and len(cells) == 1}
+    gpio_path = _dt_property(tree / "__symbols__" / "gpio").rstrip(b"\0").decode(errors="replace")
+    header_gpio = tree / gpio_path.lstrip("/") if gpio_path else None
+    available = {pin["bcm"] for pin in board["pins"] if pin["bcm"] is not None and not pin["reserved"]}
+    return [{"bus": bus, "pins": list(pins)} for bus, node in sorted(nodes)
+            if len(set(pins := _i2c_adapter_pins(node, phandles, header_gpio))) == 2 and available.issuperset(pins)]
 
 
 def validate_pin_use(board: dict[str, Any], pin: int, role: PinRole | str = PinRole.DIGITAL) -> None:

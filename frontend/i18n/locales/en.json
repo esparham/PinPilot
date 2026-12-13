@@ -6,6 +6,7 @@
   "hardwarePinLink": "Pin connection",
   "hardwareBoardPin": "{0}, physical pin {1}",
   "hardwareAssignPinTo": "Select a pin for {0}.",
+  "hardwareNoI2cRoute": "No compatible I²C pin pair is available. Enable an I²C bus configured for the header, or free its pins.",
   "hardwarePowerPin": "{0} power",
   "hardwareInterfaces": "Hardware interfaces",
   "hardwareSetupCompleted": "Setup completed.",

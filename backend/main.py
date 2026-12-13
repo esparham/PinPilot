@@ -28,7 +28,7 @@ from backend.auth import (
     socket_is_authenticated, verify_password, web_setup_enabled,
 )
 from backend.activity import activity
-from backend.board import BOARD_MODELS, board_info
+from backend.board import BOARD_MODELS, board_info, i2c_header_routes
 from backend.db import connect, device_name_keys, initialize_database
 from backend.diagnostics import DiagnosticHandler, flush_logs, persist_logs, record_log, router as diagnostics_router, scrub
 from backend.hardware import HardwareManager
@@ -531,7 +531,10 @@ async def logout(response: Response, pinpilot_session: str | None = Cookie(defau
 
 @api.get("/api/board", dependencies=[Depends(require_user)])
 async def get_board() -> dict[str, Any]:
-    return {**manager.board, "gpio_mode": "mock" if manager.mock else "real", "models": [{"model": k, "name": v[0]} for k, v in BOARD_MODELS.items()], "devices": device_catalog()}
+    board = manager.board
+    routes = await asyncio.to_thread(i2c_header_routes, board, mock=manager.mock)
+    return {**board, "i2c_routes": routes, "gpio_mode": "mock" if manager.mock else "real",
+            "models": [{"model": k, "name": v[0]} for k, v in BOARD_MODELS.items()], "devices": device_catalog()}
 
 
 @api.get("/api/plugins", dependencies=[Depends(require_user)])
