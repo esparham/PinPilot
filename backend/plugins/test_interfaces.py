@@ -5,7 +5,7 @@ from unittest.mock import Mock, call, patch
 
 from backend.plugins import development
 from backend.plugins.hardware.lcd1602 import plugin as lcd1602
-from backend.plugins.hardware.shift_register_74hc595 import plugin as shift_register
+from backend.plugins.hardware_interfaces.shift_register_74hc595 import plugin as shift_register
 from backend.plugins.v2 import READ_STATE, Package
 
 from backend.hardware import HardwareManager
@@ -304,7 +304,7 @@ class HardwareInterfaceTests(unittest.TestCase):
         import termios
         from concurrent.futures import ThreadPoolExecutor
 
-        from backend.plugins.hardware.pico_interface.plugin import Pico
+        from backend.plugins.hardware_interfaces.pico_interface.plugin import Pico
 
         master, slave = pty.openpty()
         self.addCleanup(os.close, master)
@@ -395,7 +395,7 @@ class HardwareInterfaceTests(unittest.TestCase):
     def test_pico_installs_firmware_with_saved_interface_settings(self):
         from types import SimpleNamespace
 
-        from backend.plugins.hardware.pico_interface import plugin
+        from backend.plugins.hardware_interfaces.pico_interface import plugin
 
         options = {
             "board_id": "garden", "transport": "mqtt", "firmware_usb_path": "/dev/ttyACM0",
@@ -458,7 +458,7 @@ class HardwareInterfaceTests(unittest.TestCase):
         self.assertEqual(hardware.execute_action("servo", "servo_max")["ports"], {"value": 1})
 
     def test_pca9685_writes_only_the_addressed_channel(self):
-        from backend.plugins.hardware.pca9685_interface import plugin
+        from backend.plugins.hardware_interfaces.pca9685_interface import plugin
         from backend.plugins.sdk import Context
 
         with self.assertRaisesRegex(ValueError, "broadcast address"):
