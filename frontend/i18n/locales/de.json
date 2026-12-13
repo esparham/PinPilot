@@ -1196,6 +1196,7 @@
   "searchSteps": "Schritte suchen …",
   "searchTriggers": "Auslöser suchen …",
   "noMatchingSteps": "Keine passenden Schritte.",
+  "noStepsInCategory": "In dieser Kategorie sind keine Schritte verfügbar.",
   "testResults": "Testergebnisse",
   "noTestResults": "Teste den Workflow oder einen Schritt, um hier Ergebnisse zu sehen.",
   "stepParameters": "Parameter",

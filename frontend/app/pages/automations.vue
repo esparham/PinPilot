@@ -20,6 +20,7 @@ const draft = ref<WorkflowDraft | null>(null)
 const selectedId = ref('')
 const addAt = ref<{ parent: string; before?: string; gap?: string } | null>(null)
 const pickerSearch = ref('')
+const pickerCategoryId = ref('')
 const newRoute = ref<Route>('true')
 type Stage = 'trigger' | 'sample' | 'pick' | 'configure' | 'test' | 'review' | 'runs'
 const stage = ref<Stage>('review')
@@ -531,7 +532,7 @@ const pickerSections = computed(() => {
   return [
     { id: 'shared-sources', title: t('useSharedSource'), groups: deviceGroups.filter(group => group.source && !group.workflowOnly) },
     { id: 'local-sources', title: t('workflowLocalSources'), groups: deviceGroups.filter(group => group.source && group.workflowOnly) },
-    { id: 'new-sources', title: t('createSourceForWorkflow'), groups: [{
+    { id: 'new-sources', title: t('newDataSource'), groups: [{
       id: 'new-sources',
       options: sourceTypes.value
         .filter(source => matchesPicker(source.name, source.description, ...sourceActions(source).map(action => action.label)))
@@ -543,8 +544,12 @@ const pickerSections = computed(() => {
     { id: 'logic', title: t('logicAndData'), groups: [{ id: 'logic', options: builtins.filter(option => matchesPicker(option.title, option.detail))
       .map(option => ({ ...option, icon: workflowIcon(option.kind) })) }] },
     { id: 'devices', title: t('devices'), groups: deviceGroups.filter(group => !group.source) },
-  ].filter(section => section.groups.some(group => group.options.length))
+  ].map(section => ({ ...section, groups: section.groups.filter(group => group.options.length) }))
 })
+const pickerCategory = computed(() => pickerSections.value.find(section => section.id === pickerCategoryId.value))
+const visiblePickerSections = computed(() => pickerSearch.value.trim()
+  ? pickerSections.value.filter(section => section.groups.length)
+  : pickerSections.value)
 function matchesPicker(...words: string[]) {
   const searchable = words.join(' ').toLocaleLowerCase(locale.value)
   return pickerSearch.value.trim().toLocaleLowerCase(locale.value).split(/\s+/).every(word => searchable.includes(word))
@@ -1060,6 +1065,7 @@ function chooseAdd(parent: string, before?: string, fromDialog = false, gap?: st
     return
   }
   pickerSearch.value = ''
+  pickerCategoryId.value = ''
   newRoute.value = branchOptions(stepMap.value.get(parent))[0]?.value || 'next'
   addAt.value = { parent, before, gap }
   stage.value = 'pick'
@@ -1067,6 +1073,17 @@ function chooseAdd(parent: string, before?: string, fromDialog = false, gap?: st
     pickerOpener = null
     pickerInput.value?.focus()
   })
+}
+function openPickerCategory(id: string) {
+  pickerCategoryId.value = id
+  nextTick(() => pickerHeading.value?.focus())
+}
+async function backToPickerCategories() {
+  const id = pickerCategoryId.value
+  pickerCategoryId.value = ''
+  await nextTick()
+  const target = document.getElementById(`step-picker-category-${id}`) ?? pickerInput.value
+  target?.focus()
 }
 function sourceSaved(deviceId: string) {
   if (selectedSource.value && selected.value) {
@@ -1646,11 +1663,12 @@ onBeforeUnmount(() => clearInterval(scheduleTimer))
 
       <Teleport to="body">
         <aside v-if="pickerOpen" class="workflow-picker" data-select-overlay aria-labelledby="workflow-picker-title" :inert="!!triggerSourceToCreate"
-          @keydown.esc.stop="dismissWorkflowDialog">
+          @keydown.esc.stop="stage === 'pick' && pickerCategory ? backToPickerCategories() : dismissWorkflowDialog()">
           <header class="picker-header">
             <div class="min-w-0">
               <h2 id="workflow-picker-title" ref="pickerHeading" tabindex="-1" class="text-base font-semibold">
-                {{ stage === 'pick' ? $t(addAt?.gap ? 'replaceWorkflowStep' : addAt?.before ? 'insertStep' : 'addStep') : choosingTrigger ? $t('chooseATrigger') : triggerChoiceLabel }}
+                {{ stage === 'pick' ? pickerCategory?.title || $t(addAt?.gap ? 'replaceWorkflowStep' : addAt?.before ? 'insertStep' : 'addStep')
+                  : choosingTrigger ? $t('chooseATrigger') : triggerChoiceLabel }}
               </h2>
               <p v-if="stage === 'pick' && stepMap.get(addAt?.parent || '')" class="mt-1 break-words text-xs text-slate-400">
                 {{ $t('runsAfter') }} {{ label(stepMap.get(addAt!.parent)!) }}
@@ -1783,19 +1801,23 @@ onBeforeUnmount(() => clearInterval(scheduleTimer))
             </div>
           </template>
 
-          <div v-else-if="addAt" class="picker-content space-y-4">
+          <div v-else-if="addAt" :key="pickerCategoryId" class="picker-content space-y-4">
+            <button v-if="pickerCategory" type="button" class="secondary" @click="backToPickerCategories">
+              <span aria-hidden="true">←</span> {{ $t('back') }}
+            </button>
             <input ref="pickerInput" v-model="pickerSearch" type="search" class="field-control"
               :aria-label="$t('searchSteps')" :placeholder="$t('searchSteps')">
             <div v-if="addBranches.length && !addAt.before && !addAt.gap" class="field-label">{{ $t('branch') }}
               <AppSelect :label="$t('branch')" :model-value="newRoute" :options="addBranches" @update:model-value="newRoute = $event as Route" />
             </div>
-            <section v-for="section in pickerSections" :key="section.id">
-              <h3 class="picker-group-label">{{ section.title }}</h3>
-              <div class="space-y-2">
-                <div v-for="group in section.groups" :key="group.id" class="picker-options">
-                  <h4 v-if="'name' in group" class="break-words border-b border-slate-700 bg-raised px-3 py-2 text-xs font-semibold text-slate-300">
-                    {{ group.name }}
-                  </h4>
+            <template v-if="pickerCategory">
+              <div v-if="pickerCategory.groups.length" class="space-y-2">
+                <component :is="'name' in group ? 'details' : 'div'" v-for="group in pickerCategory.groups" :key="group.id"
+                  class="picker-options" :open="'name' in group ? !!pickerSearch.trim() : undefined">
+                  <summary v-if="'name' in group" class="picker-row picker-group">
+                    <span class="min-w-0 break-words">{{ group.name }}</span>
+                    <span class="picker-chevron" aria-hidden="true"></span>
+                  </summary>
                   <button v-for="option in group.options" :key="option.id" type="button" class="picker-row"
                     :disabled="!!busy" @click="insertStep(option)">
                     <span class="picker-icon" aria-hidden="true">{{ option.icon }}</span>
@@ -1805,10 +1827,18 @@ onBeforeUnmount(() => clearInterval(scheduleTimer))
                     </span>
                     <span aria-hidden="true">+</span>
                   </button>
-                </div>
+                </component>
               </div>
-            </section>
-            <p v-if="!pickerSections.length" class="text-sm text-slate-400">{{ $t('noMatchingSteps') }}</p>
+              <p v-else class="text-sm text-slate-400">{{ $t(pickerSearch.trim() ? 'noMatchingSteps' : 'noStepsInCategory') }}</p>
+            </template>
+            <div v-else-if="visiblePickerSections.length" class="picker-options">
+              <button v-for="section in visiblePickerSections" :id="`step-picker-category-${section.id}`" :key="section.id"
+                type="button" class="picker-row" :disabled="!!busy" @click="openPickerCategory(section.id)">
+                <span class="picker-chevron" aria-hidden="true"></span>
+                <span class="min-w-0 flex-1 break-words">{{ section.title }}</span>
+              </button>
+            </div>
+            <p v-else class="text-sm text-slate-400">{{ $t('noMatchingSteps') }}</p>
           </div>
         </aside>
       </Teleport>
@@ -2192,12 +2222,11 @@ onBeforeUnmount(() => clearInterval(scheduleTimer))
 }
 .picker-content { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; padding: 1rem; }
 .picker-footer { flex: none; padding: .75rem 1rem; flex-wrap: wrap; }
-.picker-group-label, .step-pane-title {
+.step-pane-title {
   color: var(--color-slate-300);
   font-size: .75rem;
   font-weight: 650;
 }
-.picker-group-label { margin-bottom: .4rem; }
 .picker-options {
   width: 100%;
   overflow: hidden;
@@ -2217,6 +2246,18 @@ onBeforeUnmount(() => clearInterval(scheduleTimer))
   font-weight: 550;
 }
 .picker-icon { flex: none; width: 1.5rem; color: var(--active-ink); text-align: center; font-size: 1rem; line-height: 1; }
+.picker-group { cursor: pointer; list-style: none; }
+.picker-group::-webkit-details-marker { display: none; }
+.picker-chevron {
+  flex: none;
+  width: .45rem;
+  height: .45rem;
+  margin-right: .25rem;
+  border: solid var(--color-slate-400);
+  border-width: 0 1.5px 1.5px 0;
+  transform: rotate(-45deg);
+}
+details[open] > .picker-group .picker-chevron { transform: rotate(45deg); }
 .picker-row + .picker-row { border-top: 1px solid var(--color-slate-700); }
 .picker-row:hover:not(:disabled), .picker-row[aria-pressed="true"] { background: var(--color-raised); color: var(--color-emerald-300); }
 .picker-row:disabled { opacity: .45; cursor: not-allowed; }
