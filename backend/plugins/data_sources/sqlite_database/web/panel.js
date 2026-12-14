@@ -3,6 +3,7 @@
 const element = id => document.getElementById(id)
 const workspace = element('workspace')
 const queryPanel = element('query')
+const collectionPicker = element('collection-picker')
 const fieldInput = element('field')
 const comparison = element('comparison')
 const valueInput = element('value')
@@ -98,6 +99,7 @@ function renderNotice() {
 
 function updateAvailability() {
   workspace.disabled = !ready || !available || busy
+  collectionPicker.inert = workspace.disabled
   workspace.setAttribute('aria-busy', String(busy))
 }
 
@@ -128,12 +130,18 @@ function button(text, click) {
 }
 
 function renderCollections() {
+  collectionPicker.hidden = !collections.length
+  element('no-collections').hidden = collections.length > 0
+  element('selected-collection').textContent = collection || label('collection')
   const input = element('collection-search')
   input.hidden = collections.length <= 8
   const search = input.hidden ? '' : input.value.trim().toLowerCase()
   const matches = collections.filter(name => name.includes(search))
   element('collections').replaceChildren(...matches.map(name => {
-    const node = button(name, () => run(() => chooseCollection(name)))
+    const node = button(name, () => {
+      collectionPicker.open = false
+      run(() => chooseCollection(name)).finally(() => element('selected-collection').focus())
+    })
     node.className = 'mono'
     node.setAttribute('aria-pressed', String(name === collection))
     return node
@@ -363,6 +371,15 @@ function onEnter(event, handler) {
 
 element('refresh').addEventListener('click', () => run(refresh))
 element('collection-search').addEventListener('input', renderCollections)
+document.addEventListener('pointerdown', event => {
+  if (!collectionPicker.contains(event.target)) collectionPicker.open = false
+})
+collectionPicker.addEventListener('keydown', event => {
+  if (event.key !== 'Escape' || !collectionPicker.open) return
+  event.preventDefault()
+  collectionPicker.open = false
+  element('selected-collection').focus()
+})
 element('new-collection').addEventListener('click', newCollection)
 element('cancel-collection').addEventListener('click', () => element('collection-dialog').close())
 element('add-record').addEventListener('click', () => collection ? editRecord(collection) : newCollection())

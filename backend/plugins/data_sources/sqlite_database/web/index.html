@@ -18,36 +18,44 @@
         </div>
       </header>
 
-      <div class="box">
-        <header>
-          <h2 data-text="collections"></h2>
-          <button type="button" id="refresh" data-text="refreshCollections"></button>
-        </header>
-        <input id="collection-search" type="search" data-label="searchCollections" hidden>
-        <div class="collections" id="collections"></div>
-        <p id="collection-empty" class="muted"></p>
-      </div>
-
-      <div class="box" id="query" hidden>
-        <h2 data-text="filter"></h2>
-        <div class="fields">
-          <label><span data-text="field"></span>
-            <input id="field" class="mono" list="fields" maxlength="160" data-placeholder="fieldPlaceholder" autocomplete="off">
-            <datalist id="fields"></datalist>
-          </label>
-          <label><span data-text="comparison"></span><select id="comparison"></select></label>
-          <label id="value-field"><span id="value-label"></span><input id="value" class="mono" step="any"></label>
+      <div class="record-tools">
+        <div class="box">
+          <header>
+            <h2 data-text="collections"></h2>
+            <button type="button" id="refresh" data-text="refreshCollections"></button>
+          </header>
+          <details id="collection-picker" class="collection-picker">
+            <summary class="mono" id="selected-collection"></summary>
+            <div class="collection-menu">
+              <input id="collection-search" type="search" data-label="searchCollections" hidden>
+              <div class="collections" id="collections"></div>
+              <p id="collection-empty" class="muted"></p>
+            </div>
+          </details>
+          <p id="no-collections" class="muted" data-text="noCollections" hidden></p>
         </div>
-        <details>
-          <summary data-text="queryOptions"></summary>
-          <div class="fields options">
-            <label><span data-text="recordId"></span><input id="record-id" class="mono" maxlength="32"></label>
-            <label><span data-text="pageSize"></span><input id="page-size" type="number" min="1" max="100" value="25" required></label>
+
+        <div class="box" id="query" hidden>
+          <h2 data-text="filter"></h2>
+          <div class="fields">
+            <label><span data-text="field"></span>
+              <input id="field" class="mono" list="fields" maxlength="160" data-placeholder="fieldPlaceholder" autocomplete="off">
+              <datalist id="fields"></datalist>
+            </label>
+            <label><span data-text="comparison"></span><select id="comparison"></select></label>
+            <label id="value-field"><span id="value-label"></span><input id="value" class="mono" step="any"></label>
           </div>
-        </details>
-        <div class="actions end">
-          <button type="button" id="clear" data-text="clearFilters"></button>
-          <button type="button" class="primary" id="run-query" data-text="query"></button>
+          <details>
+            <summary data-text="queryOptions"></summary>
+            <div class="fields options">
+              <label><span data-text="recordId"></span><input id="record-id" class="mono" maxlength="32"></label>
+              <label><span data-text="pageSize"></span><input id="page-size" type="number" min="1" max="100" value="25" required></label>
+            </div>
+          </details>
+          <div class="actions end">
+            <button type="button" id="clear" data-text="clearFilters"></button>
+            <button type="button" class="primary" id="run-query" data-text="query"></button>
+          </div>
         </div>
       </div>
 

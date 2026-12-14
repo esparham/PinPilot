@@ -19,7 +19,7 @@ fieldset { min-width: 0; border: 0; margin: 0; padding: 0; }
 fieldset, section, .dialog-body, .box { display: grid; gap: .85rem; }
 section, .box { min-width: 0; padding: 1rem; border: 1px solid var(--line); border-radius: .8rem; }
 section { background: var(--panel); }
-header, footer, .actions, .collections { display: flex; flex-wrap: wrap; align-items: center; gap: .55rem; }
+header, footer, .actions { display: flex; flex-wrap: wrap; align-items: center; gap: .55rem; }
 header, footer { justify-content: space-between; }
 header > div:first-child { min-width: 0; }
 .end { justify-content: flex-end; }
@@ -46,11 +46,28 @@ input, select { background: var(--input); width: 100%; }
 label { display: grid; align-content: start; gap: .3rem; font-size: .9rem; }
 summary { cursor: pointer; }
 .mono, code { font-family: ui-monospace, monospace; }
-.collections { overflow: auto; max-height: 10rem; padding: .15rem; }
-#collection-search { max-width: 22rem; }
+.record-tools { display: grid; align-items: stretch; gap: .85rem; grid-template-columns: minmax(12rem, 1fr) minmax(0, 3fr); }
+.record-tools > .box { align-content: start; }
+@media (max-width: 44rem) { .record-tools { grid-template-columns: minmax(0, 1fr); } }
+.collection-picker { position: relative; }
+.collection-picker summary {
+  display: flex; justify-content: space-between; align-items: center; gap: .55rem;
+  padding: .5rem .65rem; border: 1px solid var(--line); border-radius: .45rem;
+  color: var(--text); background: var(--input); list-style: none; overflow-wrap: anywhere;
+}
+.collection-picker summary::-webkit-details-marker { display: none; }
+.collection-picker summary::after { content: ''; width: .45rem; height: .45rem; flex: none; border: solid currentColor; border-width: 0 1px 1px 0; transform: rotate(45deg); }
+.collection-picker[open] summary::after { transform: rotate(225deg); }
+.collection-menu {
+  position: absolute; z-index: 1; inset: calc(100% + .35rem) 0 auto; display: grid; gap: .4rem;
+  background: var(--dialog); padding: .4rem; border: 1px solid var(--line); border-radius: .55rem;
+  box-shadow: 0 .45rem 1rem #0004;
+}
+.collections { display: grid; gap: .2rem; overflow: auto; max-height: 12rem; padding: .15rem; }
+.collections button { text-align: start; }
 .table-wrap { overflow: auto; border: 1px solid var(--line); border-radius: .6rem; }
 table { width: 100%; min-width: 34rem; border-collapse: collapse; text-align: left; }
-th, td { padding: .55rem; border-bottom: 1px solid var(--line); vertical-align: top; }
+th, td { padding: .55rem; border-bottom: 1px solid var(--line); vertical-align: middle; }
 td code { overflow-wrap: anywhere; white-space: pre-wrap; }
 td .actions { justify-content: flex-end; }
 .backups { display: grid; gap: .4rem; margin: 0; padding: 0; list-style: none; }
