@@ -50,6 +50,11 @@
   "latestReadingAt": "Last reading {0}",
   "pluginDevelopment": {
     "addPanel": "Add or open panel",
+    "previewPanel": "Preview panel",
+    "hidePanelPreview": "Hide preview",
+    "previewPanelHint": "Updates as you edit. The preview uses the test options below.",
+    "previewPanelMissing": "Add an HTML file for this panel placement to preview it.",
+    "previewRequestUnavailable": "This request is only available in an installed panel.",
     "panelMode": "Panel placement",
     "panelFramework": "Panel framework",
     "panelModes": { "live": "Live", "setup": "Setup", "source": "Source" },

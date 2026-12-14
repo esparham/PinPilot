@@ -50,6 +50,11 @@
   "latestReadingAt": "Letzte Messung {0}",
   "pluginDevelopment": {
     "addPanel": "Panel hinzufügen oder öffnen",
+    "previewPanel": "Panel-Vorschau",
+    "hidePanelPreview": "Vorschau ausblenden",
+    "previewPanelHint": "Die Vorschau aktualisiert sich beim Bearbeiten und verwendet die Testoptionen unten.",
+    "previewPanelMissing": "Füge für diese Panel-Platzierung eine HTML-Datei hinzu, um sie in der Vorschau anzuzeigen.",
+    "previewRequestUnavailable": "Diese Anfrage ist nur in einem installierten Panel verfügbar.",
     "panelMode": "Panel-Platzierung",
     "panelFramework": "Panel-Framework",
     "panelModes": { "live": "Live", "setup": "Einrichtung", "source": "Datenquelle" },
