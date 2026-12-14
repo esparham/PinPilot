@@ -875,6 +875,7 @@ def open_device(kind, options, context):
         response = self.client.get(panel)
         self.assertEqual(response.status_code, 200)
         self.assertIn("sandbox allow-scripts", response.headers["Content-Security-Policy"])
+        self.assertIn("media-src 'self'", response.headers["Content-Security-Policy"])
         self.assertIn('src="/plugin-ui/v1/panels/pinpilot-sqlite-database/index.panel.js"', response.text)
         self.assertNotIn("<form", response.text)
         self.assertNotIn("autofocus", response.text)

@@ -205,6 +205,50 @@ The script exposes `window.PinPilotUI`.
 
 Use the exported Vue components with your own layouts, reactive state, components, and CSS. Standard attributes such as `class`, `style`, `aria-describedby`, and `disabled` can be passed to the components where their underlying element supports them. The components and styles run inside the panel, and the panel communicates with PinPilot through the protocol above.
 
+### Component catalog
+
+The additional controls are available on `window.PinPilotUI` from the same v1 SDK URL. Use ordinary Vue slots for content and DOM attributes for labels, IDs, constraints, and events. With render functions, bind `v-model` as `modelValue` and `'onUpdate:modelValue'`, or `open` and `'onUpdate:open'` for dialogs and drawers.
+
+| Components | Usage |
+| --- | --- |
+| `AppBox`, `AppStack`, `AppFlex`, `AppGrid`, `AppShell` | Compose panel layouts. A shell exposes `header`, `sidebar`, and `footer` slots around the default content. Set `--app-gap` for spacing and `--app-columns` for grid columns. |
+| `AppDivider`, `AppSpacer`, `AppAspectRatio`, `AppScrollArea` | Add a separator, flexible space, a ratio box, or a keyboard-focusable scrolling region. Optional CSS properties are `--app-gap`, `--app-ratio`, and `--app-scroll-height`. |
+| `AppBadge`, `AppAvatar`, `AppIcon` | Badges accept `label` and optional `tone`. Avatars accept `src`, an accessible `label`, and fallback `initials`. Use the icon slot for decorative artwork. |
+| `AppMedia`, `AppCard`, `AppStat`, `AppEmptyState` | Media accepts `src`, `kind` (`image`, `video`, or `audio`), `alt` for images, `label` for players, and `caption`. Add video captions through the `tracks` slot. Playback is same-origin and the panel blocks nested frames. Cards take `title` and `description`, with optional `header` and `footer` slots. Stats take `label`, `value`, and `detail`. Empty states take `title` and `description`, with optional `icon` and `actions` slots. |
+| `AppIconButton`, `AppToggle`, `AppLink` | Pass `aria-label` to an icon-only button and `href` to a link. Bind a boolean with `v-model` on a toggle. Set `as-switch` for switch semantics. |
+| `AppInput`, `AppTextarea`, `AppCheckbox`, `AppCheckboxGroup` | Bind `v-model` on inputs. `AppInput` supports native types such as `text`, `number`, `range`, `date`, and `time`. Range and date/time values are strings. Bind a checkbox group to a string array and provide `label` and `options` as `{ value, label, disabled? }[]`. A standalone checkbox can bind to a boolean or join an array through its `value` attribute. |
+| `AppRangeSlider` | Bind `[lower, upper]` with `v-model`. Pass `lower-label` and `upper-label` and optionally `min`, `max`, `step`, or `disabled`. Each endpoint has a keyboard-accessible slider. |
+| `AppFileInput`, `AppDropzone`, `AppForm` | Pass native file attributes such as `accept` and `multiple`. The `files` event provides a local `File[]`. The dropzone accepts either file selection or drag and drop and emits `rejected` for files excluded by its drop constraints. Forms accept `submit-label` and `busy`, and expose an `actions` slot. Handle `@submit.prevent` to keep native validation and handle submission in the panel. Send JSON-compatible values through the message bridge. |
+| `AppTabs`, `AppBreadcrumb`, `AppPagination`, `AppStepper`, `AppNavbar`, `AppSidebar` | Tabs take `label`, `tabs` as `{ value, label }[]`, a selected string via `v-model`, and a named slot per tab value. Pagination takes a one-based page via `v-model`, `pages`, and localized `label`, `previous-label`, and `next-label`. A stepper takes `steps` as `{ value, label, disabled? }[]` and the current value via `v-model`. Set `interactive` for step buttons. Breadcrumbs take `label` and `items` as `{ label, href? }[]`, with the last item marked as the current page. Navbars and sidebars accept `label` and `items` as `{ href, label, current? }[]`. Sidebars also accept `title`. |
+| `AppDialog`, `AppPopover`, `AppTooltip` | Dialogs take `label` and `v-model:open`, offer a scoped `close` callback, and accept `alert` for alert-dialog semantics. Give initial focus to a control with `autofocus` where appropriate. Pass `trigger-label` to render a popover with its own trigger, or pair the popover's `id` with an external button's `popovertarget`. Pass tooltip `text` and bind the default slot’s `describedBy` value to `aria-describedby` on a focusable trigger. |
+| `AppMenu` | Supply `label` and `items` as `{ value, label, disabled? }[]`. Listen for `select`. Set `context` to also open the menu by right-click or Shift+F10 on its trigger. |
+| `AppAlert`, `AppToast`, `AppProgress`, `AppSpinner`, `AppSkeleton` | Alerts take `title`, `message`, and optional `urgent` or `dismiss-label`. Listen for `dismiss` to hide the alert. Alerts and toasts default to polite status announcements. Bind toast visibility with `v-model:open` and supply a localized `dismiss-label` or use the slot’s `close` callback. Progress takes native `value` and `max`. Add accessible labels to progress and spinners. Use `lines` for a multi-line skeleton. |
+| `AppTable` | Pass `columns` as `{ key, label }[]` and `rows` as `{ id, cells }[]`, keyed by column in `cells`. The table renders headers, rows, and cells. Use `caption` and `empty-text` for discoverability and empty states. Override individual headers or cells with `header-<key>` and `cell-<key>`. The `footer` slot takes table rows. |
+| `AppDataGrid` | Uses the same column and row data as the table. Pass `label` and set `sortable: true` on columns to enable sorting. Use a named slot per column key for custom rendering, or `empty-text` or the `empty` slot for an empty-state message. |
+| `AppList`, `AppTimeline` | Lists accept `items` as `{ id, title, description?, href? }[]` and optional `ordered`. Timelines take `{ id, title, time?, dateTime?, description? }[]`, where `time` is display text and `dateTime` is its machine-readable value. Both support an `item` slot, `empty-text`, and an `empty` slot. |
+| `AppCodeEditor` | Bind code as a string with `v-model`. Pass `label` and use `language="javascript"` or `language="python"` for syntax highlighting. |
+
+For example, this Vue panel can render a table with formatted readings and a data-driven list without writing table markup or list items:
+
+```js
+const { Vue: { h }, AppTable, AppList } = window.PinPilotUI
+
+function renderReadings(readings) {
+  return [
+    h(AppTable, {
+      caption: 'Sensor readings',
+      columns: [{ key: 'name', label: 'Sensor' }, { key: 'temperature', label: 'Temperature' }],
+      rows: readings.map(({ id, name, temperature }) => ({ id, cells: { name, temperature } })),
+      emptyText: 'No readings yet',
+    }, { 'cell-temperature': ({ value }) => `${value} °C` }),
+    h(AppList, {
+      items: readings.map(({ id, name }) => ({ id, title: name })),
+      emptyText: 'No sensors available',
+    }),
+  ]
+}
+```
+
 Plain HTML panels can also use `field-label`, `field-control`, `device-action`, and `device-action-on`. For panel-specific CSS, use the theme variables `--pp-canvas`, `--pp-panel`, `--pp-dialog`, `--pp-control`, `--pp-input`, `--pp-text`, `--pp-mutedText`, `--pp-brand`, `--pp-accent`, `--pp-accentText`, `--pp-font`, and `--pp-line`. The SDK stylesheet provides defaults before the first host message.
 
 ### Compile a Vue single-file component
