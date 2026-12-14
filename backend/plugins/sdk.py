@@ -7,6 +7,7 @@ from typing import Any, Callable, Literal, TypedDict
 from backend.plugins.base import ActionSpec, EventSpec, FieldSpec
 
 script_output = ContextVar("script_output", default=None)
+draft_action = ContextVar("draft_action", default=False)
 PUBLISHED_READING = "__published_reading"
 
 

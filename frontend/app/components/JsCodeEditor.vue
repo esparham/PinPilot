@@ -2,9 +2,9 @@
 import { basicSetup } from 'codemirror'
 import { completeFromList, ifNotIn, type CompletionSource } from '@codemirror/autocomplete'
 import { indentWithTab } from '@codemirror/commands'
-import { HighlightStyle, indentUnit, language, matchBrackets, syntaxHighlighting } from '@codemirror/language'
+import { HighlightStyle, indentUnit, language, matchBrackets, syntaxHighlighting, syntaxTree } from '@codemirror/language'
 import { javascript, javascriptLanguage } from '@codemirror/lang-javascript'
-import { json } from '@codemirror/lang-json'
+import { json, jsonLanguage } from '@codemirror/lang-json'
 import { python } from '@codemirror/lang-python'
 import { Annotation, Compartment, EditorState, Transaction } from '@codemirror/state'
 import { Decoration, EditorView, keymap, placeholder } from '@codemirror/view'
@@ -89,6 +89,17 @@ const completeScript: CompletionSource = context => {
 }
 
 const complete: CompletionSource = context => props.complete?.(context) ?? null
+const jsonValues = completeFromList(['true', 'false', 'null'].map(label => ({ label, type: 'keyword' })))
+const completeJsonValue: CompletionSource = context => {
+  const node = syntaxTree(context.state).resolveInner(context.pos, -1)
+  const container = node.type.isError || ['[', ',', ':'].includes(node.name) ? node.parent : node
+  if (!container || !['JsonText', 'Property', 'Array'].includes(container.name)) return null
+
+  const result = jsonValues(context)
+  if (!result) return null
+  const before = context.state.sliceDoc(container.from, result.from).trimEnd()
+  return !before || ['[', ',', ':'].some(separator => before.endsWith(separator)) ? result : null
+}
 
 function extensions() {
   const attributes: Record<string, string> = {
@@ -127,6 +138,7 @@ onMounted(() => {
         javascriptLanguage.data.of({
           autocomplete: ifNotIn(['String', 'TemplateString', 'LineComment', 'BlockComment', 'RegExp'], completeScript),
         }),
+        jsonLanguage.data.of({ autocomplete: completeJsonValue }),
         EditorState.transactionFilter.of(transaction => {
           const limit = props.maxLength
           if (!limit || !transaction.docChanged || transaction.annotation(external)) return transaction

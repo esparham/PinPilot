@@ -320,6 +320,32 @@ corresponding step. Keep credentials out of `print()` and `console.log()`.
   Use **Load older logs** to see earlier retained entries. For service output
   when the UI is unavailable, use `sudo journalctl -u pinpilot -n 50 --no-pager`.
 
+## Store records in SQLite
+
+Add **SQLite Database** in **Data Sources** and choose a storage key such as
+`sensor-readings`. Sources with the same key share a database. Open the source
+to browse a collection, filter by record ID or a top-level JSON field, or add,
+edit and delete records. Use a new collection name when inserting its first
+record. Each record has an ID, a version and creation and update timestamps.
+
+In **Automations**, select the database source and add **Insert record**.
+Bind **JSON value** to an earlier step's output. **Query records** returns rows
+and a next cursor for pagination. **Update record** and **Delete record** take
+a collection and record ID. Supply the record version to reject a write after
+another change. Draft tests roll back each database write independently.
+
+**Create backup** makes a consistent SQLite snapshot. Use a **Schedule** trigger
+with **Create database backup** for recurring snapshots. PinPilot retains the
+seven newest snapshots per storage key and saves the current database before a
+restore. The database lives at `databases/<storage-key>/records.sqlite3`
+beside `PINPILOT_DB_PATH`, with snapshots in that database's `backups/`
+directory. Copy completed snapshots to another host for recovery from disk
+loss. Project transfer carries the source configuration. To move records to
+another installation, create or import a source with the same storage key.
+Copy the snapshot into its `backups/` directory, preserving the filename
+and making it readable by the PinPilot service. Reopen the source and choose
+**Restore** next to that snapshot.
+
 ## Use webhooks in Automations
 
 Choose **Webhook received** as the trigger, add workflow steps, and publish.

@@ -1,0 +1,299 @@
+{
+  "protocol": 2,
+  "plugin_id": "pinpilot-sqlite-database",
+  "name": "SQLite Database",
+  "version": "1.0.0",
+  "entry": "plugin.py",
+  "devices": [
+    {
+      "kind": "sqlite_database",
+      "name": "SQLite Database",
+      "icon": "▤",
+      "category": "source",
+      "direction": "source",
+      "interface": "virtual",
+      "description": "Store, query and manage JSON records from automations and Data Sources.",
+      "options": [
+        {
+          "name": "storage_key",
+          "label": "Storage key",
+          "type": "text",
+          "required": true,
+          "help": "Use a stable lowercase key such as sensor-readings. Sources with the same key share records and backups."
+        }
+      ],
+      "panels": { "source": "index.html" },
+      "outputs": [],
+      "events": [],
+      "actions": [
+        {
+          "name": "insert",
+          "label": "Insert record",
+          "parameters": [
+            {
+              "name": "collection",
+              "label": "Collection",
+              "type": "text"
+            },
+            {
+              "name": "value",
+              "label": "JSON value",
+              "type": "json",
+              "nullable": true
+            }
+          ],
+          "result": [
+            {
+              "name": "id",
+              "label": "Record ID",
+              "type": "text"
+            },
+            {
+              "name": "record",
+              "label": "Record",
+              "type": "object",
+              "workflow_only": true
+            }
+          ]
+        },
+        {
+          "name": "query",
+          "label": "Query records",
+          "parameters": [
+            {
+              "name": "collection",
+              "label": "Collection",
+              "type": "text"
+            },
+            {
+              "name": "id",
+              "label": "Record ID",
+              "type": "text",
+              "default": ""
+            },
+            {
+              "name": "field",
+              "label": "Top-level JSON field",
+              "type": "text",
+              "default": ""
+            },
+            {
+              "name": "comparison",
+              "label": "Comparison",
+              "type": "text",
+              "default": "equals",
+              "options": [
+                {
+                  "value": "equals",
+                  "label": "Equals"
+                },
+                {
+                  "value": "contains",
+                  "label": "Contains text"
+                },
+                {
+                  "value": "exists",
+                  "label": "Exists"
+                },
+                {
+                  "value": "gt",
+                  "label": "Greater than"
+                },
+                {
+                  "value": "gte",
+                  "label": "At least"
+                },
+                {
+                  "value": "lt",
+                  "label": "Less than"
+                },
+                {
+                  "value": "lte",
+                  "label": "At most"
+                }
+              ]
+            },
+            {
+              "name": "filter_value",
+              "label": "Filter value",
+              "type": "json",
+              "nullable": true,
+              "default": null
+            },
+            {
+              "name": "limit",
+              "label": "Page size",
+              "type": "integer",
+              "min": 1,
+              "max": 100,
+              "default": 25
+            },
+            {
+              "name": "before",
+              "label": "Before cursor",
+              "type": "integer",
+              "min": 0,
+              "max": 9007199254740991,
+              "default": 0
+            }
+          ],
+          "result": [
+            {
+              "name": "rows",
+              "label": "Records",
+              "type": "array",
+              "workflow_only": true
+            },
+            {
+              "name": "next_cursor",
+              "label": "Next cursor",
+              "type": "integer",
+              "nullable": true
+            }
+          ],
+          "inspection_only": true
+        },
+        {
+          "name": "update",
+          "label": "Update record",
+          "parameters": [
+            {
+              "name": "collection",
+              "label": "Collection",
+              "type": "text"
+            },
+            {
+              "name": "id",
+              "label": "Record ID",
+              "type": "text"
+            },
+            {
+              "name": "value",
+              "label": "JSON value",
+              "type": "json",
+              "nullable": true
+            },
+            {
+              "name": "version",
+              "label": "Expected record version",
+              "type": "text",
+              "default": ""
+            }
+          ],
+          "result": [
+            {
+              "name": "id",
+              "label": "Record ID",
+              "type": "text"
+            },
+            {
+              "name": "record",
+              "label": "Record",
+              "type": "object",
+              "workflow_only": true
+            }
+          ]
+        },
+        {
+          "name": "delete",
+          "label": "Delete record",
+          "parameters": [
+            {
+              "name": "collection",
+              "label": "Collection",
+              "type": "text"
+            },
+            {
+              "name": "id",
+              "label": "Record ID",
+              "type": "text"
+            },
+            {
+              "name": "version",
+              "label": "Expected record version",
+              "type": "text",
+              "default": ""
+            }
+          ],
+          "result": [
+            {
+              "name": "id",
+              "label": "Record ID",
+              "type": "text"
+            },
+            {
+              "name": "record",
+              "label": "Record",
+              "type": "object",
+              "workflow_only": true
+            }
+          ]
+        },
+        {
+          "name": "backup",
+          "label": "Create database backup",
+          "parameters": [],
+          "result": [
+            {
+              "name": "backup",
+              "label": "Backup filename",
+              "type": "text",
+              "nullable": true
+            }
+          ],
+          "timeout_seconds": 60
+        },
+        {
+          "name": "collections",
+          "label": "List collections",
+          "parameters": [],
+          "result": [
+            {
+              "name": "collections",
+              "label": "Collections",
+              "type": "array"
+            }
+          ],
+          "hidden": true,
+          "inspection_only": true
+        },
+        {
+          "name": "list_backups",
+          "label": "List database backups",
+          "parameters": [],
+          "result": [
+            {
+              "name": "backups",
+              "label": "Backups",
+              "type": "array"
+            }
+          ],
+          "hidden": true,
+          "inspection_only": true
+        },
+        {
+          "name": "restore",
+          "label": "Restore database backup",
+          "parameters": [
+            {
+              "name": "name",
+              "label": "Backup filename",
+              "type": "text"
+            }
+          ],
+          "result": [
+            {
+              "name": "backup",
+              "label": "Backup filename",
+              "type": "text",
+              "nullable": true
+            }
+          ],
+          "hidden": true,
+          "inspection_only": true,
+          "timeout_seconds": 60
+        }
+      ]
+    }
+  ]
+}

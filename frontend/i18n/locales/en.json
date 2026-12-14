@@ -1237,5 +1237,9 @@
   "stepParameters": "Parameters",
   "noPreviewOutput": "Run a preview to see the output.",
   "noStepOutput": "Run this step to see its output.",
-  "noStepResult": "No result"
+  "noStepResult": "No result",
+  "pluginJsonEditor": {
+    "label": "JSON value",
+    "invalid": "Enter a valid JSON value."
+  }
 }

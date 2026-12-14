@@ -76,7 +76,7 @@ export interface DeviceDefinition {
   terminals?: Array<{ id: string; label: string; capability: string; pin?: string; optional_capabilities?: string[] }>
   kind: string; name: string; direction: string; interface: string; pins: number
   virtual?: boolean; description: string; icon?: string
-  protocol?: number; bundled?: boolean; setup_editor?: string; panels?: { setup?: string; live?: string }; preview?: boolean
+  protocol?: number; bundled?: boolean; setup_editor?: string; panels?: { setup?: string; live?: string; source?: string }; preview?: boolean
   events?: Array<{ name: string; label: string; payload?: PortDefinition[]; sample_from_outputs?: boolean }>
   actions?: Array<{ name: string; label: string; parameters?: any[]; result?: PortDefinition[]; publish_result?: boolean; dynamic_result?: boolean; hidden?: boolean; sample_interval_ms?: number }>
   outputs?: PortDefinition[]

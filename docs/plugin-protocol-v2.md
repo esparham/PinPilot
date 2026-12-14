@@ -46,7 +46,7 @@ PinPilot installs third-party plugins as v2 ZIP packages. Devices using retired 
 | `actions` | Named commands with `label`, optional `parameters`, optional `result`, and optional `sample_interval_ms` on a measurement action |
 | `controls` | Optional Hardware card controls bound to declared actions and outputs |
 | `events` | Named occurrences with `label` and optional `payload` |
-| `preview`, `panels` | Enable the generated preview button and optionally set `setup` and `live` HTML paths relative to `web/` |
+| `preview`, `panels` | Enable the generated preview button and optionally set `setup`, `live`, and `source` HTML paths relative to `web/` |
 
 Hardware devices can declare `setup_help` with a `title`, `description`, and optional `links`. Each link has a `label` and either an HTTPS `url` or a `download` matching a filename in the package-level `downloads` map. Titles, descriptions, and link labels accept plain text or a map of locale codes to text with an `en` fallback. Downloads require sign-in and are served as attachments.
 
@@ -119,17 +119,24 @@ Serve panel files from `web/`. PinPilot mounts them in a sandboxed iframe with a
 
 Load package styles and classic scripts using relative URLs within `web/`. For a live panel action, PinPilot calls `run(action, parameters)` on the Python device instance and sends its result back to the panel with the request ID.
 
+A data source can declare `"panels": {"source": "index.html"}` to place its packaged panel in the main area of its Data Sources detail page. That replaces the generated manual action form and the supplementary live panel on that page. It uses the same action and state messages as a live panel.
+
 | Direction | Message |
 | --- | --- |
-| Host → panel | `init` with `kind`, public `options`, and the current `theme` |
+| Host → panel | `init` with `kind`, public `options`, current `theme`, and current `locale` |
 | Host → panel | `theme` with a fresh `theme` snapshot when the host appearance changes |
+| Host → panel | `locale` with the active language code after a language change |
 | Setup panel → host | `draft` with replacement `options`, or `invalidDraft` to disable save |
 | Setup panel → host | `preview` with optional request `id` |
 | Host → setup panel | `previewResult` with `id` and `result`, containing `definition` and `preview` |
 | Host → live panel | `state` with live `ports`, availability, and an error when present |
 | Live panel → host | `action` with optional `id`, action name in `action`, and `parameters` |
 | Host → live panel | `actionResult` with `id` and `result` |
+| Source panel → host | `editJson` with `id`, a JSON text `value`, and an optional `title`. Opens the shared JSON editor. |
+| Host → source panel | `editJsonResult` with `id` and `accepted`. On save, includes the parsed JSON `value`. |
 | Host → panel | `error` with `id` and `message` |
+
+Wait for the current action or editor result before issuing the next request.
 
 Setup and live panels receive the same theme data.
 

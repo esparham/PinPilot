@@ -9,6 +9,7 @@ const device = computed(() => store.devices.find(item =>
   item.id === route.query.id && !item.workflow_only && usesDataSourcesPage(item, store.board),
 ))
 const definition = computed(() => definitionFor(store.board, device.value))
+const sourcePanel = computed(() => device.value?.definition?.panels?.source)
 const outputs = computed(() => device.value ? publishedSourcePorts(device.value) : [])
 
 watch(() => route.query.id, () => { editing.value = false })
@@ -46,15 +47,17 @@ useHead({ title: () => `${device.value?.name || t('dataSources')} · PinPilot` }
         </p>
       </header>
 
-      <PluginActionRunner :key="device.id" :device="device" standalone />
+      <PluginPanel v-if="sourcePanel" :key="device.id + JSON.stringify(device.options ?? {})"
+        :url="sourcePanel" :kind="device.kind" mode="source" :device="device" />
+      <PluginActionRunner v-else :key="device.id" :device="device" standalone />
 
-      <section v-if="device.definition?.panels?.live" class="panel space-y-3">
+      <section v-if="!sourcePanel && device.definition?.panels?.live" class="panel space-y-3">
         <h3 class="section-title">{{ $t('sourceLiveView') }}</h3>
         <PluginPanel :key="device.id" :url="device.definition.panels.live"
           :kind="device.kind" mode="live" :device="device" />
       </section>
 
-      <section class="panel space-y-4">
+      <section v-if="!sourcePanel || outputs.length" class="panel space-y-4">
         <div class="flex flex-wrap items-baseline justify-between gap-2">
           <h3 class="section-title">{{ $t('sourcePublishedOutputs') }}</h3>
           <p v-if="device.last_read_at != null" class="text-xs text-slate-400">
@@ -71,9 +74,11 @@ useHead({ title: () => `${device.value?.name || t('dataSources')} · PinPilot` }
         <p v-else class="text-sm text-slate-400">{{ $t('sourceNoPublishedOutputs') }}</p>
       </section>
 
-      <SourceBuilder v-if="editing" :key="device.id" :device="device" :kind="device.kind"
-        :kind-name="definition?.name || device.kind" :kind-description="definition?.description || ''"
-        :definition="definition" @close="editing = false" @saved="editing = false" />
+      <AppModalTransition>
+        <SourceBuilder v-if="editing" :key="device.id" :device="device" :kind="device.kind"
+          :kind-name="definition?.name || device.kind" :kind-description="definition?.description || ''"
+          :definition="definition" @close="editing = false" @saved="editing = false" />
+      </AppModalTransition>
     </template>
 
     <p v-else-if="!store.error" role="status" class="panel text-sm text-slate-400">{{ $t('sourceNotAvailable') }}</p>

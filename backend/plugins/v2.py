@@ -346,7 +346,8 @@ class Package:
                 raise ValueError("Category must be hardware or source")
             _field_specs(spec.get("options", []), f"{kind}.options")
             for panel, asset in spec.get("panels", {}).items():
-                if panel not in {"setup", "live"} or not asset.endswith(".html") or not _path(root / "web", asset).is_file():
+                if (panel not in {"setup", "live", "source"} or (panel == "source" and spec["category"] != "source")
+                        or not isinstance(asset, str) or not asset.endswith(".html") or not _path(root / "web", asset).is_file()):
                     raise ValueError(f"Invalid panel: {asset}")
             self.contract(kind, spec=spec)
             self.devices[kind] = spec
@@ -884,7 +885,8 @@ class Instance:
                 return self.state
             self.ensure_open()
             try:
-                result = self.call("run", name=name, parameters=parameters, action_schema=spec.get("parameters", ()),
+                result = self.call("run", name=name, parameters=parameters, draft=DRAFT_ACTION.get(),
+                                   action_schema=spec.get("parameters", ()),
                                    action_timeout=spec.get("timeout_seconds"))
             except (ValueError, RuntimeError) as exc:
                 raise type(exc)(redact(spec.get("parameters", ()), parameters, str(exc))) from None
