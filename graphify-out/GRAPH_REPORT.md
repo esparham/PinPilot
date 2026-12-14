@@ -1,7 +1,7 @@
 # Graph Report - PinPilot  (2026-12-14)
 
 ## Corpus Check
-- 288 files · ~189,769 words
+- 288 files · ~189,779 words
 - Verdict: corpus is large enough that graph structure adds value.
 - Unclassified: 12 file(s) not represented in the graph (top: (none) 4, .woff2 2, .example 1)
 
@@ -11,7 +11,7 @@
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `cb58d61a`
+- Built from commit: `86c724f0`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
@@ -186,21 +186,21 @@
 5. `LCD1602` - 35 edges
 6. `HardwareInterfaceTests` - 29 edges
 7. `initialize_database()` - 28 edges
-8. `gpio_hooks()` - 24 edges
-9. `Package` - 24 edges
-10. `RoadmapTests` - 24 edges
+8. `Package` - 24 edges
+9. `RoadmapTests` - 24 edges
+10. `gpio_hooks()` - 24 edges
 
 ## Surprising Connections (you probably didn't know these)
 - `request()` --calls--> `sendPanelMessage()`  [INFERRED]
   backend/plugins/data_sources/sqlite_database/web/Panel.vue → frontend/app/plugin-ui/index.ts
+- `definition` --calls--> `definitionFor()`  [INFERRED]
+  frontend/app/pages/sources/detail.vue → frontend/app/pages/hardware.vue
 - `status` --calls--> `statusText()`  [INFERRED]
   frontend/app/components/HardwareDeviceControls.vue → frontend/app/composables/usePinpilot.ts
 - `hardware` --calls--> `usesDataSourcesPage()`  [INFERRED]
   frontend/app/pages/index.vue → frontend/app/composables/usePinpilot.ts
 - `device` --calls--> `usesDataSourcesPage()`  [INFERRED]
   frontend/app/pages/sources/detail.vue → frontend/app/composables/usePinpilot.ts
-- `definition` --calls--> `definitionFor()`  [INFERRED]
-  frontend/app/pages/sources/detail.vue → frontend/app/pages/hardware.vue
 
 ## Import Cycles
 - None detected.
@@ -740,7 +740,7 @@ Cohesion: 0.14
 Nodes (5): release_gpio_pins(), InfraredReceiver, EdgeStream, InterfaceEncoder, InterfaceSwitch
 
 ## Knowledge Gaps
-- **7 isolated node(s):** `PATH`, `PINPILOT_GPIO_MODE`, `PINPILOT_ENABLE_NODE_SCRIPTS`, `PINPILOT_ENABLE_PYTHON_SCRIPTS`, `PINPILOT_MQTT_HOST` (+2 more)
+- **7 isolated node(s):** `NUXT_DEV_BACKEND_URL`, `PATH`, `PINPILOT_ENABLE_NODE_SCRIPTS`, `PINPILOT_ENABLE_PYTHON_SCRIPTS`, `PINPILOT_GPIO_MODE` (+2 more)
   These have ≤1 connection - possible missing edges. (Counts symbols only; 1390 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
 - **44 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
 
@@ -748,16 +748,16 @@ Nodes (5): release_gpio_pins(), InfraredReceiver, EdgeStream, InterfaceEncoder, 
 _Questions this graph is uniquely positioned to answer:_
 
 - **Why does `vue` connect `vue` to `PluginFields.vue`, `pluginPanelBuild.ts`, `AppMenu.vue`, `AppModal.vue`, `AppButton.vue`, `Panel.vue`, `AppDataGrid.vue`, `package.json`, `AppDropzone.vue`, `AppCodeEditor.vue`, `index.ts`, `AppSelect.vue`?**
-  _High betweenness centrality (0.075) - this node is a cross-community bridge._
+  _High betweenness centrality (0.036) - this node is a cross-community bridge._
 - **Are the 8 inferred relationships involving `HardwareManager` (e.g. with `DeviceDirection` and `InterfaceBinding`) actually correct?**
   _`HardwareManager` has 8 INFERRED edges - model-reasoned connections that need verification._
-- **What connects `PATH`, `PINPILOT_GPIO_MODE`, `PINPILOT_ENABLE_NODE_SCRIPTS` to the rest of the system?**
+- **What connects `NUXT_DEV_BACKEND_URL`, `PATH`, `PINPILOT_ENABLE_NODE_SCRIPTS` to the rest of the system?**
   _7 weakly-connected nodes found - possible missing edges._
 - **Should `automations.vue` be split into smaller, more focused modules?**
   _Cohesion score 0.015037593984962405 - nodes in this community are weakly interconnected._
 - **Why does `@codemirror/autocomplete` connect `package.json` to `JsCodeEditor.vue`, `plugin-development.vue`?**
-  _High betweenness centrality (0.035) - this node is a cross-community bridge._
+  _High betweenness centrality (0.027) - this node is a cross-community bridge._
 - **Should `SourceBuilder.vue` be split into smaller, more focused modules?**
   _Cohesion score 0.031746031746031744 - nodes in this community are weakly interconnected._
 - **Why does `socket.io-client` connect `package.json` to `usePinpilot.ts`?**
-  _High betweenness centrality (0.031) - this node is a cross-community bridge._
+  _High betweenness centrality (0.020) - this node is a cross-community bridge._

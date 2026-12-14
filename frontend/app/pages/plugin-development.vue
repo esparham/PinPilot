@@ -409,7 +409,9 @@ const editorLanguage = computed(() => {
   if (extension === 'py') return 'python'
   if (extension === 'json') return 'json'
   if (extension === 'js' || extension === 'mjs' || extension === 'cjs') return 'javascript'
+  if (extension === 'ts' || extension === 'mts' || extension === 'cts') return 'typescript'
   if (extension === 'html' || extension === 'htm') return 'html'
+  if (extension === 'css' || extension === 'vue') return extension
   return 'text'
 })
 

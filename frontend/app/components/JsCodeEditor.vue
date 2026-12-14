@@ -2,10 +2,13 @@
 import { basicSetup } from 'codemirror'
 import { completeFromList, ifNotIn, type CompletionSource } from '@codemirror/autocomplete'
 import { indentWithTab } from '@codemirror/commands'
+import { css } from '@codemirror/lang-css'
+import { html } from '@codemirror/lang-html'
 import { HighlightStyle, indentUnit, language, matchBrackets, syntaxHighlighting, syntaxTree } from '@codemirror/language'
 import { javascript, javascriptLanguage } from '@codemirror/lang-javascript'
 import { json, jsonLanguage } from '@codemirror/lang-json'
 import { python } from '@codemirror/lang-python'
+import { vue } from '@codemirror/lang-vue'
 import { Annotation, Compartment, EditorState, Transaction } from '@codemirror/state'
 import { Decoration, EditorView, keymap, placeholder } from '@codemirror/view'
 import { tags } from '@lezer/highlight'
@@ -17,7 +20,7 @@ const props = withDefaults(defineProps<{
   describedBy?: string
   maxLength?: number
   rows?: number
-  language?: 'javascript' | 'python' | 'json' | 'text'
+  language?: 'javascript' | 'typescript' | 'html' | 'css' | 'vue' | 'python' | 'json' | 'text'
   runtime?: string
   complete?: CompletionSource
 }>(), { language: 'javascript' })
@@ -25,13 +28,14 @@ const code = defineModel<string>({ required: true })
 const host = useTemplateRef<HTMLElement>('host')
 const formatting = ref(false)
 const formatError = ref('')
-const canFormat = computed(() => props.language !== 'text')
-const formatLabel = computed(() => !canFormat.value ? '' : t(formatting.value ? 'formatting' : {
+const formatLabels: Partial<Record<typeof props.language, string>> = {
   javascript: 'formatJavascript',
+  typescript: 'formatTypescript',
   python: 'formatPython',
   json: 'pluginDevelopment.formatJson',
-  text: '',
-}[props.language]))
+}
+const canFormat = computed(() => !!formatLabels[props.language])
+const formatLabel = computed(() => t(formatting.value ? 'formatting' : formatLabels[props.language] ?? ''))
 const lineCount = computed(() => code.value.split(/\r\n?|\n/).length)
 const configuration = new Compartment()
 const external = Annotation.define<boolean>()
@@ -43,6 +47,7 @@ const highlighting = HighlightStyle.define([
   { tag: [tags.number, tags.bool, tags.null], color: 'var(--syntax-number)' },
   { tag: tags.comment, color: 'var(--syntax-comment)' },
   { tag: [tags.propertyName, tags.attributeName], color: 'var(--color-amber-300)' },
+  { tag: [tags.tagName, tags.typeName], color: 'var(--color-sky-300)' },
   { tag: [tags.function(tags.variableName), tags.definition(tags.className)], color: 'var(--color-sky-300)' },
 ])
 
@@ -110,13 +115,17 @@ function extensions() {
   }
   if (props.describedBy) attributes['aria-describedby'] = props.describedBy
   const support = {
-    javascript: javascript(),
-    python: python(),
-    json: json(),
-    text: [],
+    javascript,
+    typescript: () => javascript({ typescript: true }),
+    html,
+    css,
+    vue,
+    python,
+    json,
+    text: () => [],
   }[props.language]
   return [
-    support,
+    support(),
     indentUnit.of(props.language === 'python' ? '    ' : '  '),
     EditorView.contentAttributes.of(attributes),
     props.placeholder ? placeholder(props.placeholder) : [],
@@ -206,7 +215,10 @@ async function formatCode() {
       }
     } else {
       const [{ parse }, { generate }] = await Promise.all([import('@babel/parser'), import('@babel/generator')])
-      formatted = generate(parse(source, { sourceType: 'unambiguous' })).code
+      formatted = generate(parse(source, {
+        sourceType: 'unambiguous',
+        plugins: language === 'typescript' ? ['typescript'] : [],
+      })).code
     }
     if (props.maxLength && formatted.length > props.maxLength) {
       throw new Error(t('formattedCodeExceedsValueCharacters', [props.maxLength]))

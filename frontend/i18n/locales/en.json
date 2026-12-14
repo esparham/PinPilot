@@ -480,6 +480,7 @@
   "forEveryItem": "For every item",
   "forgotYourPassword": "Forgot your password?",
   "formatJavascript": "Format JavaScript",
+  "formatTypescript": "Format TypeScript",
   "formatPython": "Format Python",
   "formattedCodeExceedsValueCharacters": "Formatted code exceeds {0} characters.",
   "formatting": "Formatting…",

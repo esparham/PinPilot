@@ -480,6 +480,7 @@
   "forEveryItem": "Für jedes Element",
   "forgotYourPassword": "Passwort vergessen?",
   "formatJavascript": "JavaScript formatieren",
+  "formatTypescript": "TypeScript formatieren",
   "formatPython": "Python formatieren",
   "formattedCodeExceedsValueCharacters": "Der formatierte Code überschreitet {0} Zeichen.",
   "formatting": "Formatierung läuft …",
