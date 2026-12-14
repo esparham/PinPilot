@@ -10,7 +10,7 @@ Start from [the message template](examples/plugin-v2). Put `plugin.json` and the
 
 ```sh
 cd docs/examples/plugin-v2
-zip /tmp/example-message.pinpilot.zip plugin.json plugin.py
+zip -r /tmp/example-message.pinpilot.zip plugin.json plugin.py web
 cd ../../..
 python -m backend.plugins.validate_package /tmp/example-message.pinpilot.zip
 ```
@@ -176,6 +176,63 @@ window.addEventListener('message', ({ source, data }) => {
 Load bundled font bytes through `FontFace` so they work inside the sandbox. Style text and controls with the inherited font or set their `font-family` explicitly. Give the panel default styles for the time before initialization and for older PinPilot versions.
 
 The host form saves configuration. A preview performs the plugin's sample operation, which can include a real HTTP request, without installing the draft or triggering its connections.
+
+## Vue panels and shared controls
+
+Vue is the default for new custom panels. In **Plugin Development**, select a component type, choose **Live**, **Setup**, or **Source**, then select **Add or open panel**. PinPilot adds the panel HTML and JavaScript to the draft and registers the entry in `plugin.json`. The Vue starter uses render functions and can be edited, exported, and installed directly in Plugin Development. Choose **HTML / JavaScript** to generate a plain DOM starter with the same theme and message bridge. Existing panel files can be opened from the same control.
+
+PinPilot provides version 1 of the browser UI SDK at `/plugin-ui/v1/sdk.js` and `/plugin-ui/v1/sdk.css`. Load both inside the panel and load your own script after the SDK. [The message example](examples/plugin-v2/web/setup.js) uses Vue render functions to compose shared controls in an accordion, open a preview drawer, and send setup changes back to PinPilot. Install the example, add **Message** in **Data Sources**, and use **Read message** on the saved source to see how its settings affect the result.
+
+```html
+<link rel="stylesheet" href="/plugin-ui/v1/sdk.css">
+<script defer src="/plugin-ui/v1/sdk.js"></script>
+<script defer src="panel.js"></script>
+```
+
+The script exposes `window.PinPilotUI`.
+
+| Export | Usage |
+| --- | --- |
+| `Vue` | Vue 3 runtime, including `createApp`, `ref`, `reactive`, and `h`. |
+| `AppSelect` | Keyboard-accessible Vue dropdown. Pass `v-model`, `label`, and `options` as `{ value, label, disabled? }[]` with string values. Optional props include `placeholder`, `disabled`, and `required`. For search, pass `v-model:search`, filtered `search-options`, and a localized `empty-search-label`. |
+| `AppRadioGroup` | Native radio group with `v-model`, `label`, and the same option shape. Supports `disabled` and `required`. |
+| `AppText` | Slot for text. Set `as` to choose a semantic element such as `p`, `span`, or `h2`. Set `variant` to `body`, `heading`, `muted`, or `label`. |
+| `AppButton` | Native button with a content slot, standard DOM attributes and events, and `neutral`, `primary`, `danger`, and `ghost` variants. Its default `type` is `button`. |
+| `AppAccordion` | Native expandable section. Pass a `label` or a custom `#summary` slot. Use the default slot for the content and optionally bind `v-model:open`. |
+| `AppDrawer` | Modal panel at the end of the viewport. Pass an accessible `label` and bind `v-model:open`. The default slot receives `close`. It supports Escape, focus trapping and restoration, and optional `dismiss-on-backdrop`. Override `--app-drawer-width` on the component to change its width. |
+| `onPanelMessage(handler)` | Receives protocol 2 messages from the parent and applies theme and language updates to the panel document. Register during startup. The return value removes the listener. Omit the handler when you only need appearance updates. |
+| `sendPanelMessage(type, payload)` | Sends a protocol 2 message to PinPilot. Use ordinary JSON-compatible data, including an explicit request ID when awaiting a reply. |
+
+Use the exported Vue components with your own layouts, reactive state, components, and CSS. Standard attributes such as `class`, `style`, `aria-describedby`, and `disabled` can be passed to the components where their underlying element supports them. The components and styles run inside the panel, and the panel communicates with PinPilot through the protocol above.
+
+Plain HTML panels can also use `field-label`, `field-control`, `device-action`, and `device-action-on`. For panel-specific CSS, use the theme variables `--pp-canvas`, `--pp-panel`, `--pp-dialog`, `--pp-control`, `--pp-input`, `--pp-text`, `--pp-mutedText`, `--pp-brand`, `--pp-accent`, `--pp-accentText`, `--pp-font`, and `--pp-line`. The SDK stylesheet provides defaults before the first host message.
+
+### Compile a Vue single-file component
+
+For a panel declared as `"setup": "settings.html"`, put the source in your plugin’s `web/` directory. Add `settings.panel.ts` alongside `settings.html`; the build discovers it from `plugin.json`. Use the same naming rule for each setup, live, or source panel.
+
+```ts
+// web/settings.panel.ts
+import { createApp } from 'vue'
+import Panel from './Panel.vue'
+
+const { AppButton, AppSelect, onPanelMessage } = window.PinPilotUI
+onPanelMessage()
+createApp(Panel)
+  .component('AppButton', AppButton)
+  .component('AppSelect', AppSelect)
+  .mount('#app')
+```
+
+From a PinPilot checkout with the frontend dependencies installed, run:
+
+```sh
+npm --prefix frontend run build:plugin-panel -- /path/to/your/plugin
+```
+
+The command writes `settings.panel.js` and, when the panel has styles, `settings.panel.css` beside the entry. In `settings.html`, add `<main id="app"></main>`, load `/plugin-ui/v1/sdk.js` before `settings.panel.js`, and load `/plugin-ui/v1/sdk.css` before the optional panel stylesheet. Use relative URLs for the generated panel files. Include the HTML and generated files when you ZIP the plugin. PinPilot serves the SDK and runs the compiled panel inside the existing sandbox.
+
+The regular frontend build discovers bundled panel entries using the same convention and serves their bundles under `/plugin-ui/v1/panels/<plugin-id>/`. The development server watches their source files and reloads the dashboard after a rebuild. Restart the dev server to discover newly added panel entries.
 
 ## Reference flows
 

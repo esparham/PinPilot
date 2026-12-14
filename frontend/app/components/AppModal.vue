@@ -1,10 +1,13 @@
 <script lang="ts">
 const modalStack: HTMLElement[] = []
+const blockedRoots = new Set<HTMLElement>()
 </script>
 
 <script setup lang="ts">
+import { onBeforeMount, onBeforeUnmount, onMounted, ref } from 'vue'
+
 defineOptions({ inheritAttrs: false })
-defineProps<{ dismissOnBackdrop?: boolean }>()
+defineProps<{ dismissOnBackdrop?: boolean; drawer?: boolean }>()
 const emit = defineEmits<{ dismiss: [] }>()
 const overlay = ref<HTMLElement | null>(null)
 const panel = ref<HTMLElement | null>(null)
@@ -16,8 +19,19 @@ function syncBackground() {
     item.inert = item !== top
     item.style.zIndex = String(100 + index)
   })
-  const root = document.getElementById('__nuxt')
-  if (root) root.inert = !!top
+  if (!top) {
+    for (const root of blockedRoots) root.inert = false
+    blockedRoots.clear()
+    return
+  }
+  const nuxtRoot = document.getElementById('__nuxt')
+  const roots = nuxtRoot && !nuxtRoot.contains(top) ? [nuxtRoot] : [...document.body.children]
+  for (const root of roots) {
+    if (!(root instanceof HTMLElement) || root.inert || root.contains(top)
+      || root.matches('[data-app-modal], script, style, link')) continue
+    root.inert = true
+    blockedRoots.add(root)
+  }
 }
 
 function handleKey(event: KeyboardEvent) {
@@ -59,9 +73,10 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div ref="overlay" data-app-modal class="fixed inset-0 z-[100] grid grid-cols-[minmax(0,1fr)] place-items-center bg-scrim/75 p-3 backdrop-blur-sm"
+  <div ref="overlay" data-app-modal :class="drawer ? 'app-drawer-overlay'
+    : 'fixed inset-0 z-[100] grid grid-cols-[minmax(0,1fr)] place-items-center bg-scrim/75 p-3 backdrop-blur-sm'"
     @click.self="dismissOnBackdrop && emit('dismiss')">
-    <section v-bind="$attrs" ref="panel" role="dialog" aria-modal="true" tabindex="-1" class="min-w-0 focus:outline-none">
+    <section v-bind="$attrs" ref="panel" role="dialog" aria-modal="true" tabindex="-1" :class="drawer ? 'app-drawer-panel' : 'min-w-0 focus:outline-none'">
       <slot />
     </section>
   </div>

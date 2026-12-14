@@ -875,10 +875,9 @@ def open_device(kind, options, context):
         response = self.client.get(panel)
         self.assertEqual(response.status_code, 200)
         self.assertIn("sandbox allow-scripts", response.headers["Content-Security-Policy"])
-        self.assertIn('src="panel.js"', response.text)
+        self.assertIn('src="/plugin-ui/v1/panels/pinpilot-sqlite-database/index.panel.js"', response.text)
         self.assertNotIn("<form", response.text)
         self.assertNotIn("autofocus", response.text)
-        self.assertEqual(self.client.get(panel.rsplit("/", 1)[0] + "/panel.js").status_code, 200)
         draft = {"name": "Save reading", "steps": [
             {"id": "start", "kind": "trigger", "capability": "manual"},
             {"id": "reading", "kind": "fields", "after": "start", "inputs": {"temperature": 23}},

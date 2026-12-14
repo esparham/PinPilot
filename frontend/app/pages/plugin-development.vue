@@ -3,10 +3,12 @@ import type { HardwareInterface } from '~/composables/usePinpilot'
 import { snippetCompletion, type CompletionSource } from '@codemirror/autocomplete'
 import { isPythonBindings, isPythonIdentifier, pluginTemplate, pythonBindings, pythonBindingsFile, updatePythonBindings, type PluginDraft, type PluginDraftFile } from '~/utils/pluginDevelopment'
 
+import { pluginPanelTemplate } from '~/utils/pluginPanelTemplate'
+
 type Issue = { message: string; file?: string; line?: number }
 type TestResult = { inputs: unknown; result: unknown; state: unknown; events: unknown[]; logs: string; error: string | null }
 type Device = {
-  kind: string; name: string; pin_roles?: string[]; hardware_interface?: HardwareInterface
+  kind: string; name: string; category?: string; panels?: Record<string, string>; pin_roles?: string[]; hardware_interface?: HardwareInterface
   options?: { name: string }[]; outputs?: { name: string }[]
   actions?: { name: string; label?: string }[]; events?: { name: string }[]
 }
@@ -25,6 +27,8 @@ const status = ref('')
 const busy = ref(false)
 const editor = ref<{ goToLine: (line: number) => void }>()
 const kind = ref('')
+const panelMode = ref<'setup' | 'live' | 'source'>('live')
+const panelFramework = ref('vue')
 const operation = ref('action')
 const capability = ref('')
 const action = ref('')
@@ -137,6 +141,7 @@ watch(kind, () => {
 watch(actions, items => {
   if (!items.some(item => item.name === action.value)) action.value = items[0]?.name || ''
 }, { immediate: true })
+watch(kind, () => { panelMode.value = 'live' })
 watch([drafts, selected, kind, options], () => { resolved.value = undefined }, { deep: true, flush: 'sync' })
 watch([drafts, selected, kind, options, operation, capability, action, parameters, pins, previous], () => {
   test.value = undefined
@@ -208,6 +213,38 @@ function editAttribution(field: typeof metadataFields[number]['key'], event: Eve
   if (!draft.value || !manifest.value) return
   const value = (event.target as HTMLInputElement).value
   draft.value.files['plugin.json'] = JSON.stringify({ ...manifest.value, [field]: value }, null, 2) + '\n'
+}
+
+function addPanel() {
+  const files = draft.value?.files
+  const metadata = manifest.value
+  const target = device.value
+  if (!files || !metadata || !target) return
+  const mode = panelMode.value
+  if (mode === 'source' && target.category !== 'source') return
+  const existing = target.panels?.[mode]
+  if (existing && Object.hasOwn(files, 'web/' + existing)) {
+    file.value = 'web/' + existing
+    return
+  }
+  let name = mode + '-panel'
+  const occupied = (path: string) => Object.keys(files).some(key =>
+    key === path || key.startsWith(path + '/') || path.startsWith(key + '/'))
+  if (Object.hasOwn(files, 'web')) return
+  for (let suffix = 2; occupied('web/' + name + '.html') || occupied('web/' + name + '.js'); suffix++) {
+    name = mode + '-panel-' + suffix
+  }
+  const html = name + '.html'
+  const js = name + '.js'
+  const starter = pluginPanelTemplate(mode, panelFramework.value === 'vue', js)
+  files['web/' + html] = starter.html
+  files['web/' + js] = starter.js
+  files['plugin.json'] = JSON.stringify({
+    ...metadata,
+    devices: metadata.devices.map((item: Device) => item.kind === target.kind
+      ? { ...item, panels: { ...item.panels, [mode]: html } } : item),
+  }, null, 2) + '\n'
+  file.value = 'web/' + js
 }
 
 function addFile() {
@@ -509,6 +546,15 @@ async function execute(task: 'validate' | 'export' | 'test' | 'install' | 'resol
             {{ $t('componentType') }}
             <AppSelect v-model="kind" :label="$t('componentType')" :disabled="busy"
               :options="devices.map(item => ({ value: item.kind, label: item.name || item.kind }))" />
+          </div>
+          <div v-if="device" class="grid gap-2 sm:grid-cols-2">
+            <AppSelect v-model="panelMode" :label="$t('pluginDevelopment.panelMode')" :disabled="busy"
+              :options="(device.category === 'source' ? ['live', 'setup', 'source'] : ['live', 'setup']).map(value => ({ value, label: $t('pluginDevelopment.panelModes.' + value) }))" />
+            <AppSelect v-model="panelFramework" :label="$t('pluginDevelopment.panelFramework')" :disabled="busy"
+              :options="[{ value: 'vue', label: 'Vue' }, { value: 'html', label: 'HTML / JavaScript' }]" />
+            <AppButton :disabled="busy || (panelMode === 'source' && device.category !== 'source')" @click="addPanel">
+              {{ $t('pluginDevelopment.addPanel') }}
+            </AppButton>
           </div>
           <HardwarePinout v-if="device?.hardware_interface" :name="device.name" :hardware="device.hardware_interface" />
           <label v-if="device?.pin_roles?.length" class="field-label">

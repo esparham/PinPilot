@@ -132,7 +132,9 @@ connections. Run the standalone response-mapping checks after unittest discovery
 npm --prefix frontend run build
 ```
 
-The build generates `frontend/.output/public/`. With the dev frontend stopped,
+In development, Nuxt watches the bundled Vue panels discovered through plugin manifests and reloads the dashboard. The production dashboard serves the generated assets, so source edits need a new frontend build there.
+
+The build generates `frontend/.output/public/`, including the versioned assets for the [plugin UI SDK](docs/plugin-protocol-v2.md#vue-panels-and-shared-controls). With the dev frontend stopped,
 restart the backend and open `http://127.0.0.1:8000` to exercise the generated
 UI on the same origin as the API. The frontend currently has no automated test
 suite, standalone type-check, or lint script. The backend also has no configured

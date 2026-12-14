@@ -8,7 +8,16 @@
     "kind": "example_message",
     "name": "Message",
     "category": "source",
-    "options": [{ "name": "message", "label": "Message", "type": "text", "default": "Hello" }],
+    "panels": { "setup": "setup.html" },
+    "options": [
+      { "name": "message", "label": "Message", "type": "text", "default": "Hello", "required": true },
+      { "name": "ending", "label": "Punctuation", "type": "text", "default": "plain", "options": [
+        { "value": "plain", "label": "None" }, { "value": "exclamation", "label": "Exclamation mark" }
+      ] },
+      { "name": "casing", "label": "Letter case", "type": "text", "default": "original", "options": [
+        { "value": "original", "label": "As entered" }, { "value": "uppercase", "label": "Uppercase" }
+      ] }
+    ],
     "outputs": [{ "name": "message", "type": "text" }],
     "actions": [{
       "name": "read",

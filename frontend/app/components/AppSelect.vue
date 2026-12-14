@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { computed, getCurrentInstance, nextTick, onBeforeUnmount, onMounted, ref, useId, watch } from 'vue'
+
 export interface SelectOption { value: string; label: string; disabled?: boolean }
 
 const props = withDefaults(defineProps<{
@@ -15,6 +17,7 @@ const props = withDefaults(defineProps<{
   required: false, disabled: false,
 })
 const emit = defineEmits<{ 'update:modelValue': [value: string]; 'update:search': [value: string]; change: [value: string] }>()
+const translate = getCurrentInstance()?.appContext.config.globalProperties.$t
 const open = ref(false)
 const floating = ref(false)
 const root = ref<HTMLElement | null>(null)
@@ -58,6 +61,10 @@ function updateSearch(event: Event) {
   openMenu()
   emit('update:search', (event.target as HTMLInputElement).value)
 }
+
+watch(() => props.disabled, disabled => {
+  if (disabled) closeMenu()
+})
 
 watch(() => props.search, () => {
   if (open.value) highlight(enabledOptions.value[0])
@@ -107,35 +114,34 @@ onBeforeUnmount(() => document.removeEventListener('pointerdown', onOutside))
 
 <template>
   <div ref="root" class="app-select" @keydown="onKeydown">
-    <div v-if="searchable" class="relative">
-      <input ref="searchInput" type="text" class="app-select-trigger pr-9!" role="combobox" autocomplete="off"
+    <div v-if="searchable" class="app-select-search">
+      <input ref="searchInput" type="text" class="app-select-trigger" role="combobox" autocomplete="off"
         :style="floating ? { 'anchor-name': anchor } : undefined"
         :value="open ? search : selected?.label" :placeholder="placeholder"
         aria-autocomplete="list" aria-haspopup="listbox" :aria-expanded="open" :aria-label="label"
         :aria-controls="open ? listId : undefined" :aria-activedescendant="open && active ? active : undefined"
         :aria-required="required" :disabled="disabled"
         @click="openMenu()" @focus="openMenu()" @blur="closeMenu" @input="updateSearch">
-      <svg class="pointer-events-none absolute right-3 top-1/2 size-4 -translate-y-1/2 text-slate-400 transition"
-        :class="open && 'rotate-180'" viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="m5 7.5 5 5 5-5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      <svg class="app-select-chevron" viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="m5 7.5 5 5 5-5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
     </div>
     <button v-else ref="trigger" type="button" class="app-select-trigger" :style="floating ? { 'anchor-name': anchor } : undefined"
       role="combobox" aria-haspopup="listbox" :aria-expanded="open"
       :aria-label="label" :aria-controls="open ? listId : undefined" :aria-activedescendant="open && active ? active : undefined"
       :aria-required="required" :disabled="disabled" @click="open ? closeMenu() : openMenu()">
-      <span :class="selected ? 'text-slate-100' : 'text-slate-500'">{{ selected?.label || (placeholder ?? $t('chooseAnOption')) }}</span>
-      <svg class="size-4 shrink-0 text-slate-400 transition" :class="open && 'rotate-180'" viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="m5 7.5 5 5 5-5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      <span :class="selected ? 'app-select-value' : 'app-select-placeholder'">{{ selected?.label || (placeholder ?? translate?.('chooseAnOption') ?? 'Choose an option') }}</span>
+      <svg class="app-select-chevron" viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="m5 7.5 5 5 5-5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
     </button>
     <Transition name="menu" @before-leave="element => element.setAttribute('inert', '')">
       <div v-if="open" :id="listId" ref="menu" class="app-select-menu" role="listbox" :aria-label="label"
         :popover="floating ? 'manual' : undefined" :style="floating ? { 'position-anchor': anchor } : undefined">
         <p v-if="searchable && !visibleOptions.length" role="option" aria-disabled="true" class="app-select-option app-select-option-disabled">
-          {{ emptySearchLabel ?? $t('noMatchingPlugins') }}
+          {{ emptySearchLabel ?? translate?.('noMatchingPlugins') ?? 'No matches' }}
         </p>
         <button v-for="option in visibleOptions" :id="optionId(option)" :key="option.value" type="button" role="option" tabindex="-1"
           :aria-selected="option.value === modelValue" :disabled="option.disabled" class="app-select-option"
           :class="[option.value === modelValue && 'app-select-option-selected', optionId(option) === active && 'app-select-option-active', option.disabled && 'app-select-option-disabled']"
           @mousedown="searchable && $event.preventDefault()" @click="choose(option)">
-          <span>{{ option.label }}</span><span v-if="option.value === modelValue" aria-hidden="true" class="text-emerald-300">✓</span>
+          <span>{{ option.label }}</span><span v-if="option.value === modelValue" aria-hidden="true" class="app-select-check">✓</span>
         </button>
       </div>
     </Transition>

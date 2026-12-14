@@ -1,117 +1,18 @@
 <!doctype html>
 <html lang="en">
+
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <link rel="stylesheet" href="panel.css">
-  <script defer src="messages.js"></script>
-  <script defer src="panel.js"></script>
+  <title>SQLite Database</title>
+  <link rel="stylesheet" href="/plugin-ui/v1/sdk.css">
+  <link rel="stylesheet" href="/plugin-ui/v1/panels/pinpilot-sqlite-database/index.panel.css">
+  <script defer src="/plugin-ui/v1/sdk.js"></script>
+  <script defer src="/plugin-ui/v1/panels/pinpilot-sqlite-database/index.panel.js"></script>
 </head>
+
 <body>
-  <fieldset id="workspace" disabled>
-    <section>
-      <header>
-        <div><h1 data-text="records"></h1><p id="storage-key" class="muted"></p></div>
-        <div class="actions">
-          <button type="button" id="new-collection" data-text="newCollection"></button>
-          <button type="button" id="add-record" class="primary" data-text="addRecord"></button>
-        </div>
-      </header>
-
-      <div class="record-tools">
-        <div class="box">
-          <header>
-            <h2 data-text="collections"></h2>
-            <button type="button" id="refresh" data-text="refreshCollections"></button>
-          </header>
-          <details id="collection-picker" class="collection-picker">
-            <summary class="mono" id="selected-collection"></summary>
-            <div class="collection-menu">
-              <input id="collection-search" type="search" data-label="searchCollections" hidden>
-              <div class="collections" id="collections"></div>
-              <p id="collection-empty" class="muted"></p>
-            </div>
-          </details>
-          <p id="no-collections" class="muted" data-text="noCollections" hidden></p>
-        </div>
-
-        <div class="box" id="query" hidden>
-          <h2 data-text="filter"></h2>
-          <div class="fields">
-            <label><span data-text="field"></span>
-              <input id="field" class="mono" list="fields" maxlength="160" data-placeholder="fieldPlaceholder" autocomplete="off">
-              <datalist id="fields"></datalist>
-            </label>
-            <label><span data-text="comparison"></span><select id="comparison"></select></label>
-            <label id="value-field"><span id="value-label"></span><input id="value" class="mono" step="any"></label>
-          </div>
-          <details>
-            <summary data-text="queryOptions"></summary>
-            <div class="fields options">
-              <label><span data-text="recordId"></span><input id="record-id" class="mono" maxlength="32"></label>
-              <label><span data-text="pageSize"></span><input id="page-size" type="number" min="1" max="100" value="25" required></label>
-            </div>
-          </details>
-          <div class="actions end">
-            <button type="button" id="clear" data-text="clearFilters"></button>
-            <button type="button" class="primary" id="run-query" data-text="query"></button>
-          </div>
-        </div>
-      </div>
-
-      <p class="error" id="error" role="alert" hidden></p>
-      <p class="notice" id="notice" role="status" hidden></p>
-      <p class="muted" id="empty" role="status" hidden></p>
-      <div id="results" class="table-wrap" hidden>
-        <table>
-          <thead><tr>
-            <th scope="col" data-text="recordId"></th>
-            <th scope="col" data-text="jsonValue"></th>
-            <th scope="col" data-text="updated"></th>
-            <th scope="col"><span class="sr-only" data-text="action"></span></th>
-          </tr></thead>
-          <tbody id="rows"></tbody>
-        </table>
-      </div>
-      <footer id="pagination" hidden>
-        <span id="page" class="muted"></span>
-        <div class="actions">
-          <button type="button" id="previous" data-text="previous"></button>
-          <button type="button" id="next" data-text="next"></button>
-        </div>
-      </footer>
-    </section>
-
-    <section>
-      <header>
-        <div><h2 data-text="backups"></h2><p class="muted" data-text="backupPolicy"></p></div>
-        <button type="button" id="backup" data-text="createBackup"></button>
-      </header>
-      <ul class="backups" id="backups"></ul>
-      <p class="muted" id="backup-empty" data-text="noBackups"></p>
-    </section>
-  </fieldset>
-
-  <dialog id="collection-dialog" aria-labelledby="collection-title">
-    <div class="dialog-body">
-      <h2 id="collection-title" data-text="newCollection"></h2>
-      <label><span data-text="collection"></span>
-        <input id="collection-name" class="mono" pattern="[a-z0-9][a-z0-9_\-]{0,62}" maxlength="63" autocomplete="off" required>
-      </label>
-      <div class="actions end">
-        <button type="button" id="cancel-collection" data-text="cancel"></button>
-        <button type="button" id="continue-collection" class="primary" data-text="continue"></button>
-      </div>
-    </div>
-  </dialog>
-  <dialog id="confirm" aria-labelledby="confirm-title" aria-describedby="confirm-description">
-    <div class="dialog-body">
-      <h2 id="confirm-title"></h2><p id="confirm-description"></p>
-      <div class="actions end">
-        <button type="button" id="cancel-confirm" data-text="cancel"></button>
-        <button type="button" class="danger" id="confirm-action"></button>
-      </div>
-    </div>
-  </dialog>
+  <main id="app"></main>
 </body>
+
 </html>

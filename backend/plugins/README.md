@@ -4,7 +4,7 @@ Each built-in plugin has its own folder under `hardware/`, `hardware_interfaces/
 
 Every shipped plugin has a `plugin.json` manifest and uses the same v2 package loader and worker as installed packages. Shared GPIO Zero helpers live in `gpiozero_factory.py`.
 
-Install third-party `.pinpilot.zip` packages from **Plugins**. See the [v2 author guide](../../docs/plugin-protocol-v2.md) and [example package](../../docs/examples/plugin-v2/) for package declarations, worker hooks, and configuration.
+Install third-party `.pinpilot.zip` packages from **Plugins**. See the [v2 author guide](../../docs/plugin-protocol-v2.md) and [example package](../../docs/examples/plugin-v2/) for package declarations, worker hooks, and configuration. See [Vue panels and shared controls](../../docs/plugin-protocol-v2.md#vue-panels-and-shared-controls) for the browser SDK.
 
 Packages live under `packages/` in the user plugin directory. Set `PINPILOT_PLUGIN_DIR` to change this directory. It defaults to `plugins/` beside the SQLite database.
 

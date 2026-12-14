@@ -1,4 +1,4 @@
-const messages = {
+{
   "en": {
     "records": "Records",
     "storageKey": "Storage key {0}",

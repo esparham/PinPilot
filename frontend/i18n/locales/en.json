@@ -49,6 +49,10 @@
   "thresholdSampleInterval": "Sampling interval for read-based sensors (seconds)",
   "latestReadingAt": "Last reading {0}",
   "pluginDevelopment": {
+    "addPanel": "Add or open panel",
+    "panelMode": "Panel placement",
+    "panelFramework": "Panel framework",
+    "panelModes": { "live": "Live", "setup": "Setup", "source": "Source" },
     "title": "Develop plugins",
     "editCopy": "Edit a copy",
     "copyFailed": "Could not copy this plugin into a draft.",

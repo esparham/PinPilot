@@ -136,12 +136,9 @@ onBeforeUnmount(() => clearInterval(timer))
               <span class="wrap-anywhere font-mono">{{ entry.logger }}</span>
             </div>
             <p class="wrap-anywhere whitespace-pre-wrap text-sm leading-6 text-slate-100">{{ entry.message }}</p>
-            <details v-if="entry.traceback">
-              <summary class="w-fit rounded-md border border-slate-400/30 bg-control px-2.5 py-1.5 text-xs font-medium text-slate-200 hover:bg-slate-400/10 focus-visible:outline-2 focus-visible:outline-emerald-300">
-                {{ $t('logTraceback') }}
-              </summary>
-              <pre class="mt-2 overflow-auto rounded-md border border-slate-400/15 bg-control p-3 text-xs">{{ entry.traceback }}</pre>
-            </details>
+            <AppAccordion v-if="entry.traceback" :label="$t('logTraceback')" class="rounded-md border border-slate-400/20">
+              <pre class="overflow-auto rounded-md bg-control p-3 text-xs">{{ entry.traceback }}</pre>
+            </AppAccordion>
           </li>
         </ol>
       </div>

@@ -8,6 +8,7 @@ COPY frontend/nuxt.config.ts ./
 COPY frontend/app ./app
 COPY frontend/i18n ./i18n
 COPY frontend/public ./public
+COPY backend/plugins /src/backend/plugins
 ARG PINPILOT_REPOSITORY_URL
 RUN npm run build
 

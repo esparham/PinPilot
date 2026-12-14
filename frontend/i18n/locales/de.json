@@ -49,6 +49,10 @@
   "thresholdSampleInterval": "Abtastintervall für aktiv gelesene Sensoren (Sekunden)",
   "latestReadingAt": "Letzte Messung {0}",
   "pluginDevelopment": {
+    "addPanel": "Panel hinzufügen oder öffnen",
+    "panelMode": "Panel-Platzierung",
+    "panelFramework": "Panel-Framework",
+    "panelModes": { "live": "Live", "setup": "Einrichtung", "source": "Datenquelle" },
     "title": "Plugins entwickeln",
     "editCopy": "Kopie bearbeiten",
     "copyFailed": "Das Plugin konnte nicht als Entwurf kopiert werden.",
