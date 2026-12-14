@@ -6,7 +6,7 @@ import unittest
 from collections import deque
 from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
-from unittest.mock import ANY, patch
+from unittest.mock import ANY, call, patch
 
 from fastapi.testclient import TestClient
 from httpx import ASGITransport, AsyncClient
@@ -130,9 +130,10 @@ class WebhookTests(unittest.IsolatedAsyncioTestCase):
                                                  {"url": target, "body": {"value": True}})
                     self.assertEqual((await client.post(f"{workflow_path}/pause")).status_code, 200)
                     self.assertEqual((await client.post(path, json={}, headers=headers)).status_code, 404)
-                    emit.assert_awaited_once_with("workflow_webhook_received", {
+                    receipts = [event for event in emit.await_args_list if event.args[0] == "workflow_webhook_received"]
+                    self.assertEqual(receipts, [call("workflow_webhook_received", {
                         "workflow_id": created.json()["id"], "received_at": ANY, "payload": {"value": True},
-                    })
+                    })])
 
 
 class LifespanTests(unittest.IsolatedAsyncioTestCase):

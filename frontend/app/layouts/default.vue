@@ -237,8 +237,13 @@ const appMark = useAppMark()
       <header class="sticky top-0 z-10 flex min-h-14 items-center justify-between gap-4 border-b border-white/[.08] bg-canvas/90 px-3 py-2 backdrop-blur-xl md:px-4 xl:px-5">
         <h1 class="text-lg font-semibold tracking-tight">{{ title }}</h1>
         <div class="flex items-center gap-2 md:gap-3">
-          <NuxtLink :to="pageHelp" class="text-sm text-slate-400 underline underline-offset-4 hover:text-slate-100">
-            {{ $t('helpGuide.page') }}
+          <NuxtLink :to="pageHelp" :aria-label="$t('helpGuide.page')" :title="$t('helpGuide.page')"
+            class="grid size-9 shrink-0 place-items-center rounded-full text-slate-400 hover:bg-white/[.06] hover:text-slate-100">
+            <svg aria-hidden="true" class="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+              stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="12" cy="12" r="9" />
+              <path d="M9.1 9a3 3 0 0 1 5.8 1c0 2-3 2.5-3 4m.1 3h.01" />
+            </svg>
           </NuxtLink>
           <button :aria-label="$t('search')" class="flex items-center gap-2 rounded-full border border-white/[.08] bg-white/[.025] px-3 py-2 text-xs text-slate-400 hover:border-white/15 hover:text-slate-200" @click="openPalette">
             <span class="hidden sm:inline">{{ $t('search') }}</span>

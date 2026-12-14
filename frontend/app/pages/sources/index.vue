@@ -214,11 +214,13 @@ function workflowsUsing(deviceId: string) {
       </AppModal>
     </AppModalTransition>
 
-    <SourceBuilder
-      v-if="builderOpen"
-      :device="editing" :kind="builderKind" :kind-name="builderKindName" :kind-description="builderKindDescription"
-      :definition="builderDefinition"
-      @close="closeBuilder" @saved="closeBuilder"
-    />
+    <AppModalTransition>
+      <SourceBuilder
+        v-if="builderOpen"
+        :device="editing" :kind="builderKind" :kind-name="builderKindName" :kind-description="builderKindDescription"
+        :definition="builderDefinition"
+        @close="closeBuilder" @saved="closeBuilder"
+      />
+    </AppModalTransition>
   </div>
 </template>

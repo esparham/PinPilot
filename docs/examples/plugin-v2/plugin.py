@@ -4,7 +4,12 @@ class Message:
         self.context = context
 
     def run(self, name, parameters):
-        result = {"message": self.options["message"]}
+        message = self.options["message"]
+        if self.options.get("casing") == "uppercase":
+            message = message.upper()
+        if self.options.get("ending") == "exclamation":
+            message += "!"
+        result = {"message": message}
         self.context.publish(result)
         return result
 

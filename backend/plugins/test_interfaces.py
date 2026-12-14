@@ -5,7 +5,8 @@ from unittest.mock import Mock, call, patch
 
 from backend.plugins import development
 from backend.plugins.hardware.lcd1602 import plugin as lcd1602
-from backend.plugins.hardware.shift_register_74hc595 import plugin as shift_register
+from backend.plugins.hardware.rotary_potentiometer.plugin import RotaryPotentiometer
+from backend.plugins.hardware_interfaces.shift_register_74hc595 import plugin as shift_register
 from backend.plugins.v2 import READ_STATE, Package
 
 from backend.hardware import HardwareManager
@@ -18,6 +19,17 @@ class HardwareInterfaceTests(unittest.TestCase):
         for kind in ("shift_register_74hc595", "led", "led_char_display", "mcp3008_interface", "analog_input", "pico_interface", "pca9685_interface"):
             self.addCleanup(KINDS[kind].close)
         self.addCleanup(self.manager.close)
+
+    def test_potentiometer_publishes_changes_outside_its_deadband(self):
+        context = Mock()
+        readings = [0.25, 0.253, 0.247, 0.27, 0.271]
+        context.access.side_effect = [{"OUT": value} for value in readings]
+        dial = RotaryPotentiometer({"threshold": 0.5, "deadband": 0.01}, context)
+
+        self.assertEqual([dial.run("read", {})["level"] for _ in readings], readings)
+        self.assertEqual(context.publish.call_args_list, [
+            call({"level": value}) for value in [0.25, 0.25, 0.25, 0.27, 0.27]
+        ])
 
     def test_lcd1602_uses_configured_linux_i2c_bus_and_pins(self):
         kind = "lcd1602_pcf8574"
@@ -304,7 +316,7 @@ class HardwareInterfaceTests(unittest.TestCase):
         import termios
         from concurrent.futures import ThreadPoolExecutor
 
-        from backend.plugins.hardware.pico_interface.plugin import Pico
+        from backend.plugins.hardware_interfaces.pico_interface.plugin import Pico
 
         master, slave = pty.openpty()
         self.addCleanup(os.close, master)
@@ -395,7 +407,7 @@ class HardwareInterfaceTests(unittest.TestCase):
     def test_pico_installs_firmware_with_saved_interface_settings(self):
         from types import SimpleNamespace
 
-        from backend.plugins.hardware.pico_interface import plugin
+        from backend.plugins.hardware_interfaces.pico_interface import plugin
 
         options = {
             "board_id": "garden", "transport": "mqtt", "firmware_usb_path": "/dev/ttyACM0",
@@ -458,7 +470,7 @@ class HardwareInterfaceTests(unittest.TestCase):
         self.assertEqual(hardware.execute_action("servo", "servo_max")["ports"], {"value": 1})
 
     def test_pca9685_writes_only_the_addressed_channel(self):
-        from backend.plugins.hardware.pca9685_interface import plugin
+        from backend.plugins.hardware_interfaces.pca9685_interface import plugin
         from backend.plugins.sdk import Context
 
         with self.assertRaisesRegex(ValueError, "broadcast address"):

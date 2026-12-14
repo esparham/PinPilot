@@ -3,10 +3,13 @@ import type { HardwareInterface } from '~/composables/usePinpilot'
 import { snippetCompletion, type CompletionSource } from '@codemirror/autocomplete'
 import { isPythonBindings, isPythonIdentifier, pluginTemplate, pythonBindings, pythonBindingsFile, updatePythonBindings, type PluginDraft, type PluginDraftFile } from '~/utils/pluginDevelopment'
 
+import { pluginPanelTemplate } from '~/utils/pluginPanelTemplate'
+import { pluginPanelPreview } from '~/utils/pluginPanelPreview'
+
 type Issue = { message: string; file?: string; line?: number }
 type TestResult = { inputs: unknown; result: unknown; state: unknown; events: unknown[]; logs: string; error: string | null }
 type Device = {
-  kind: string; name: string; pin_roles?: string[]; hardware_interface?: HardwareInterface
+  kind: string; name: string; category?: string; panels?: Record<string, string>; pin_roles?: string[]; hardware_interface?: HardwareInterface
   options?: { name: string }[]; outputs?: { name: string }[]
   actions?: { name: string; label?: string }[]; events?: { name: string }[]
 }
@@ -25,6 +28,13 @@ const status = ref('')
 const busy = ref(false)
 const editor = ref<{ goToLine: (line: number) => void }>()
 const kind = ref('')
+type PanelMode = 'setup' | 'live' | 'source'
+const panelMode = ref<PanelMode>('live')
+const panelFramework = ref('vue')
+const previewOpen = ref(false)
+const preview = shallowRef<{ srcdoc: string; options: Record<string, unknown>; kind: string; mode: PanelMode }>()
+const previewError = ref('')
+const previewVersion = ref(0)
 const operation = ref('action')
 const capability = ref('')
 const action = ref('')
@@ -58,6 +68,12 @@ const overwritesOriginal = computed(() => !!draft.value?.originalPluginId && man
 const devices = computed<Device[]>(() => Array.isArray(manifest.value?.devices)
   ? manifest.value.devices.filter((item: Device) => typeof item?.kind === 'string') : [])
 const device = computed(() => devices.value.find(item => item.kind === kind.value))
+const panelModes = computed<PanelMode[]>(() => device.value?.category === 'source' ? ['live', 'setup', 'source'] : ['live', 'setup'])
+const panelPath = computed(() => {
+  const path = device.value?.panels?.[panelMode.value]
+  return typeof path === 'string' && path ? 'web/' + path : ''
+})
+const panelHtml = computed(() => panelPath.value && draft.value?.files[panelPath.value])
 const interfaceCapabilities = computed(() => {
   const endpoints = device.value?.hardware_interface?.endpoints
   return Array.isArray(endpoints) ? [...new Set(endpoints.flatMap(endpoint =>
@@ -111,6 +127,7 @@ watch(drafts, (value) => {
 }, { deep: true })
 
 watch(selected, () => {
+  previewOpen.value = false
   file.value = 'plugin.json'
   issue.value = undefined
   status.value = ''
@@ -137,6 +154,9 @@ watch(kind, () => {
 watch(actions, items => {
   if (!items.some(item => item.name === action.value)) action.value = items[0]?.name || ''
 }, { immediate: true })
+watch([selected, kind, () => device.value?.category], () => {
+  panelMode.value = panelModes.value.find(mode => device.value?.panels?.[mode]) || 'live'
+})
 watch([drafts, selected, kind, options], () => { resolved.value = undefined }, { deep: true, flush: 'sync' })
 watch([drafts, selected, kind, options, operation, capability, action, parameters, pins, previous], () => {
   test.value = undefined
@@ -208,6 +228,38 @@ function editAttribution(field: typeof metadataFields[number]['key'], event: Eve
   if (!draft.value || !manifest.value) return
   const value = (event.target as HTMLInputElement).value
   draft.value.files['plugin.json'] = JSON.stringify({ ...manifest.value, [field]: value }, null, 2) + '\n'
+}
+
+function addPanel() {
+  const files = draft.value?.files
+  const metadata = manifest.value
+  const target = device.value
+  if (!files || !metadata || !target) return
+  const mode = panelMode.value
+  if (mode === 'source' && target.category !== 'source') return
+  const existing = target.panels?.[mode]
+  if (existing && Object.hasOwn(files, 'web/' + existing)) {
+    file.value = 'web/' + existing
+    return
+  }
+  let name = mode + '-panel'
+  const occupied = (path: string) => Object.keys(files).some(key =>
+    key === path || key.startsWith(path + '/') || path.startsWith(key + '/'))
+  if (Object.hasOwn(files, 'web')) return
+  for (let suffix = 2; occupied('web/' + name + '.html') || occupied('web/' + name + '.js'); suffix++) {
+    name = mode + '-panel-' + suffix
+  }
+  const html = name + '.html'
+  const js = name + '.js'
+  const starter = pluginPanelTemplate(mode, panelFramework.value === 'vue', js)
+  files['web/' + html] = starter.html
+  files['web/' + js] = starter.js
+  files['plugin.json'] = JSON.stringify({
+    ...metadata,
+    devices: metadata.devices.map((item: Device) => item.kind === target.kind
+      ? { ...item, panels: { ...item.panels, [mode]: html } } : item),
+  }, null, 2) + '\n'
+  file.value = 'web/' + js
 }
 
 function addFile() {
@@ -357,6 +409,9 @@ const editorLanguage = computed(() => {
   if (extension === 'py') return 'python'
   if (extension === 'json') return 'json'
   if (extension === 'js' || extension === 'mjs' || extension === 'cjs') return 'javascript'
+  if (extension === 'ts' || extension === 'mts' || extension === 'cts') return 'typescript'
+  if (extension === 'html' || extension === 'htm') return 'html'
+  if (extension === 'css' || extension === 'vue') return extension
   return 'text'
 })
 
@@ -382,6 +437,46 @@ function jsonObject(source: string) {
   throw new Error(t('pluginDevelopment.invalidFixture'))
 }
 
+async function compiledPanel(path: string, files: Record<string, PluginDraftFile>) {
+  if (!path.endsWith('.html') || !Object.hasOwn(files, path.replace(/\.html$/, '.panel.ts'))) return
+  const { buildPluginPanel } = await import('~/utils/pluginPanelBuild')
+  return buildPluginPanel(path, files)
+}
+
+watch(
+  [() => previewOpen.value ? draft.value?.files : undefined, panelPath, kind, panelMode, options],
+  ([files, path, currentKind, mode, fixture], _, onCleanup) => {
+    previewError.value = ''
+    if (!files || !path || typeof files[path] !== 'string') {
+      preview.value = undefined
+      return
+    }
+    let cancelled = false
+    const timer = setTimeout(async () => {
+      const snapshot = { ...files }
+      try {
+        Object.assign(snapshot, await compiledPanel(path, snapshot))
+        if (cancelled) return
+      } catch (error) {
+        if (cancelled) return
+        preview.value = undefined
+        previewError.value = String(error)
+        return
+      }
+      let panelOptions = {}
+      try { panelOptions = jsonObject(fixture) } catch {}
+      const srcdoc = pluginPanelPreview(snapshot[path] as string, path, snapshot, window.location.origin)
+      preview.value = { srcdoc, options: panelOptions, kind: currentKind, mode }
+      previewVersion.value++
+    }, 250)
+    onCleanup(() => {
+      cancelled = true
+      clearTimeout(timer)
+    })
+  },
+  { deep: true },
+)
+
 async function execute(task: 'validate' | 'export' | 'test' | 'install' | 'resolve') {
   if (!draft.value || busy.value) return
   if (overwritesOriginal.value && (task === 'export' || task === 'install')) return
@@ -397,6 +492,12 @@ async function execute(task: 'validate' | 'export' | 'test' | 'install' | 'resol
   status.value = ''
   test.value = undefined
   try {
+    if (task === 'validate' || task === 'export' || task === 'install') {
+      const paths = new Set(devices.value.flatMap(item => Object.values(item.panels ?? {})))
+      for (const path of paths) {
+        if (typeof path === 'string') Object.assign(files, await compiledPanel('web/' + path, files))
+      }
+    }
     if (task === 'test') {
       const pinList = pins.value.trim() ? pins.value.split(',').map(pin => pin.trim()) : []
       if (pinList.some(pin => !/^\d+$/.test(pin))) throw new Error(t('pluginDevelopment.invalidPins'))
@@ -503,13 +604,35 @@ async function execute(task: 'validate' | 'export' | 'test' | 'install' | 'resol
         </section>
 
         <section class="panel min-w-0 space-y-3">
-          <h3 class="font-semibold">{{ $t('pluginDevelopment.testTitle') }}</h3>
-          <p class="text-sm text-slate-400">{{ $t('pluginDevelopment.testHint') }}</p>
           <div class="field-label">
             {{ $t('componentType') }}
             <AppSelect v-model="kind" :label="$t('componentType')" :disabled="busy"
               :options="devices.map(item => ({ value: item.kind, label: item.name || item.kind }))" />
           </div>
+          <div v-if="device" class="grid gap-2 sm:grid-cols-2">
+            <AppSelect v-model="panelMode" :label="$t('pluginDevelopment.panelMode')" :disabled="busy"
+              :options="panelModes.map(value => ({ value, label: $t('pluginDevelopment.panelModes.' + value) }))" />
+            <AppSelect v-model="panelFramework" :label="$t('pluginDevelopment.panelFramework')" :disabled="busy"
+              :options="[{ value: 'vue', label: 'Vue' }, { value: 'html', label: 'HTML / JavaScript' }]" />
+            <AppButton :disabled="busy || (panelMode === 'source' && device.category !== 'source')" @click="addPanel">
+              {{ $t('pluginDevelopment.addPanel') }}
+            </AppButton>
+            <AppButton v-if="panelPath || previewOpen" :disabled="busy" :aria-expanded="previewOpen" @click="previewOpen = !previewOpen">
+              {{ $t(previewOpen ? 'pluginDevelopment.hidePanelPreview' : 'pluginDevelopment.previewPanel') }}
+            </AppButton>
+          </div>
+          <template v-if="previewOpen">
+            <p v-if="typeof panelHtml !== 'string' || !panelPath" role="status" class="text-sm text-slate-400">
+              {{ $t('pluginDevelopment.previewPanelMissing') }}
+            </p>
+            <template v-else>
+              <p class="text-sm text-slate-400">{{ $t('pluginDevelopment.previewPanelHint') }}</p>
+              <p v-if="previewError" role="alert" class="whitespace-pre-wrap text-sm text-red-300">{{ previewError }}</p>
+              <PluginPanel v-if="preview" :key="previewVersion" :preview="preview" :kind="preview.kind" :mode="preview.mode" />
+            </template>
+          </template>
+          <h3 class="border-t border-white/10 pt-3 font-semibold">{{ $t('pluginDevelopment.testTitle') }}</h3>
+          <p class="text-sm text-slate-400">{{ $t('pluginDevelopment.testHint') }}</p>
           <HardwarePinout v-if="device?.hardware_interface" :name="device.name" :hardware="device.hardware_interface" />
           <label v-if="device?.pin_roles?.length" class="field-label">
             {{ $t('pluginDevelopment.pins') }}

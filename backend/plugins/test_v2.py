@@ -869,6 +869,60 @@ def open_device(kind, options, context):
         self.assertEqual(test["steps"]["view"]["output"]["result"], {"value": 3})
         self.assertEqual(self.request("GET", "devices")[0]["ports"], {"value": "[redacted]"})
 
+    def test_sqlite_database_actions_and_workflow_persistence(self):
+        source = self.device("sqlite_database", options={"storage_key": "test-db"})
+        panel = main.manager.definition(source).panels["source"]
+        response = self.client.get(panel)
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("sandbox allow-scripts", response.headers["Content-Security-Policy"])
+        self.assertIn("media-src 'self'", response.headers["Content-Security-Policy"])
+        self.assertIn('src="/plugin-ui/v1/panels/pinpilot-sqlite-database/index.panel.js"', response.text)
+        self.assertNotIn("<form", response.text)
+        self.assertNotIn("autofocus", response.text)
+        draft = {"name": "Save reading", "steps": [
+            {"id": "start", "kind": "trigger", "capability": "manual"},
+            {"id": "reading", "kind": "fields", "after": "start", "inputs": {"temperature": 23}},
+            {"id": "save", "kind": "action", "after": "reading", "device_id": source, "capability": "insert",
+             "inputs": {"collection": "sensors", "value": {"$ref": {"step": "reading", "path": ["result"]}}}},
+            {"id": "query", "kind": "action", "after": "save", "device_id": source, "capability": "query",
+             "inputs": {"collection": "sensors", "field": "temperature", "comparison": "gte", "filter_value": 20}},
+        ]}
+        test = self.request("POST", "workflows/test", json={"draft": draft, "mode": "workflow"})
+        self.assertEqual(test["status"], "succeeded", test)
+        self.assertFalse((self.folder / "databases" / "test-db").exists())
+
+        workflow = self.request("POST", "workflows", json=draft)
+        path = f"workflows/{workflow['id']}"
+        self.request("POST", path + "/publish", json={"revision": workflow["revision"]})
+        self.request("POST", path + "/run")
+        query = self.request("GET", path + "/runs")[0]["steps"]["query"]["output"]["result"]
+        row, = query["rows"]
+        self.assertEqual(row["value"], {"temperature": 23})
+
+        backup = self.action(source, "backup")["action_result"]["backup"]
+        added = self.action(source, "insert", collection="sensors", value={"temperature": "23"})["action_result"]
+        numeric = self.action(source, "query", collection="sensors", field="temperature",
+                              filter_value=23)["action_result"]
+        self.assertEqual([item["id"] for item in numeric["rows"]], [row["id"]])
+        first = self.action(source, "query", collection="sensors", limit=1)["action_result"]
+        self.assertEqual(first["rows"][0]["id"], added["id"])
+        second = self.action(source, "query", collection="sensors", before=first["next_cursor"])["action_result"]
+        self.assertEqual(second, {"rows": [row], "next_cursor": None})
+
+        updated = self.action(source, "update", collection="sensors", id=row["id"],
+                              version=row["version"], value=None)["action_result"]["record"]
+        self.assertIsNone(updated["value"])
+        stale = self.client.post(f"/api/devices/{source}/actions", json={
+            "action": "delete", "parameters": {"collection": "sensors", "id": row["id"], "version": row["version"]},
+        })
+        self.assertEqual(stale.status_code, 422)
+        self.action(source, "delete", collection="sensors", id=row["id"], version=updated["version"])
+
+        safety = self.action(source, "restore", name=backup)["action_result"]["backup"]
+        self.assertEqual(self.action(source, "query", collection="sensors")["action_result"]["rows"], [row])
+        self.action(source, "restore", name=safety)
+        self.assertEqual(self.action(source, "query", collection="sensors")["action_result"]["rows"], [added["record"]])
+
     def test_http_response_body_is_scoped_to_action_output(self):
         http = self.device("http_json_source", options={"url": "https://example.invalid", "interval_seconds": 0})
         state = {**main.manager.describe(http), "action_result": {"status_code": 200, "response_body": {"enabled": True}}}

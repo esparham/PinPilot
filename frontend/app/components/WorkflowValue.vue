@@ -3,7 +3,7 @@ import { bindingKey, bindingValue, readDraggedOutput, type Binding, type FieldCh
 
 const { t } = useI18n()
 
-const props = defineProps<{ field: any; choices: FieldChoice[]; picked?: Binding | null; bindingLabel?: (binding: Binding) => string | undefined; depth?: number; path?: string; error?: string; embedded?: boolean; native?: boolean; clearable?: boolean; preferObject?: boolean; resolveSample?: (binding: Binding) => unknown }>()
+const props = defineProps<{ field: any; choices: FieldChoice[]; picked?: Binding | null; bindingLabel?: (binding: Binding) => string | undefined; depth?: number; path?: string; error?: string; embedded?: boolean; native?: boolean; compact?: boolean; clearable?: boolean; preferObject?: boolean; resolveSample?: (binding: Binding) => unknown }>()
 const model = defineModel<any>()
 type ValueMode = 'fixed' | 'reference' | 'object'
 function containsBinding(value: unknown): boolean {
@@ -21,6 +21,9 @@ const entries = computed(() => isObject.value ? Object.entries(model.value) : []
 const entryField = { name: 'value', type: 'json', raw_text: true }
 const renamedRows = new Map<string, symbol>()
 const draftName = ref('')
+const fixedInput = ref<HTMLTextAreaElement>()
+const fixedDraft = ref<string>()
+const fixedText = computed(() => fixedDraft.value ?? (model.value === undefined ? '' : JSON.stringify(model.value, null, 2)))
 const message = ref('')
 const binding = computed(() => bindingValue(model.value) ? bindingKey(model.value) : '')
 const currentBindingLabel = computed(() => bindingValue(model.value) ? props.bindingLabel?.(model.value) : undefined)
@@ -38,11 +41,29 @@ watch(() => model.value, value => {
 })
 
 function switchMode(next: ValueMode) {
+  if (next === 'fixed') nextTick(() => fixedInput.value?.focus())
   if (next === mode.value) return
+  const picked = props.picked
+  if (props.compact && next === 'reference' && picked
+      && props.choices.some(choice => choice.value === bindingKey(picked))) {
+    applyBinding(picked)
+    return
+  }
   mode.value = next
+  fixedDraft.value = undefined
   message.value = ''
   if (isObject.value && (next === 'object' || (next === 'fixed' && !containsBinding(model.value)))) return
   model.value = next === 'object' ? {} : undefined
+}
+
+function updateFixedText(text: string) {
+  fixedDraft.value = text
+  if (!text.trim()) {
+    model.value = undefined
+    return
+  }
+  try { model.value = JSON.parse(text) }
+  catch { model.value = text }
 }
 
 function select(key: string) {
@@ -105,17 +126,20 @@ function remove(key: string) {
 </script>
 
 <template>
-  <div class="min-w-0 space-y-2" :class="(embedded || native) ? '' : ['rounded-lg border p-3', error ? 'border-rose-500/60' : 'border-slate-700/60']" @dragover.prevent @drop.stop.prevent="drop">
-    <div v-if="!native || choices.length || mode !== 'fixed' || (canBuild && field.bind_entries)" class="flex flex-wrap items-center gap-2">
+  <div class="min-w-0" :class="[compact ? 'space-y-1' : 'space-y-2',
+    (embedded || native) ? '' : ['rounded-lg border p-3', error ? 'border-rose-500/60' : 'border-slate-700/60']]" @dragover.prevent @drop.stop.prevent="drop">
+    <div v-if="!native || choices.length || mode !== 'fixed' || (canBuild && field.bind_entries)"
+      class="flex flex-wrap items-center gap-2" :class="{ 'compact-value-heading': compact }">
       <slot name="heading">
-        <span v-if="!native || mode !== 'fixed' || preferObject" class="min-w-0 flex-1 text-xs font-medium text-slate-200">{{ embedded ? $t('valueSource') : field.label || field.name }}</span>
+        <span v-if="!native || mode !== 'fixed' || preferObject" class="min-w-0 flex-1 text-xs font-medium text-slate-200"
+          :class="compact && 'line-clamp-2'" :title="compact ? fieldPath : undefined">{{ embedded && !compact ? $t('valueSource') : field.label || field.name }}</span>
       </slot>
       <AppSelect class="value-source-select" :label="$t('valueSourceForValue', [fieldPath])" :model-value="mode" :options="modes"
         @update:model-value="switchMode($event as ValueMode)" />
       <slot name="field-actions" />
     </div>
     <template v-if="mode === 'reference'">
-      <AppSelect :label="$t('outputFieldForValue', [fieldPath])" :model-value="binding" :options="choices" :disabled="!choices.length"
+      <AppSelect :class="{ 'compact-value-reference': compact }" :label="$t('outputFieldForValue', [fieldPath])" :model-value="binding" :options="choices" :disabled="!choices.length"
         :placeholder="currentBindingLabel || (choices.length ? $t('chooseAnOutputField') : $t('noPreviousStepOutputs'))" @update:model-value="select" />
       <ResultValue v-if="sample !== undefined && type !== 'secret'" :value="sample" />
       <p v-if="binding && !currentBindingLabel && !choices.some(item => item.value === binding)" class="text-xs text-amber-200">{{ $t('thisBindingIsUnavailableInTheCurrent') }}</p>
@@ -124,7 +148,7 @@ function remove(key: string) {
       <div class="space-y-2 rounded-lg border border-slate-700/60 bg-well p-2" role="group" :aria-label="fieldPath">
         <WorkflowValue v-for="[key, value] in entries" :key="renamedRows.get(key) ?? key"
           class="rounded-md border border-white/10 bg-inset/20 p-2"
-          embedded :field="entryField" :model-value="value" :choices="choices" :picked="picked" :binding-label="bindingLabel"
+          embedded :field="entryField" :model-value="value" :choices="choices" :picked="compact ? null : picked" :binding-label="bindingLabel"
           :resolve-sample="resolveSample" :depth="depth + 1" :path="`${fieldPath}.${key}`"
           @update:model-value="model = { ...model, [key]: $event }">
           <template #heading>
@@ -146,14 +170,22 @@ function remove(key: string) {
     </template>
     <template v-else>
       <slot name="fixed">
-        <PluginFields v-if="type !== 'secret'" :schema="[{ ...field, label: native ? field.label : $t('value'), help: undefined }]"
+        <label v-if="type === 'json' && field.raw_text" class="field-label">
+          <span v-if="!compact">{{ $t('fixedValue') }}</span>
+          <textarea ref="fixedInput" class="field-control font-mono font-normal leading-relaxed"
+            :class="compact && 'compact-value-control'" :rows="compact ? 1 : 2"
+            :aria-label="compact ? fieldPath : $t('fixedValueForField', [fieldPath])" :value="fixedText"
+            @input="updateFixedText(($event.target as HTMLTextAreaElement).value)" @blur="fixedDraft = undefined" />
+        </label>
+        <PluginFields v-else-if="type !== 'secret'" :schema="[{ ...field, label: native ? field.label : $t('value'), help: undefined }]"
           :compact-json-label="depth ? $t('fixedValueForField', [fieldPath]) : preferObject ? fieldPath : undefined"
           :model-value="model === undefined ? {} : { [field.name]: model }"
           @update:model-value="model = depth && !Object.hasOwn($event, field.name) ? '' : $event[field.name]" />
         <p v-else class="text-xs text-slate-400">{{ $t('useTheDeviceConfigurationOrBindAn') }}</p>
       </slot>
     </template>
-    <button v-if="mode !== 'object' && picked && choices.some(option => option.value === bindingKey(picked))" type="button" class="device-action text-xs" @click="applyBinding(picked)">{{ $t('useSelectedOutput') }}</button>
+    <button v-if="!compact && mode !== 'object' && picked && choices.some(option => option.value === bindingKey(picked))"
+      type="button" class="device-action text-xs" @click="applyBinding(picked)">{{ $t('useSelectedOutput') }}</button>
     <button v-if="clearable && model !== undefined" type="button" class="device-action text-xs"
       @click="model = undefined; mode = 'fixed'; message = ''">{{ $t('resetInput') }}</button>
     <p v-if="message || error" role="alert" class="text-xs text-rose-300">{{ message || error }}</p>
@@ -164,5 +196,33 @@ function remove(key: string) {
 <style scoped>
 .value-source-select { width: auto; max-width: 100%; margin-top: 0; }
 .value-source-select :deep(.app-select-trigger) { min-height: 2rem; padding: .25rem .5rem; font-size: .75rem; }
+.compact-value-heading { min-height: 2rem; flex-wrap: nowrap; gap: .35rem; }
+.compact-value-heading .value-source-select { max-width: 62%; }
+.compact-value-heading :deep(.app-select-trigger),
+.compact-value-reference :deep(.app-select-trigger) {
+  min-height: 2rem;
+  gap: .25rem;
+  padding: .3rem .5rem;
+  border-color: rgb(var(--overlay-rgb) / .2);
+  background: var(--color-raised);
+}
+.compact-value-heading :deep(.app-select-trigger:is(:hover, :focus-visible)),
+.compact-value-reference :deep(.app-select-trigger:is(:hover, :focus-visible)) {
+  border-color: rgb(var(--accent-rgb) / .55);
+}
+.compact-value-heading :deep(.app-select-trigger > span),
+.compact-value-reference :deep(.app-select-trigger > span) {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.compact-value-heading :deep(.app-select-menu[popover]) {
+  left: auto;
+  right: anchor(right);
+  min-width: min(10rem, 45vw);
+}
+.compact-value-reference,
+.compact-value-control { margin-top: 0; }
 .object-key { flex: 1 1 7rem; width: auto; min-width: 0; min-height: 2rem; margin-top: 0; padding: .25rem .5rem; font-family: var(--font-mono); }
 </style>

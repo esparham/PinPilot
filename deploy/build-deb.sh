@@ -26,6 +26,8 @@ if [[ $# -eq 1 ]]; then
   install -d "$build_dir/ui/frontend"
   cp "$source_dir/LICENSE" "$build_dir/ui/"
   cp -r "$source_dir/frontend/"{app,i18n,public,nuxt.config.ts,package.json,package-lock.json} "$build_dir/ui/frontend/"
+  install -d "$build_dir/ui/backend"
+  cp -r "$source_dir/backend/plugins" "$build_dir/ui/backend/"
   npm --prefix "$build_dir/ui/frontend" ci --no-audit --no-fund
   npm --prefix "$build_dir/ui/frontend" run build
 fi

@@ -10,7 +10,7 @@ Start from [the message template](examples/plugin-v2). Put `plugin.json` and the
 
 ```sh
 cd docs/examples/plugin-v2
-zip /tmp/example-message.pinpilot.zip plugin.json plugin.py
+zip -r /tmp/example-message.pinpilot.zip plugin.json plugin.py web
 cd ../../..
 python -m backend.plugins.validate_package /tmp/example-message.pinpilot.zip
 ```
@@ -46,7 +46,7 @@ PinPilot installs third-party plugins as v2 ZIP packages. Devices using retired 
 | `actions` | Named commands with `label`, optional `parameters`, optional `result`, and optional `sample_interval_ms` on a measurement action |
 | `controls` | Optional Hardware card controls bound to declared actions and outputs |
 | `events` | Named occurrences with `label` and optional `payload` |
-| `preview`, `panels` | Enable the generated preview button and optionally set `setup` and `live` HTML paths relative to `web/` |
+| `preview`, `panels` | Enable the generated preview button and optionally set `setup`, `live`, and `source` HTML paths relative to `web/` |
 
 Hardware devices can declare `setup_help` with a `title`, `description`, and optional `links`. Each link has a `label` and either an HTTPS `url` or a `download` matching a filename in the package-level `downloads` map. Titles, descriptions, and link labels accept plain text or a map of locale codes to text with an `en` fallback. Downloads require sign-in and are served as attachments.
 
@@ -119,17 +119,24 @@ Serve panel files from `web/`. PinPilot mounts them in a sandboxed iframe with a
 
 Load package styles and classic scripts using relative URLs within `web/`. For a live panel action, PinPilot calls `run(action, parameters)` on the Python device instance and sends its result back to the panel with the request ID.
 
+A data source can declare `"panels": {"source": "index.html"}` to place its packaged panel in the main area of its Data Sources detail page. That replaces the generated manual action form and the supplementary live panel on that page. It uses the same action and state messages as a live panel.
+
 | Direction | Message |
 | --- | --- |
-| Host → panel | `init` with `kind`, public `options`, and the current `theme` |
+| Host → panel | `init` with `kind`, public `options`, current `theme`, and current `locale` |
 | Host → panel | `theme` with a fresh `theme` snapshot when the host appearance changes |
+| Host → panel | `locale` with the active language code after a language change |
 | Setup panel → host | `draft` with replacement `options`, or `invalidDraft` to disable save |
 | Setup panel → host | `preview` with optional request `id` |
 | Host → setup panel | `previewResult` with `id` and `result`, containing `definition` and `preview` |
 | Host → live panel | `state` with live `ports`, availability, and an error when present |
 | Live panel → host | `action` with optional `id`, action name in `action`, and `parameters` |
 | Host → live panel | `actionResult` with `id` and `result` |
+| Source panel → host | `editJson` with `id`, a JSON text `value`, and an optional `title`. Opens the shared JSON editor. |
+| Host → source panel | `editJsonResult` with `id` and `accepted`. On save, includes the parsed JSON `value`. |
 | Host → panel | `error` with `id` and `message` |
+
+Wait for the current action or editor result before issuing the next request.
 
 Setup and live panels receive the same theme data.
 
@@ -169,6 +176,107 @@ window.addEventListener('message', ({ source, data }) => {
 Load bundled font bytes through `FontFace` so they work inside the sandbox. Style text and controls with the inherited font or set their `font-family` explicitly. Give the panel default styles for the time before initialization and for older PinPilot versions.
 
 The host form saves configuration. A preview performs the plugin's sample operation, which can include a real HTTP request, without installing the draft or triggering its connections.
+
+## Vue panels and shared controls
+
+Vue is the default for new custom panels. In **Plugin Development**, select a component type, choose **Live**, **Setup**, or **Source**, then select **Add or open panel**. PinPilot adds the panel HTML and JavaScript to the draft and registers the entry in `plugin.json`. The Vue starter uses render functions and can be edited, exported, and installed directly in Plugin Development. Choose **HTML / JavaScript** to generate a plain DOM starter with the same theme and message bridge. Existing panel files can be opened from the same control.
+
+PinPilot provides version 1 of the browser UI SDK at `/plugin-ui/v1/sdk.js` and `/plugin-ui/v1/sdk.css`. Load both inside the panel and load your own script after the SDK. [The message example](examples/plugin-v2/web/setup.js) uses Vue render functions to compose shared controls in an accordion, open a preview drawer, and send setup changes back to PinPilot. Install the example, add **Message** in **Data Sources**, and use **Read message** on the saved source to see how its settings affect the result.
+
+```html
+<link rel="stylesheet" href="/plugin-ui/v1/sdk.css">
+<script defer src="/plugin-ui/v1/sdk.js"></script>
+<script defer src="panel.js"></script>
+```
+
+The script exposes `window.PinPilotUI`.
+
+| Export | Usage |
+| --- | --- |
+| `Vue` | Vue 3 runtime, including `createApp`, `ref`, `reactive`, and `h`. |
+| `AppSelect` | Keyboard-accessible Vue dropdown. Pass `v-model`, `label`, and `options` as `{ value, label, disabled? }[]` with string values. Optional props include `placeholder`, `disabled`, and `required`. For search, pass `v-model:search`, filtered `search-options`, and a localized `empty-search-label`. |
+| `AppRadioGroup` | Native radio group with `v-model`, `label`, and the same option shape. Supports `disabled` and `required`. |
+| `AppText` | Slot for text. Set `as` to choose a semantic element such as `p`, `span`, or `h2`. Set `variant` to `body`, `heading`, `muted`, or `label`. |
+| `AppButton` | Native button with a content slot, standard DOM attributes and events, and `neutral`, `primary`, `danger`, and `ghost` variants. Its default `type` is `button`. |
+| `AppAccordion` | Native expandable section. Pass a `label` or a custom `#summary` slot. Use the default slot for the content and optionally bind `v-model:open`. |
+| `AppDrawer` | Modal panel at the end of the viewport. Pass an accessible `label` and bind `v-model:open`. The default slot receives `close`. It supports Escape, focus trapping and restoration, and optional `dismiss-on-backdrop`. Override `--app-drawer-width` on the component to change its width. |
+| `onPanelMessage(handler)` | Receives protocol 2 messages from the parent and applies theme and language updates to the panel document. Register during startup. The return value removes the listener. Omit the handler when you only need appearance updates. |
+| `sendPanelMessage(type, payload)` | Sends a protocol 2 message to PinPilot. Use ordinary JSON-compatible data, including an explicit request ID when awaiting a reply. |
+
+Use the exported Vue components with your own layouts, reactive state, components, and CSS. Standard attributes such as `class`, `style`, `aria-describedby`, and `disabled` can be passed to the components where their underlying element supports them. The components and styles run inside the panel, and the panel communicates with PinPilot through the protocol above.
+
+### Component catalog
+
+The additional controls are available on `window.PinPilotUI` from the same v1 SDK URL. Use ordinary Vue slots for content and DOM attributes for labels, IDs, constraints, and events. With render functions, bind `v-model` as `modelValue` and `'onUpdate:modelValue'`, or `open` and `'onUpdate:open'` for dialogs and drawers.
+
+| Components | Usage |
+| --- | --- |
+| `AppBox`, `AppStack`, `AppFlex`, `AppGrid`, `AppShell` | Compose panel layouts. A shell exposes `header`, `sidebar`, and `footer` slots around the default content. Set `--app-gap` for spacing and `--app-columns` for grid columns. |
+| `AppDivider`, `AppSpacer`, `AppAspectRatio`, `AppScrollArea` | Add a separator, flexible space, a ratio box, or a keyboard-focusable scrolling region. Optional CSS properties are `--app-gap`, `--app-ratio`, and `--app-scroll-height`. |
+| `AppBadge`, `AppAvatar`, `AppIcon` | Badges accept `label` and optional `tone`. Avatars accept `src`, an accessible `label`, and fallback `initials`. Use the icon slot for decorative artwork. |
+| `AppMedia`, `AppCard`, `AppStat`, `AppEmptyState` | Media accepts `src`, `kind` (`image`, `video`, or `audio`), `alt` for images, `label` for players, and `caption`. Add video captions through the `tracks` slot. Playback is same-origin and the panel blocks nested frames. Cards take `title` and `description`, with optional `header` and `footer` slots. Stats take `label`, `value`, and `detail`. Empty states take `title` and `description`, with optional `icon` and `actions` slots. |
+| `AppIconButton`, `AppToggle`, `AppLink` | Pass `aria-label` to an icon-only button and `href` to a link. Bind a boolean with `v-model` on a toggle. Set `as-switch` for switch semantics. |
+| `AppInput`, `AppTextarea`, `AppCheckbox`, `AppCheckboxGroup` | Bind `v-model` on inputs. `AppInput` supports native types such as `text`, `number`, `range`, `date`, and `time`. Range and date/time values are strings. Bind a checkbox group to a string array and provide `label` and `options` as `{ value, label, disabled? }[]`. A standalone checkbox can bind to a boolean or join an array through its `value` attribute. |
+| `AppRangeSlider` | Bind `[lower, upper]` with `v-model`. Pass `lower-label` and `upper-label` and optionally `min`, `max`, `step`, or `disabled`. Each endpoint has a keyboard-accessible slider. |
+| `AppFileInput`, `AppDropzone`, `AppForm` | Pass native file attributes such as `accept` and `multiple`. The `files` event provides a local `File[]`. The dropzone accepts either file selection or drag and drop and emits `rejected` for files excluded by its drop constraints. Forms accept `submit-label` and `busy`, and expose an `actions` slot. Handle `@submit.prevent` to keep native validation and handle submission in the panel. Send JSON-compatible values through the message bridge. |
+| `AppTabs`, `AppBreadcrumb`, `AppPagination`, `AppStepper`, `AppNavbar`, `AppSidebar` | Tabs take `label`, `tabs` as `{ value, label }[]`, a selected string via `v-model`, and a named slot per tab value. Pagination takes a one-based page via `v-model`, `pages`, and localized `label`, `previous-label`, and `next-label`. A stepper takes `steps` as `{ value, label, disabled? }[]` and the current value via `v-model`. Set `interactive` for step buttons. Breadcrumbs take `label` and `items` as `{ label, href? }[]`, with the last item marked as the current page. Navbars and sidebars accept `label` and `items` as `{ href, label, current? }[]`. Sidebars also accept `title`. |
+| `AppDialog`, `AppPopover`, `AppTooltip` | Dialogs take `label` and `v-model:open`, offer a scoped `close` callback, and accept `alert` for alert-dialog semantics. Give initial focus to a control with `autofocus` where appropriate. Pass `trigger-label` to render a popover with its own trigger, or pair the popover's `id` with an external button's `popovertarget`. Pass tooltip `text` and bind the default slot’s `describedBy` value to `aria-describedby` on a focusable trigger. |
+| `AppMenu` | Supply `label` and `items` as `{ value, label, disabled? }[]`. Listen for `select`. Set `context` to also open the menu by right-click or Shift+F10 on its trigger. |
+| `AppAlert`, `AppToast`, `AppProgress`, `AppSpinner`, `AppSkeleton` | Alerts take `title`, `message`, and optional `urgent` or `dismiss-label`. Listen for `dismiss` to hide the alert. Alerts and toasts default to polite status announcements. Bind toast visibility with `v-model:open` and supply a localized `dismiss-label` or use the slot’s `close` callback. Progress takes native `value` and `max`. Add accessible labels to progress and spinners. Use `lines` for a multi-line skeleton. |
+| `AppTable` | Pass `columns` as `{ key, label }[]` and `rows` as `{ id, cells }[]`, keyed by column in `cells`. The table renders headers, rows, and cells. Use `caption` and `empty-text` for discoverability and empty states. Override individual headers or cells with `header-<key>` and `cell-<key>`. The `footer` slot takes table rows. |
+| `AppDataGrid` | Uses the same column and row data as the table. Pass `label` and set `sortable: true` on columns to enable sorting. Use a named slot per column key for custom rendering, or `empty-text` or the `empty` slot for an empty-state message. |
+| `AppList`, `AppTimeline` | Lists accept `items` as `{ id, title, description?, href? }[]` and optional `ordered`. Timelines take `{ id, title, time?, dateTime?, description? }[]`, where `time` is display text and `dateTime` is its machine-readable value. Both support an `item` slot, `empty-text`, and an `empty` slot. |
+| `AppCodeEditor` | Bind code as a string with `v-model`. Pass `label` and use `language="javascript"` or `language="python"` for syntax highlighting. |
+
+For example, this Vue panel can render a table with formatted readings and a data-driven list without writing table markup or list items:
+
+```js
+const { Vue: { h }, AppTable, AppList } = window.PinPilotUI
+
+function renderReadings(readings) {
+  return [
+    h(AppTable, {
+      caption: 'Sensor readings',
+      columns: [{ key: 'name', label: 'Sensor' }, { key: 'temperature', label: 'Temperature' }],
+      rows: readings.map(({ id, name, temperature }) => ({ id, cells: { name, temperature } })),
+      emptyText: 'No readings yet',
+    }, { 'cell-temperature': ({ value }) => `${value} °C` }),
+    h(AppList, {
+      items: readings.map(({ id, name }) => ({ id, title: name })),
+      emptyText: 'No sensors available',
+    }),
+  ]
+}
+```
+
+Plain HTML panels can also use `field-label`, `field-control`, `device-action`, and `device-action-on`. For panel-specific CSS, use the theme variables `--pp-canvas`, `--pp-panel`, `--pp-dialog`, `--pp-control`, `--pp-input`, `--pp-text`, `--pp-mutedText`, `--pp-brand`, `--pp-accent`, `--pp-accentText`, `--pp-font`, and `--pp-line`. The SDK stylesheet provides defaults before the first host message.
+
+### Compile a Vue single-file component
+
+For a panel declared as `"setup": "settings.html"`, put the source in your plugin’s `web/` directory. Add `settings.panel.ts` alongside `settings.html`; the build discovers it from `plugin.json`. Use the same naming rule for each setup, live, or source panel.
+
+```ts
+// web/settings.panel.ts
+import { createApp } from 'vue'
+import Panel from './Panel.vue'
+
+const { AppButton, AppSelect, onPanelMessage } = window.PinPilotUI
+onPanelMessage()
+createApp(Panel)
+  .component('AppButton', AppButton)
+  .component('AppSelect', AppSelect)
+  .mount('#app')
+```
+
+From a PinPilot checkout with the frontend dependencies installed, run:
+
+```sh
+npm --prefix frontend run build:plugin-panel -- /path/to/your/plugin
+```
+
+The command writes `settings.panel.js` and, when the panel has styles, `settings.panel.css` beside the entry. In `settings.html`, add `<main id="app"></main>`, load `/plugin-ui/v1/sdk.js` before `settings.panel.js`, and load `/plugin-ui/v1/sdk.css` before the optional panel stylesheet. Use relative URLs for the generated panel files. Include the HTML and generated files when you ZIP the plugin. PinPilot serves the SDK and runs the compiled panel inside the existing sandbox.
+
+The regular frontend build discovers bundled panel entries using the same convention and serves their bundles under `/plugin-ui/v1/panels/<plugin-id>/`. The development server watches their source files and reloads the dashboard after a rebuild. Restart the dev server to discover newly added panel entries.
 
 ## Reference flows
 

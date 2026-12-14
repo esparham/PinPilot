@@ -11,8 +11,7 @@ from .base import DeviceDefinition, DeviceDirection, DevicePlugin
 
 logger = logging.getLogger(__name__)
 BUILTIN_DIR = Path(__file__).resolve().parent
-# Each built-in has a folder under its category.
-BUILTIN_GROUPS = ("data_sources", "hardware")
+BUILTIN_GROUPS = ("data_sources", "hardware", "hardware_interfaces")
 DEVICE_PLUGINS: tuple[DevicePlugin, ...] = ()
 DEVICE_DEFINITIONS: dict[str, DeviceDefinition] = {}
 PLUGIN_FILES: dict[str, dict[str, Any]] = {}
@@ -67,10 +66,13 @@ def plugin_summaries() -> list[dict[str, Any]]:
         entry = PLUGIN_FILES[plugin.plugin_id]
         path = Path(entry["path"])
         file = path.relative_to(BUILTIN_DIR).as_posix() if entry["builtin"] else path.name
+        is_data_source = (
+            path.parent.parent.name == "data_sources" if entry["builtin"]
+            else all(device.direction == DeviceDirection.SOURCE for device in plugin.devices)
+        )
         summary = {"plugin_id": plugin.plugin_id, "name": plugin.name, "version": plugin.version,
                    "builtin": entry["builtin"], "file": file,
-                   "group": path.parent.parent.name if entry["builtin"] else (
-                       "data_sources" if all(device.direction == DeviceDirection.SOURCE for device in plugin.devices) else "hardware"),
+                   "group": "data_sources" if is_data_source else "hardware",
                    "format": "package", "editable": entry.get("editable", False), **entry.get("attribution", {}),
                    "devices": [device.public_dict() for device in plugin.devices]}
         summaries.append(summary)

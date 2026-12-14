@@ -2,7 +2,8 @@
 import { exportedDevicePorts, usePinpilot, type PluginSummary } from '~/composables/usePinpilot'
 
 const props = defineProps<{ plugin: PluginSummary; busy: boolean; copyError?: string }>()
-defineEmits<{ dismiss: []; uninstall: []; copy: [] }>()
+const emit = defineEmits<{ dismiss: []; uninstall: []; copy: [] }>()
+const opened = ref(true)
 
 const store = usePinpilot()
 const kind = ref(props.plugin.devices[0]?.kind || '')
@@ -42,22 +43,20 @@ watch(kind, () => { instanceId.value = '' })
 </script>
 
 <template>
-  <AppModal aria-labelledby="plugin-details-title" dismiss-on-backdrop
-    class="flex h-[min(42rem,calc(100dvh-1.5rem))] w-full max-w-3xl flex-col overflow-hidden rounded-xl border border-white/10 bg-dialog shadow-2xl"
-    @dismiss="$emit('dismiss')">
+  <AppDrawer v-model:open="opened" :label="plugin.name" dismiss-on-backdrop class="flex flex-col"
+    @dismiss="emit('dismiss')">
     <header class="shrink-0 border-b border-white/10 px-4 py-3 sm:px-6 sm:py-4">
       <div class="flex items-start justify-between gap-3">
         <div class="min-w-0">
-          <h2 id="plugin-details-title" class="break-words text-xl font-semibold">{{ plugin.name }}</h2>
-          <p class="mt-1 text-xs text-slate-400">v{{ plugin.version }} · {{ $t(plugin.builtin ? 'builtIn' : 'thirdParty') }}</p>
+          <AppText as="h2" variant="heading">{{ plugin.name }}</AppText>
+          <AppText variant="muted">v{{ plugin.version }} · {{ $t(plugin.builtin ? 'builtIn' : 'thirdParty') }}</AppText>
           <div v-if="plugin.author || plugin.author_url || plugin.repository_url" class="mt-2 flex flex-wrap gap-x-4 gap-y-1 break-all text-xs">
             <a v-if="plugin.author_url" :href="plugin.author_url" target="_blank" rel="noopener noreferrer" class="text-emerald-200 underline">{{ plugin.author || $t('pluginDevelopment.authorPage') }}</a>
             <span v-else-if="plugin.author" class="text-slate-300">{{ plugin.author }}</span>
             <a v-if="plugin.repository_url" :href="plugin.repository_url" target="_blank" rel="noopener noreferrer" class="text-emerald-200 underline">{{ $t('pluginDevelopment.repository') }}</a>
           </div>
         </div>
-        <button type="button" data-modal-focus class="rounded-md px-2.5 text-xl text-slate-400 hover:bg-white/10 hover:text-slate-100"
-          :aria-label="$t('closeDialog')" @click="$emit('dismiss')">×</button>
+        <AppButton variant="ghost" data-modal-focus :aria-label="$t('closeDialog')" @click="emit('dismiss')">×</AppButton>
       </div>
       <div v-if="plugin.devices.length > 1 || instances.length" class="mt-3 flex flex-wrap gap-3">
         <div v-if="plugin.devices.length > 1" class="field-label min-w-0">
@@ -121,21 +120,20 @@ watch(kind, () => { instanceId.value = '' })
           </template>
           <ul v-else-if="capabilities.length" class="divide-y divide-white/[.08] rounded-lg border border-white/10">
             <li v-for="capability in capabilities" :key="capability.name">
-              <details v-if="capability.groups.length" class="group">
-                <summary class="flex cursor-pointer flex-wrap items-baseline gap-x-3 gap-y-1 px-3 py-2.5 hover:bg-white/[.04]">
+              <AppAccordion v-if="capability.groups.length">
+                <template #summary>
                   <span class="font-medium">{{ capability.label || capability.name }}</span>
                   <code v-if="technical && capability.label !== capability.name" class="text-xs text-slate-400">{{ capability.name }}</code>
                   <span class="text-xs text-slate-400">{{ capability.groups.map(group => $t(group.label)).join(' · ') }}</span>
-                  <span aria-hidden="true" class="ml-auto text-sm group-open:rotate-180">⌄</span>
-                </summary>
-                <div class="space-y-3 px-3 pb-3">
+                </template>
+                <div class="space-y-3">
                   <p v-for="indicator in capability.indicators" :key="indicator" class="text-xs text-slate-400">{{ $t(indicator) }}</p>
                   <div v-for="group in capability.groups" :key="group.label">
                     <h3 class="mb-1.5 text-xs font-medium text-slate-300">{{ $t(group.label) }}</h3>
                     <PluginCapabilityFields :fields="group.fields" :technical="technical" />
                   </div>
                 </div>
-              </details>
+              </AppAccordion>
               <div v-else class="flex flex-wrap items-baseline gap-x-3 gap-y-1 px-3 py-2.5">
                 <span class="font-medium">{{ capability.label || capability.name }}</span>
                 <code v-if="technical && capability.label !== capability.name" class="text-xs text-slate-400">{{ capability.name }}</code>
@@ -154,15 +152,13 @@ watch(kind, () => { instanceId.value = '' })
         {{ $t('pluginTechnicalNames') }}
       </label>
       <div class="flex flex-wrap gap-2">
-        <button v-if="plugin.editable" type="button" :disabled="busy"
-          class="rounded-lg border border-emerald-300/25 bg-emerald-300/10 px-3 py-1.5 text-sm font-medium text-emerald-200 hover:bg-emerald-300/15 disabled:opacity-40"
-          @click="$emit('copy')">{{ $t('pluginDevelopment.editCopy') }}</button>
-        <button v-if="!plugin.builtin" type="button" :disabled="busy"
-          class="rounded-md px-2 py-1.5 text-xs text-slate-400 hover:bg-rose-300/10 hover:text-rose-200"
-          @click="$emit('uninstall')">{{ $t('uninstallPlugin') }}</button>
+        <AppButton v-if="plugin.editable" variant="primary" :disabled="busy"
+          @click="emit('copy')">{{ $t('pluginDevelopment.editCopy') }}</AppButton>
+        <AppButton v-if="!plugin.builtin" variant="ghost" :disabled="busy"
+          @click="emit('uninstall')">{{ $t('uninstallPlugin') }}</AppButton>
       </div>
       <p v-if="copyError" role="alert" class="w-full break-words text-sm text-rose-300">{{ copyError }}</p>
       <p v-if="technical" class="w-full break-all font-mono text-xs text-slate-400">{{ plugin.plugin_id }} · {{ plugin.file }}</p>
     </footer>
-  </AppModal>
+  </AppDrawer>
 </template>

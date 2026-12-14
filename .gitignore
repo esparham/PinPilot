@@ -14,3 +14,5 @@ frontend/.output/
 # Graphify generated artifacts (keep GRAPH_REPORT.md tracked)
 graphify-out/*
 !graphify-out/GRAPH_REPORT.md
+
+/frontend/public/plugin-ui/

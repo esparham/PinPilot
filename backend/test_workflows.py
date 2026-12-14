@@ -12,10 +12,41 @@ from fastapi.testclient import TestClient
 
 from backend.auth import require_user
 from backend.db import connect, device_name_keys, initialize_database
-from backend.workflows import Draft, Workflows
+from backend.workflows import Draft, TestRun, Workflows
 
 
 class WorkflowControlsTests(unittest.TestCase):
+    def test_merge_collects_only_active_branches_each_iteration(self):
+        def ref(step, *path):
+            return {"$ref": {"step": step, "path": ["result", *path]}}
+
+        workflow = Workflows(None, None, Mock())
+        draft = Draft(name="Merge readings", steps=[
+            {"id": "start", "kind": "trigger", "capability": "manual"},
+            {"id": "loop", "kind": "foreach", "after": "start", "inputs": {"items": [1, 2]}},
+            {"id": "condition", "kind": "if", "after": "loop", "route": "each",
+             "inputs": {"left": ref("loop", "item"), "right": 1}},
+            {"id": "first", "kind": "fields", "after": "condition", "route": "true", "inputs": {"value": "first"}},
+            {"id": "second", "kind": "fields", "after": "condition", "route": "false", "inputs": {"value": "second"}},
+            {"id": "shared", "kind": "fields", "after": "loop", "route": "each", "inputs": {"item": ref("loop", "item")}},
+            {"id": "merge", "kind": "merge", "after": "first", "merge_from": ["second", "shared"]},
+            {"id": "end", "kind": "fields", "after": "merge", "inputs": {"branches": ref("merge", "branches")}},
+        ])
+        for mode in ("workflow", "through"):
+            with self.subTest(mode=mode):
+                result = asyncio.run(workflow.test(TestRun(draft=draft, mode=mode, step_id="end")))
+                self.assertEqual(result["status"], "succeeded", result)
+                iterations = result["steps"]["loop"]["output"]["result"]["iterations"]
+                for index, key in enumerate(("first", "second")):
+                    steps = iterations[index]["steps"]
+                    self.assertEqual(steps["end"]["output"]["result"]["branches"], {
+                        key: {"result": {"value": key}}, "shared": {"result": {"item": index + 1}},
+                    })
+
+        draft.steps[-2].merge_from = ["end"]
+        with self.assertRaisesRegex(ValueError, "cycle"):
+            workflow.validate(draft)
+
     def test_removed_workflow_sources_are_deleted_after_their_last_reference(self):
         detach = AsyncMock()
         renamed = AsyncMock()
@@ -207,6 +238,16 @@ class WorkflowControlsTests(unittest.TestCase):
             tested = client.post("/api/workflows/test", json={"draft": draft, "mode": "workflow"}).json()["steps"]
             self.assertEqual(tested["fallback"]["status"], "succeeded")
             self.assertEqual(tested["loop"]["status"], "skipped")
+            switch = draft["steps"][3]
+            switch["cases"][0]["comparison"] = "gt"
+            tested = client.post("/api/workflows/test", json={"draft": draft, "mode": "workflow"}).json()["steps"]
+            self.assertEqual(tested["switch"]["output"]["result"]["branch"], "case_1")
+            self.assertEqual(tested["duplicate"]["status"], "skipped")
+            del switch["cases"][0]["comparison"]
+
+            switch["inputs"]["value"] = 200.0
+            tested = client.post("/api/workflows/test", json={"draft": draft, "mode": "workflow"}).json()["steps"]
+            self.assertEqual(tested["switch"]["output"]["result"]["branch"], "default")
             draft["steps"][3]["inputs"]["value"] = 200
             gate["condition_mode"] = "any"
             gate["inputs"]["rule_1_right"] = 201
@@ -228,6 +269,128 @@ class WorkflowControlsTests(unittest.TestCase):
             self.assertEqual(result["status"], "failed")
             self.assertEqual(result["steps"]["loop"]["error"], "For each stopped on item 1")
             invoke.assert_awaited_once()
+
+    def test_condition_cases_take_the_first_matching_branch_or_default(self):
+        workflows = Workflows(None, None, Mock())
+        app = FastAPI()
+        app.include_router(workflows.router)
+        app.dependency_overrides[require_user] = lambda: None
+        inputs = {"value": 20}
+        value = {"$ref": {"step": "source", "path": ["result", "value"]}}
+        gate_inputs = {"case_1_left": value, "case_1_right": 10, "case_2_left": value, "case_2_right": 5}
+        branches = {"case_1": "High", "case_2": "Medium", "default": "Default"}
+        draft = {"name": "Route by threshold", "steps": [
+            {"id": "start", "kind": "trigger", "capability": "manual"},
+            {"id": "source", "kind": "fields", "after": "start", "inputs": inputs},
+            {"id": "gate", "kind": "if", "after": "source", "condition_mode": "cases",
+             "cases": [{"id": "case_1", "name": "High", "comparison": "gt"},
+                       {"id": "case_2", "name": "Medium", "comparison": "ge"}], "inputs": gate_inputs},
+            *({"id": branch, "kind": "fields", "after": "gate", "route": branch, "inputs": {"ran": True}}
+              for branch in branches),
+        ]}
+        with TestClient(app) as client:
+            for number, branch in [(20, "case_1"), (5, "case_2"), (0, "default")]:
+                with self.subTest(number=number):
+                    inputs["value"] = number
+                    response = client.post("/api/workflows/test", json={"draft": draft, "mode": "workflow"})
+                    self.assertEqual(response.status_code, 200, response.text)
+                    steps = response.json()["steps"]
+                    self.assertEqual(steps["gate"]["output"]["result"],
+                                     {"matched": branch != "default", "branch": branch, "case": branches[branch]})
+                    for child in branches:
+                        self.assertEqual(steps[child]["status"], "succeeded" if child == branch else "skipped")
+
+            inputs["value"] = 20
+            gate_inputs["case_2_left"] = {"$ref": {"step": "source", "path": ["result", "missing"]}}
+            response = client.post("/api/workflows/test", json={"draft": draft, "mode": "workflow"})
+            self.assertEqual(response.json()["steps"]["case_1"]["status"], "succeeded")
+
+            gate = draft["steps"][2]
+            gate["condition_mode"] = "match"
+            gate["cases"][0]["comparison"] = "eq"
+            gate_inputs.update(value=value, case_1=20, case_2=30)
+            for number, branch in [(20, "case_1"), (20.0, "default"), (35, "case_2")]:
+                with self.subTest(shared_value=number, branch=branch):
+                    inputs["value"] = number
+                    response = client.post("/api/workflows/test", json={"draft": draft, "mode": "workflow"})
+                    self.assertEqual(response.status_code, 200, response.text)
+                    steps = response.json()["steps"]
+                    self.assertEqual(steps[branch]["status"], "succeeded")
+                    self.assertEqual(steps["gate"]["output"]["result"],
+                                     {"matched": branch != "default", "value": number,
+                                      "branch": branch, "case": branches[branch]})
+
+    def test_wait_delays_the_next_step_and_validates_duration(self):
+        progress = AsyncMock()
+        workflows = Workflows(None, None, Mock(), on_step_progress=progress)
+        app = FastAPI()
+        app.include_router(workflows.router)
+        app.dependency_overrides[require_user] = lambda: None
+        duration = {"seconds": 0.05}
+        draft = {"name": "Wait and continue", "steps": [
+            {"id": "start", "kind": "trigger", "capability": "manual"},
+            {"id": "pause", "kind": "wait", "after": "start", "inputs": duration},
+            {"id": "display", "kind": "show", "after": "pause",
+             "inputs": {"value": {"$ref": {"step": "pause", "path": ["payload"]}}}},
+            {"id": "source", "kind": "fields", "after": "pause", "inputs": {"value": [1, False, None]}},
+            {"id": "relay", "kind": "wait", "after": "source", "inputs": {"seconds": 0}},
+            {"id": "finish", "kind": "fields", "after": "relay",
+             "inputs": {"received": {"$ref": {"step": "relay", "path": ["result", "value"]}}}},
+        ]}
+        with TestClient(app) as client:
+            sample = {"message": "started"}
+            progress_id = "a" * 32
+            response = client.post("/api/workflows/test", json={
+                "draft": draft, "mode": "workflow", "sample": sample, "progress_id": progress_id,
+            })
+            self.assertEqual(response.status_code, 200, response.text)
+            self.assertEqual([call.args[0] for call in progress.await_args_list], [
+                {"workflow_id": None, "progress_id": progress_id, "run_id": response.json()["id"],
+                 "step_id": step["id"], "running": running}
+                for step in draft["steps"] for running in (True, False)
+            ])
+            steps = response.json()["steps"]
+            self.assertGreaterEqual(steps["pause"]["duration_ms"], 50)
+            self.assertEqual(steps["pause"]["output"], {"payload": sample})
+            self.assertEqual(steps["display"]["output"], {"result": sample})
+            self.assertEqual(steps["relay"]["output"], steps["source"]["output"])
+            self.assertEqual(steps["finish"]["output"]["result"], {"received": [1, False, None]})
+
+            for value in (True, "1", -1, 301):
+                with self.subTest(value=value):
+                    duration["seconds"] = value
+                    response = client.post("/api/workflows/test", json={"draft": draft, "mode": "workflow"})
+                    self.assertEqual(response.status_code, 422, response.text)
+
+    def test_sampled_wait_keeps_only_the_latest_pending_reading(self):
+        workflows = Workflows(None, None, Mock())
+        row = {"id": "dial", "trigger_event": "value_changed", "published_revision": 1,
+               "published_json": '{"steps": [{"kind": "wait"}]}'}
+
+        async def sample_burst():
+            started = asyncio.Event()
+            release = asyncio.Event()
+            processed = []
+
+            async def execute(_row, payload, _chain, _path):
+                processed.append(payload["value"])
+                started.set()
+                await release.wait()
+
+            with patch.object(workflows, "execute_published", side_effect=execute), patch("backend.workflows.connect") as connect:
+                connect.return_value.execute.return_value.fetchone.return_value = row
+                first = asyncio.create_task(workflows.dispatch([row], {"value": 0}, "first", (), sampled=True))
+                await asyncio.wait_for(started.wait(), timeout=1)
+                for value in range(1, 21):
+                    await workflows.dispatch([row], {"value": value}, "burst", (), sampled=True)
+                self.assertEqual(processed, [0])
+                release.set()
+                await first
+                self.assertEqual(processed, [0, 20])
+                self.assertEqual(workflows.sampled_runs, {})
+                workflows.activity.assert_not_called()
+
+        asyncio.run(sample_burst())
 
     def test_javascript_condition_routes_bound_data_and_requires_a_boolean(self):
         workflows = Workflows(lambda _: None, None, Mock())

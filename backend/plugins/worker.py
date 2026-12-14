@@ -11,7 +11,7 @@ import traceback
 from concurrent.futures import ThreadPoolExecutor
 from uuid import uuid4
 
-from backend.plugins.sdk import Context, script_output
+from backend.plugins.sdk import Context, draft_action, script_output
 
 
 def main():
@@ -142,6 +142,7 @@ def main():
     def respond(request):
         diagnostics = []
         token = script_output.set(diagnostics if request.get("method") == "run" else None)
+        draft_token = draft_action.set(draft or request.get("args", {}).get("draft", False))
         try:
             if request["protocol"] != 2:
                 raise ValueError("Unsupported worker protocol")
@@ -152,6 +153,7 @@ def main():
                 traceback.print_exc()
             send(id=request["id"], error=str(exc)[:4096], diagnostics=diagnostics)
         finally:
+            draft_action.reset(draft_token)
             script_output.reset(token)
 
     # The host serializes calls per instance. Separate instances can do I/O concurrently.

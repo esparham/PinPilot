@@ -5,6 +5,25 @@ const helpRoutes = readdirSync(new URL('./app/help/en/', import.meta.url))
   .filter(file => /^[a-z-]+\.md$/.test(file))
   .map(file => `/help/${file.slice(0, -3)}`)
 
+async function watchPluginPanels(_options: unknown, nuxt: import('nuxt/schema').Nuxt) {
+  if (!nuxt.options.dev) return
+  const { buildBundledPanels } = await import('./app/plugin-ui/panels.mjs')
+  const builds = await buildBundledPanels(true)
+  for (const watcher of builds) {
+    if (!('on' in watcher)) continue
+    nuxt.hook('close', () => watcher.close())
+    nuxt.hook('vite:serverCreated', (server, { isClient }) => {
+      if (!isClient) return
+      watcher.on('event', (event) => {
+        if (event.code === 'BUNDLE_END') {
+          void event.result?.close()
+          server.ws.send({ type: 'full-reload' })
+        }
+      })
+    })
+  }
+}
+
 export default defineNuxtConfig({
   // Nuxt's dev server needs a server entry for its Vite Node runtime. The
   // packaged frontend is a client-only static bundle served by FastAPI.
@@ -15,7 +34,7 @@ export default defineNuxtConfig({
     licenseText: readFileSync(new URL('../LICENSE', import.meta.url), 'utf8'),
   },
   devtools: { enabled: process.env.NODE_ENV === 'development' },
-  modules: ['@nuxtjs/i18n'],
+  modules: ['@nuxtjs/i18n', watchPluginPanels],
   i18n: {
     strategy: 'no_prefix',
     defaultLocale: 'en',

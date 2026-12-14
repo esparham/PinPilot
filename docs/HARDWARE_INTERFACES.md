@@ -15,7 +15,7 @@ For a **rotary potentiometer**, connect the middle wiper to an ADC channel. Conn
 
 The **PCA9685** defaults to I²C address 64 (0x40) on the Pi's I²C1 bus. Connect SDA to GPIO2 and SCL to GPIO3, share ground, and hold OE low to enable the outputs. Power the logic and bus pull-ups at 3.3 V when they connect directly to a Pi or Pico. [NXP data sheet](https://www.nxp.com/docs/en/data-sheet/PCA9685.pdf)
 
-See the [Pico installation and connection instructions](../backend/plugins/hardware/pico_interface/downloads/README.md) for the updated firmware.
+See the [Pico installation and connection instructions](../backend/plugins/hardware_interfaces/pico_interface/downloads/README.md) for the updated firmware.
 
 ## Stack interfaces
 
@@ -48,7 +48,7 @@ Add `hardware_interface` to a device in the package's `devices` array. Use the e
 - Return an object implementing `exchange(capability, values)` from `open_device`. The keys in `values` are endpoint IDs. Handle the entire batch in one call. Reads return a JSON object keyed by endpoint and use `null` as the request value. Use `context.mock` to exercise the driver without hardware. The interface driver owns the state and serializes each physical instance's operations.
 - A `resolve` override can return `disabled_endpoints` or `disabled_capabilities` to omit connections and operations that are unavailable in the selected configuration.
 
-See the [74HC595 example](../backend/plugins/hardware/shift_register_74hc595/plugin.json) and the [MCP3008 example](../backend/plugins/hardware/mcp3008_interface/plugin.json).
+See the [74HC595 example](../backend/plugins/hardware_interfaces/shift_register_74hc595/plugin.json) and the [MCP3008 example](../backend/plugins/hardware_interfaces/mcp3008_interface/plugin.json).
 
 ## Connect a device or another interface
 

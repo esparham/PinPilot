@@ -18,6 +18,7 @@ from pydantic import BaseModel, Field
 from backend.auth import require_user
 from backend.db import connect, device_name_keys
 from backend.javascript import JS_MAX_SOURCE_CHARS, run_js_function
+from backend.plugins.base import SAMPLED_READING
 from backend.plugins.v2 import TYPES, field_value, redact as redact_options
 from backend.sensor_history import RECORD, RECORD_SPEC, numeric_ports
 from backend.mqtt_bridge import MQTT_ACTION, MQTT_PUBLISH, MQTT_TRIGGER, topic_name
@@ -59,6 +60,7 @@ def valid_webhook_url(url):
 class Case(BaseModel):
     id: str = Field(pattern=r"^case_[1-9][0-9]{0,5}$")
     name: str = Field(default="", max_length=60)
+    comparison: Comparison = "eq"
 
 
 class Rule(BaseModel):
@@ -74,37 +76,54 @@ class StepPosition(BaseModel):
 class Step(BaseModel):
     id: str = Field(min_length=1, max_length=80)
     name: str = Field(default="", max_length=100)
-    kind: Literal["trigger", "action", "fields", "if", "show", "switch", "transform", "foreach", "gap"]
+    kind: Literal["trigger", "action", "fields", "if", "show", "switch", "transform", "foreach", "wait", "merge", "gap"]
     after: str | None = None
+    merge_from: list[str] = Field(default_factory=list, max_length=MAX_STEPS - 2)
     route: str = Field(default="next", pattern=r"^(next|true|false|default|each|case_[1-9][0-9]{0,5})$")
     device_id: str | None = None
     capability: str | None = None
     inputs: dict[str, Any] = Field(default_factory=dict)
     comparison: Comparison = "eq"
-    condition_mode: Literal["comparison", "javascript", "all", "any"] = "comparison"
+    condition_mode: Literal["comparison", "javascript", "all", "any", "cases", "match"] = "comparison"
     condition_js: str = Field(default="", max_length=JS_MAX_SOURCE_CHARS)
     cases: list[Case] = Field(default_factory=list, max_length=20)
     rules: list[Rule] = Field(default_factory=list, max_length=20)
     position: StepPosition | None = None
 
+    def uses_shared_value(self):
+        return self.kind == "switch" or (self.kind == "if" and self.condition_mode == "match")
+
     def active_inputs(self):
         if self.kind != "if":
             return self.inputs
         grouped = {f"{rule.id}_{side}" for rule in self.rules for side in ("left", "right")}
-        if self.condition_mode in {"all", "any"}:
-            inactive = {"left", "right", "data"}
+        cases = {f"{case.id}_{side}" for case in self.cases for side in ("left", "right")}
+        if self.uses_shared_value():
+            inactive = grouped | cases | {"left", "right", "data"}
+        elif self.condition_mode == "cases":
+            inactive = grouped | {"left", "right", "data"}
+        elif self.condition_mode in {"all", "any"}:
+            inactive = cases | {"left", "right", "data"}
         else:
-            inactive = grouped | ({"left", "right"} if self.condition_mode == "javascript" else {"data"})
+            inactive = cases | grouped | ({"left", "right"} if self.condition_mode == "javascript" else {"data"})
+        if self.cases and not self.uses_shared_value():
+            inactive.update(("value", *(case.id for case in self.cases)))
         return {name: value for name, value in self.inputs.items() if name not in inactive}
 
     def routes(self):
+        if self.uses_shared_value() or (self.kind == "if" and self.condition_mode == "cases"):
+            return ("default", *(case.id for case in self.cases))
         if self.kind == "if":
             return ("true", "false")
-        if self.kind == "switch":
-            return ("default", *(case.id for case in self.cases))
         if self.kind == "foreach":
             return ("each", "next")
         return ("next",)
+
+    def connections(self):
+        if self.after is not None:
+            yield self.after, self.route
+        for source in self.merge_from:
+            yield source, "next"
 
 
 class Draft(BaseModel):
@@ -130,6 +149,7 @@ class TestRun(BaseModel):
     fallback_sample: dict[str, Any] | None = None
     previous: dict[str, dict[str, Any]] = Field(default_factory=dict)
     replay: bool = False
+    progress_id: str | None = Field(default=None, pattern=r"^[a-f0-9]{32}$")
 
 
 def dump(value):
@@ -225,17 +245,26 @@ def map_values(value, resolve):
     return value
 
 
-def ancestors(step, steps):
-    result = []
-    parent = step.after
-    while parent is not None:
-        if parent in result or parent == step.id:
+def ancestors(step, steps, *, bindings=False):
+    visiting = set()
+    visited = {}
+
+    def walk(node):
+        if node.id in visiting:
             raise ValueError("Workflow connections contain a cycle")
-        if parent not in steps:
-            raise ValueError(f"Step '{step.name or step.id}' has a missing connection")
-        result.append(parent)
-        parent = steps[parent].after
-    return result
+        if node.id in visited:
+            return visited[node.id]
+        visiting.add(node.id)
+        paths = []
+        for parent, _ in node.connections():
+            if parent not in steps:
+                raise ValueError(f"Step '{step_name(node)}' has a missing connection")
+            paths.append({parent} | walk(steps[parent]))
+        visiting.remove(node.id)
+        visited[node.id] = (set.intersection(*paths) if bindings else set.union(*paths)) if paths else set()
+        return visited[node.id]
+
+    return walk(step)
 
 
 def iteration_owners(step, steps):
@@ -257,13 +286,25 @@ def graph(draft, *, check_bindings=True):
         raise ValueError("The trigger must be the first step")
     for step in draft.steps:
         chain = ancestors(step, steps)
+        if step.merge_from and step.kind != "merge":
+            raise ValueError("Only Merge branches can connect to additional steps")
         if step.id == trigger.id:
             continue
         if trigger.id not in chain:
             raise ValueError(f"Step '{step.name or step.id}' must connect to the trigger")
-        parent = steps[step.after]
-        if parent.kind != "gap" and step.route not in parent.routes():
-            raise ValueError(f"Connect '{step_name(step)}' to an available branch on '{step_name(parent)}'")
+        if step.after is None:
+            raise ValueError(f"Step '{step_name(step)}' needs a primary connection")
+        for parent_id, route in step.connections():
+            parent = steps[parent_id]
+            if parent.kind != "gap" and route not in parent.routes():
+                raise ValueError(f"Connect '{step_name(step)}' to an available branch on '{step_name(parent)}'")
+        if step.kind == "merge":
+            sources = [parent for parent, _ in step.connections()]
+            if len(set(sources)) != len(sources):
+                raise ValueError(f"'{step_name(step)}' needs distinct branch connections")
+            scope = tuple(iteration_owners(step, steps))
+            if any(tuple(iteration_owners(steps[source], steps)) != scope for source in step.merge_from):
+                raise ValueError(f"'{step_name(step)}' can only merge outputs within the same loop scope")
         for group in (step.cases, step.rules):
             if len({entry.id for entry in group}) != len(group):
                 raise ValueError(f"'{step_name(step)}' has duplicate cases or rules")
@@ -271,13 +312,17 @@ def graph(draft, *, check_bindings=True):
             raise ValueError(f"'{step_name(step)}' requires an output from an earlier step")
 
         def check(source, path):
-            if source not in chain:
+            if source not in allowed:
                 raise ValueError(f"Step '{step.name or step.id}' can only use outputs from earlier steps on its path")
-            available = {"trigger": {"payload"}, "action": {"result", "state"}}.get(steps[source].kind, {"result"})
+            origin = steps[source]
+            while origin.kind == "wait":
+                origin = steps[origin.after]
+            available = {"trigger": {"payload"}, "action": {"result", "state"}}.get(origin.kind, {"result"})
             if path and path[0] not in available:
                 raise ValueError(f"Step '{step.name or step.id}' references an unknown output section")
 
         if check_bindings:
+            allowed = ancestors(step, steps, bindings=True)
             map_values(step.active_inputs(), check)
     return trigger, steps
 
@@ -307,37 +352,51 @@ def _public(row):
 
 
 def step_name(step: Step):
-    return step.name or step.capability or {"show": "Show result", "foreach": "For each"}.get(step.kind, step.kind)
+    return step.name or step.capability or {"show": "Show result", "foreach": "For each", "wait": "Wait",
+                                          "merge": "Merge branches"}.get(step.kind, step.kind)
 
 
 def validate_logic(step, inputs):
     keys = set(inputs)
-    if step.kind == "if":
+    if step.kind == "merge":
+        if not step.merge_from or keys:
+            raise ValueError("Connect at least two branch outputs")
+    elif step.uses_shared_value():
+        if not step.cases or keys != {"value", *(case.id for case in step.cases)}:
+            raise ValueError("Set a value to match and fill in each case")
+    elif step.kind == "if":
         if step.condition_mode == "javascript":
             if not step.condition_js.strip() or keys - {"data"}:
                 raise ValueError("Write a JavaScript condition with one optional data input")
         elif step.condition_mode in {"all", "any"}:
             if not step.rules or keys != {f"{rule.id}_{side}" for rule in step.rules for side in ("left", "right")}:
                 raise ValueError("Complete both values in each comparison rule")
+        elif step.condition_mode == "cases":
+            if not step.cases or keys != {f"{case.id}_{side}" for case in step.cases for side in ("left", "right")}:
+                raise ValueError("Complete both comparison values in each case")
         elif keys != {"left", "right"}:
             raise ValueError("A condition requires both comparison values")
-    elif step.kind == "switch":
-        if not step.cases or keys != {"value", *(case.id for case in step.cases)}:
-            raise ValueError("Set a value to match and fill in each Switch case")
     elif step.kind == "transform":
         if not step.condition_js.strip() or keys - {"data"}:
             raise ValueError("Write a JavaScript transform with one optional data input")
     elif step.kind == "foreach" and keys != {"items"}:
         raise ValueError("Choose an array for For each")
+    elif step.kind == "wait":
+        seconds = inputs.get("seconds")
+        if keys != {"seconds"} or type(seconds) not in (int, float) or not 0 <= seconds <= 300:
+            raise ValueError("Wait duration must be a number from 0 to 300 seconds")
 
 
 class Workflows:
-    def __init__(self, definition, invoke, activity, detach_device=None, device_lock=None, on_device_renamed=None):
+    def __init__(self, definition, invoke, activity, detach_device=None, device_lock=None, on_device_renamed=None,
+                 on_step_progress=None):
         self.definition = definition
         self.invoke = invoke
         self.activity = activity
+        self.on_step_progress = on_step_progress
         self.captures = {}
         self.trigger_samples: OrderedDict[tuple[str, str], str] = OrderedDict()
+        self.sampled_runs = {}
         self.running = 0
         self.detach_device = detach_device
         self.on_device_renamed = on_device_renamed
@@ -705,6 +764,8 @@ class Workflows:
                 raise ValueError("Replace or remove empty workflow steps on this path first")
             if request.mode == "step" and any(iteration_owners(steps[request.step_id], steps)):
                 raise ValueError("Run to here to test a step inside a For each loop")
+            if request.mode == "step" and steps[request.step_id].kind == "merge":
+                raise ValueError("Run to here to test Merge branches")
             if request.mode == "workflow":
                 self.validate(request.draft)
             sample = request.sample
@@ -715,7 +776,8 @@ class Workflows:
             if sample is None and not request.replay:
                 sample = request.fallback_sample
             return await self.execute(request.draft, trigger, steps, sample or {}, mode=request.mode,
-                                      selected=request.step_id, previous=request.previous, replay=request.replay)
+                                      selected=request.step_id, previous=request.previous, replay=request.replay,
+                                      progress_id=request.progress_id)
         except ValueError as exc:
             raise HTTPException(status_code=422, detail=str(exc)) from exc
 
@@ -741,34 +803,71 @@ class Workflows:
         return db.execute("""SELECT * FROM workflows WHERE enabled=1 AND trigger_device_id=? AND trigger_event=?
                              ORDER BY rowid""", (device, event)).fetchall()
 
-    async def dispatch(self, rows, payload, chain, path):
+    async def dispatch(self, rows, payload, chain, path, *, sampled=False):
+        async def deliver(row, sampled=False):
+            try:
+                if sampled:
+                    await self.dispatch_sampled(row, payload, chain, path)
+                else:
+                    await self.execute_published(row, payload, chain, path)
+            except Exception as exc:
+                self.activity("workflow", f"Workflow could not run: {exc}", level="error", detail={"workflow_id": row["id"]})
+
+        sampled_tasks = []
         for row in rows:
             ident = row["id"]
             if ident in path or len(path) >= 16:
                 self.activity("workflow", "Workflow stopped at a cycle or chain depth limit", level="error",
                               detail={"workflow_id": ident, "chain_id": chain})
                 continue
-            try:
+            if (sampled or row["trigger_event"] == SAMPLED_READING) and (ident in self.sampled_runs or any(
+                step["kind"] == "wait" for step in json.loads(row["published_json"])["steps"]
+            )):
+                sampled_tasks.append(asyncio.create_task(deliver(row, sampled=True)))
+            else:
+                await deliver(row)
+        if sampled_tasks:
+            await asyncio.gather(*sampled_tasks)
+
+    async def dispatch_sampled(self, row, payload, chain, path):
+        ident = row["id"]
+        if ident in self.sampled_runs:
+            # Keep the latest reading while this workflow is waiting.
+            self.sampled_runs[ident] = (row["published_revision"], payload, chain, path)
+            return
+        self.sampled_runs[ident] = None
+        try:
+            while row is not None:
                 await self.execute_published(row, payload, chain, path)
-            except Exception as exc:
-                self.activity("workflow", f"Workflow could not run: {exc}", level="error", detail={"workflow_id": ident})
+                pending = self.sampled_runs[ident]
+                if pending is None:
+                    break
+                self.sampled_runs[ident] = None
+                revision, payload, chain, path = pending
+                with closing(connect()) as db:
+                    row = db.execute(
+                        "SELECT * FROM workflows WHERE id=? AND enabled=1 AND published_revision=?",
+                        (ident, revision),
+                    ).fetchone()
+        finally:
+            del self.sampled_runs[ident]
 
     async def execute(self, draft, trigger, steps, payload, *, mode, selected=None, previous=None,
-                      workflow_id=None, revision=None, chain=None, path=(), replay=False):
+                      workflow_id=None, revision=None, chain=None, path=(), replay=False, progress_id=None):
         if self.running >= 16:
             raise ValueError("Workflow run queue is full")
         self.running += 1
         try:
             return await self._execute(draft, trigger, steps, payload, mode=mode, selected=selected,
                                        previous=previous, workflow_id=workflow_id, revision=revision, chain=chain, path=path,
-                                       replay=replay)
+                                       replay=replay, progress_id=progress_id)
         finally:
             self.running -= 1
             if self.pending_cleanup and not self.running:
                 await self.cleanup_devices(())
 
     async def _execute(self, draft, trigger, steps, payload, *, mode, selected, previous,
-                       workflow_id, revision, chain, path, replay):
+                       workflow_id, revision, chain, path, replay, progress_id):
         ident = uuid4().hex
         started = time.time()
         live = mode == "live"
@@ -781,22 +880,46 @@ class Workflows:
         payload_bytes = 0
         executions = 0
         loop_scopes = {step.id: tuple(iteration_owners(step, steps)) for step in draft.steps}
+        dependencies = {step.id: ancestors(step, steps) for step in draft.steps}
+        binding_sources = {step.id: ancestors(step, steps, bindings=True) for step in draft.steps}
+        completed_routes = {}
         children = {}
         for step in draft.steps:
-            children.setdefault(step.after, []).append(step)
+            if step.kind != "merge":
+                children.setdefault(step.after, []).append(step)
         run = {"id": ident, "workflow_id": workflow_id, "revision": revision, "mode": mode,
                "started_at": started, "status": "running", "steps": statuses, "trigger_id": trigger.id}
         needed = set(steps)
         if mode == "step":
             needed = {selected}
         elif mode == "through":
-            needed = {selected, *ancestors(steps[selected], steps)}
+            needed = {selected, *dependencies[selected]}
             full_loops = {step.id for step in draft.steps if step.kind == "foreach"
-                          and (step.id == selected or any(child.id in needed and child.route == "next"
-                                                          for child in children.get(step.id, ())))}
+                          and (step.id == selected or any((step.id, "next") in steps[ident].connections()
+                                                          for ident in needed))}
             needed.update(ident for ident, owners in loop_scopes.items() if full_loops.intersection(owners))
         if any(steps[ident].kind == "gap" for ident in needed):
             raise ValueError("Replace or remove empty workflow steps on this path first")
+        merges = sorted((step for step in draft.steps if step.kind == "merge" and step.id in needed),
+                        key=lambda step: len(dependencies[step.id]))
+        for step in merges:
+            validate_logic(step, step.inputs)
+
+        async def run_merges(owner):
+            for step in merges:
+                if next(iter(loop_scopes[step.id]), None) != owner:
+                    continue
+                if any(statuses.get(source, {}).get("status") == "failed" for source in dependencies[step.id]):
+                    continue
+                if any(completed_routes.get(source) == route for source, route in step.connections()):
+                    await visit(step)
+
+        async def report_step(step_id, running):
+            if self.on_step_progress and (workflow_id or progress_id):
+                await self.on_step_progress({
+                    "workflow_id": workflow_id, "progress_id": progress_id, "run_id": ident,
+                    "step_id": step_id, "running": running,
+                })
 
         async def visit(step):
             nonlocal payload_bytes, executions
@@ -808,15 +931,18 @@ class Workflows:
             status = {"status": "succeeded", "name": step_name(step)}
             fields = []
             inputs = {}
+            case_condition = step.kind == "if" and step.condition_mode == "cases"
+            shared_value = step.uses_shared_value()
             statuses[step.id] = status
             try:
+                await report_step(step.id, True)
                 executions += 1
                 if executions > MAX_STEP_EXECUTIONS:
                     raise ValueError(f"A workflow run can execute up to {MAX_STEP_EXECUTIONS} steps")
                 if step.id in pins and step.kind != "foreach":
                     status["status"] = "pinned"
                 elif step.kind != "trigger":
-                    allowed = set(ancestors(step, steps))
+                    allowed = binding_sources[step.id]
                     action = self.capability(step) if step.kind == "action" else {}
                     inspecting = step.kind == "show" or action.get("inspection_only")
                     scripted_condition = step.kind == "if" and step.condition_mode == "javascript"
@@ -846,15 +972,22 @@ class Workflows:
                             raise ValueError("This output is redacted. Supply a test value for this input.")
                         return value
 
-                    for field_name, entry in step.active_inputs().items():
+                    active_inputs = step.active_inputs()
+
+                    def resolve_input(field_name):
                         try:
-                            inputs[field_name] = map_values(entry, resolve)
+                            inputs[field_name] = map_values(active_inputs[field_name], resolve)
                         except ValueError as exc:
                             status["input_errors"] = {field_name: str(exc)}
                             raise ValueError(f"Input '{field_name}': {exc}") from exc
+                        return inputs[field_name]
+
+                    if not case_condition:
+                        for field_name in active_inputs:
+                            resolve_input(field_name)
                     if not inspecting and not scripted_condition and step.kind not in {"foreach", "transform"}:
                         status["inputs"] = inputs
-                    validate_logic(step, inputs)
+                    validate_logic(step, active_inputs if case_condition else inputs)
                     if step.kind == "action":
                         values = {**inputs}
                         fields = action.get("parameters", [])
@@ -878,6 +1011,33 @@ class Workflows:
                             data[step.id] = await self.invoke(step.device_id, step.capability, values, chain or ident, path, not live)
                             if diagnostic := data[step.id].pop("script_output", None):
                                 status["script_output"] = redact_options(fields, inputs, diagnostic)
+                    elif case_condition:
+                        branch, name = "default", "Default"
+                        for index, case in enumerate(step.cases, start=1):
+                            left = resolve_input(f"{case.id}_left")
+                            right = resolve_input(f"{case.id}_right")
+                            if COMPARISONS[case.comparison](left, right):
+                                branch, name = case.id, case.name.strip() or f"Case {index}"
+                                break
+                        data[step.id] = {"result": {"matched": branch != "default", "branch": branch, "case": name}}
+                    elif shared_value:
+                        value = inputs["value"]
+                        encoded_value = json.dumps(value, sort_keys=True)
+                        branch, name = "default", "Default"
+                        for index, case in enumerate(step.cases, start=1):
+                            target = inputs[case.id]
+                            if case.comparison in {"eq", "ne"}:
+                                equal = encoded_value == json.dumps(target, sort_keys=True)
+                                matched = equal if case.comparison == "eq" else not equal
+                            else:
+                                matched = COMPARISONS[case.comparison](value, target)
+                            if matched:
+                                branch, name = case.id, case.name.strip() or f"Case {index}"
+                                break
+                        result = {"value": value, "branch": branch, "case": name}
+                        if step.kind == "if":
+                            result["matched"] = branch != "default"
+                        data[step.id] = {"result": result}
                     elif step.kind == "if":
                         if scripted_condition:
                             matched = await asyncio.to_thread(run_js_function, step.condition_js, inputs.get("data"), "condition")
@@ -888,21 +1048,25 @@ class Workflows:
                         else:
                             matched = COMPARISONS[step.comparison](inputs["left"], inputs["right"])
                         data[step.id] = {"result": {"matched": matched}}
-                    elif step.kind == "switch":
-                        value = inputs["value"]
-                        encoded_value = json.dumps(value, sort_keys=True)
-                        branch, name = "default", "Default"
-                        for index, case in enumerate(step.cases, start=1):
-                            if encoded_value == json.dumps(inputs[case.id], sort_keys=True):
-                                branch, name = case.id, case.name.strip() or f"Case {index}"
-                                break
-                        data[step.id] = {"result": {"value": value, "branch": branch, "case": name}}
                     elif step.kind == "transform":
                         raw = await asyncio.to_thread(run_js_function, step.condition_js, inputs.get("data"), "transform",
                                                       allow_null=True)
                         if not isinstance(raw, str):
                             raise ValueError("transform(data) must return a JSON value")
                         data[step.id] = {"result": {"value": json.loads(raw)}}
+                    elif step.kind == "merge":
+                        branches = {source: data[source] for source, route in step.connections()
+                                    if completed_routes.get(source) == route}
+                        data[step.id] = {"result": {"branches": branches}}
+                        status["output"] = recorded({"result": {"branches": {
+                            source: statuses[source].get("output", output) for source, output in branches.items()
+                        }}})
+                    elif step.kind == "wait":
+                        previous_output = resolve(step.after, [])
+                        await asyncio.sleep(inputs["seconds"])
+                        data[step.id] = previous_output
+                        parent_output = statuses.get(step.after, {}).get("output")
+                        status["output"] = recorded(previous_output) if parent_output is None else parent_output
                     elif step.kind == "foreach":
                         items = inputs["items"]
                         if not isinstance(items, list):
@@ -913,9 +1077,11 @@ class Workflows:
                         iterations = []
                         body = [ident for ident, owners in loop_scopes.items() if step.id in owners and ident in needed]
                         if body:
+                            completed_routes[step.id] = "each"
                             for index, item in enumerate(items):
                                 for body_id in body:
                                     statuses.pop(body_id, None)
+                                    completed_routes.pop(body_id, None)
                                     if body_id not in pins:
                                         data.pop(body_id, None)
                                 data[step.id] = {"result": {"item": item, "index": index}}
@@ -924,6 +1090,7 @@ class Workflows:
                                         await visit(child)
                                         if any(statuses.get(ident, {}).get("status") == "failed" for ident in body):
                                             break
+                                await run_merges(step.id)
                                 iteration = {
                                     body_id: {key: entry[key] for key in ("name", "status", "output", "error") if key in entry}
                                     for body_id in body if (entry := statuses.get(body_id)) is not None
@@ -938,16 +1105,18 @@ class Workflows:
                         data[step.id] = {"result": inputs["value"]}
                     else:
                         data[step.id] = {"result": inputs}
-                if step.kind == "if":
-                    selected_route = "true" if lookup(data[step.id], ["result", "matched"]) else "false"
-                elif step.kind == "switch":
+                if shared_value or case_condition:
                     selected_route = lookup(data[step.id], ["result", "branch"])
+                elif step.kind == "if":
+                    selected_route = "true" if lookup(data[step.id], ["result", "matched"]) else "false"
                 payload_bytes += len(dump(data[step.id]).encode())
                 if payload_bytes > MAX_RUN_BYTES:
                     raise ValueError("Workflow outputs exceed the run size limit")
-                status["output"] = recorded(redact_options(fields, inputs, data[step.id]))
+                if "output" not in status:
+                    status["output"] = recorded(redact_options(fields, inputs, data[step.id]))
                 ready = True
             except Exception as exc:
+                completed_routes.pop(step.id, None)
                 data.pop(step.id, None)
                 error = redact_options(fields, inputs, str(exc))[:1000] or type(exc).__name__
                 if diagnostic := getattr(exc, "script_output", None):
@@ -959,12 +1128,16 @@ class Workflows:
                 if "inputs" in status:
                     status["inputs"] = recorded(redact_options(fields, inputs, status["inputs"]))
                 status["duration_ms"] = round((time.monotonic() - stamp) * 1000)
+                await report_step(step.id, False)
             if ready and mode != "step":
+                completed_routes[step.id] = selected_route
                 for child in children.get(step.id, ()):
                     if child.route == selected_route:
                         await visit(child)
 
         await visit(steps[selected] if mode == "step" else trigger)
+        if mode != "step":
+            await run_merges(None)
         for step in steps:
             if step in needed and step not in statuses:
                 statuses[step] = {"status": "skipped", "name": step_name(steps[step])}

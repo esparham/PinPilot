@@ -206,14 +206,12 @@ async function copyPlugin(pluginId = selectedPlugin.value?.plugin_id) {
           @change="choosePluginFile">
       </label>
       <p class="text-xs text-slate-400">{{ $t('pluginPackageUploadHint') }}</p>
-      <button :disabled="busy || !pluginFile" class="w-full rounded-xl bg-emerald-300 px-4 py-3 text-sm font-bold text-slate-950 disabled:opacity-40">
+      <AppButton type="submit" variant="primary" :disabled="busy || !pluginFile" class="w-full">
         {{ busy ? $t('working') : $t('installPlugin') }}
-      </button>
+      </AppButton>
     </form>
   </div>
-  <AppModalTransition>
-    <PluginDetailsDialog v-if="selectedPlugin" :plugin="selectedPlugin" :busy="busy" :copy-error="copyError"
-      @dismiss="selectedPlugin = null" @uninstall="uninstallPlugin" @copy="copyPlugin()" />
-  </AppModalTransition>
+  <PluginDetailsDialog v-if="selectedPlugin" :plugin="selectedPlugin" :busy="busy" :copy-error="copyError"
+    @dismiss="selectedPlugin = null" @uninstall="uninstallPlugin" @copy="copyPlugin()" />
   </div>
 </template>

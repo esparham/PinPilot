@@ -75,7 +75,7 @@ function selectLanguage(value: string) {
     </button>
   </div>
   <section v-show="activeTab === 'appearance'" id="settings-panel-appearance" role="tabpanel" aria-labelledby="settings-tab-appearance" tabindex="0" class="panel">
-    <h2 id="appearance-heading" class="section-title">{{ $t('appearance') }}</h2>
+    <AppText id="appearance-heading" as="h2" variant="heading">{{ $t('appearance') }}</AppText>
     <div class="mt-4 grid gap-4 sm:grid-cols-2">
       <div>
         <p class="field-label">{{ $t('theme') }}</p>
@@ -106,8 +106,7 @@ function selectLanguage(value: string) {
         <h2 class="section-title wrap-anywhere">{{ store.user?.username }}</h2>
         <p class="mt-1 text-sm text-slate-400">{{ $t('administrator') }}</p>
       </div>
-      <button type="button" class="rounded-lg bg-rose-400 px-4 py-2 text-sm font-semibold text-danger-ink hover:bg-rose-300"
-        @click="store.logout().then(() => navigateTo('/login'))">{{ $t('signOut') }}</button>
+      <AppButton variant="danger" @click="store.logout().then(() => navigateTo('/login'))">{{ $t('signOut') }}</AppButton>
     </div>
   </section>
   <section v-show="activeTab === 'credentials'" id="settings-panel-credentials" role="tabpanel" aria-labelledby="settings-tab-credentials" tabindex="0" class="panel">

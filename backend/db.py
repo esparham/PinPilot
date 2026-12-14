@@ -98,6 +98,8 @@ def initialize_database() -> None:
                 port TEXT NOT NULL,
                 enabled INTEGER NOT NULL DEFAULT 1,
                 interval_seconds INTEGER NOT NULL DEFAULT 60,
+                use_polling_interval INTEGER NOT NULL DEFAULT 0,
+                cleared_at REAL NOT NULL DEFAULT 0,
                 PRIMARY KEY(device_id, port)
             );
             CREATE TABLE IF NOT EXISTS diagnostic_logs (
@@ -141,6 +143,10 @@ def initialize_database() -> None:
             connection.execute("ALTER TABLE sensor_recording ADD COLUMN enabled INTEGER NOT NULL DEFAULT 1")
         if "interval_seconds" not in recording_columns:
             connection.execute("ALTER TABLE sensor_recording ADD COLUMN interval_seconds INTEGER NOT NULL DEFAULT 60")
+        if "use_polling_interval" not in recording_columns:
+            connection.execute("ALTER TABLE sensor_recording ADD COLUMN use_polling_interval INTEGER NOT NULL DEFAULT 0")
+        if "cleared_at" not in recording_columns:
+            connection.execute("ALTER TABLE sensor_recording ADD COLUMN cleared_at REAL NOT NULL DEFAULT 0")
         sample_columns = {row["name"] for row in connection.execute("PRAGMA table_info(sensor_samples)")}
         if "interval_seconds" not in sample_columns:
             connection.execute("ALTER TABLE sensor_samples ADD COLUMN interval_seconds INTEGER")
