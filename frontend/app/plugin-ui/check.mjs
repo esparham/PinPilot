@@ -10,7 +10,7 @@ assert.equal(typeof browser.PinPilotUI.Vue.createApp, 'function')
 const components = [
   'Accordion', 'Alert', 'AspectRatio', 'Avatar', 'Badge', 'Box', 'Breadcrumb', 'Button', 'Card',
   'Checkbox', 'CheckboxGroup', 'CodeEditor', 'DataGrid', 'Dialog', 'Divider', 'Drawer', 'Dropzone', 'EmptyState',
-  'FileInput', 'Flex', 'Form', 'Grid', 'Icon', 'IconButton', 'Input', 'Link', 'List', 'Media', 'Menu',
+  'FileInput', 'Flex', 'Form', 'Grid', 'Icon', 'IconButton', 'Input', 'Link', 'List', 'Loader', 'Media', 'Menu',
   'Navbar', 'Pagination', 'Popover', 'Progress', 'RadioGroup', 'RangeSlider', 'ScrollArea', 'Select',
   'Shell', 'Sidebar', 'Skeleton', 'Spacer', 'Spinner', 'Stack', 'Stat', 'Stepper',
   'Table', 'Tabs', 'Text', 'Textarea', 'Timeline', 'Toast', 'Toggle', 'Tooltip',

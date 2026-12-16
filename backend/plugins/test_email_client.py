@@ -1,0 +1,291 @@
+"""Tests for the built-in Email Client data source plugin."""
+
+from __future__ import annotations
+
+from email.message import EmailMessage
+import os
+from pathlib import Path
+import tempfile
+import unittest
+from unittest.mock import patch
+
+from fastapi.testclient import TestClient
+
+from backend import main
+from backend.auth import require_user
+from backend.hardware import HardwareManager
+from backend.plugins.data_sources.email_client import plugin as email_plugin
+
+
+class RecordingContext:
+    def __init__(self):
+        self.published = []
+        self.emitted = []
+
+    def publish(self, values):
+        self.published.append(dict(values))
+
+    def emit(self, name, payload):
+        self.emitted.append((name, dict(payload)))
+
+
+class FakeIMAP:
+    def __init__(self):
+        self.selected = "INBOX"
+        self.readonly = True
+        self.folders = [
+            b'(\\HasNoChildren) "/" "INBOX"',
+            b'(\\HasNoChildren \\Sent) "/" "Sent"',
+            b'(\\HasNoChildren \\Trash) "/" "Trash"',
+        ]
+        msg1 = EmailMessage()
+        msg1["From"] = "Alice <alice@example.com>"
+        msg1["To"] = "user@example.com"
+        msg1["Subject"] = "Hello PinPilot"
+        msg1["Date"] = "Wed, 16 Dec 2026 10:00:00 +0000"
+        msg1["Message-ID"] = "<msg1@example.com>"
+        msg1.set_content("Plain body text")
+
+        msg2 = EmailMessage()
+        msg2["From"] = "Bob <bob@example.com>"
+        msg2["To"] = "user@example.com"
+        msg2["Subject"] = "Sensor Alert"
+        msg2["Date"] = "Wed, 16 Dec 2026 11:00:00 +0000"
+        msg2["Message-ID"] = "<msg2@example.com>"
+        msg2.set_content("Alert body")
+        msg2.add_alternative("<p>Alert <b>HTML</b></p>", subtype="html")
+
+        self.messages = {
+            "101": {"flags": {"\\Seen"}, "raw": msg1.as_bytes()},
+            "102": {"flags": set(), "raw": msg2.as_bytes()},
+        }
+        self.copied = []
+        self.expunged = False
+
+    def login(self, user, password):
+        if password == "bad":
+            raise RuntimeError("Authentication failed")
+        return "OK", [b"Logged in"]
+
+    def noop(self):
+        return "OK", [b"NOOP completed"]
+
+    def logout(self):
+        return "BYE", [b"Logged out"]
+
+    def list(self):
+        return "OK", list(self.folders)
+
+    def select(self, mailbox, readonly=True):
+        self.selected = mailbox.strip('"')
+        self.readonly = readonly
+        return "OK", [b"2"]
+
+    def uid(self, command, *args):
+        cmd = command.upper()
+        if cmd == "SEARCH":
+            criteria = args[1:]
+            if "UNSEEN" in criteria:
+                uids = [uid for uid, m in self.messages.items() if "\\Seen" not in m["flags"]]
+            else:
+                uids = list(self.messages.keys())
+            return "OK", [" ".join(uids).encode("utf-8")]
+        if cmd == "FETCH":
+            uid_arg = args[0]
+            spec = args[1]
+            uids = uid_arg.split(",")
+            rows = []
+            for uid in uids:
+                item = self.messages.get(uid)
+                if not item:
+                    continue
+                flags_str = " ".join(sorted(item["flags"]))
+                if "BODY.PEEK[]" in spec:
+                    meta = f"{uid} (UID {uid} FLAGS ({flags_str}) BODY[] {{{len(item['raw'])}}}".encode("utf-8")
+                    rows.append((meta, item["raw"]))
+                elif "HEADER.FIELDS" in spec:
+                    header_bytes = item["raw"].split(b"\r\n\r\n", 1)[0].split(b"\n\n", 1)[0] + b"\r\n\r\n"
+                    meta = f"{uid} (UID {uid} FLAGS ({flags_str}) BODY[HEADER]".encode("utf-8")
+                    rows.append((meta, header_bytes))
+                else:
+                    rows.append(f"{uid} (UID {uid} FLAGS ({flags_str}))".encode("utf-8"))
+            return "OK", rows
+        if cmd == "STORE":
+            uid, op, flag_expr = args
+            item = self.messages[uid]
+            flag = flag_expr.strip("()")
+            if op.startswith("+"):
+                item["flags"].add(flag)
+            elif op.startswith("-"):
+                item["flags"].discard(flag)
+            return "OK", [b"Stored"]
+        if cmd == "COPY":
+            uid, target = args
+            self.copied.append((uid, target.strip('"')))
+            return "OK", [b"Copied"]
+        raise AssertionError(f"Unexpected IMAP UID command: {command}")
+
+    def expunge(self):
+        self.expunged = True
+        for uid in [u for u, m in list(self.messages.items()) if "\\Deleted" in m["flags"]]:
+            del self.messages[uid]
+        return "OK", [b"Expunged"]
+
+
+class FakeSMTP:
+    def __init__(self):
+        self.sent_messages = []
+
+    def ehlo(self):
+        return 250, b"OK"
+
+    def starttls(self, context=None):
+        return 220, b"Ready"
+
+    def login(self, user, password):
+        return 235, b"OK"
+
+    def noop(self):
+        return 250, b"OK"
+
+    def send_message(self, msg, from_addr=None, to_addrs=None):
+        self.sent_messages.append((msg, from_addr, to_addrs))
+        return {}
+
+    def quit(self):
+        return 221, b"Bye"
+
+
+class EmailClientPluginTests(unittest.TestCase):
+    def test_provider_presets_and_custom_validation(self):
+        gmail = email_plugin.resolve_server_settings({
+            "provider": "gmail",
+            "email_address": "me@gmail.com",
+            "password": "app-pw",
+        })
+        self.assertEqual(gmail["imap_host"], "imap.gmail.com")
+        self.assertEqual(gmail["smtp_host"], "smtp.gmail.com")
+        self.assertEqual(gmail["username"], "me@gmail.com")
+
+        custom = email_plugin.resolve_server_settings({
+            "provider": "custom",
+            "email_address": "me@example.org",
+            "username": "custom-user",
+            "imap_host": "mail.example.org",
+            "imap_port": 143,
+            "imap_security": "starttls",
+            "smtp_host": "smtp.example.org",
+            "smtp_port": 587,
+            "smtp_security": "starttls",
+        })
+        self.assertEqual(custom["imap_host"], "mail.example.org")
+        self.assertEqual(custom["imap_port"], 143)
+        self.assertEqual(custom["username"], "custom-user")
+
+        with self.assertRaises(ValueError):
+            email_plugin.resolve_server_settings({"provider": "custom", "email_address": "bad-email"})
+        with self.assertRaises(ValueError):
+            email_plugin.resolve_server_settings({"provider": "custom", "email_address": "a@b.com", "imap_host": ""})
+
+    def test_imap_and_smtp_actions(self):
+        fake_imap = FakeIMAP()
+        fake_smtp = FakeSMTP()
+        ctx = RecordingContext()
+        client = email_plugin.open_device("email_client", {
+            "provider": "outlook",
+            "email_address": "user@example.com",
+            "display_name": "PinPilot",
+            "password": "secret",
+        }, ctx)
+
+        with patch.object(email_plugin.imaplib, "IMAP4_SSL", return_value=fake_imap), \
+             patch.object(email_plugin.smtplib, "SMTP", return_value=fake_smtp):
+            conn = client.run("test_connection", {})
+            self.assertTrue(conn["imap_ok"])
+            self.assertTrue(conn["smtp_ok"])
+
+            folders = client.run("list_folders", {})["folders"]
+            self.assertEqual([f["name"] for f in folders], ["INBOX", "Sent", "Trash"])
+
+            listed = client.run("list_messages", {"folder": "INBOX", "limit": 10, "page": 1})
+            self.assertEqual(listed["total"], 2)
+            self.assertEqual(listed["unread_count"], 1)
+            self.assertEqual([m["uid"] for m in listed["messages"]], ["102", "101"])
+            self.assertEqual(ctx.published[-1]["unread_count"], 1)
+
+            read = client.run("read_message", {"folder": "INBOX", "uid": "102", "mark_read": True})
+            self.assertEqual(read["subject"], "Sensor Alert")
+            self.assertIn("<p>Alert <b>HTML</b></p>", read["message"]["html_body"])
+            self.assertTrue(read["message"]["seen"])
+
+            flags = client.run("update_flags", {"folder": "INBOX", "uid": "101", "flagged": True})
+            self.assertTrue(flags["flagged"])
+
+            sent = client.run("send_email", {
+                "to": "dest@example.com",
+                "subject": "Test",
+                "body": "Hello from PinPilot",
+            })
+            self.assertTrue(sent["sent"])
+            self.assertEqual(len(fake_smtp.sent_messages), 1)
+            self.assertEqual(ctx.emitted[-1][0], "email_sent")
+
+            # Check inbox detects new arrival when a higher UID appears.
+            first_check = client.run("check_inbox", {})
+            self.assertFalse(first_check["new_email"])
+            msg3 = EmailMessage()
+            msg3["From"] = "Carol <carol@example.com>"
+            msg3["Subject"] = "New Arrival"
+            msg3["Date"] = "Wed, 16 Dec 2026 12:00:00 +0000"
+            msg3.set_content("Hi")
+            fake_imap.messages["103"] = {"flags": set(), "raw": msg3.as_bytes()}
+            second_check = client.run("check_inbox", {})
+            self.assertTrue(second_check["new_email"])
+            self.assertEqual(ctx.emitted[-1][0], "email_received")
+            self.assertEqual(ctx.emitted[-1][1]["uid"], "103")
+
+            deleted = client.run("delete_message", {"folder": "INBOX", "uid": "101", "permanent": False})
+            self.assertTrue(deleted["deleted"])
+            self.assertEqual(fake_imap.copied, [("101", "Trash")])
+            self.assertNotIn("101", fake_imap.messages)
+
+
+class EmailClientApiTests(unittest.TestCase):
+    def setUp(self):
+        root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.enterContext(patch.dict(os.environ, {
+            "PINPILOT_GPIO_MODE": "mock",
+            "PINPILOT_DB_PATH": str(root / "pinpilot.db"),
+            "PINPILOT_SECRET_FILE": str(root / "secret.key"),
+            "PINPILOT_SECRET_KEY": "test-only",
+            "PINPILOT_PLUGIN_DIR": str(root / "plugins"),
+        }))
+        self.enterContext(patch.object(main, "manager", HardwareManager("mock")))
+        self.enterContext(patch.dict(main.api.dependency_overrides, {require_user: lambda: "test"}))
+        self.client = self.enterContext(TestClient(main.api))
+
+    def test_email_client_device_and_panel_assets(self):
+        created = self.client.post("/api/devices", json={
+            "name": "Home Mail",
+            "kind": "email_client",
+            "options": {
+                "provider": "gmail",
+                "email_address": "home@example.com",
+                "password": "app-password",
+            },
+        })
+        self.assertEqual(created.status_code, 201, created.text)
+        device = created.json()
+        panel_url = main.manager.definition(device["id"]).panels["source"]
+        response = self.client.get(panel_url)
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("sandbox allow-scripts", response.headers["Content-Security-Policy"])
+        self.assertIn('src="/plugin-ui/v1/panels/pinpilot-email-client/index.panel.js"', response.text)
+        self.assertNotIn("<form", response.text)
+        self.assertNotIn("autofocus", response.text)
+        bundle = Path("frontend/public/plugin-ui/v1/panels/pinpilot-email-client/index.panel.js")
+        self.assertTrue(bundle.is_file(), f"Missing compiled panel bundle: {bundle}")
+
+
+if __name__ == "__main__":
+    unittest.main()
