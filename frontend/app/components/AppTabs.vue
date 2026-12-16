@@ -31,6 +31,9 @@ function move(event: KeyboardEvent, index: number) {
         @click="value = tab.value" @keydown="move($event, index)">
         {{ tab.label }}
       </button>
+      <div v-if="$slots.actions" class="app-tab-actions">
+        <slot name="actions" />
+      </div>
     </div>
     <div v-for="(tab, index) in tabs" v-show="index === active" :id="`${id}-panel-${index}`" :key="tab.value"
       role="tabpanel" :aria-labelledby="`${id}-tab-${index}`" tabindex="0">

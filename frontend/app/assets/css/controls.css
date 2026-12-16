@@ -637,6 +637,14 @@ input.field-control[type="range"] {
   border-color: var(--brand);
 }
 
+.app-tab-actions {
+  margin-inline-start: auto;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .5rem;
+}
+
 .app-tooltip {
   position: relative;
   display: inline-block;
@@ -876,7 +884,7 @@ input.field-control[type="range"] {
 
 .app-list li+li,
 .app-timeline li+li {
-  margin-block-start: .65rem;
+  margin-block-start: .4rem;
 }
 
 .app-timeline time {
