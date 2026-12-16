@@ -572,7 +572,7 @@ async def copy_plugin(plugin_id: str):
 
 @api.post("/api/plugin-development/{operation}", dependencies=[Depends(require_user)])
 async def develop_plugin(operation: str, request: Request):
-    if operation not in {"validate", "export", "test", "resolve", "import"}:
+    if operation not in {"validate", "export", "test", "resolve", "preview", "import"}:
         raise HTTPException(status_code=404, detail="Unknown plugin development operation")
     body = bytearray()
     async for chunk in request.stream():
@@ -585,6 +585,9 @@ async def develop_plugin(operation: str, request: Request):
         if operation == "resolve":
             payload = development.DraftConfiguration.model_validate_json(body)
             return await asyncio.to_thread(development.resolve_draft, payload)
+        if operation == "preview":
+            payload = development.DraftConfiguration.model_validate_json(body)
+            return await asyncio.to_thread(development.preview_draft, payload)
         if operation == "test":
             payload = development.DraftTest.model_validate_json(body)
             if plugin_test_lock.locked():

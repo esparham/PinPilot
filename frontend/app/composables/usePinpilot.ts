@@ -514,7 +514,7 @@ function configuredStatusText(t: Translate, device: Device, board: Board | null,
   }
   const messageOptions = { ...statusTranslation, default: true }
   if ('output' in status && status.format === 'count' && status.message && typeof values[0] === 'number') {
-    return t(status.message, values[0], messageOptions)
+    return t(status.message, [values[0]], messageOptions)
   }
   const declared = exportedDevicePorts(board, device)
   const readings = outputs.map((output, index) => {
