@@ -1,5 +1,5 @@
 <script setup>
-import { computed, onBeforeUnmount, reactive, ref } from 'vue'
+import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue'
 import messagesBundle from './messages.json'
 
 const {
@@ -13,6 +13,7 @@ const {
   AppIconButton,
   AppInput,
   AppLoader,
+  AppTabs,
   AppText,
   AppTextarea,
   onPanelMessage,
@@ -24,7 +25,10 @@ const ready = ref(false)
 const available = ref(true)
 const busy = ref(false)
 const loadingMessage = ref(false)
+const activeTab = ref('mail')
+const services = reactive({ calendar: true, contacts: true, notes: true })
 const account = reactive({ email: '', provider: 'gmail', defaultFolder: 'INBOX' })
+
 const folders = ref([])
 const activeFolder = ref('INBOX')
 const searchQuery = ref('')
@@ -39,6 +43,22 @@ const selectedMessage = ref(null)
 const bodyMode = ref('plain')
 const notice = ref('')
 const errorText = ref('')
+
+const events = ref([])
+const eventsLoaded = ref(false)
+const eventOpen = ref(false)
+const eventDraft = reactive({ summary: '', start: '', end: '', location: '', description: '' })
+
+const contacts = ref([])
+const contactsLoaded = ref(false)
+const contactSearch = ref('')
+const contactOpen = ref(false)
+const contactDraft = reactive({ name: '', email: '', phone: '', org: '', note: '' })
+
+const notes = ref([])
+const notesLoaded = ref(false)
+const activeNoteUid = ref('')
+const noteDraft = reactive({ uid: '', title: '', body: '' })
 
 const composeOpen = ref(false)
 const deleteOpen = ref(false)
@@ -60,6 +80,22 @@ let sequence = 0
 const pending = new Map()
 
 const disabled = computed(() => !ready.value || !available.value || busy.value)
+
+const availableTabs = computed(() => {
+  const list = [{ value: 'mail', label: t('tabMail') }]
+  if (services.calendar) list.push({ value: 'calendar', label: t('tabCalendar') })
+  if (services.contacts) list.push({ value: 'contacts', label: t('tabContacts') })
+  if (services.notes) list.push({ value: 'notes', label: t('tabNotes') })
+  return list
+})
+
+const filteredContacts = computed(() => {
+  const q = contactSearch.value.trim().toLowerCase()
+  if (!q) return contacts.value
+  return contacts.value.filter(c =>
+    [c.name, c.email, c.phone, c.org].some(val => (val || '').toLowerCase().includes(q)),
+  )
+})
 
 function t(key, ...values) {
   const dict = messagesBundle[locale.value] || messagesBundle.en
@@ -127,6 +163,21 @@ function formatDate(iso) {
   return parsed.toLocaleString(locale.value, { dateStyle: 'medium', timeStyle: 'short' })
 }
 
+function formatEventDate(raw) {
+  if (!raw) return ''
+  const dateOnly = /^(\d{4})(\d{2})(\d{2})$/.exec(raw.trim())
+  if (dateOnly) {
+    const parsed = new Date(Number(dateOnly[1]), Number(dateOnly[2]) - 1, Number(dateOnly[3]))
+    return parsed.toLocaleDateString(locale.value, { dateStyle: 'medium' })
+  }
+  const dateTime = /^(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})(Z?)$/.exec(raw.trim())
+  if (dateTime) {
+    const iso = `${dateTime[1]}-${dateTime[2]}-${dateTime[3]}T${dateTime[4]}:${dateTime[5]}:${dateTime[6]}${dateTime[7]}`
+    return formatDate(iso)
+  }
+  return formatDate(raw)
+}
+
 function formatSize(bytes) {
   if (!bytes || bytes < 1024) return `${bytes || 0} B`
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`
@@ -136,6 +187,8 @@ function formatSize(bytes) {
 async function loadFolders() {
   const result = await action('list_folders')
   folders.value = result.folders || []
+  const match = folders.value.find(f => f.name.toLowerCase() === activeFolder.value.toLowerCase())
+  if (match) activeFolder.value = match.name
 }
 
 async function loadMessages(targetPage = 1) {
@@ -153,7 +206,7 @@ async function loadMessages(targetPage = 1) {
   hasMore.value = Boolean(result.has_more)
 }
 
-async function refreshAll() {
+async function refreshMail() {
   await run(async () => {
     await loadFolders()
     await loadMessages(1)
@@ -165,6 +218,7 @@ async function selectFolder(name) {
   activeFolder.value = name
   selectedUid.value = ''
   selectedMessage.value = null
+  mailList.value = []
   await run(() => loadMessages(1))
 }
 
@@ -219,13 +273,13 @@ async function testConn() {
   })
 }
 
-function openCompose(mode = 'new') {
+function openCompose(mode = 'new', prefillTo = '') {
   compose.mode = mode
   compose.bcc = ''
   compose.isHtml = false
   showCcBcc.value = false
   if (mode === 'new' || !selectedMessage.value) {
-    compose.to = ''
+    compose.to = prefillTo
     compose.cc = ''
     compose.subject = ''
     compose.body = ''
@@ -313,6 +367,138 @@ function clearSearch() {
   run(() => loadMessages(1))
 }
 
+async function loadEvents() {
+  await run(async () => {
+    const res = await action('list_events')
+    events.value = res.events || []
+    eventsLoaded.value = true
+  })
+}
+
+function openNewEvent() {
+  eventDraft.summary = ''
+  eventDraft.start = new Date().toISOString().slice(0, 16)
+  eventDraft.end = ''
+  eventDraft.location = ''
+  eventDraft.description = ''
+  eventOpen.value = true
+}
+
+async function saveEvent() {
+  await run(async () => {
+    await action('create_event', { ...eventDraft })
+    eventOpen.value = false
+    notice.value = t('eventCreated')
+    const res = await action('list_events')
+    events.value = res.events || []
+  })
+}
+
+async function removeEvent(ev) {
+  await run(async () => {
+    await action('delete_event', { href: ev.href })
+    notice.value = t('eventDeleted')
+    events.value = events.value.filter(item => item.href !== ev.href)
+  })
+}
+
+async function loadContacts() {
+  await run(async () => {
+    const res = await action('list_contacts')
+    contacts.value = res.contacts || []
+    contactsLoaded.value = true
+  })
+}
+
+function openNewContact() {
+  contactDraft.name = ''
+  contactDraft.email = ''
+  contactDraft.phone = ''
+  contactDraft.org = ''
+  contactDraft.note = ''
+  contactOpen.value = true
+}
+
+async function createContact() {
+  await run(async () => {
+    await action('save_contact', { ...contactDraft })
+    contactOpen.value = false
+    notice.value = t('contactSaved')
+    const res = await action('list_contacts')
+    contacts.value = res.contacts || []
+  })
+}
+
+async function removeContact(contact) {
+  await run(async () => {
+    await action('delete_contact', { href: contact.href })
+    notice.value = t('contactDeleted')
+    contacts.value = contacts.value.filter(item => item.href !== contact.href)
+  })
+}
+
+function emailContact(contact) {
+  activeTab.value = 'mail'
+  openCompose('new', contact.email)
+}
+
+async function loadNotes() {
+  await run(async () => {
+    const res = await action('list_notes')
+    notes.value = res.notes || []
+    notesLoaded.value = true
+  })
+}
+
+function selectNote(note) {
+  activeNoteUid.value = note.uid
+  noteDraft.uid = note.uid
+  noteDraft.title = note.title
+  noteDraft.body = note.body
+}
+
+function startNewNote() {
+  activeNoteUid.value = '__new__'
+  noteDraft.uid = ''
+  noteDraft.title = ''
+  noteDraft.body = ''
+}
+
+async function saveCurrentNote() {
+  await run(async () => {
+    await action('save_note', {
+      uid: noteDraft.uid,
+      title: noteDraft.title.trim(),
+      body: noteDraft.body,
+    })
+    notice.value = t('noteSaved')
+    const res = await action('list_notes')
+    notes.value = res.notes || []
+    if (notes.value.length) selectNote(notes.value[0])
+  })
+}
+
+async function removeCurrentNote() {
+  if (!noteDraft.uid) return
+  const uid = noteDraft.uid
+  await run(async () => {
+    await action('delete_note', { uid })
+    activeNoteUid.value = ''
+    noteDraft.uid = ''
+    noteDraft.title = ''
+    noteDraft.body = ''
+    notice.value = t('noteDeleted')
+    notes.value = notes.value.filter(item => item.uid !== uid)
+  })
+}
+
+watch(activeTab, tab => {
+  if (!ready.value || !available.value) return
+  if (tab === 'calendar' && !eventsLoaded.value) loadEvents()
+  else if (tab === 'contacts' && !contactsLoaded.value) loadContacts()
+  else if (tab === 'notes' && !notesLoaded.value) loadNotes()
+})
+
 function handleMessage(data) {
   if (data.type === 'init') {
     locale.value = data.locale?.split('-')[0] || 'en'
@@ -320,9 +506,12 @@ function handleMessage(data) {
     account.email = data.options?.email_address || ''
     account.provider = data.options?.provider || 'gmail'
     account.defaultFolder = data.options?.default_folder || 'INBOX'
+    services.calendar = data.options?.enable_calendar !== false
+    services.contacts = data.options?.enable_contacts !== false
+    services.notes = data.options?.enable_notes !== false
     activeFolder.value = account.defaultFolder
     ready.value = true
-    refreshAll()
+    refreshMail()
   } else if (data.type === 'locale') {
     locale.value = data.locale?.split('-')[0] || 'en'
     document.title = t('title')
@@ -330,7 +519,7 @@ function handleMessage(data) {
     const wasDown = !available.value
     available.value = data.state?.available !== false
     if (wasDown && available.value && ready.value && !mailList.value.length) {
-      refreshAll()
+      refreshMail()
     }
   } else if ((data.type === 'actionResult' || data.type === 'error') && pending.has(data.id)) {
     const entry = pending.get(data.id)
@@ -361,8 +550,6 @@ onBeforeUnmount(() => {
       </div>
       <div class="actions">
         <AppButton @click="testConn">{{ t('testConnection') }}</AppButton>
-        <AppButton @click="refreshAll">{{ t('refresh') }}</AppButton>
-        <AppButton variant="primary" @click="openCompose('new')">{{ t('compose') }}</AppButton>
       </div>
     </header>
 
@@ -383,162 +570,289 @@ onBeforeUnmount(() => {
       @dismiss="notice = ''"
     />
 
-    <div class="mail-grid">
-      <aside class="pane folders-pane" :aria-label="t('folders')">
-        <AppText as="h2" variant="heading" class="pane-title">{{ t('folders') }}</AppText>
-        <ul v-if="folders.length" class="folder-list pane-scroll">
-          <li v-for="folder in folders" :key="folder.name">
-            <AppButton
-              variant="ghost"
-              class="folder-item"
-              :class="{ active: folder.name === activeFolder }"
-              @click="selectFolder(folder.name)"
-            >
-              {{ folder.name }}
-            </AppButton>
-          </li>
-        </ul>
-        <div v-else class="pane-scroll pane-center">
-          <AppLoader v-if="busy" :label="t('loading')" />
-          <AppEmptyState v-else :description="t('noFolders')" />
-        </div>
-      </aside>
+    <AppTabs v-model="activeTab" class="service-tabs" :label="t('services')" :tabs="availableTabs">
+      <template #mail>
+        <div class="mail-grid">
+          <aside class="pane folders-pane" :aria-label="t('folders')">
+            <AppText as="h2" variant="heading" class="pane-title">{{ t('folders') }}</AppText>
+            <ul v-if="folders.length" class="folder-list pane-scroll">
+              <li v-for="folder in folders" :key="folder.name">
+                <AppButton
+                  variant="ghost"
+                  class="folder-item"
+                  :class="{ active: folder.name.toLowerCase() === activeFolder.toLowerCase() }"
+                  @click="selectFolder(folder.name)"
+                >
+                  {{ folder.name }}
+                </AppButton>
+              </li>
+            </ul>
+            <div v-else class="pane-scroll pane-center">
+              <AppLoader v-if="busy" :label="t('loading')" />
+              <AppEmptyState v-else :description="t('noFolders')" />
+            </div>
+          </aside>
 
-      <section class="pane list-pane" :aria-label="t('messages')">
-        <div class="search-bar">
-          <AppInput
-            v-model="searchQuery"
-            class="search-input"
-            type="search"
-            :placeholder="t('searchPlaceholder')"
-            @keydown.enter.prevent="run(() => loadMessages(1))"
-          />
-          <AppButton @click="run(() => loadMessages(1))">{{ t('search') }}</AppButton>
-          <AppButton
-            :variant="unreadOnly ? 'primary' : 'neutral'"
-            @click="toggleUnreadFilter"
-          >
-            {{ t('unreadOnly') }}
-          </AppButton>
-          <AppButton v-if="searchQuery || unreadOnly" variant="ghost" @click="clearSearch">
-            {{ t('clear') }}
-          </AppButton>
-        </div>
-
-        <ul v-if="mailList.length" class="message-list pane-scroll">
-          <li
-            v-for="item in mailList"
-            :key="item.uid"
-            class="message-row"
-            :class="{ selected: item.uid === selectedUid, unread: !item.seen }"
-          >
-            <button type="button" class="message-hit" @click="openMessage(item)">
-              <div class="row-top">
-                <AppText as="span" variant="body" class="sender">
-                  <span v-if="!item.seen" class="unread-dot" aria-hidden="true"></span>
-                  {{ item.from || '(Unknown)' }}
-                </AppText>
-                <AppText as="span" variant="muted" class="date">{{ formatDate(item.date) }}</AppText>
+          <section class="pane list-pane" :aria-label="t('messages')">
+            <header class="reader-header">
+              <AppText as="h2" variant="heading">{{ activeFolder }}</AppText>
+              <div class="actions">
+                <AppButton @click="refreshMail">{{ t('refresh') }}</AppButton>
+                <AppButton variant="primary" @click="openCompose('new')">{{ t('compose') }}</AppButton>
               </div>
-              <div class="row-subject">
-                <AppText as="span" variant="body" class="subject-text">{{ item.subject }}</AppText>
-                <AppText v-if="item.has_attachments" as="span" variant="muted" aria-label="Attachment">📎</AppText>
-              </div>
-            </button>
-            <AppIconButton
-              class="star-btn"
-              :class="{ starred: item.flagged }"
-              :aria-label="item.flagged ? t('unstar') : t('star')"
-              @click.stop="toggleFlag(item, 'flagged')"
-            >
-              {{ item.flagged ? '★' : '☆' }}
-            </AppIconButton>
-          </li>
-        </ul>
-        <div v-else class="pane-scroll pane-center">
-          <AppLoader v-if="busy" :label="t('loading')" />
-          <AppEmptyState v-else :description="t('noMessages')" />
-        </div>
-
-        <footer class="list-footer">
-          <AppText as="span" variant="muted">{{ t('page', page, total) }}</AppText>
-          <div class="actions">
-            <AppButton :disabled="page <= 1" @click="run(() => loadMessages(page - 1))">
-              {{ t('previous') }}
-            </AppButton>
-            <AppButton :disabled="!hasMore" @click="run(() => loadMessages(page + 1))">
-              {{ t('next') }}
-            </AppButton>
-          </div>
-        </footer>
-      </section>
-
-      <section class="pane reader-pane">
-        <div v-if="loadingMessage" class="pane-scroll pane-center">
-          <AppLoader :label="t('loading')" />
-        </div>
-        <div v-else-if="selectedMessage" class="reader-scroll pane-scroll">
-          <header class="reader-header">
-            <AppText as="h2" variant="heading">{{ selectedMessage.subject }}</AppText>
-            <div class="actions">
-              <AppButton @click="openCompose('reply')">{{ t('reply') }}</AppButton>
-              <AppButton @click="openCompose('replyAll')">{{ t('replyAll') }}</AppButton>
-              <AppButton @click="openCompose('forward')">{{ t('forward') }}</AppButton>
-              <AppButton @click="toggleFlag(selectedMessage, 'seen')">
-                {{ selectedMessage.seen ? t('markUnread') : t('markRead') }}
+            </header>
+            <div class="search-bar">
+              <AppInput
+                v-model="searchQuery"
+                class="search-input"
+                type="search"
+                :placeholder="t('searchPlaceholder')"
+                @keydown.enter.prevent="run(() => loadMessages(1))"
+              />
+              <AppButton @click="run(() => loadMessages(1))">{{ t('search') }}</AppButton>
+              <AppButton
+                :variant="unreadOnly ? 'primary' : 'neutral'"
+                @click="toggleUnreadFilter"
+              >
+                {{ t('unreadOnly') }}
               </AppButton>
-              <AppButton variant="danger" @click="promptDelete">{{ t('delete') }}</AppButton>
+              <AppButton v-if="searchQuery || unreadOnly" variant="ghost" @click="clearSearch">
+                {{ t('clear') }}
+              </AppButton>
+            </div>
+
+            <ul v-if="mailList.length" class="message-list pane-scroll">
+              <li
+                v-for="item in mailList"
+                :key="item.uid"
+                class="message-row"
+                :class="{ selected: item.uid === selectedUid, unread: !item.seen }"
+              >
+                <button type="button" class="message-hit" @click="openMessage(item)">
+                  <div class="row-top">
+                    <AppText as="span" variant="body" class="sender">
+                      <span v-if="!item.seen" class="unread-dot" aria-hidden="true"></span>
+                      {{ item.from || '(Unknown)' }}
+                    </AppText>
+                    <AppText as="span" variant="muted" class="date">{{ formatDate(item.date) }}</AppText>
+                  </div>
+                  <div class="row-subject">
+                    <AppText as="span" variant="body" class="subject-text">{{ item.subject }}</AppText>
+                    <AppText v-if="item.has_attachments" as="span" variant="muted" aria-label="Attachment">📎</AppText>
+                  </div>
+                </button>
+                <AppIconButton
+                  class="star-btn"
+                  :class="{ starred: item.flagged }"
+                  :aria-label="item.flagged ? t('unstar') : t('star')"
+                  @click.stop="toggleFlag(item, 'flagged')"
+                >
+                  {{ item.flagged ? '★' : '☆' }}
+                </AppIconButton>
+              </li>
+            </ul>
+            <div v-else class="pane-scroll pane-center">
+              <AppLoader v-if="busy" :label="t('loading')" />
+              <AppEmptyState v-else :description="t('noMessages')" />
+            </div>
+
+            <footer class="list-footer">
+              <AppText as="span" variant="muted">{{ t('page', page, total) }}</AppText>
+              <div class="actions">
+                <AppButton :disabled="page <= 1" @click="run(() => loadMessages(page - 1))">
+                  {{ t('previous') }}
+                </AppButton>
+                <AppButton :disabled="!hasMore" @click="run(() => loadMessages(page + 1))">
+                  {{ t('next') }}
+                </AppButton>
+              </div>
+            </footer>
+          </section>
+
+          <section class="pane reader-pane">
+            <div v-if="loadingMessage" class="pane-scroll pane-center">
+              <AppLoader :label="t('loading')" />
+            </div>
+            <div v-else-if="selectedMessage" class="reader-scroll pane-scroll">
+              <header class="reader-header">
+                <AppText as="h2" variant="heading">{{ selectedMessage.subject }}</AppText>
+                <div class="actions">
+                  <AppButton @click="openCompose('reply')">{{ t('reply') }}</AppButton>
+                  <AppButton @click="openCompose('replyAll')">{{ t('replyAll') }}</AppButton>
+                  <AppButton @click="openCompose('forward')">{{ t('forward') }}</AppButton>
+                  <AppButton @click="toggleFlag(selectedMessage, 'seen')">
+                    {{ selectedMessage.seen ? t('markUnread') : t('markRead') }}
+                  </AppButton>
+                  <AppButton variant="danger" @click="promptDelete">{{ t('delete') }}</AppButton>
+                </div>
+              </header>
+
+              <dl class="meta-card">
+                <div><dt>{{ t('from') }}</dt><dd>{{ selectedMessage.from }}</dd></div>
+                <div><dt>{{ t('to') }}</dt><dd>{{ selectedMessage.to }}</dd></div>
+                <div v-if="selectedMessage.cc"><dt>{{ t('cc') }}</dt><dd>{{ selectedMessage.cc }}</dd></div>
+                <div><dt>{{ t('date') }}</dt><dd>{{ formatDate(selectedMessage.date) }}</dd></div>
+              </dl>
+
+              <div v-if="selectedMessage.attachments?.length" class="attachments">
+                <AppText as="span" variant="label">{{ t('attachments') }}</AppText>
+                <div class="attachment-chips">
+                  <AppBadge
+                    v-for="(att, idx) in selectedMessage.attachments"
+                    :key="idx"
+                    :label="`${att.filename} (${formatSize(att.size)})`"
+                    tone="neutral"
+                  />
+                </div>
+              </div>
+
+              <div v-if="selectedMessage.text_body && selectedMessage.html_body" class="actions">
+                <AppButton
+                  :variant="bodyMode === 'plain' ? 'primary' : 'neutral'"
+                  @click="bodyMode = 'plain'"
+                >
+                  {{ t('viewPlain') }}
+                </AppButton>
+                <AppButton
+                  :variant="bodyMode === 'html' ? 'primary' : 'neutral'"
+                  @click="bodyMode = 'html'"
+                >
+                  {{ t('viewHtml') }}
+                </AppButton>
+              </div>
+
+              <AppDivider />
+
+              <div class="email-body">
+                <div v-if="bodyMode === 'html' && safeHtml" class="html-body" v-html="safeHtml"></div>
+                <pre v-else-if="selectedMessage.text_body" class="plain-body">{{ selectedMessage.text_body }}</pre>
+                <div v-else-if="safeHtml" class="html-body" v-html="safeHtml"></div>
+                <AppEmptyState v-else :description="t('noBody')" />
+              </div>
+            </div>
+            <div v-else class="pane-scroll pane-center">
+              <AppEmptyState :description="t('selectMessage')" />
+            </div>
+          </section>
+        </div>
+      </template>
+
+      <template v-if="services.calendar" #calendar>
+        <section class="pane single-pane">
+          <header class="reader-header">
+            <AppText as="h2" variant="heading">{{ t('tabCalendar') }}</AppText>
+            <div class="actions">
+              <AppButton @click="loadEvents">{{ t('refresh') }}</AppButton>
+              <AppButton variant="primary" @click="openNewEvent">{{ t('newEvent') }}</AppButton>
             </div>
           </header>
+          <ul v-if="events.length" class="item-list pane-scroll">
+            <li v-for="ev in events" :key="ev.uid || ev.href" class="card-row">
+              <div class="card-row-main">
+                <AppText as="h3" variant="heading">{{ ev.summary }}</AppText>
+                <AppText as="p" variant="muted">{{ formatEventDate(ev.start) }}<span v-if="ev.end"> → {{ formatEventDate(ev.end) }}</span></AppText>
+                <AppText v-if="ev.location" as="p" variant="muted">{{ ev.location }}</AppText>
+                <AppText v-if="ev.description" as="p" variant="body">{{ ev.description }}</AppText>
+              </div>
+              <AppButton variant="danger" @click="removeEvent(ev)">{{ t('delete') }}</AppButton>
+            </li>
+          </ul>
+          <div v-else class="pane-scroll pane-center">
+            <AppLoader v-if="busy" :label="t('loading')" />
+            <AppEmptyState v-else :description="t('noEvents')" />
+          </div>
+        </section>
+      </template>
 
-          <dl class="meta-card">
-            <div><dt>{{ t('from') }}</dt><dd>{{ selectedMessage.from }}</dd></div>
-            <div><dt>{{ t('to') }}</dt><dd>{{ selectedMessage.to }}</dd></div>
-            <div v-if="selectedMessage.cc"><dt>{{ t('cc') }}</dt><dd>{{ selectedMessage.cc }}</dd></div>
-            <div><dt>{{ t('date') }}</dt><dd>{{ formatDate(selectedMessage.date) }}</dd></div>
-          </dl>
-
-          <div v-if="selectedMessage.attachments?.length" class="attachments">
-            <AppText as="span" variant="label">{{ t('attachments') }}</AppText>
-            <div class="attachment-chips">
-              <AppBadge
-                v-for="(att, idx) in selectedMessage.attachments"
-                :key="idx"
-                :label="`${att.filename} (${formatSize(att.size)})`"
-                tone="neutral"
+      <template v-if="services.contacts" #contacts>
+        <section class="pane single-pane">
+          <header class="reader-header">
+            <AppText as="h2" variant="heading">{{ t('tabContacts') }}</AppText>
+            <div class="actions">
+              <AppInput
+                v-model="contactSearch"
+                class="search-input"
+                type="search"
+                :placeholder="t('searchContacts')"
               />
+              <AppButton @click="loadContacts">{{ t('refresh') }}</AppButton>
+              <AppButton variant="primary" @click="openNewContact">{{ t('newContact') }}</AppButton>
             </div>
+          </header>
+          <ul v-if="filteredContacts.length" class="item-list pane-scroll">
+            <li v-for="c in filteredContacts" :key="c.uid || c.href" class="card-row">
+              <div class="card-row-main">
+                <AppText as="h3" variant="heading">{{ c.name || c.email }}</AppText>
+                <AppText v-if="c.email" as="p" variant="muted">{{ c.email }}</AppText>
+                <AppText v-if="c.phone" as="p" variant="muted">{{ c.phone }}</AppText>
+                <AppBadge v-if="c.org" :label="c.org" tone="neutral" />
+              </div>
+              <div class="actions">
+                <AppButton v-if="c.email" @click="emailContact(c)">{{ t('emailContact') }}</AppButton>
+                <AppButton variant="danger" @click="removeContact(c)">{{ t('delete') }}</AppButton>
+              </div>
+            </li>
+          </ul>
+          <div v-else class="pane-scroll pane-center">
+            <AppLoader v-if="busy" :label="t('loading')" />
+            <AppEmptyState v-else :description="t('noContacts')" />
           </div>
+        </section>
+      </template>
 
-          <div v-if="selectedMessage.text_body && selectedMessage.html_body" class="actions">
-            <AppButton
-              :variant="bodyMode === 'plain' ? 'primary' : 'neutral'"
-              @click="bodyMode = 'plain'"
-            >
-              {{ t('viewPlain') }}
-            </AppButton>
-            <AppButton
-              :variant="bodyMode === 'html' ? 'primary' : 'neutral'"
-              @click="bodyMode = 'html'"
-            >
-              {{ t('viewHtml') }}
-            </AppButton>
-          </div>
+      <template v-if="services.notes" #notes>
+        <div class="notes-grid">
+          <aside class="pane">
+            <header class="reader-header">
+              <AppText as="h2" variant="heading">{{ t('tabNotes') }}</AppText>
+              <div class="actions">
+                <AppButton @click="loadNotes">{{ t('refresh') }}</AppButton>
+                <AppButton variant="primary" @click="startNewNote">{{ t('newNote') }}</AppButton>
+              </div>
+            </header>
+            <ul v-if="notes.length" class="folder-list pane-scroll">
+              <li v-for="n in notes" :key="n.uid">
+                <AppButton
+                  variant="ghost"
+                  class="folder-item"
+                  :class="{ active: n.uid === activeNoteUid }"
+                  @click="selectNote(n)"
+                >
+                  {{ n.title }}
+                </AppButton>
+              </li>
+            </ul>
+            <div v-else class="pane-scroll pane-center">
+              <AppLoader v-if="busy" :label="t('loading')" />
+              <AppEmptyState v-else :description="t('noNotes')" />
+            </div>
+          </aside>
 
-          <AppDivider />
-
-          <div class="email-body">
-            <div v-if="bodyMode === 'html' && safeHtml" class="html-body" v-html="safeHtml"></div>
-            <pre v-else-if="selectedMessage.text_body" class="plain-body">{{ selectedMessage.text_body }}</pre>
-            <div v-else-if="safeHtml" class="html-body" v-html="safeHtml"></div>
-            <AppEmptyState v-else :description="t('noBody')" />
-          </div>
+          <section class="pane">
+            <div v-if="activeNoteUid" class="reader-scroll pane-scroll">
+              <label>
+                <AppText as="span" variant="label">{{ t('noteTitle') }}</AppText>
+                <AppInput v-model="noteDraft.title" class="dialog-input" type="text" />
+              </label>
+              <label class="note-body-label">
+                <AppTextarea
+                  v-model="noteDraft.body"
+                  class="dialog-input note-textarea"
+                  :placeholder="t('noteBody')"
+                />
+              </label>
+              <div class="actions end">
+                <AppButton v-if="noteDraft.uid" variant="danger" @click="removeCurrentNote">{{ t('delete') }}</AppButton>
+                <AppButton variant="primary" @click="saveCurrentNote">{{ t('saveNote') }}</AppButton>
+              </div>
+            </div>
+            <div v-else class="pane-scroll pane-center">
+              <AppEmptyState :description="t('selectNote')" />
+            </div>
+          </section>
         </div>
-        <div v-else class="pane-scroll pane-center">
-          <AppEmptyState :description="t('selectMessage')" />
-        </div>
-      </section>
-    </div>
+      </template>
+    </AppTabs>
   </fieldset>
 
   <AppDialog
@@ -609,6 +923,76 @@ onBeforeUnmount(() => {
         <div class="actions end">
           <AppButton @click="close">{{ t('cancel') }}</AppButton>
           <AppButton variant="danger" @click="confirmDelete">{{ t('delete') }}</AppButton>
+        </div>
+      </div>
+    </template>
+  </AppDialog>
+
+  <AppDialog v-model:open="eventOpen" :label="t('newEvent')">
+    <template #default="{ close }">
+      <div class="dialog-body">
+        <header class="dialog-header">
+          <AppText as="h2" variant="heading">{{ t('newEvent') }}</AppText>
+          <AppButton variant="ghost" @click="close">{{ t('cancel') }}</AppButton>
+        </header>
+        <label>
+          <AppText as="span" variant="label">{{ t('eventTitle') }}</AppText>
+          <AppInput v-model="eventDraft.summary" class="dialog-input" type="text" />
+        </label>
+        <label>
+          <AppText as="span" variant="label">{{ t('eventStart') }}</AppText>
+          <AppInput v-model="eventDraft.start" class="dialog-input" type="datetime-local" />
+        </label>
+        <label>
+          <AppText as="span" variant="label">{{ t('eventEnd') }}</AppText>
+          <AppInput v-model="eventDraft.end" class="dialog-input" type="datetime-local" />
+        </label>
+        <label>
+          <AppText as="span" variant="label">{{ t('eventLocation') }}</AppText>
+          <AppInput v-model="eventDraft.location" class="dialog-input" type="text" />
+        </label>
+        <label>
+          <AppText as="span" variant="label">{{ t('eventDescription') }}</AppText>
+          <AppTextarea v-model="eventDraft.description" class="dialog-input" rows="4" />
+        </label>
+        <div class="actions end">
+          <AppButton @click="close">{{ t('cancel') }}</AppButton>
+          <AppButton variant="primary" :disabled="busy" @click="saveEvent">{{ t('newEvent') }}</AppButton>
+        </div>
+      </div>
+    </template>
+  </AppDialog>
+
+  <AppDialog v-model:open="contactOpen" :label="t('newContact')">
+    <template #default="{ close }">
+      <div class="dialog-body">
+        <header class="dialog-header">
+          <AppText as="h2" variant="heading">{{ t('newContact') }}</AppText>
+          <AppButton variant="ghost" @click="close">{{ t('cancel') }}</AppButton>
+        </header>
+        <label>
+          <AppText as="span" variant="label">{{ t('contactName') }}</AppText>
+          <AppInput v-model="contactDraft.name" class="dialog-input" type="text" />
+        </label>
+        <label>
+          <AppText as="span" variant="label">{{ t('contactEmail') }}</AppText>
+          <AppInput v-model="contactDraft.email" class="dialog-input" type="email" />
+        </label>
+        <label>
+          <AppText as="span" variant="label">{{ t('contactPhone') }}</AppText>
+          <AppInput v-model="contactDraft.phone" class="dialog-input" type="tel" />
+        </label>
+        <label>
+          <AppText as="span" variant="label">{{ t('contactOrg') }}</AppText>
+          <AppInput v-model="contactDraft.org" class="dialog-input" type="text" />
+        </label>
+        <label>
+          <AppText as="span" variant="label">{{ t('contactNote') }}</AppText>
+          <AppTextarea v-model="contactDraft.note" class="dialog-input" rows="3" />
+        </label>
+        <div class="actions end">
+          <AppButton @click="close">{{ t('cancel') }}</AppButton>
+          <AppButton variant="primary" :disabled="busy" @click="createContact">{{ t('newContact') }}</AppButton>
         </div>
       </div>
     </template>
@@ -688,16 +1072,34 @@ body {
 }
 
 .banner {
-  background: var(--pp-panel);
+  background: var(--pp-dialog);
 }
 
 .notice-banner {
-  border-color: color-mix(in srgb, var(--pp-accent) 45%, transparent);
+  border-color: color-mix(in srgb, var(--pp-accent) 55%, transparent);
 }
 
 .error-banner {
   color: light-dark(#9e241e, #fda4af);
   border-color: color-mix(in srgb, currentColor 35%, transparent);
+}
+
+.service-tabs {
+  flex: 1 1 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: .75rem;
+}
+
+.service-tabs > [role="tabpanel"] {
+  flex: 1 1 0;
+  min-height: 0;
+}
+
+.service-tabs > [role="tabpanel"]:not([style*="display: none"]) {
+  display: flex;
+  flex-direction: column;
 }
 
 .mail-grid {
@@ -707,6 +1109,19 @@ body {
   gap: .85rem;
   grid-template-columns: minmax(10.5rem, 13rem) minmax(16rem, 1.15fr) minmax(18rem, 1.5fr);
   align-items: stretch;
+}
+
+.notes-grid {
+  flex: 1 1 0;
+  min-height: 0;
+  display: grid;
+  gap: .85rem;
+  grid-template-columns: minmax(12rem, 17rem) minmax(18rem, 1fr);
+  align-items: stretch;
+}
+
+.single-pane {
+  flex: 1 1 0;
 }
 
 .pane {
@@ -763,6 +1178,10 @@ body {
     grid-template-columns: minmax(10rem, 1fr) minmax(0, 2fr);
     grid-auto-rows: minmax(18rem, 24rem);
   }
+  .notes-grid {
+    flex: none;
+    grid-template-columns: minmax(0, 1fr);
+  }
   .reader-pane {
     grid-column: 1 / -1;
     min-height: 22rem;
@@ -784,16 +1203,17 @@ body {
 }
 
 .folder-list,
-.message-list {
+.message-list,
+.item-list {
   margin: 0;
   padding: 0;
   list-style: none;
   display: flex;
   flex-direction: column;
-  gap: .3rem;
+  gap: .35rem;
 }
 
-.folder-item.device-action {
+.folder-item.app-button {
   width: 100%;
   justify-content: flex-start;
   text-align: left;
@@ -802,7 +1222,11 @@ body {
   overflow-wrap: anywhere;
 }
 
-.folder-item.device-action.active {
+.folder-item.app-button:hover {
+  background: var(--pp-control);
+}
+
+.folder-item.app-button.active {
   background: color-mix(in srgb, var(--pp-accent) 16%, transparent);
   border-color: color-mix(in srgb, var(--pp-accent) 50%, transparent);
   color: var(--pp-accent);
@@ -821,16 +1245,31 @@ body {
   background: var(--pp-input);
 }
 
-.message-row {
+.message-row,
+.card-row {
   flex: none;
   display: flex;
   align-items: center;
-  gap: .25rem;
-  padding-right: .35rem;
+  justify-content: space-between;
+  gap: .5rem;
   border: 1px solid var(--pp-line);
   border-radius: .6rem;
   background: var(--pp-canvas);
   transition: border-color .15s ease, background-color .15s ease;
+}
+
+.message-row {
+  padding-right: .35rem;
+}
+
+.card-row {
+  padding: .75rem .9rem;
+}
+
+.card-row-main {
+  display: grid;
+  gap: .25rem;
+  min-width: 0;
 }
 
 .message-row:hover {
@@ -997,6 +1436,19 @@ label {
 .compose-textarea {
   resize: vertical;
   min-height: 10rem;
+  font-family: inherit;
+}
+
+.note-body-label {
+  flex: 1 1 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.note-textarea {
+  flex: 1 1 0;
+  min-height: 14rem;
+  resize: none;
   font-family: inherit;
 }
 

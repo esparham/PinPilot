@@ -123,6 +123,47 @@
           "label": "Default folder",
           "type": "text",
           "default": "INBOX"
+        },
+        {
+          "name": "enable_calendar",
+          "label": "Sync Calendar (CalDAV)",
+          "type": "boolean",
+          "default": true
+        },
+        {
+          "name": "enable_contacts",
+          "label": "Sync Contacts (CardDAV)",
+          "type": "boolean",
+          "default": true
+        },
+        {
+          "name": "enable_notes",
+          "label": "Sync Notes (IMAP Notes folder)",
+          "type": "boolean",
+          "default": true
+        },
+        {
+          "name": "notes_folder",
+          "label": "Notes folder",
+          "type": "text",
+          "default": "Notes",
+          "help": "IMAP folder used to store synced notes."
+        },
+        {
+          "name": "caldav_url",
+          "label": "CalDAV URL (optional)",
+          "type": "text",
+          "default": "",
+          "help": "CalDAV server URL for Calendar sync.",
+          "show_if": { "field": "provider", "equals": "custom" }
+        },
+        {
+          "name": "carddav_url",
+          "label": "CardDAV URL (optional)",
+          "type": "text",
+          "default": "",
+          "help": "CardDAV server URL for Contacts sync.",
+          "show_if": { "field": "provider", "equals": "custom" }
         }
       ],
       "outputs": [
@@ -150,6 +191,11 @@
           "name": "folder",
           "label": "Folder",
           "type": "text"
+        },
+        {
+          "name": "today_events_count",
+          "label": "Today's events",
+          "type": "integer"
         }
       ],
       "status": {
@@ -294,6 +340,107 @@
           "result": [
             { "name": "deleted", "label": "Deleted", "type": "boolean" },
             { "name": "uid", "label": "Message UID", "type": "text" }
+          ]
+        },
+        {
+          "name": "list_notes",
+          "label": "List notes",
+          "result": [
+            { "name": "notes", "label": "Notes", "type": "array", "workflow_only": true },
+            { "name": "folder", "label": "Folder", "type": "text" }
+          ]
+        },
+        {
+          "name": "save_note",
+          "label": "Save note",
+          "parameters": [
+            { "name": "uid", "label": "Existing note UID", "type": "text", "default": "" },
+            { "name": "title", "label": "Title", "type": "text", "required": true },
+            { "name": "body", "label": "Body", "type": "text", "default": "" }
+          ],
+          "result": [
+            { "name": "saved", "label": "Saved", "type": "boolean" },
+            { "name": "title", "label": "Title", "type": "text" }
+          ]
+        },
+        {
+          "name": "delete_note",
+          "label": "Delete note",
+          "parameters": [
+            { "name": "uid", "label": "Note UID", "type": "text", "required": true }
+          ],
+          "result": [
+            { "name": "deleted", "label": "Deleted", "type": "boolean" },
+            { "name": "uid", "label": "Note UID", "type": "text" }
+          ]
+        },
+        {
+          "name": "list_events",
+          "label": "List calendar events",
+          "result": [
+            { "name": "events", "label": "Events", "type": "array", "workflow_only": true },
+            { "name": "today_events_count", "label": "Today's events", "type": "integer" },
+            { "name": "calendar_url", "label": "Calendar URL", "type": "text" }
+          ]
+        },
+        {
+          "name": "create_event",
+          "label": "Create calendar event",
+          "parameters": [
+            { "name": "summary", "label": "Title", "type": "text", "required": true },
+            { "name": "start", "label": "Start (ISO)", "type": "text", "required": true },
+            { "name": "end", "label": "End (ISO)", "type": "text", "default": "" },
+            { "name": "location", "label": "Location", "type": "text", "default": "" },
+            { "name": "description", "label": "Description", "type": "text", "default": "" }
+          ],
+          "result": [
+            { "name": "created", "label": "Created", "type": "boolean" },
+            { "name": "uid", "label": "Event UID", "type": "text" },
+            { "name": "href", "label": "Event URL", "type": "text" }
+          ]
+        },
+        {
+          "name": "delete_event",
+          "label": "Delete calendar event",
+          "parameters": [
+            { "name": "href", "label": "Event URL", "type": "text", "required": true }
+          ],
+          "result": [
+            { "name": "deleted", "label": "Deleted", "type": "boolean" }
+          ]
+        },
+        {
+          "name": "list_contacts",
+          "label": "List contacts",
+          "result": [
+            { "name": "contacts", "label": "Contacts", "type": "array", "workflow_only": true },
+            { "name": "addressbook_url", "label": "Addressbook URL", "type": "text" }
+          ]
+        },
+        {
+          "name": "save_contact",
+          "label": "Save contact",
+          "parameters": [
+            { "name": "name", "label": "Full name", "type": "text", "required": true },
+            { "name": "email", "label": "Email", "type": "text", "default": "" },
+            { "name": "phone", "label": "Phone", "type": "text", "default": "" },
+            { "name": "org", "label": "Organization", "type": "text", "default": "" },
+            { "name": "note", "label": "Note", "type": "text", "default": "" }
+          ],
+          "result": [
+            { "name": "saved", "label": "Saved", "type": "boolean" },
+            { "name": "uid", "label": "Contact UID", "type": "text" },
+            { "name": "href", "label": "Contact URL", "type": "text" }
+          ]
+        },
+        {
+          "name": "delete_contact",
+          "label": "Delete contact",
+          "parameters": [
+            { "name": "href", "label": "Contact URL", "type": "text", "required": true }
+          ],
+          "result": [
+            { "name": "deleted", "label": "Deleted", "type": "boolean" }
           ]
         }
       ]

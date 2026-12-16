@@ -249,6 +249,88 @@ class EmailClientPluginTests(unittest.TestCase):
             self.assertEqual(fake_imap.copied, [("101", "Trash")])
             self.assertNotIn("101", fake_imap.messages)
 
+    def test_notes_calendar_and_contacts_actions(self):
+        fake_imap = FakeIMAP()
+        note_msg = EmailMessage()
+        note_msg["Subject"] = "Lab Checklist"
+        note_msg["Date"] = "Wed, 16 Dec 2026 09:00:00 +0000"
+        note_msg.set_content("Check sensors")
+        fake_imap.messages["201"] = {"flags": {"\\Seen"}, "raw": note_msg.as_bytes()}
+        fake_imap.append = lambda mailbox, flags, date_time, raw: ("OK", [b"[APPENDUID 1 202]"])
+        fake_imap.create = lambda mailbox: ("OK", [b"Created"])
+
+        ctx = RecordingContext()
+        client = email_plugin.open_device("email_client", {
+            "provider": "icloud",
+            "email_address": "user@icloud.com",
+            "password": "app-password",
+        }, ctx)
+
+        with patch.object(email_plugin.imaplib, "IMAP4_SSL", return_value=fake_imap):
+            notes = client.run("list_notes", {})["notes"]
+            self.assertEqual(len(notes), 3)
+            saved = client.run("save_note", {"title": "New Note", "body": "Note content"})
+            self.assertTrue(saved["saved"])
+            deleted_note = client.run("delete_note", {"uid": "201"})
+            self.assertTrue(deleted_note["deleted"])
+
+        class FakeResp:
+            def __init__(self, status_code, text, url="https://dav.example.com/"):
+                self.status_code = status_code
+                self.text = text
+                self.url = url
+
+        def fake_dav_request(method, url, *, body=None, depth=None, content_type=""):
+            if method == "PROPFIND" and depth == 0:
+                return FakeResp(207, (
+                    '<d:multistatus xmlns:d="DAV:" xmlns:c="urn:ietf:params:xml:ns:caldav" xmlns:k="urn:ietf:params:xml:ns:carddav">'
+                    '<d:response><d:propstat><d:prop>'
+                    '<c:calendar-home-set><d:href>https://dav.example.com/cal/</d:href></c:calendar-home-set>'
+                    '<k:addressbook-home-set><d:href>https://dav.example.com/book/</d:href></k:addressbook-home-set>'
+                    '</d:prop></d:propstat></d:response></d:multistatus>'
+                ), url)
+            if method == "PROPFIND" and depth == 1:
+                tag = "calendar" if "/cal/" in url else "addressbook"
+                ns = "urn:ietf:params:xml:ns:caldav" if tag == "calendar" else "urn:ietf:params:xml:ns:carddav"
+                return FakeResp(207, (
+                    f'<d:multistatus xmlns:d="DAV:" xmlns:c="{ns}">'
+                    f'<d:response><d:href>{url}default/</d:href><d:propstat><d:prop>'
+                    f'<d:resourcetype><d:collection/><c:{tag}/></d:resourcetype>'
+                    '</d:prop></d:propstat></d:response></d:multistatus>'
+                ), url)
+            if method == "REPORT" and "calendar-query" in (body or ""):
+                return FakeResp(207, (
+                    '<d:multistatus xmlns:d="DAV:" xmlns:c="urn:ietf:params:xml:ns:caldav">'
+                    '<d:response><d:href>https://dav.example.com/cal/default/ev1.ics</d:href>'
+                    '<d:propstat><d:prop><c:calendar-data>'
+                    f'BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nUID:ev1\r\nSUMMARY:Team Sync\r\nDTSTART:{email_plugin.datetime.now().strftime("%Y%m%d")}T100000Z\r\nEND:VEVENT\r\nEND:VCALENDAR'
+                    '</c:calendar-data></d:prop></d:propstat></d:response></d:multistatus>'
+                ), url)
+            if method == "REPORT" and "addressbook-query" in (body or ""):
+                return FakeResp(207, (
+                    '<d:multistatus xmlns:d="DAV:" xmlns:c="urn:ietf:params:xml:ns:carddav">'
+                    '<d:response><d:href>https://dav.example.com/book/default/c1.vcf</d:href>'
+                    '<d:propstat><d:prop><c:address-data>'
+                    'BEGIN:VCARD\r\nVERSION:3.0\r\nUID:c1\r\nFN:Ada Lovelace\r\nEMAIL:ada@example.com\r\nEND:VCARD'
+                    '</c:address-data></d:prop></d:propstat></d:response></d:multistatus>'
+                ), url)
+            return FakeResp(201, "", url)
+
+        with patch.object(client, "_dav_request", side_effect=fake_dav_request):
+            ev_list = client.run("list_events", {})
+            self.assertEqual(ev_list["events"][0]["summary"], "Team Sync")
+            self.assertEqual(ev_list["today_events_count"], 1)
+            self.assertEqual(ctx.published[-1]["today_events_count"], 1)
+            created_ev = client.run("create_event", {"summary": "Deploy", "start": "2026-12-17T09:00"})
+            self.assertTrue(created_ev["created"])
+            self.assertTrue(client.run("delete_event", {"href": ev_list["events"][0]["href"]})["deleted"])
+
+            contacts = client.run("list_contacts", {})["contacts"]
+            self.assertEqual(contacts[0]["name"], "Ada Lovelace")
+            saved_c = client.run("save_contact", {"name": "Grace Hopper", "email": "grace@example.com"})
+            self.assertTrue(saved_c["saved"])
+            self.assertTrue(client.run("delete_contact", {"href": contacts[0]["href"]})["deleted"])
+
 
 class EmailClientApiTests(unittest.TestCase):
     def setUp(self):
