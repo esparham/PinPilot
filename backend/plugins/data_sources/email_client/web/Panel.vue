@@ -3,11 +3,17 @@ import { computed, onBeforeUnmount, reactive, ref } from 'vue'
 import messagesBundle from './messages.json'
 
 const {
+  AppAlert,
+  AppBadge,
   AppButton,
   AppCheckbox,
   AppDialog,
+  AppDivider,
+  AppEmptyState,
+  AppIconButton,
   AppInput,
   AppLoader,
+  AppText,
   AppTextarea,
   onPanelMessage,
   sendPanelMessage,
@@ -347,10 +353,10 @@ onBeforeUnmount(() => {
   <fieldset class="mail-shell" :disabled="disabled" :aria-busy="busy">
     <header class="mail-header">
       <div class="account-meta">
-        <h1>{{ account.email || t('title') }}</h1>
+        <AppText as="h1" variant="heading" class="account-title">{{ account.email || t('title') }}</AppText>
         <div class="badges">
-          <span class="pill">{{ account.provider }}</span>
-          <span class="pill accent-pill">{{ t('unreadBadge', unreadCount) }}</span>
+          <AppBadge :label="account.provider" tone="neutral" />
+          <AppBadge :label="t('unreadBadge', unreadCount)" tone="accent" />
         </div>
       </div>
       <div class="actions">
@@ -360,28 +366,41 @@ onBeforeUnmount(() => {
       </div>
     </header>
 
-    <p v-if="!available" class="banner error" role="alert">{{ t('unavailable') }}</p>
-    <p v-if="errorText" class="banner error" role="alert">{{ errorText }}</p>
-    <p v-if="notice" class="banner notice" role="status">{{ notice }}</p>
+    <AppAlert v-if="!available" class="banner" urgent :message="t('unavailable')" />
+    <AppAlert
+      v-if="errorText"
+      class="banner error-banner"
+      urgent
+      :message="errorText"
+      :dismiss-label="t('cancel')"
+      @dismiss="errorText = ''"
+    />
+    <AppAlert
+      v-if="notice"
+      class="banner notice-banner"
+      :message="notice"
+      :dismiss-label="t('cancel')"
+      @dismiss="notice = ''"
+    />
 
     <div class="mail-grid">
       <aside class="pane folders-pane" :aria-label="t('folders')">
-        <h2 class="pane-title">{{ t('folders') }}</h2>
+        <AppText as="h2" variant="heading" class="pane-title">{{ t('folders') }}</AppText>
         <ul v-if="folders.length" class="folder-list pane-scroll">
           <li v-for="folder in folders" :key="folder.name">
-            <button
-              type="button"
+            <AppButton
+              variant="ghost"
               class="folder-item"
               :class="{ active: folder.name === activeFolder }"
               @click="selectFolder(folder.name)"
             >
-              <span class="folder-name">{{ folder.name }}</span>
-            </button>
+              {{ folder.name }}
+            </AppButton>
           </li>
         </ul>
         <div v-else class="pane-scroll pane-center">
           <AppLoader v-if="busy" :label="t('loading')" />
-          <p v-else class="muted">{{ t('noFolders') }}</p>
+          <AppEmptyState v-else :description="t('noFolders')" />
         </div>
       </aside>
 
@@ -415,35 +434,34 @@ onBeforeUnmount(() => {
           >
             <button type="button" class="message-hit" @click="openMessage(item)">
               <div class="row-top">
-                <span class="sender">
+                <AppText as="span" variant="body" class="sender">
                   <span v-if="!item.seen" class="unread-dot" aria-hidden="true"></span>
                   {{ item.from || '(Unknown)' }}
-                </span>
-                <span class="date muted">{{ formatDate(item.date) }}</span>
+                </AppText>
+                <AppText as="span" variant="muted" class="date">{{ formatDate(item.date) }}</AppText>
               </div>
               <div class="row-subject">
-                <span>{{ item.subject }}</span>
-                <span v-if="item.has_attachments" class="muted" aria-label="Attachment">📎</span>
+                <AppText as="span" variant="body" class="subject-text">{{ item.subject }}</AppText>
+                <AppText v-if="item.has_attachments" as="span" variant="muted" aria-label="Attachment">📎</AppText>
               </div>
             </button>
-            <button
-              type="button"
+            <AppIconButton
               class="star-btn"
               :class="{ starred: item.flagged }"
               :aria-label="item.flagged ? t('unstar') : t('star')"
               @click.stop="toggleFlag(item, 'flagged')"
             >
               {{ item.flagged ? '★' : '☆' }}
-            </button>
+            </AppIconButton>
           </li>
         </ul>
         <div v-else class="pane-scroll pane-center">
           <AppLoader v-if="busy" :label="t('loading')" />
-          <p v-else class="muted">{{ t('noMessages') }}</p>
+          <AppEmptyState v-else :description="t('noMessages')" />
         </div>
 
         <footer class="list-footer">
-          <span class="muted">{{ t('page', page, total) }}</span>
+          <AppText as="span" variant="muted">{{ t('page', page, total) }}</AppText>
           <div class="actions">
             <AppButton :disabled="page <= 1" @click="run(() => loadMessages(page - 1))">
               {{ t('previous') }}
@@ -461,7 +479,7 @@ onBeforeUnmount(() => {
         </div>
         <div v-else-if="selectedMessage" class="reader-scroll pane-scroll">
           <header class="reader-header">
-            <h2>{{ selectedMessage.subject }}</h2>
+            <AppText as="h2" variant="heading">{{ selectedMessage.subject }}</AppText>
             <div class="actions">
               <AppButton @click="openCompose('reply')">{{ t('reply') }}</AppButton>
               <AppButton @click="openCompose('replyAll')">{{ t('replyAll') }}</AppButton>
@@ -481,11 +499,14 @@ onBeforeUnmount(() => {
           </dl>
 
           <div v-if="selectedMessage.attachments?.length" class="attachments">
-            <span class="field-label">{{ t('attachments') }}</span>
+            <AppText as="span" variant="label">{{ t('attachments') }}</AppText>
             <div class="attachment-chips">
-              <span v-for="(att, idx) in selectedMessage.attachments" :key="idx" class="pill">
-                {{ att.filename }} ({{ formatSize(att.size) }})
-              </span>
+              <AppBadge
+                v-for="(att, idx) in selectedMessage.attachments"
+                :key="idx"
+                :label="`${att.filename} (${formatSize(att.size)})`"
+                tone="neutral"
+              />
             </div>
           </div>
 
@@ -504,15 +525,17 @@ onBeforeUnmount(() => {
             </AppButton>
           </div>
 
+          <AppDivider />
+
           <div class="email-body">
             <div v-if="bodyMode === 'html' && safeHtml" class="html-body" v-html="safeHtml"></div>
             <pre v-else-if="selectedMessage.text_body" class="plain-body">{{ selectedMessage.text_body }}</pre>
             <div v-else-if="safeHtml" class="html-body" v-html="safeHtml"></div>
-            <p v-else class="muted">{{ t('noBody') }}</p>
+            <AppEmptyState v-else :description="t('noBody')" />
           </div>
         </div>
         <div v-else class="pane-scroll pane-center">
-          <p class="muted">{{ t('selectMessage') }}</p>
+          <AppEmptyState :description="t('selectMessage')" />
         </div>
       </section>
     </div>
@@ -526,13 +549,13 @@ onBeforeUnmount(() => {
     <template #default="{ close }">
       <div class="dialog-body">
         <header class="dialog-header">
-          <h2>
+          <AppText as="h2" variant="heading">
             {{ compose.mode === 'forward' ? t('forwardTitle') : compose.mode.startsWith('reply') ? t('replyTitle') : t('composeTitle') }}
-          </h2>
+          </AppText>
           <AppButton variant="ghost" @click="close">{{ t('cancel') }}</AppButton>
         </header>
         <label>
-          <span class="field-label">{{ t('to') }}</span>
+          <AppText as="span" variant="label">{{ t('to') }}</AppText>
           <AppInput v-model="compose.to" class="dialog-input" type="text" placeholder="name@example.com" />
         </label>
         <div v-if="!showCcBcc">
@@ -540,21 +563,21 @@ onBeforeUnmount(() => {
         </div>
         <template v-else>
           <label>
-            <span class="field-label">{{ t('cc') }}</span>
+            <AppText as="span" variant="label">{{ t('cc') }}</AppText>
             <AppInput v-model="compose.cc" class="dialog-input" type="text" />
           </label>
           <label>
-            <span class="field-label">{{ t('bcc') }}</span>
+            <AppText as="span" variant="label">{{ t('bcc') }}</AppText>
             <AppInput v-model="compose.bcc" class="dialog-input" type="text" />
           </label>
         </template>
         <label>
-          <span class="field-label">{{ t('subject') }}</span>
+          <AppText as="span" variant="label">{{ t('subject') }}</AppText>
           <AppInput v-model="compose.subject" class="dialog-input" type="text" />
         </label>
         <label class="inline-check">
           <AppCheckbox v-model="compose.isHtml" />
-          <span>{{ t('htmlMode') }}</span>
+          <AppText as="span" variant="body">{{ t('htmlMode') }}</AppText>
         </label>
         <label>
           <AppTextarea
@@ -577,11 +600,11 @@ onBeforeUnmount(() => {
   <AppDialog v-model:open="deleteOpen" alert :label="t('deleteTitle')">
     <template #default="{ close }">
       <div class="dialog-body">
-        <h2>{{ t('deleteTitle') }}</h2>
-        <p>{{ t('deletePrompt', selectedMessage?.subject || '') }}</p>
+        <AppText as="h2" variant="heading">{{ t('deleteTitle') }}</AppText>
+        <AppText as="p" variant="body">{{ t('deletePrompt', selectedMessage?.subject || '') }}</AppText>
         <label class="inline-check">
           <AppCheckbox v-model="deletePermanent" />
-          <span>{{ t('deletePermanent') }}</span>
+          <AppText as="span" variant="body">{{ t('deletePermanent') }}</AppText>
         </label>
         <div class="actions end">
           <AppButton @click="close">{{ t('cancel') }}</AppButton>
@@ -654,19 +677,8 @@ body {
   min-width: 0;
 }
 
-h1,
-h2,
-p {
-  margin: 0;
-}
-
-h1 {
-  font-size: 1.15rem;
+.account-title {
   overflow-wrap: anywhere;
-}
-
-h2 {
-  font-size: 1rem;
 }
 
 .badges {
@@ -675,36 +687,15 @@ h2 {
   gap: .4rem;
 }
 
-.pill {
-  display: inline-flex;
-  align-items: center;
-  padding: .2rem .55rem;
-  border-radius: 999px;
-  font-size: .8rem;
-  background: var(--pp-control);
-  color: var(--pp-text);
-  border: 1px solid var(--pp-line);
-}
-
-.accent-pill {
-  background: color-mix(in srgb, var(--pp-accent) 18%, transparent);
-  color: var(--pp-accent);
-  border-color: color-mix(in srgb, var(--pp-accent) 45%, transparent);
-}
-
 .banner {
-  padding: .65rem .85rem;
-  border-radius: .65rem;
-  border: 1px solid var(--pp-line);
   background: var(--pp-panel);
 }
 
-.banner.notice {
-  color: var(--pp-accent);
+.notice-banner {
   border-color: color-mix(in srgb, var(--pp-accent) 45%, transparent);
 }
 
-.banner.error {
+.error-banner {
   color: light-dark(#9e241e, #fda4af);
   border-color: color-mix(in srgb, currentColor 35%, transparent);
 }
@@ -802,22 +793,16 @@ h2 {
   gap: .3rem;
 }
 
-.folder-item {
+.folder-item.device-action {
   width: 100%;
+  justify-content: flex-start;
   text-align: left;
   padding: .48rem .65rem;
-  border-radius: .55rem;
   border: 1px solid transparent;
-  background: transparent;
-  color: var(--pp-text);
   overflow-wrap: anywhere;
 }
 
-.folder-item:hover {
-  background: var(--pp-control);
-}
-
-.folder-item.active {
+.folder-item.device-action.active {
   background: color-mix(in srgb, var(--pp-accent) 16%, transparent);
   border-color: color-mix(in srgb, var(--pp-accent) 50%, transparent);
   color: var(--pp-accent);
@@ -839,8 +824,9 @@ h2 {
 .message-row {
   flex: none;
   display: flex;
-  align-items: stretch;
+  align-items: center;
   gap: .25rem;
+  padding-right: .35rem;
   border: 1px solid var(--pp-line);
   border-radius: .6rem;
   background: var(--pp-canvas);
@@ -878,14 +864,14 @@ h2 {
 }
 
 .sender,
-.row-subject span:first-child {
+.subject-text {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 .message-row.unread .sender,
-.message-row.unread .row-subject {
+.message-row.unread .subject-text {
   font-weight: 600;
 }
 
@@ -904,15 +890,14 @@ h2 {
   white-space: nowrap;
 }
 
-.star-btn {
+.star-btn.device-action {
   border: 0;
   background: transparent;
   color: var(--pp-mutedText);
-  padding: 0 .65rem;
   font-size: 1.05rem;
 }
 
-.star-btn.starred {
+.star-btn.device-action.starred {
   color: var(--pp-accent);
 }
 
@@ -975,11 +960,6 @@ h2 {
 
 .html-body a {
   color: var(--pp-accent);
-}
-
-.muted {
-  color: var(--pp-mutedText);
-  font-size: .9rem;
 }
 
 dialog.app-dialog {
