@@ -301,12 +301,70 @@ class HardwareInterfaceTests(unittest.TestCase):
         self.assertEqual(result, {"GP3": [1, 16, 24]})
         self.assertEqual(machine.SoftSPI.call_args.kwargs["mosi"].number, 2)
         self.assertEqual(machine.SoftSPI.call_args.kwargs["miso"].number, 3)
+        self.assertEqual(namespace["pin_modes"][3], "spi_miso")
+        namespace["output"](3, 0)
+        self.assertNotIn(3, namespace["pin_modes"])
 
     def test_pico_read_state_action_reports_mock_connection(self):
         self.manager.add_device("pico", "pico_interface", {"options": {"board_id": "test"}})
-        self.assertEqual(self.manager.execute_action("pico", READ_STATE)["action_result"], {
-            "board_id": "test", "transport": "serial", "connected": True, "simulated": True,
-        })
+        state = self.manager.execute_action("pico", READ_STATE)["action_result"]
+        self.assertEqual(state["board_id"], "test")
+        self.assertTrue(state["connected"])
+        self.assertTrue(state["simulated"])
+        self.assertTrue(state["diagnostics_supported"])
+        self.assertIn("digital_write", state["capabilities"])
+        self.assertEqual(state["connection"], {"serial_path": "/dev/ttyACM0", "baud_rate": 115200})
+        self.assertIn("Simulated", state["diagnostics"]["pin_status_note"])
+
+    def test_pico_firmware_inspection_preserves_pin_configuration_and_events(self):
+        machine = Mock()
+        machine.unique_id.return_value = b"test"
+        machine.freq.return_value = 125_000_000
+        firmware = self.pico_firmware(machine)
+        output = Mock()
+        output.value.return_value = 1
+        pwm = Mock()
+        pwm.duty_u16.return_value = 32768
+        source = Mock()
+        source.value.return_value = 0
+        edges = [True, False]
+        firmware["outputs"][2] = output
+        firmware["pwm_outputs"][3] = (pwm, 1000)
+        firmware["buttons"][4] = [source, False, 0, False, edges]
+        firmware["analog"][26] = [Mock(), 0.5, 0]
+        with patch.object(firmware["gc"], "mem_free", return_value=1000, create=True), \
+                patch.object(firmware["gc"], "mem_alloc", return_value=2000, create=True), \
+                patch.object(firmware["time"], "ticks_ms", return_value=100, create=True):
+            self.assertNotIn("diagnostics", firmware["exchange"]("hello", {}))
+            result = firmware["exchange"]("hello", {"inspect": True})["diagnostics"]
+            firmware["TRANSPORT"] = "uart"
+            uart = firmware["diagnostics"]()
+        self.assertEqual(len(result["pins"]), 26)
+        self.assertTrue(result["pins"]["GP2"]["level"])
+        self.assertAlmostEqual(result["pins"]["GP3"]["duty_cycle"], 0.5, places=4)
+        self.assertEqual(result["pins"]["GP4"]["pending_edges"], 2)
+        self.assertEqual(edges, [True, False])
+        self.assertEqual(result["pins"]["GP26"]["cached_normalized_value"], 0.5)
+        self.assertIsNone(result["pins"]["GP5"]["level"])
+        self.assertEqual(result["memory_free_bytes"], 1000)
+        self.assertEqual(result["unique_id"], b"test".hex())
+        machine.Pin.assert_called_once()  # Only the firmware's startup status LED.
+        self.assertEqual(output.value.call_args_list, [call(), call()])
+        self.assertEqual(source.value.call_args_list, [call(), call()])
+        self.assertEqual(uart["pins"]["GP0"]["mode"], "transport_uart")
+        self.assertEqual(uart["pins"]["GP1"]["mode"], "transport_uart")
+
+    def test_pico_mqtt_inspection_does_not_expose_credentials(self):
+        from backend.plugins.hardware_interfaces.pico_interface.plugin import Pico
+
+        pico = Pico({"board_id": "test", "transport": "mqtt", "broker": "pi.local", "port": 1883,
+                     "password": "private", "wifi_password": "private"}, Mock(mock=False))
+        with patch.object(pico, "exchange", return_value={"capabilities": []}):
+            state = pico.run(READ_STATE, {})
+        self.assertEqual(state["connection"]["request_topic"], "pinpilot/pico/test/request")
+        self.assertNotIn("private", str(state))
+        self.assertFalse(state["diagnostics_supported"])
+        self.assertIn("updated Pico firmware", state["diagnostics_note"])
 
     def test_pico_usb_recovers_from_setup_error_and_partial_frames(self):
         import json
@@ -345,9 +403,10 @@ class HardwareInterfaceTests(unittest.TestCase):
 
         with ThreadPoolExecutor(max_workers=1) as pool:
             board = pool.submit(board_reply)
-            self.assertEqual(pico.run(READ_STATE, {}), {
-                "board_id": "test", "transport": "serial", "connected": True, "capabilities": ["digital_write"],
-            })
+            state = pico.run(READ_STATE, {})
+            self.assertTrue(state["connected"])
+            self.assertEqual(state["capabilities"], ["digital_write"])
+            self.assertFalse(state["diagnostics_supported"])
             board.result()
 
     def test_pico_firmware_usb_resynchronizes_after_an_interrupted_command(self):
