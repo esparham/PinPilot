@@ -86,7 +86,7 @@ test('new plugins open beside the editor and survive preview and extension resta
     await provider.handle({ command: 'ready' }, panel.webview)
     const initial = panel.webview.messages.at(-1)
     assert.equal(initial.directory, selected)
-    assert(initial.sdk && initial.css && initial.files['web/source.vue'])
+    assert(initial.sdk && initial.css && initial.formatter && initial.files['web/source.vue'])
     assert(initial.files['web/source.html'].includes('src="source.panel.js"'))
     assert.equal(initial.credentials, undefined)
     const changed = await fs.readFile(path.join(selected, 'web/source.vue'), 'utf8') + '\n<!-- unsaved change -->'

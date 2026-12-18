@@ -2,7 +2,7 @@
 import { computed, nextTick, onBeforeUnmount, reactive, ref } from 'vue'
 import messages from './messages.json'
 
-const { AppButton, AppSelect, onPanelMessage, sendPanelMessage } = window.PinPilotUI
+const { AppAlert, AppToast, AppButton, AppDialog, AppEmptyState, AppForm, AppInput, AppSelect, onPanelMessage, sendPanelMessage } = window.PinPilotUI
 
 const filterModes = {
   text: ['equals', 'text'],
@@ -34,14 +34,14 @@ const inputType = computed(() => filterModes[controls.comparison][1])
 const disabled = computed(() => !ready.value || !available.value || busy.value)
 const collections = computed(() => controls.collections.map(name => ({ value: name, label: name })))
 const matches = computed(() => collections.value.length > 8
-  ? collections.value.filter(option => option.value.includes(controls.search.trim().toLowerCase()))
+  ? collections.value.filter(option => option.value.toLowerCase().includes(controls.search.trim().toLowerCase()))
   : undefined)
 const fieldNames = computed(() => [...fields.value.keys()].sort().slice(0, 100))
-const valueInput = ref(null)
-const pageSize = ref(null)
-const collectionDialog = ref(null)
+const queryForm = ref(null)
+const collectionOpen = ref(false)
+const newCollectionName = ref('')
 const collectionName = ref(null)
-const confirmDialog = ref(null)
+const confirmOpen = ref(false)
 const confirmation = ref(null)
 let sequence = 0
 const pending = new Map()
@@ -169,14 +169,15 @@ async function refresh() {
 }
 
 async function confirm(title, description, acceptLabel) {
-  confirmation.value = { title, description, acceptLabel }
-  await nextTick()
-  const dialog = confirmDialog.value
-  dialog.returnValue = 'cancel'
   return new Promise(resolve => {
-    dialog.addEventListener('close', () => resolve(dialog.returnValue === 'accept'), { once: true })
-    dialog.showModal()
+    confirmation.value = { title, description, acceptLabel, resolve }
+    confirmOpen.value = true
   })
+}
+
+function finishConfirmation(accepted = false) {
+  confirmation.value?.resolve(accepted)
+  confirmOpen.value = false
 }
 
 function editRecord(name, record) {
@@ -237,20 +238,20 @@ async function removeBackup(name) {
   })
 }
 
-function newCollection() {
-  collectionName.value.value = ''
-  collectionDialog.value.showModal()
-  collectionName.value.focus()
+async function newCollection() {
+  newCollectionName.value = ''
+  collectionOpen.value = true
+  await nextTick()
+  collectionName.value?.focus()
 }
 
 function continueCollection() {
-  if (!collectionName.value.reportValidity()) return
-  collectionDialog.value.close()
-  editRecord(collectionName.value.value)
+  collectionOpen.value = false
+  editRecord(newCollectionName.value)
 }
 
 function search() {
-  if (!pageSize.value.reportValidity() || (inputType.value !== null && !valueInput.value.reportValidity())) return
+  if (!queryForm.value?.reportValidity()) return
   run(() => loadPage(queryParameters(parseFilter())))
 }
 
@@ -304,9 +305,16 @@ onBeforeUnmount(() => {
   for (const { timeout } of pending.values()) clearTimeout(timeout)
   pending.clear()
 })
+// Native form submission is blocked by the plugin sandbox.
+function submitPanelForm(event, task) {
+  if (event instanceof KeyboardEvent && (!(event.target instanceof HTMLInputElement) || event.isComposing)) return
+  event.preventDefault()
+  if (event.currentTarget.closest('form')?.reportValidity()) task()
+}
 </script>
 
 <template>
+  <AppAlert v-if="!available" urgent :message="label('unavailable')" class="workspace-alert" />
   <fieldset id="workspace" :disabled="disabled" :aria-busy="busy">
     <section>
       <header>
@@ -323,30 +331,30 @@ onBeforeUnmount(() => {
             class="mono" :label="label('collection')" :options="collections" :search-options="matches"
             :disabled="disabled" :placeholder="label(matches ? 'searchCollections' : 'collection')"
             :empty-search-label="label('noMatchingCollections')" @change="name => run(() => chooseCollection(name))" />
-          <p v-else class="muted">{{ label('noCollections') }}</p>
+          <AppEmptyState v-else :description="label('noCollections')" />
         </div>
-        <div v-if="controls.collection" class="box" @keydown="onEnter($event, search)">
+        <AppForm v-if="controls.collection" ref="queryForm" class="box" @submit.prevent @keydown="onEnter($event, search)">
           <h2>{{ label('filter') }}</h2>
           <div class="fields">
             <label><span class="field-label">{{ label('field') }}</span>
-              <input v-model="filter.field" class="field-control mono" list="fields" maxlength="160" autocomplete="off"
-                :placeholder="label('fieldPlaceholder')" @input="controls.comparison = fields.get($event.target.value) || 'text'">
+              <AppInput v-model="filter.field" class="mono" list="fields" maxlength="160" autocomplete="off"
+                :placeholder="label('fieldPlaceholder')" @input="controls.comparison = fields.get($event.target.value) || 'text'" />
               <datalist id="fields"><option v-for="name in fieldNames" :key="name" :value="name" /></datalist>
             </label>
             <div><span class="field-label">{{ label('comparison') }}</span>
               <AppSelect v-model="controls.comparison" :options="comparisonOptions()" :label="label('comparison')" :disabled="disabled || !filter.field" />
             </div>
             <label v-if="inputType !== null"><span class="field-label">{{ label(inputType === 'json' ? 'filterJson' : 'filterValue') }}</span>
-              <input ref="valueInput" v-model="filter.value" class="field-control mono" :type="inputType === 'number' ? 'number' : 'text'"
-                step="any" :required="inputType === 'number' || inputType === 'json'" :disabled="!filter.field">
+              <AppInput v-model="filter.value" class="mono" :type="inputType === 'number' ? 'number' : 'text'"
+                step="any" :required="inputType === 'number' || inputType === 'json'" :disabled="!filter.field" />
             </label>
           </div>
           <details>
             <summary>{{ label('queryOptions') }}</summary>
             <div class="fields options">
-              <label><span class="field-label">{{ label('recordId') }}</span><input v-model="filter.id" class="field-control mono" maxlength="32"></label>
+              <label><span class="field-label">{{ label('recordId') }}</span><AppInput v-model="filter.id" class="mono" maxlength="32" /></label>
               <label><span class="field-label">{{ label('pageSize') }}</span>
-                <input ref="pageSize" v-model="filter.limit" class="field-control" type="number" min="1" max="100" required>
+                <AppInput v-model="filter.limit" type="number" min="1" max="100" required />
               </label>
             </div>
           </details>
@@ -354,11 +362,11 @@ onBeforeUnmount(() => {
             <AppButton @click="clear">{{ label('clearFilters') }}</AppButton>
             <AppButton variant="primary" @click="search">{{ label('query') }}</AppButton>
           </div>
-        </div>
+        </AppForm>
       </div>
-      <p v-if="errorText" class="error" role="alert">{{ errorText }}</p>
-      <p v-if="notice" class="notice" role="status">{{ label(...notice) }}</p>
-      <p v-if="applied && !rows.length" class="muted" role="status">{{ label('empty') }}</p>
+      <AppAlert v-if="errorText" urgent :message="errorText" />
+      <AppToast v-if="notice" :key="notice" :message="label(...notice)" :duration="3500" @dismiss="notice = null" />
+      <AppEmptyState v-if="applied && !rows.length" :description="label('empty')" />
       <div v-if="rows.length" class="table-wrap">
         <table>
           <thead><tr>
@@ -400,33 +408,33 @@ onBeforeUnmount(() => {
       <p v-else class="muted">{{ label('noBackups') }}</p>
     </section>
   </fieldset>
-  <dialog ref="collectionDialog" aria-labelledby="collection-title">
-    <div class="dialog-body">
+  <AppDialog v-model:open="collectionOpen" :label="label('newCollection')">
+    <form class="dialog-body" @submit.prevent @keydown.enter="submitPanelForm($event, continueCollection)">
       <h2 id="collection-title">{{ label('newCollection') }}</h2>
       <label><span class="field-label">{{ label('collection') }}</span>
-        <input ref="collectionName" class="field-control mono" pattern="[a-z0-9][a-z0-9_\-]{0,62}" maxlength="63" autocomplete="off"
-          required @keydown="onEnter($event, continueCollection)">
+        <AppInput ref="collectionName" v-model="newCollectionName" class="mono" pattern="[a-z0-9][a-z0-9_\-]{0,62}" maxlength="63" autocomplete="off" required />
       </label>
       <div class="actions end">
-        <AppButton @click="collectionDialog.close()">{{ label('cancel') }}</AppButton>
-        <AppButton variant="primary" @click="continueCollection">{{ label('continue') }}</AppButton>
+        <AppButton @click="collectionOpen = false">{{ label('cancel') }}</AppButton>
+        <AppButton variant="primary" @click="submitPanelForm($event, continueCollection)">{{ label('continue') }}</AppButton>
       </div>
-    </div>
-  </dialog>
-  <dialog ref="confirmDialog" aria-labelledby="confirm-title" aria-describedby="confirm-description">
+    </form>
+  </AppDialog>
+  <AppDialog v-model:open="confirmOpen" alert :label="confirmation?.title || label('delete')" @dismiss="finishConfirmation(false)">
     <div v-if="confirmation" class="dialog-body">
       <h2 id="confirm-title">{{ confirmation.title }}</h2><p id="confirm-description">{{ confirmation.description }}</p>
       <div class="actions end">
-        <AppButton @click="confirmDialog.close('cancel')">{{ label('cancel') }}</AppButton>
-        <AppButton variant="danger" @click="confirmDialog.close('accept')">{{ confirmation.acceptLabel }}</AppButton>
+        <AppButton @click="finishConfirmation(false)">{{ label('cancel') }}</AppButton>
+        <AppButton variant="danger" @click="finishConfirmation(true)">{{ confirmation.acceptLabel }}</AppButton>
       </div>
     </div>
-  </dialog>
+  </AppDialog>
 </template>
 
 <style>
 [hidden] { display: none !important; }
 body { margin: 0; padding: 1rem; color: var(--pp-text); background: var(--pp-dialog);}
+.workspace-alert { margin-bottom: .85rem; }
 #workspace { min-width: 0; border: 0; margin: 0; padding: 0; }
 #workspace, section, .dialog-body, .box { display: grid; gap: .85rem; }
 section, .box { min-width: 0; padding: 1rem; border: 1px solid var(--pp-line); border-radius: .8rem; }

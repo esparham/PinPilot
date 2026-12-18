@@ -62,7 +62,7 @@ componentSelect.addEventListener('change', showComponent)
 document.getElementById('catalog-status')!.textContent = `${catalog.components.length} bundled components available`
 showComponent()
 
-let files: any = {}, manifest: any, sdk = '', css = '', generation = 0, directory = ''
+let files: any = {}, manifest: any, sdk = '', css = '', formatter = '', generation = 0, directory = ''
 const frame = document.querySelector('iframe')!
 const tokens = document.createElement('div')
 tokens.id = 'theme-tokens'
@@ -106,6 +106,8 @@ async function render() {
     } else {
       html = `<link rel="stylesheet" href="data:text/css;base64,${css}"><script src="data:text/javascript;base64,${sdk}"></script><main id="generated"></main><script>(${generatedPanel.toString()})(${JSON.stringify(device).replaceAll('<', '\\u003c')},${JSON.stringify(value('panel'))})</script>`
     }
+    // Provide the lazy formatter without a server URL in the offline, sandboxed preview.
+    html = html.replace(/<script\b/i, `<script data-pinpilot-formatter="data:text/javascript;base64,${formatter}"`)
     frame.srcdoc = html
     status('Preview updated')
   } catch (error) { status(String(error)) }
@@ -155,7 +157,7 @@ window.addEventListener('message', async event => {
   if (message.status) status(message.status)
   if (message.connection) connection(message.connection.state, message.connection.message)
   if (message.reply) frame.contentWindow?.postMessage(message.reply, '*')
-  if (message.sdk) { sdk = message.sdk; css = message.css }
+  if (message.sdk) { sdk = message.sdk; css = message.css; formatter = message.formatter }
   if (message.directory) {
     if (directory !== message.directory) {
       directory = message.directory

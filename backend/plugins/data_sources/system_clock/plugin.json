@@ -113,7 +113,10 @@
           ],
           "sample_interval_ms": 1000
         }
-      ]
+      ],
+      "panels": {
+        "source": "index.html"
+      }
     }
   ]
 }

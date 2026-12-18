@@ -47,7 +47,10 @@
           ],
           "sample_interval_ms": 2000
         }
-      ]
+      ],
+      "panels": {
+        "source": "index.html"
+      }
     }
   ]
 }

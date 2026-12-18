@@ -65,7 +65,8 @@
     "running2": "Running…",
     "operationFailed": "Operation failed",
     "newCollection": "New collection",
-    "continue": "Continue"
+    "continue": "Continue",
+    "unavailable": "Database is unavailable. Check the source settings."
   },
   "de": {
     "records": "Datensätze",
@@ -133,6 +134,7 @@
     "running2": "Wird ausgeführt …",
     "operationFailed": "Vorgang fehlgeschlagen",
     "newCollection": "Neue Sammlung",
-    "continue": "Weiter"
+    "continue": "Weiter",
+    "unavailable": "Datenbank ist nicht verfügbar. Prüfe die Quelleneinstellungen."
   }
 }

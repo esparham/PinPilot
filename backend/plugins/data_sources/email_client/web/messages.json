@@ -86,7 +86,9 @@
     "noteTitle": "Note title",
     "noteBody": "Write your note…",
     "noteSaved": "Note saved.",
-    "noteDeleted": "Note deleted."
+    "noteDeleted": "Note deleted.",
+    "deleteItemPrompt": "Permanently delete \"{0}\"?",
+    "unknownSender": "Unknown sender"
   },
   "de": {
     "title": "E-Mail-Client",
@@ -175,6 +177,8 @@
     "noteTitle": "Notiztitel",
     "noteBody": "Notiz schreiben…",
     "noteSaved": "Notiz gespeichert.",
-    "noteDeleted": "Notiz gelöscht."
+    "noteDeleted": "Notiz gelöscht.",
+    "deleteItemPrompt": "„{0}“ endgültig löschen?",
+    "unknownSender": "Unbekannter Absender"
   }
 }

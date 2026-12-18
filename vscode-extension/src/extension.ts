@@ -256,6 +256,7 @@ class PluginView implements vscode.WebviewViewProvider, vscode.Disposable {
         directory: this.directory,
         settings: this.settings,
         files: this.directory ? await this.files() : undefined,
+        formatter: (await fs.readFile(path.join(media, 'formatter.js'))).toString('base64'),
         sdk: (await fs.readFile(path.join(media, 'sdk.js'))).toString('base64'),
         css: (await fs.readFile(path.join(media, 'sdk.css'))).toString('base64'),
       }, source)

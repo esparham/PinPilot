@@ -4,6 +4,7 @@ import messagesBundle from './messages.json'
 
 const {
   AppAlert,
+  AppToast,
   AppBadge,
   AppButton,
   AppCheckbox,
@@ -27,6 +28,7 @@ const ready = ref(false)
 const available = ref(true)
 const busy = ref(false)
 const loadingMessage = ref(false)
+const pendingDelete = ref(null)
 const activeTab = ref('mail')
 const services = reactive({ calendar: true, contacts: true, notes: true })
 const account = reactive({ email: '', provider: 'gmail', defaultFolder: 'INBOX' })
@@ -82,7 +84,7 @@ const compose = reactive({
 let sequence = 0
 const pending = new Map()
 
-const disabled = computed(() => !ready.value || !available.value || busy.value)
+const disabled = computed(() => !ready.value || !available.value || busy.value || loadingMessage.value)
 
 const availableTabs = computed(() => {
   const list = [{ value: 'mail', label: t('tabMail') }]
@@ -400,7 +402,8 @@ async function loadEvents() {
 
 function openNewEvent() {
   eventDraft.summary = ''
-  eventDraft.start = new Date().toISOString().slice(0, 16)
+  const now = new Date()
+  eventDraft.start = new Date(now.getTime() - now.getTimezoneOffset() * 60_000).toISOString().slice(0, 16)
   eventDraft.end = ''
   eventDraft.location = ''
   eventDraft.description = ''
@@ -515,6 +518,12 @@ async function removeCurrentNote() {
   })
 }
 
+async function confirmItemDelete() {
+  if (disabled.value || !pendingDelete.value) return
+  await pendingDelete.value.action()
+  pendingDelete.value = null
+}
+
 watch(activeTab, tab => {
   if (!ready.value || !available.value) return
   if (tab === 'calendar' && !eventsLoaded.value) loadEvents()
@@ -559,6 +568,12 @@ onBeforeUnmount(() => {
   for (const entry of pending.values()) clearTimeout(entry.timeout)
   pending.clear()
 })
+// Native form submission is blocked by the plugin sandbox.
+function submitPanelForm(event, task) {
+  if (event instanceof KeyboardEvent && (!(event.target instanceof HTMLInputElement) || event.isComposing)) return
+  event.preventDefault()
+  if (event.currentTarget.closest('form')?.reportValidity()) task()
+}
 </script>
 
 <template>
@@ -582,8 +597,10 @@ onBeforeUnmount(() => {
       :dismiss-label="t('cancel')"
       @dismiss="errorText = ''"
     />
-    <AppAlert
+    <AppToast
       v-if="notice"
+      :key="notice"
+      :duration="3500"
       class="banner notice-banner"
       :message="notice"
       :dismiss-label="t('cancel')"
@@ -608,7 +625,7 @@ onBeforeUnmount(() => {
           <AppButton @click="loadNotes">{{ t('refresh') }}</AppButton>
           <AppButton variant="primary" @click="startNewNote">{{ t('newNote') }}</AppButton>
         </AppFlex>
-        <!-- <AppButton @click="testConn">{{ t('testConnection') }}</AppButton> -->
+        <AppButton @click="testConn">{{ t('testConnection') }}</AppButton>
       </template>
 
       <template #mail>
@@ -643,6 +660,7 @@ onBeforeUnmount(() => {
                 v-model="searchQuery"
                 class="search-input"
                 type="search"
+                :aria-label="t('searchPlaceholder')"
                 :placeholder="t('searchPlaceholder')"
                 @keydown.enter.prevent="run(() => loadMessages(1))"
               />
@@ -665,13 +683,13 @@ onBeforeUnmount(() => {
                     <div class="row-top">
                       <AppText as="span" variant="body" class="sender">
                         <span v-if="!item.seen" class="unread-dot" aria-hidden="true"></span>
-                        {{ item.from || '(Unknown)' }}
+                        {{ item.from || t('unknownSender') }}
                       </AppText>
                       <AppText as="span" variant="muted" class="date">{{ formatDate(item.date) }}</AppText>
                     </div>
                     <div class="row-subject">
                       <AppText as="span" variant="body" class="subject-text">{{ item.subject }}</AppText>
-                      <AppText v-if="item.has_attachments" as="span" variant="muted" aria-label="Attachment">📎</AppText>
+                      <AppText v-if="item.has_attachments" as="span" variant="muted" :aria-label="t('attachments')">📎</AppText>
                     </div>
                   </AppButton>
                   <AppIconButton
@@ -779,6 +797,7 @@ onBeforeUnmount(() => {
                 v-model="eventSearch"
                 class="toolbar-search"
                 type="search"
+                :aria-label="t('searchEvents')"
                 :placeholder="t('searchEvents')"
             />
             </div>
@@ -792,7 +811,7 @@ onBeforeUnmount(() => {
                   <AppText v-if="item.location" as="p" variant="muted">{{ item.location }}</AppText>
                   <AppText v-if="item.description" as="p" variant="body">{{ item.description }}</AppText>
                 </div>
-                <AppButton variant="danger" @click="removeEvent(item)">{{ t('delete') }}</AppButton>
+                <AppButton variant="danger" @click="pendingDelete = { title: item.summary, action: () => removeEvent(item) }">{{ t('delete') }}</AppButton>
               </div>
             </template>
           </AppList>
@@ -813,6 +832,7 @@ onBeforeUnmount(() => {
                 v-model="contactSearch"
                 class="toolbar-search"
                 type="search"
+                :aria-label="t('searchContacts')"
                 :placeholder="t('searchContacts')"
               />
             </div>
@@ -828,7 +848,7 @@ onBeforeUnmount(() => {
                 </div>
                 <AppFlex>
                   <AppButton v-if="item.email" @click="emailContact(item)">{{ t('emailContact') }}</AppButton>
-                  <AppButton variant="danger" @click="removeContact(item)">{{ t('delete') }}</AppButton>
+                  <AppButton variant="danger" @click="pendingDelete = { title: item.name || item.email, action: () => removeContact(item) }">{{ t('delete') }}</AppButton>
                 </AppFlex>
               </div>
             </template>
@@ -873,13 +893,14 @@ onBeforeUnmount(() => {
               <label class="note-body-label">
                 <AppTextarea
                   v-model="noteDraft.body"
+                  :aria-label="t('noteBody')"
                   class="dialog-input note-textarea"
                   :placeholder="t('noteBody')"
                 />
               </label>
               <AppFlex class="end">
-                <AppButton v-if="noteDraft.uid" variant="danger" @click="removeCurrentNote">{{ t('delete') }}</AppButton>
-                <AppButton variant="primary" @click="saveCurrentNote">{{ t('saveNote') }}</AppButton>
+                <AppButton v-if="noteDraft.uid" variant="danger" @click="pendingDelete = { title: noteDraft.title, action: removeCurrentNote }">{{ t('delete') }}</AppButton>
+                <AppButton variant="primary" :disabled="!noteDraft.title.trim()" @click="saveCurrentNote">{{ t('saveNote') }}</AppButton>
               </AppFlex>
             </div>
             <div v-else class="pane-scroll pane-center">
@@ -897,7 +918,8 @@ onBeforeUnmount(() => {
     :label="compose.mode === 'forward' ? t('forwardTitle') : compose.mode.startsWith('reply') ? t('replyTitle') : t('composeTitle')"
   >
     <template #default="{ close }">
-      <div class="dialog-body">
+      <form class="dialog-body" @submit.prevent @keydown.enter="submitPanelForm($event, sendCompose)">
+        <AppAlert v-if="errorText" urgent :message="errorText" />
         <header class="dialog-header">
           <AppText as="h2" variant="heading">
             {{ compose.mode === 'forward' ? t('forwardTitle') : compose.mode.startsWith('reply') ? t('replyTitle') : t('composeTitle') }}
@@ -906,7 +928,7 @@ onBeforeUnmount(() => {
         </header>
         <label>
           <AppText as="span" variant="label">{{ t('to') }}</AppText>
-          <AppInput v-model="compose.to" class="dialog-input" type="text" placeholder="name@example.com" />
+          <AppInput v-model="compose.to" required class="dialog-input" type="text" placeholder="name@example.com" />
         </label>
         <div v-if="!showCcBcc">
           <AppButton variant="ghost" @click="showCcBcc = true">{{ t('showCcBcc') }}</AppButton>
@@ -923,7 +945,7 @@ onBeforeUnmount(() => {
         </template>
         <label>
           <AppText as="span" variant="label">{{ t('subject') }}</AppText>
-          <AppInput v-model="compose.subject" class="dialog-input" type="text" />
+          <AppInput v-model="compose.subject" required class="dialog-input" type="text" />
         </label>
         <label class="inline-check">
           <AppCheckbox v-model="compose.isHtml" />
@@ -932,6 +954,7 @@ onBeforeUnmount(() => {
         <label>
           <AppTextarea
             v-model="compose.body"
+            :aria-label="t('bodyPlaceholder')"
             class="dialog-input compose-textarea"
             rows="10"
             :placeholder="t('bodyPlaceholder')"
@@ -939,11 +962,11 @@ onBeforeUnmount(() => {
         </label>
         <AppFlex class="end">
           <AppButton @click="close">{{ t('cancel') }}</AppButton>
-          <AppButton variant="primary" :disabled="busy" @click="sendCompose">
+          <AppButton variant="primary" :disabled="disabled" @click="submitPanelForm($event, sendCompose)">
             {{ busy ? t('sending') : t('send') }}
           </AppButton>
         </AppFlex>
-      </div>
+      </form>
     </template>
   </AppDialog>
 
@@ -966,22 +989,23 @@ onBeforeUnmount(() => {
 
   <AppDialog v-model:open="eventOpen" :label="t('newEvent')">
     <template #default="{ close }">
-      <div class="dialog-body">
+      <form class="dialog-body" @submit.prevent @keydown.enter="submitPanelForm($event, saveEvent)">
+        <AppAlert v-if="errorText" urgent :message="errorText" />
         <header class="dialog-header">
           <AppText as="h2" variant="heading">{{ t('newEvent') }}</AppText>
           <AppButton variant="ghost" @click="close">{{ t('cancel') }}</AppButton>
         </header>
         <label>
           <AppText as="span" variant="label">{{ t('eventTitle') }}</AppText>
-          <AppInput v-model="eventDraft.summary" class="dialog-input" type="text" />
+          <AppInput v-model="eventDraft.summary" required class="dialog-input" type="text" />
         </label>
         <label>
           <AppText as="span" variant="label">{{ t('eventStart') }}</AppText>
-          <AppInput v-model="eventDraft.start" class="dialog-input" type="datetime-local" />
+          <AppInput v-model="eventDraft.start" required class="dialog-input" type="datetime-local" />
         </label>
         <label>
           <AppText as="span" variant="label">{{ t('eventEnd') }}</AppText>
-          <AppInput v-model="eventDraft.end" class="dialog-input" type="datetime-local" />
+          <AppInput v-model="eventDraft.end" :min="eventDraft.start" class="dialog-input" type="datetime-local" />
         </label>
         <label>
           <AppText as="span" variant="label">{{ t('eventLocation') }}</AppText>
@@ -993,22 +1017,23 @@ onBeforeUnmount(() => {
         </label>
         <AppFlex class="end">
           <AppButton @click="close">{{ t('cancel') }}</AppButton>
-          <AppButton variant="primary" :disabled="busy" @click="saveEvent">{{ t('newEvent') }}</AppButton>
+          <AppButton variant="primary" :disabled="disabled" @click="submitPanelForm($event, saveEvent)">{{ t('newEvent') }}</AppButton>
         </AppFlex>
-      </div>
+      </form>
     </template>
   </AppDialog>
 
   <AppDialog v-model:open="contactOpen" :label="t('newContact')">
     <template #default="{ close }">
-      <div class="dialog-body">
+      <form class="dialog-body" @submit.prevent @keydown.enter="submitPanelForm($event, createContact)">
+        <AppAlert v-if="errorText" urgent :message="errorText" />
         <header class="dialog-header">
           <AppText as="h2" variant="heading">{{ t('newContact') }}</AppText>
           <AppButton variant="ghost" @click="close">{{ t('cancel') }}</AppButton>
         </header>
         <label>
           <AppText as="span" variant="label">{{ t('contactName') }}</AppText>
-          <AppInput v-model="contactDraft.name" class="dialog-input" type="text" />
+          <AppInput v-model="contactDraft.name" required class="dialog-input" type="text" />
         </label>
         <label>
           <AppText as="span" variant="label">{{ t('contactEmail') }}</AppText>
@@ -1028,10 +1053,20 @@ onBeforeUnmount(() => {
         </label>
         <AppFlex class="end">
           <AppButton @click="close">{{ t('cancel') }}</AppButton>
-          <AppButton variant="primary" :disabled="busy" @click="createContact">{{ t('newContact') }}</AppButton>
+          <AppButton variant="primary" :disabled="disabled" @click="submitPanelForm($event, createContact)">{{ t('newContact') }}</AppButton>
         </AppFlex>
-      </div>
+      </form>
     </template>
+  </AppDialog>
+  <AppDialog :open="Boolean(pendingDelete)" alert :label="t('delete')" @update:open="!$event && (pendingDelete = null)">
+    <div class="dialog-body">
+      <AppText as="h2" variant="heading">{{ t('delete') }}</AppText>
+      <AppText>{{ t('deleteItemPrompt', pendingDelete?.title || '') }}</AppText>
+      <AppFlex class="end">
+        <AppButton :disabled="disabled" @click="pendingDelete = null">{{ t('cancel') }}</AppButton>
+        <AppButton variant="danger" :disabled="disabled" @click="confirmItemDelete">{{ t('delete') }}</AppButton>
+      </AppFlex>
+    </div>
   </AppDialog>
 </template>
 
@@ -1117,6 +1152,7 @@ body {
 .banner {
   background: var(--pp-dialog);
 }
+
 
 .notice-banner {
   border-color: color-mix(in srgb, var(--pp-accent) 55%, transparent);
