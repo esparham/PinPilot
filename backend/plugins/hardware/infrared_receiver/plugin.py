@@ -4,8 +4,8 @@ from threading import Lock
 
 from gpiozero import InputDevice
 
-from backend.plugins.gpiozero_factory import release_gpio_pins
-from backend.plugins.interface_drivers import EdgeStream
+from backend.plugins.runtime.gpiozero_factory import release_gpio_pins
+from backend.plugins.runtime.interface_drivers import EdgeStream
 
 
 class InfraredReceiver:

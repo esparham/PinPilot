@@ -6,7 +6,7 @@ from urllib.parse import quote, urlsplit
 import httpx
 
 from backend.plugins.data_sources.http_json.request import request_sample
-from backend.plugins.driver_runtime import manifest_spec, source_hooks
+from backend.plugins.runtime.driver_runtime import manifest_spec, source_hooks
 
 PROVIDERS = {
     "openai": "OpenAI",

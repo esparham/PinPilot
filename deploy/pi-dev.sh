@@ -49,7 +49,7 @@ export PINPILOT_DB_PATH="$test_state/pinpilot.db"
 export PINPILOT_SECRET_FILE="$test_state/secret.key"
 export PINPILOT_PLUGIN_DIR="$test_state/plugins"
 .venv/bin/python -m unittest discover
-.venv/bin/python -m backend.plugins.test_response_map
+.venv/bin/python -m backend.tests.plugins.test_response_map
 '
 else
   ssh -t -o ExitOnForwardFailure=yes -L 127.0.0.1:8001:127.0.0.1:8001 "$target" "$prepare_backend"'
@@ -61,6 +61,6 @@ export PINPILOT_DB_PATH="$PWD/state/pinpilot.db"
 export PINPILOT_SECRET_FILE="$PWD/state/secret.key"
 export PINPILOT_GPIO_MODE=real GPIOZERO_PIN_FACTORY=lgpio
 exec .venv/bin/python -m uvicorn backend.main:app --host 127.0.0.1 --port 8001 \
-  --reload --reload-dir backend --reload-include "*.json" --reload-include "*.mjs"
+  --reload --reload-dir backend --reload-include "*.json" --reload-include "*.mjs" --reload-include "*.sql"
 '
 fi

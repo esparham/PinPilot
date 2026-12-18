@@ -46,7 +46,9 @@ node -e 'const [major, minor] = process.versions.node.split(".").map(Number); if
 mkdir -p "${INSTALL_DIR}/backend" "${INSTALL_DIR}/frontend" "${STATE_DIR}"
 cp -a "${SOURCE_DIR}/backend/"*.py "${INSTALL_DIR}/backend/"
 cp -a "${SOURCE_DIR}/backend/requirements.txt" "${INSTALL_DIR}/backend/"
-cp -a "${SOURCE_DIR}/backend/plugins" "${INSTALL_DIR}/backend/"
+for package in api automation devices plugins runtime security sql storage; do
+  cp -a "${SOURCE_DIR}/backend/${package}" "${INSTALL_DIR}/backend/"
+done
 cp -a "${SOURCE_DIR}/frontend/package.json" "${SOURCE_DIR}/frontend/package-lock.json" "${SOURCE_DIR}/frontend/nuxt.config.ts" "${INSTALL_DIR}/frontend/"
 cp -a "${SOURCE_DIR}/frontend/app" "${SOURCE_DIR}/frontend/i18n" "${INSTALL_DIR}/frontend/"
 if [[ -d "${SOURCE_DIR}/frontend/public" ]]; then cp -a "${SOURCE_DIR}/frontend/public" "${INSTALL_DIR}/frontend/"; fi

@@ -1,5 +1,7 @@
 """Named SQLite databases for workflow and manually entered JSON records."""
 
+from backend.sql import statement
+
 from contextlib import closing, contextmanager
 from datetime import datetime, timezone
 import json
@@ -11,23 +13,12 @@ from threading import Lock
 from time import monotonic
 from uuid import uuid4
 
-from backend.db import get_db_path
+from backend.storage.db import get_db_path
 from backend.plugins.sdk import draft_action
 
 KEY = re.compile(r"[a-z0-9][a-z0-9_-]{0,62}")
 BACKUP = re.compile(r"\d{8}T\d{12}Z-[a-f0-9]{8}\.sqlite3")
-SCHEMA = """
-CREATE TABLE IF NOT EXISTS records (
-    sequence INTEGER PRIMARY KEY AUTOINCREMENT,
-    id TEXT NOT NULL UNIQUE,
-    collection TEXT NOT NULL,
-    value TEXT NOT NULL CHECK (json_valid(value)),
-    created_at TEXT NOT NULL,
-    updated_at TEXT NOT NULL,
-    version TEXT NOT NULL
-);
-CREATE INDEX IF NOT EXISTS records_collection_sequence ON records(collection, sequence);
-"""
+SCHEMA = statement("sqlite_records.schema")
 MAX_VALUE = 64_000
 MAX_PAGE = 180_000
 KEEP_BACKUPS = 7
@@ -72,23 +63,19 @@ def record(row):
 def filter_clause(field, comparison, value):
     if not field or len(field) > 160:
         raise ValueError("Enter a top-level JSON field of up to 160 characters")
-    prefix = " AND json_type(r.value) = 'object' AND EXISTS (SELECT 1 FROM json_each(r.value) AS j WHERE j.key = ?"
+    prefix = (" " + statement("sqlite_records.filter_clause_and"))
     if comparison == "exists":
         return prefix + ")", (field,)
     if comparison == "equals":
         encoded = encode(value)
         # Compare primitives with their JSON type, except that JSON numbers
         # compare by numeric value. Compare composite values as compact JSON.
-        return prefix + """ AND CASE
-            WHEN json_type(?) IN ('integer', 'real') THEN j.type IN ('integer', 'real') AND j.atom = json_extract(?, '$')
-            WHEN j.type IN ('array', 'object') THEN j.type = json_type(?) AND j.value = json(?)
-            ELSE j.type = json_type(?) AND j.atom IS json_extract(?, '$')
-            END)""", (field, encoded, encoded, encoded, encoded, encoded, encoded)
+        return prefix + (" " + statement("sqlite_records.filter_clause_and_2")), (field, encoded, encoded, encoded, encoded, encoded, encoded)
     if comparison == "contains" and isinstance(value, str):
-        return prefix + " AND j.type = 'text' AND instr(j.atom, ?) > 0)", (field, value)
+        return prefix + (" " + statement("sqlite_records.filter_clause_and_3")), (field, value)
     if comparison in {"gt", "gte", "lt", "lte"} and type(value) in (int, float):
         operator = {"gt": ">", "gte": ">=", "lt": "<", "lte": "<="}[comparison]
-        return prefix + f" AND j.type IN ('integer', 'real') AND j.atom {operator} json_extract(?, '$'))", (field, encode(value))
+        return prefix + (" " + statement("sqlite_records.filter_clause_and_4").format(operator=operator)), (field, encode(value))
     raise ValueError("Use a JSON string for contains or a JSON number for numeric comparison")
 
 
@@ -111,7 +98,7 @@ class Database:
             db.row_factory = sqlite3.Row
             if not draft or not existing:
                 if not draft:
-                    db.execute("PRAGMA journal_mode = WAL")
+                    db.execute(statement("sqlite_records.connect_pragma"))
                 db.executescript(SCHEMA)
             deadline = monotonic() + 8
             db.set_progress_handler(lambda: monotonic() > deadline, 10_000)
@@ -127,13 +114,13 @@ class Database:
 
     def query(self, db, inputs):
         collection = checked_key(inputs["collection"], "Collection")
-        sql = "SELECT r.* FROM records AS r WHERE collection = ?"
+        sql = statement("sqlite_records.query_records")
         args = [collection]
         if inputs["id"]:
-            sql += " AND id = ?"
+            sql += (" " + statement("sqlite_records.filter_id"))
             args.append(inputs["id"])
         if inputs["before"]:
-            sql += " AND sequence < ?"
+            sql += (" " + statement("sqlite_records.filter_sequence"))
             args.append(inputs["before"])
         if inputs["field"]:
             clause, values = filter_clause(inputs["field"], inputs["comparison"], inputs["filter_value"])
@@ -142,7 +129,7 @@ class Database:
         rows = []
         size = 0
         cursor = None
-        for row in db.execute(sql + " ORDER BY sequence DESC LIMIT ?", (*args, inputs["limit"] + 1)):
+        for row in db.execute(sql + (" " + statement("sqlite_records.order_records")), (*args, inputs["limit"] + 1)):
             item = record(row)
             size += len(json.dumps(item))
             if len(rows) == inputs["limit"] or size > MAX_PAGE:
@@ -157,24 +144,23 @@ class Database:
             ident = uuid4().hex
             timestamp = now()
             row = db.execute(
-                """INSERT INTO records (id, collection, value, created_at, updated_at, version)
-                   VALUES (?, ?, ?, ?, ?, ?) RETURNING *""",
+                statement("sqlite_records.insert_record"),
                 (ident, collection, encode(inputs["value"]), timestamp, timestamp, uuid4().hex),
             ).fetchone()
             return {"id": ident, "record": record(row)}
 
-        where = " WHERE collection = ? AND id = ?"
+        where = (" " + statement("sqlite_records.record_identity"))
         values = [collection, inputs["id"]]
         if inputs["version"]:
-            where += " AND version = ?"
+            where += (" " + statement("sqlite_records.record_version"))
             values.append(inputs["version"])
         if action == "update":
             row = db.execute(
-                "UPDATE records SET value = ?, updated_at = ?, version = ?" + where + " RETURNING *",
+                statement("sqlite_records.update_record") + where + (" " + statement("sqlite_records.return_record")),
                 (encode(inputs["value"]), now(), uuid4().hex, *values),
             ).fetchone()
         else:
-            row = db.execute("DELETE FROM records" + where + " RETURNING *", values).fetchone()
+            row = db.execute(statement("sqlite_records.delete_record") + where + (" " + statement("sqlite_records.return_record")), values).fetchone()
         if row is None:
             raise ValueError("Record is missing or has changed. Refresh and try again.")
         return {"id": row["id"], "record": record(row)}
@@ -200,7 +186,7 @@ class Database:
         with NamedTemporaryFile(dir=self.backups, suffix=".tmp") as temporary:
             with closing(sqlite3.connect(temporary.name)) as destination:
                 self.copy(db, destination, deadline)
-                destination.execute("PRAGMA journal_mode = DELETE")
+                destination.execute(statement("sqlite_records.backup_pragma"))
             # Keep the temporary file open for automatic cleanup on failure.
             # A hard link publishes the same completed inode atomically.
             (self.backups / filename).hardlink_to(Path(temporary.name))
@@ -217,9 +203,9 @@ class Database:
         deadline = monotonic() + 50
         with closing(sqlite3.connect(path.as_uri() + "?mode=ro", uri=True, timeout=3)) as snapshot:
             snapshot.set_progress_handler(lambda: monotonic() > deadline, 10_000)
-            if snapshot.execute("PRAGMA quick_check").fetchall() != [("ok",)]:
+            if snapshot.execute(statement("sqlite_records.restore_pragma")).fetchall() != [("ok",)]:
                 raise ValueError("The selected backup is damaged")
-            snapshot.execute("SELECT id, collection, value, created_at, updated_at, version FROM records LIMIT 0")
+            snapshot.execute(statement("sqlite_records.restore_select"))
             safety = self.backup(db, deadline)
             if monotonic() > deadline:
                 raise ValueError("Database restore timed out after creating the recovery snapshot")
@@ -237,7 +223,7 @@ class Database:
             with self.lock, self.connect(draft=draft) as db:
                 if action == "collections":
                     return {"collections": [row[0] for row in db.execute(
-                        "SELECT DISTINCT collection FROM records ORDER BY collection LIMIT 1000")]}
+                        statement("sqlite_records.run_select"))]}
                 if action == "query":
                     return self.query(db, inputs)
                 if action == "backup":

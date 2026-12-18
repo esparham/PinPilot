@@ -3,7 +3,7 @@
 import json
 import re
 
-from backend.javascript import JS_MAX_RESULT_CHARS, JS_MAX_SOURCE_CHARS, run_js_function
+from backend.runtime.javascript import JS_MAX_RESULT_CHARS, JS_MAX_SOURCE_CHARS, run_js_function
 from backend.plugins.data_sources.script_source.node import node_executable, run_node
 from backend.plugins.data_sources.script_source.python_runtime import check_python_enabled, run_python
 from backend.plugins.sdk import ResolveOverrides

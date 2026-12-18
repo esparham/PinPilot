@@ -1,4 +1,4 @@
-from backend.plugins.driver_runtime import source_hooks
+from backend.plugins.runtime.driver_runtime import source_hooks
 """Publish the latest value sent to a Result Viewer by an automation."""
 
 

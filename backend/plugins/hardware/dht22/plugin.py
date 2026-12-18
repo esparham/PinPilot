@@ -1,6 +1,6 @@
 """Read DHT11 and DHT22 sensors through Adafruit CircuitPython DHT."""
 
-from backend.plugins.gpio_identifiers import HUMIDITY_PERCENT, TEMPERATURE_C
+from backend.plugins.core.gpio_identifiers import HUMIDITY_PERCENT, TEMPERATURE_C
 
 
 class DHTSensor:

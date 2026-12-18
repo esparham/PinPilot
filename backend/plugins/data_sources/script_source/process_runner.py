@@ -9,7 +9,7 @@ import time
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from backend.javascript import JS_MAX_RESULT_CHARS
+from backend.runtime.javascript import JS_MAX_RESULT_CHARS
 from backend.plugins.sdk import script_output
 
 TIMEOUT = 5
@@ -36,7 +36,7 @@ def run_process(command, source, extension, payload, files, *, label, configured
     if configured_dir:
         root = Path(configured_dir).expanduser().resolve()
     else:
-        from backend.db import get_db_path
+        from backend.storage.db import get_db_path
 
         root = get_db_path().resolve().parent / default_dir
     root.mkdir(mode=0o700, parents=True, exist_ok=True)

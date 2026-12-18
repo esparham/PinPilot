@@ -12,8 +12,8 @@ from time import monotonic, sleep
 
 from gpiozero import DigitalOutputDevice
 
-from backend.plugins.gpiozero_factory import open_bus, release_gpio_pins
-from backend.plugins.interface_drivers import InterfaceSPI
+from backend.plugins.runtime.gpiozero_factory import open_bus, release_gpio_pins
+from backend.plugins.runtime.interface_drivers import InterfaceSPI
 
 
 COMMAND, IRQ, ERROR, FIFO, FIFO_LEVEL, CONTROL, FRAMING = 1, 4, 6, 9, 10, 12, 13

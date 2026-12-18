@@ -6,7 +6,7 @@ import os
 from pathlib import Path
 from typing import Any
 
-from backend.db import get_db_path
+from backend.storage.db import get_db_path
 from .base import DeviceDefinition, DeviceDirection, DevicePlugin
 
 logger = logging.getLogger(__name__)

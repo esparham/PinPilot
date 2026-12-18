@@ -2,7 +2,7 @@
 
 import time
 
-from backend.plugins.interface_drivers import InterfaceI2C
+from backend.plugins.runtime.interface_drivers import InterfaceI2C
 
 
 WIDTH = 16

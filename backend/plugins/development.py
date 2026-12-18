@@ -15,8 +15,8 @@ import zipfile
 
 from pydantic import BaseModel, Field
 
-from backend.board import validate_pin_use
-from backend.diagnostics import scrub
+from backend.devices.board import validate_pin_use
+from backend.runtime.diagnostics import scrub
 from backend.plugins import v2
 
 DRAFT_LIMIT = 1_000_000
@@ -179,7 +179,7 @@ def resolve_draft(draft):
 
 
 def run_test(draft, board):
-    from backend.workflows import lookup, map_values, resolve_action_input, redact
+    from backend.automation.workflows import lookup, map_values, resolve_action_input, redact
 
     with tempfile.TemporaryDirectory(prefix="pinpilot-draft-") as directory:
         package, _ = stage(Path(directory), draft.files)
