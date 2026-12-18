@@ -814,7 +814,6 @@
   "runSourceAction": "Aktion ausführen",
   "sourceHasNoManualActions": "Für diese Datenquelle gibt es keine manuellen Aktionen.",
   "sourceNoManualResult": "Führen Sie eine Aktion aus, um hier ihr Ergebnis zu sehen.",
-  "sourceLiveView": "Live-Ansicht",
   "sourcePublishedOutputs": "Veröffentlichte Ausgaben",
   "sourceNoPublishedOutputs": "Diese Datenquelle hat noch keine Ausgaben veröffentlicht.",
   "sourceNotAvailable": "Diese Datenquelle wurde nicht gefunden.",

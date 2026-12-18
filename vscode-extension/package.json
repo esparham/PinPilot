@@ -1,0 +1,65 @@
+{
+  "name": "pinpilot-plugin-development",
+  "displayName": "PinPilot Plugin Development",
+  "description": "Create, preview, test, and install PinPilot plugins",
+  "version": "0.1.4",
+  "publisher": "pinpilot",
+  "engines": {
+    "vscode": "^1.90.0"
+  },
+  "categories": [
+    "Other"
+  ],
+  "activationEvents": [
+    "onView:pinpilot.plugins",
+    "onCommand:pinpilot.preview"
+  ],
+  "main": "./out/extension.js",
+  "contributes": {
+    "views": {
+      "pinpilot": [
+        {
+          "id": "pinpilot.plugins",
+          "name": "PinPilot Plugins",
+          "type": "webview"
+        }
+      ]
+    },
+    "commands": [
+      {
+        "command": "pinpilot.newPlugin",
+        "title": "PinPilot: New Plugin"
+      },
+      {
+        "command": "pinpilot.preview",
+        "title": "PinPilot: Open Preview Panel"
+      }
+    ],
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "pinpilot",
+          "title": "PinPilot",
+          "icon": "resources/pinpilot.svg"
+        }
+      ]
+    }
+  },
+  "scripts": {
+    "compile": "node build.mjs",
+    "vscode:prepublish": "npm run compile",
+    "package": "vsce package",
+    "test": "npm run compile && node --test test/*.cjs"
+  },
+  "devDependencies": {
+    "@types/node": "^20.14.0",
+    "@types/vscode": "^1.90.0",
+    "typescript": "^5.5.0",
+    "esbuild": "^0.27.3",
+    "@vscode/vsce": "^3.7.1"
+  },
+  "extensionKind": [
+    "workspace"
+  ],
+  "license": "MIT"
+}

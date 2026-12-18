@@ -21,6 +21,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, ValidationError
+from gpiozero import DigitalInputDevice, DigitalOutputDevice
 
 from backend.auth import (
     COOKIE_NAME, MAX_PASSWORD_LENGTH, MIN_PASSWORD_LENGTH, SESSION_SECONDS, USERNAME_PATTERN,
@@ -61,6 +62,7 @@ login_attempts: dict[str, list[float]] = {}
 restore_errors: dict[str, str] = {}
 package_lock = asyncio.Lock()
 plugin_test_lock = asyncio.Lock()
+gpio_sessions: dict[str, dict[str, Any]] = {}
 action_queues: dict[str, asyncio.Lock] = {}
 action_counts: dict[str, int] = {}
 pending_events = 0
@@ -369,6 +371,12 @@ async def lifespan(_: FastAPI):
         # Cancelling the task would leave an in-flight poll running in its thread.
         stopping.set()
         try:
+            for ident, session in list(gpio_sessions.items()):
+                try:
+                    session["device"].close()
+                finally:
+                    manager.release_resources(ident, [session["pin"]])
+                    gpio_sessions.pop(ident, None)
             await log_writer
             await asyncio.gather(poller, scheduler)
         finally:
@@ -466,6 +474,17 @@ class DeviceCommand(BaseModel):
     value: Any
 
 
+class GpioClaim(BaseModel):
+    pin: int = Field(ge=0, le=27)
+    direction: str = Field(pattern="^(input|output)$")
+    value: bool = False
+
+
+class GpioWrite(BaseModel):
+    value: bool
+    pulse_ms: int = Field(default=0, ge=0, le=5000)
+
+
 class DeviceAction(BaseModel):
     action: str = Field(min_length=1, max_length=80)
     parameters: dict[str, Any] = Field(default_factory=dict)
@@ -548,6 +567,85 @@ async def get_board() -> dict[str, Any]:
     routes = await asyncio.to_thread(i2c_header_routes, board, mock=manager.mock)
     return {**board, "i2c_routes": routes, "gpio_mode": "mock" if manager.mock else "real",
             "models": [{"model": k, "name": v[0]} for k, v in BOARD_MODELS.items()], "devices": device_catalog()}
+
+
+def owned_gpio_claim(ident, user):
+    session = gpio_sessions.get(ident)
+    if session is None or session["user"] != user["id"]:
+        raise HTTPException(status_code=404, detail="GPIO claim not found")
+    session["expires"] = time.monotonic() + 30
+    return session
+
+
+async def expire_gpio_claim(ident):
+    while ident in gpio_sessions:
+        session = gpio_sessions[ident]
+        await asyncio.sleep(max(0, session["expires"] - time.monotonic()))
+        if ident in gpio_sessions and session["expires"] <= time.monotonic():
+            gpio_sessions.pop(ident)
+            try:
+                session["device"].close()
+            finally:
+                with manager._lock:
+                    manager.release_resources(ident, [session["pin"]])
+
+
+@api.post("/api/developer/gpio/claim", dependencies=[Depends(require_user)])
+async def claim_developer_gpio(claim: GpioClaim, user=Depends(require_user)):
+    ident = "developer-gpio-" + uuid4().hex
+    try:
+        with manager._lock:
+            manager.allocate_pins(ident, [claim.pin], ["digital_in" if claim.direction == "input" else "digital_out"])
+    except ValueError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    try:
+        device = (DigitalInputDevice(claim.pin) if claim.direction == "input" else
+                  DigitalOutputDevice(claim.pin, initial_value=claim.value))
+        gpio_sessions[ident] = {"device": device, "pin": claim.pin, "direction": claim.direction,
+                                "user": user["id"], "expires": time.monotonic() + 30, "lock": asyncio.Lock()}
+        asyncio.create_task(expire_gpio_claim(ident))
+        return {"id": ident, "pin": claim.pin, "direction": claim.direction, "gpio_mode": "mock" if manager.mock else "real",
+                "value": bool(device.value) if claim.direction == "input" else claim.value}
+    except Exception:
+        manager.release_resources(ident, [claim.pin])
+        raise
+
+
+@api.put("/api/developer/gpio/{ident}", dependencies=[Depends(require_user)])
+async def write_developer_gpio(ident: str, command: GpioWrite, user=Depends(require_user)):
+    session = owned_gpio_claim(ident, user)
+    if not session or session["direction"] != "output" or not isinstance(command.value, bool):
+        raise HTTPException(status_code=404, detail="Output claim not found")
+    async with session["lock"]:
+        if ident not in gpio_sessions:
+            raise HTTPException(status_code=404, detail="GPIO claim released")
+        session["device"].value = command.value
+        if command.pulse_ms:
+            await asyncio.sleep(command.pulse_ms / 1000)
+            if ident in gpio_sessions:
+                session["device"].off()
+        return {"value": bool(session["device"].value) if ident in gpio_sessions else False}
+
+
+@api.get("/api/developer/gpio/{ident}", dependencies=[Depends(require_user)])
+async def read_developer_gpio(ident: str, user=Depends(require_user)):
+    session = owned_gpio_claim(ident, user)
+    if not session:
+        raise HTTPException(status_code=404, detail="GPIO claim not found")
+    return {"value": bool(session["device"].value)}
+
+
+@api.delete("/api/developer/gpio/{ident}", dependencies=[Depends(require_user)])
+async def release_developer_gpio(ident: str, user=Depends(require_user)):
+    owned_gpio_claim(ident, user)
+    session = gpio_sessions.pop(ident, None)
+    if session:
+        try:
+            session["device"].close()
+        finally:
+            with manager._lock:
+                manager.release_resources(ident, [session["pin"]])
+    return {"ok": True}
 
 
 @api.get("/api/plugins", dependencies=[Depends(require_user)])

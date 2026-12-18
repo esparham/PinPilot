@@ -90,6 +90,25 @@ class PluginV2Tests(unittest.TestCase):
             time.sleep(.025)
         self.fail("Automation did not reach the expected state")
 
+    def test_panel_modes_match_device_category(self):
+        (self.folder / "plugin.py").write_text("def open_device(kind, options, context): pass\n")
+        (self.folder / "web").mkdir()
+        (self.folder / "web/panel.html").write_text("<!doctype html><p>Panel</p>")
+        for category in ("source", "hardware"):
+            for mode in ("setup", "source", "live"):
+                with self.subTest(category=category, mode=mode):
+                    manifest = {
+                        "protocol": 2, "plugin_id": "panel-test", "entry": "plugin.py",
+                        "devices": [{"kind": "panel_test", "name": "Panel test", "category": category,
+                                     "panels": {mode: "panel.html"}}],
+                    }
+                    (self.folder / "plugin.json").write_text(json.dumps(manifest))
+                    if mode == "setup" or mode == ("source" if category == "source" else "live"):
+                        self.assertIn("panel_test", v2.Package(self.folder).devices)
+                    else:
+                        with self.assertRaisesRegex(ValueError, "Invalid panel"):
+                            v2.Package(self.folder)
+
     def test_single_file_plugins_are_ignored(self):
         plugin_dir = self.folder / "plugins"
         plugin_dir.mkdir()
@@ -1028,7 +1047,7 @@ def open_device(kind, options, context):
                 bundle.writestr("plugin.json", json.dumps({
                     "protocol": 2, "plugin_id": "example-test", "name": "Test", "version": "1",
                     "entry": "plugin.py", "devices": [{"kind": "example_test", "name": "Test", "category": "source",
-                    "panels": {"live": "panel.html"},
+                    "panels": {"source": "panel.html"},
                     "outputs": [{"name": "available", "type": "integer"}],
                     "actions": [{"name": "read", "label": "Read", "result": [{"name": "value", "type": "integer"}]}]}],
                 }))

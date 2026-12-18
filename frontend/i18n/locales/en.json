@@ -814,7 +814,6 @@
   "runSourceAction": "Run an action",
   "sourceHasNoManualActions": "This source has no manual actions.",
   "sourceNoManualResult": "Run an action to see its result here.",
-  "sourceLiveView": "Live view",
   "sourcePublishedOutputs": "Published outputs",
   "sourceNoPublishedOutputs": "This source has not published any outputs yet.",
   "sourceNotAvailable": "This source could not be found.",

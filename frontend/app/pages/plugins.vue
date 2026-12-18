@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import { usePinpilot, type PluginSummary } from '~/composables/usePinpilot'
-import type { PluginDraft } from '~/utils/pluginDevelopment'
 
 const { t } = useI18n()
 
@@ -10,8 +9,6 @@ const busy = ref(false)
 const flash = ref('')
 const pluginFile = ref<File | null>(null)
 const selectedPlugin = ref<PluginSummary | null>(null)
-const copyError = ref('')
-const pendingDraft = useState<PluginDraft | null>('pending-plugin-draft', () => null)
 const pluginSearch = ref('')
 const searchQuery = computed(() => pluginSearch.value.trim().toLowerCase())
 
@@ -26,7 +23,6 @@ const pluginOrigins = computed(() => [
 const activeCategory = ref('hardware')
 const activeOrigin = ref('builtin')
 
-watch(selectedPlugin, () => { copyError.value = '' })
 
 const filteredPlugins = computed(() => {
   const query = searchQuery.value
@@ -89,18 +85,6 @@ async function uninstallPlugin() {
   finally { busy.value = false; setTimeout(() => { flash.value = '' }, 3500) }
 }
 
-async function copyPlugin(pluginId = selectedPlugin.value?.plugin_id) {
-  if (!pluginId || busy.value) return
-  busy.value = true
-  copyError.value = ''
-  try {
-    pendingDraft.value = await $fetch<PluginDraft>(`/api/plugins/${encodeURIComponent(pluginId)}/copy`, { method: 'POST' })
-    selectedPlugin.value = null
-    await navigateTo('/plugin-development')
-  } catch (error: any) {
-    copyError.value = error?.data?.detail || t('pluginDevelopment.copyFailed')
-  } finally { busy.value = false }
-}
 </script>
 
 <template>
@@ -108,7 +92,6 @@ async function copyPlugin(pluginId = selectedPlugin.value?.plugin_id) {
   <p v-if="flash" role="status" class="mb-4 rounded-xl border border-emerald-300/20 bg-emerald-300/[.05] px-4 py-3 text-sm text-emerald-200">{{ flash }}</p>
   <div class="mb-6 flex flex-wrap items-end justify-between gap-3">
     <div><p class="eyebrow">{{ $t('extendPinpilot') }}</p><h2 class="mt-1 text-2xl font-semibold">{{ $t('devicePlugins') }} <span class="ml-2 text-base font-normal text-slate-500">{{ filteredPlugins.length }}<span class="text-slate-600"> / {{ store.plugins.length }}</span></span></h2><p class="mt-2 max-w-2xl text-sm text-slate-400">{{ $t('browseDeviceIntegrationsConfigureTheirSetupFields') }}</p></div>
-    <NuxtLink to="/plugin-development" class="rounded-lg bg-emerald-300 px-3 py-2 text-sm font-semibold text-slate-950 hover:bg-emerald-200">{{ $t('pluginDevelopment.title') }}</NuxtLink>
   </div>
   <div class="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_320px]">
     <section class="panel border-white/[.12] bg-popover/90">
@@ -193,9 +176,7 @@ async function copyPlugin(pluginId = selectedPlugin.value?.plugin_id) {
         <p class="text-xs font-semibold text-rose-200">{{ $t('somePluginFilesCouldNotBeLoaded') }}</p>
         <div v-for="item in store.pluginErrors" :key="item.file" class="mt-2 text-xs text-rose-100/70">
           <p>{{ item.file }} · {{ item.error }}</p>
-          <button v-if="item.plugin_id" type="button" class="device-action mt-1" :disabled="busy" @click="copyPlugin(item.plugin_id)">{{ $t('pluginDevelopment.title') }}</button>
         </div>
-        <p v-if="copyError && !selectedPlugin" role="alert" class="mt-2 text-sm text-rose-200">{{ copyError }}</p>
       </div>
     </section>
     <form class="panel space-y-4" @submit.prevent="installPlugin">
@@ -211,7 +192,7 @@ async function copyPlugin(pluginId = selectedPlugin.value?.plugin_id) {
       </AppButton>
     </form>
   </div>
-  <PluginDetailsDialog v-if="selectedPlugin" :plugin="selectedPlugin" :busy="busy" :copy-error="copyError"
-    @dismiss="selectedPlugin = null" @uninstall="uninstallPlugin" @copy="copyPlugin()" />
+  <PluginDetailsDialog v-if="selectedPlugin" :plugin="selectedPlugin" :busy="busy"
+    @dismiss="selectedPlugin = null" @uninstall="uninstallPlugin" />
   </div>
 </template>
