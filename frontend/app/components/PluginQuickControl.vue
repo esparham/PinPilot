@@ -86,29 +86,29 @@ onBeforeUnmount(() => hold(false))
 
 <template>
   <div v-if="action && (!control.mock_only || device.mock)" class="min-w-0">
-    <input v-if="control.type === 'range' && parameter" type="range"
+    <AppInput variant="plain" v-if="control.type === 'range' && parameter" type="range"
       :value="typeof reading === 'number' ? reading : parameter.default ?? parameter.min"
       :min="parameter.min" :max="parameter.max" :step="parameter.step ?? (parameter.type === 'integer' ? 1 : 'any')"
       :aria-label="label" :disabled="unavailable" class="w-24 accent-emerald-300"
-      @change="setValue(($event.target as HTMLInputElement).valueAsNumber)">
-    <input v-else-if="control.type === 'color'" type="color" :value="pendingColor ?? rgbHex(reading)"
+      @change="setValue(($event.target as HTMLInputElement).valueAsNumber)" />
+    <AppInput variant="plain" v-else-if="control.type === 'color'" type="color" :value="pendingColor ?? rgbHex(reading)"
       :aria-label="label" :disabled="unavailable" class="size-7 cursor-pointer rounded border-0 bg-transparent"
-      @input="setColor(($event.target as HTMLInputElement).value)">
-    <button v-else-if="control.type === 'hold'" type="button" class="device-action touch-none"
+      @input="setColor(($event.target as HTMLInputElement).value)" />
+    <AppButton variant="plain" v-else-if="control.type === 'hold'" type="button" class="device-action touch-none"
       :disabled="unavailable" @pointerdown="startHold" @lostpointercapture="hold(false)"
       @keydown.space.enter.prevent="hold(true)" @keyup.space.enter.prevent="hold(false)" @blur="hold(false)">
       {{ label }}
-    </button>
-    <button v-else-if="control.type === 'toggle' || !fields.length" type="button" class="device-action"
+    </AppButton>
+    <AppButton variant="plain" v-else-if="control.type === 'toggle' || !fields.length" type="button" class="device-action"
       :class="control.type === 'toggle' && (active ? 'device-action-off' : 'device-action-on')"
-      :disabled="busy || unavailable" @click="submit">{{ label }}</button>
-    <form v-else class="space-y-2" @submit.prevent="submit">
+      :disabled="busy || unavailable" @click="submit">{{ label }}</AppButton>
+    <AppForm variant="plain" v-else class="space-y-2" @submit.prevent="submit">
       <fieldset :disabled="busy || unavailable">
         <PluginFields v-model="inputs" :schema="fields" />
       </fieldset>
-      <button type="submit" class="device-action" :disabled="busy || unavailable">{{ label }}</button>
-    </form>
-    <p v-if="error" role="alert" class="mt-1 wrap-anywhere text-xs text-rose-300">{{ error }}</p>
+      <AppButton variant="plain" type="submit" class="device-action" :disabled="busy || unavailable">{{ label }}</AppButton>
+    </AppForm>
+    <AppText variant="plain" v-if="error" role="alert" class="mt-1 wrap-anywhere text-xs text-rose-300">{{ error }}</AppText>
     <ResultValue v-else-if="result != null" class="mt-2" :value="result" aria-live="polite" />
   </div>
 </template>

@@ -1,7 +1,7 @@
 """PinPilot virtual source: local system clock."""
 from datetime import datetime
 
-from backend.plugins.driver_runtime import source_hooks
+from backend.plugins.runtime.driver_runtime import source_hooks
 
 
 ISO_TIME = "iso_time"

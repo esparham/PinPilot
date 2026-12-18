@@ -21,7 +21,7 @@ const options = computed(() => {
     {{ label || $t('savedCredential') }}
     <AppSelect :label="label || $t('savedCredential')" :model-value="model || ''" :options="options" :placeholder="placeholder"
       :disabled="status === 'pending' || !options.length" @update:model-value="model = $event" />
-    <p v-if="status === 'error'" class="mt-1 text-xs text-rose-300">{{ $t('couldNotLoadCredentials') }}</p>
+    <AppText variant="plain" v-if="status === 'error'" class="mt-1 text-xs text-rose-300">{{ $t('couldNotLoadCredentials') }}</AppText>
     <NuxtLink to="/settings#credentials" class="mt-1 inline-block text-xs text-emerald-300 underline">{{ $t('manageCredentials') }}</NuxtLink>
   </div>
 </template>

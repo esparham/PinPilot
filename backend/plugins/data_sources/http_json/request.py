@@ -8,8 +8,8 @@ from urllib.parse import quote, quote_plus, urlencode, urlparse, urlsplit, urlun
 
 import httpx
 
-from backend.credentials import resolve_credential
-from backend.plugins.http_inputs import HEADER_NAME, encode_body, request_with_inputs
+from backend.security.credentials import resolve_credential
+from backend.plugins.core.http_inputs import HEADER_NAME, encode_body, request_with_inputs
 
 
 def _json_option(options: dict[str, Any], name: str, default: Any) -> Any:

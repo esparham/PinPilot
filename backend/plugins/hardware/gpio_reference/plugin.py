@@ -1,6 +1,6 @@
 from gpiozero import Button, LED
-from backend.plugins import gpio_identifiers as ids
-from backend.plugins.interface_drivers import InterfaceSwitch
+from backend.plugins.core import gpio_identifiers as ids
+from backend.plugins.runtime.interface_drivers import InterfaceSwitch
 
 
 class LEDDevice:

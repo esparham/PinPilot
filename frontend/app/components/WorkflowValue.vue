@@ -21,7 +21,7 @@ const entries = computed(() => isObject.value ? Object.entries(model.value) : []
 const entryField = { name: 'value', type: 'json', raw_text: true }
 const renamedRows = new Map<string, symbol>()
 const draftName = ref('')
-const fixedInput = ref<HTMLTextAreaElement>()
+const fixedInput = ref<Pick<HTMLTextAreaElement, 'focus'>>()
 const fixedDraft = ref<string>()
 const fixedText = computed(() => fixedDraft.value ?? (model.value === undefined ? '' : JSON.stringify(model.value, null, 2)))
 const message = ref('')
@@ -142,7 +142,7 @@ function remove(key: string) {
       <AppSelect :class="{ 'compact-value-reference': compact }" :label="$t('outputFieldForValue', [fieldPath])" :model-value="binding" :options="choices" :disabled="!choices.length"
         :placeholder="currentBindingLabel || (choices.length ? $t('chooseAnOutputField') : $t('noPreviousStepOutputs'))" @update:model-value="select" />
       <ResultValue v-if="sample !== undefined && type !== 'secret'" :value="sample" />
-      <p v-if="binding && !currentBindingLabel && !choices.some(item => item.value === binding)" class="text-xs text-amber-200">{{ $t('thisBindingIsUnavailableInTheCurrent') }}</p>
+      <AppText variant="plain" v-if="binding && !currentBindingLabel && !choices.some(item => item.value === binding)" class="text-xs text-amber-200">{{ $t('thisBindingIsUnavailableInTheCurrent') }}</AppText>
     </template>
     <template v-else-if="mode === 'object'">
       <div class="space-y-2 rounded-lg border border-slate-700/60 bg-well p-2" role="group" :aria-label="fieldPath">
@@ -152,44 +152,44 @@ function remove(key: string) {
           :resolve-sample="resolveSample" :depth="depth + 1" :path="`${fieldPath}.${key}`"
           @update:model-value="model = { ...model, [key]: $event }">
           <template #heading>
-            <input :value="key" class="field-control object-key" :aria-label="$t('fieldNameForValue', [`${fieldPath}.${key}`])"
+            <AppInput variant="plain" :value="key" class="field-control object-key" :aria-label="$t('fieldNameForValue', [`${fieldPath}.${key}`])"
               autocomplete="off" spellcheck="false" @change="rename(key, $event.target as HTMLInputElement)"
-              @keydown.enter.prevent="rename(key, $event.target as HTMLInputElement)">
+              @keydown.enter.prevent="rename(key, $event.target as HTMLInputElement)" />
           </template>
           <template #field-actions>
-            <button type="button" class="device-action min-h-8 shrink-0 text-sm" :aria-label="$t('removeValue2', [key])"
-              :title="$t('removeValue2', [key])" @click="remove(key)">×</button>
+            <AppButton variant="plain" type="button" class="device-action min-h-8 shrink-0 text-sm" :aria-label="$t('removeValue2', [key])"
+              :title="$t('removeValue2', [key])" @click="remove(key)">×</AppButton>
           </template>
         </WorkflowValue>
         <div class="flex flex-wrap gap-2">
-          <input v-model="draftName" class="field-control object-key" :aria-label="$t('newFieldForValue', [fieldPath])" :placeholder="$t('fieldName')"
-            autocomplete="off" spellcheck="false" @input="message = ''" @keydown.enter.prevent="add">
-          <button type="button" class="device-action min-h-8 shrink-0" @click="add">{{ $t('addField') }}</button>
+          <AppInput variant="plain" v-model="draftName" class="field-control object-key" :aria-label="$t('newFieldForValue', [fieldPath])" :placeholder="$t('fieldName')"
+            autocomplete="off" spellcheck="false" @input="message = ''" @keydown.enter.prevent="add" />
+          <AppButton variant="plain" type="button" class="device-action min-h-8 shrink-0" @click="add">{{ $t('addField') }}</AppButton>
         </div>
       </div>
     </template>
     <template v-else>
       <slot name="fixed">
-        <label v-if="type === 'json' && field.raw_text" class="field-label">
+        <AppText variant="plain" as="label" v-if="type === 'json' && field.raw_text" class="field-label">
           <span v-if="!compact">{{ $t('fixedValue') }}</span>
-          <textarea ref="fixedInput" class="field-control font-mono font-normal leading-relaxed"
+          <AppTextarea variant="plain" ref="fixedInput" class="field-control font-mono font-normal leading-relaxed"
             :class="compact && 'compact-value-control'" :rows="compact ? 1 : 2"
             :aria-label="compact ? fieldPath : $t('fixedValueForField', [fieldPath])" :value="fixedText"
             @input="updateFixedText(($event.target as HTMLTextAreaElement).value)" @blur="fixedDraft = undefined" />
-        </label>
+        </AppText>
         <PluginFields v-else-if="type !== 'secret'" :schema="[{ ...field, label: native ? field.label : $t('value'), help: undefined }]"
           :compact-json-label="depth ? $t('fixedValueForField', [fieldPath]) : preferObject ? fieldPath : undefined"
           :model-value="model === undefined ? {} : { [field.name]: model }"
           @update:model-value="model = depth && !Object.hasOwn($event, field.name) ? '' : $event[field.name]" />
-        <p v-else class="text-xs text-slate-400">{{ $t('useTheDeviceConfigurationOrBindAn') }}</p>
+        <AppText variant="plain" v-else class="text-xs text-slate-400">{{ $t('useTheDeviceConfigurationOrBindAn') }}</AppText>
       </slot>
     </template>
-    <button v-if="!compact && mode !== 'object' && picked && choices.some(option => option.value === bindingKey(picked))"
-      type="button" class="device-action text-xs" @click="applyBinding(picked)">{{ $t('useSelectedOutput') }}</button>
-    <button v-if="clearable && model !== undefined" type="button" class="device-action text-xs"
-      @click="model = undefined; mode = 'fixed'; message = ''">{{ $t('resetInput') }}</button>
-    <p v-if="message || error" role="alert" class="text-xs text-rose-300">{{ message || error }}</p>
-    <p v-else-if="field.help" class="text-[11px] text-slate-400">{{ field.help }}</p>
+    <AppButton variant="plain" v-if="!compact && mode !== 'object' && picked && choices.some(option => option.value === bindingKey(picked))"
+      type="button" class="device-action text-xs" @click="applyBinding(picked)">{{ $t('useSelectedOutput') }}</AppButton>
+    <AppButton variant="plain" v-if="clearable && model !== undefined" type="button" class="device-action text-xs"
+      @click="model = undefined; mode = 'fixed'; message = ''">{{ $t('resetInput') }}</AppButton>
+    <AppText variant="plain" v-if="message || error" role="alert" class="text-xs text-rose-300">{{ message || error }}</AppText>
+    <AppText variant="plain" v-else-if="field.help" class="text-[11px] text-slate-400">{{ field.help }}</AppText>
   </div>
 </template>
 

@@ -27,12 +27,12 @@ useHead({ title: () => `${device.value?.name || t('dataSources')} · PinPilot` }
         <div class="flex min-w-0 items-start gap-3">
           <div class="device-icon device-icon-on shrink-0" aria-hidden="true">{{ definition?.icon || '⌁' }}</div>
           <div class="min-w-0 space-y-1">
-            <h2 class="wrap-anywhere text-2xl font-semibold tracking-tight">{{ device.name }}</h2>
-            <p class="text-sm text-slate-400">{{ definition?.name || device.kind }}</p>
-            <p v-if="device.available === false" class="text-sm text-rose-300">{{ $t('offline') }}</p>
-            <p v-else-if="!device.error" class="wrap-anywhere text-sm text-slate-300">
+            <AppText variant="plain" as="h2" class="wrap-anywhere text-2xl font-semibold tracking-tight">{{ device.name }}</AppText>
+            <AppText variant="plain" class="text-sm text-slate-400">{{ definition?.name || device.kind }}</AppText>
+            <AppText variant="plain" v-if="device.available === false" class="text-sm text-rose-300">{{ $t('offline') }}</AppText>
+            <AppText variant="plain" v-else-if="!device.error" class="wrap-anywhere text-sm text-slate-300">
               {{ definition?.setup_editor === 'http' && device.status_code ? `HTTP ${device.status_code}` : statusText($t, device, store.board) }}
-            </p>
+            </AppText>
           </div>
         </div>
         <div class="flex flex-wrap gap-2">
@@ -40,33 +40,33 @@ useHead({ title: () => `${device.value?.name || t('dataSources')} · PinPilot` }
             :to="{ path: '/history', query: { device: device.id } }" class="device-action">
             {{ $t('outputHistory') }}
           </NuxtLink>
-          <button type="button" class="device-action" aria-haspopup="dialog" @click="editing = true">{{ $t('edit') }}</button>
+          <AppButton variant="plain" type="button" class="device-action" aria-haspopup="dialog" @click="editing = true">{{ $t('edit') }}</AppButton>
         </div>
-        <p v-if="device.error" class="w-full wrap-anywhere rounded-lg border border-rose-400/20 bg-rose-400/5 px-3 py-2 text-sm text-rose-200">
+        <AppText variant="plain" v-if="device.error" class="w-full wrap-anywhere rounded-lg border border-rose-400/20 bg-rose-400/5 px-3 py-2 text-sm text-rose-200">
           {{ device.error }}
-        </p>
+        </AppText>
       </header>
 
       <PluginPanel v-if="sourcePanel" :key="device.id + JSON.stringify(device.options ?? {})"
         :url="sourcePanel" :kind="device.kind" mode="source" :device="device" />
       <PluginActionRunner v-else :key="device.id" :device="device" standalone />
 
-      <section v-if="!sourcePanel || outputs.length" class="panel space-y-4">
+      <AppCard variant="plain" as="section" v-if="!sourcePanel || outputs.length" class="panel space-y-4">
         <div class="flex flex-wrap items-baseline justify-between gap-2">
-          <h3 class="section-title">{{ $t('sourcePublishedOutputs') }}</h3>
-          <p v-if="device.last_read_at != null" class="text-xs text-slate-400">
+          <AppText variant="plain" as="h3" class="section-title">{{ $t('sourcePublishedOutputs') }}</AppText>
+          <AppText variant="plain" v-if="device.last_read_at != null" class="text-xs text-slate-400">
             {{ $t('latestReadingAt', [new Date(device.last_read_at * 1000).toLocaleString($i18n.locale)]) }}
-          </p>
+          </AppText>
         </div>
-        <p v-if="device.sensor_error" class="wrap-anywhere text-sm text-rose-300">{{ device.sensor_error }}</p>
+        <AppText variant="plain" v-if="device.sensor_error" class="wrap-anywhere text-sm text-rose-300">{{ device.sensor_error }}</AppText>
         <dl v-if="outputs.length" class="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
           <div v-for="[name, value] in outputs" :key="name" class="min-w-0 space-y-2 rounded-lg bg-inset/20 p-3">
             <dt class="wrap-anywhere font-mono text-xs font-semibold text-emerald-200">{{ name }}</dt>
             <dd><ResultValue :value="value" /></dd>
           </div>
         </dl>
-        <p v-else class="text-sm text-slate-400">{{ $t('sourceNoPublishedOutputs') }}</p>
-      </section>
+        <AppText variant="plain" v-else class="text-sm text-slate-400">{{ $t('sourceNoPublishedOutputs') }}</AppText>
+      </AppCard>
 
       <AppModalTransition>
         <SourceBuilder v-if="editing" :key="device.id" :device="device" :kind="device.kind"
@@ -75,6 +75,6 @@ useHead({ title: () => `${device.value?.name || t('dataSources')} · PinPilot` }
       </AppModalTransition>
     </template>
 
-    <p v-else-if="!store.error" role="status" class="panel text-sm text-slate-400">{{ $t('sourceNotAvailable') }}</p>
+    <AppText variant="plain" v-else-if="!store.error" role="status" class="panel text-sm text-slate-400">{{ $t('sourceNotAvailable') }}</AppText>
   </div>
 </template>

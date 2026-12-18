@@ -161,13 +161,13 @@ onBeforeUnmount(() => {
     <AppModal v-if="editor" :aria-labelledby="editorTitle"
       class="max-h-[calc(100dvh-1.5rem)] w-full max-w-xl overflow-y-auto rounded-2xl border border-white/10 bg-dialog p-5 shadow-2xl"
       @dismiss="finishEdit(false)">
-      <h3 :id="editorTitle" class="section-title">{{ editor.title || $t('pluginJsonEditor.label') }}</h3>
+      <AppText variant="plain" as="h3" :id="editorTitle" class="section-title">{{ editor.title || $t('pluginJsonEditor.label') }}</AppText>
       <div class="mt-4 space-y-3">
         <JsCodeEditor ref="codeEditor" v-model="editorValue" language="json" :label="$t('pluginJsonEditor.label')" :max-length="256000" />
-        <p v-if="editorError" role="alert" class="text-sm text-rose-300">{{ $t('pluginJsonEditor.invalid') }}</p>
+        <AppText variant="plain" v-if="editorError" role="alert" class="text-sm text-rose-300">{{ $t('pluginJsonEditor.invalid') }}</AppText>
         <div class="flex justify-end gap-2">
-          <button type="button" class="device-action" @click="finishEdit(false)">{{ $t('cancel') }}</button>
-          <button type="button" class="device-action device-action-on" @click="finishEdit(true)">{{ $t('save') }}</button>
+          <AppButton variant="plain" type="button" class="device-action" @click="finishEdit(false)">{{ $t('cancel') }}</AppButton>
+          <AppButton variant="plain" type="button" class="device-action device-action-on" @click="finishEdit(true)">{{ $t('save') }}</AppButton>
         </div>
       </div>
     </AppModal>

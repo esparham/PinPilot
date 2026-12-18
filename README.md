@@ -50,7 +50,7 @@ For development with MQTT disabled, use this command in place of `./dev-backend.
 The trusted script runtimes stay disabled unless you enable them explicitly.
 
 ```sh
-env -u PINPILOT_MQTT_HOST PINPILOT_GPIO_MODE=mock .venv/bin/python -m uvicorn backend.main:app --host 127.0.0.1 --port 8000 --reload --reload-dir backend
+env -u PINPILOT_MQTT_HOST PINPILOT_GPIO_MODE=mock .venv/bin/python -m uvicorn backend.main:app --host 127.0.0.1 --port 8000 --reload --reload-dir backend --reload-include '*.sql'
 ```
 
 Open `http://localhost:3000`. The first visit goes to the one-time admin setup
@@ -125,7 +125,7 @@ connections. Run the standalone response-mapping checks after unittest discovery
   export PINPILOT_PLUGIN_DIR="$pinpilot_test_state/plugins"
   unset PINPILOT_MQTT_HOST
   .venv/bin/python -m unittest discover
-  .venv/bin/python -m backend.plugins.test_response_map
+  .venv/bin/python -m backend.tests.plugins.test_response_map
 )
 ```
 

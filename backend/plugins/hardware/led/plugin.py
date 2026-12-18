@@ -1,6 +1,6 @@
 """Built-in PinPilot device plugin: LED."""
 
-from backend.plugins.driver_runtime import gpio_hooks
+from backend.plugins.runtime.driver_runtime import gpio_hooks
 
 resolve, open_local = gpio_hooks(__file__)
 

@@ -48,9 +48,9 @@ function drop(event: DragEvent) {
     <div class="space-y-2 border-t border-slate-700/60 px-3 py-3">
       <CredentialPicker v-if="field.saved_credential" v-model="model" :label="field.label" />
       <WorkflowValue v-else :key="editorRevision" v-model="model" embedded :field="field" :choices="choices" :picked="picked" :binding-label="bindingLabel" :error="error" />
-      <button v-if="(clearLabel || inherited !== undefined) && model !== undefined" type="button" class="device-action text-xs"
-        @click="clearValue">{{ clearLabel || $t('useSourceSetting') }}</button>
-      <button v-if="removable" type="button" class="secondary" @click="emit('remove')">{{ $t('removeField') }}</button>
+      <AppButton variant="plain" v-if="(clearLabel || inherited !== undefined) && model !== undefined" type="button" class="device-action text-xs"
+        @click="clearValue">{{ clearLabel || $t('useSourceSetting') }}</AppButton>
+      <AppButton variant="plain" v-if="removable" type="button" class="secondary" @click="emit('remove')">{{ $t('removeField') }}</AppButton>
     </div>
   </details>
 </template>

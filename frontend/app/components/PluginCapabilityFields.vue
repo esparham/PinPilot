@@ -76,27 +76,27 @@ const rows = computed(() => visibleFields.value.map(field => {
         </span>
       </div>
       <code v-if="technical && field.label && field.label !== field.name" class="block text-xs text-slate-400">{{ field.name }}</code>
-      <p v-if="field.help" class="text-xs leading-relaxed text-slate-400">{{ field.help }}</p>
-      <p v-if="condition" class="text-xs text-slate-400">{{ condition }}</p>
-      <p v-if="field.workflow_only" class="text-xs text-slate-400">{{ $t('pluginWorkflowOnlyField') }}</p>
-      <p v-if="field.options?.length" class="text-xs text-slate-400">
+      <AppText variant="plain" v-if="field.help" class="text-xs leading-relaxed text-slate-400">{{ field.help }}</AppText>
+      <AppText variant="plain" v-if="condition" class="text-xs text-slate-400">{{ condition }}</AppText>
+      <AppText variant="plain" v-if="field.workflow_only" class="text-xs text-slate-400">{{ $t('pluginWorkflowOnlyField') }}</AppText>
+      <AppText variant="plain" v-if="field.options?.length" class="text-xs text-slate-400">
         {{ $t('pluginChoices', [field.options.map(choice => choice.label).join(', ')]) }}
-      </p>
-      <p v-if="field.min !== undefined || field.max !== undefined || field.step !== undefined"
+      </AppText>
+      <AppText variant="plain" v-if="field.min !== undefined || field.max !== undefined || field.step !== undefined"
         class="flex flex-wrap gap-x-3 text-xs text-slate-400">
         <span v-if="field.min !== undefined">{{ $t('pluginMinimum', [field.min]) }}</span>
         <span v-if="field.max !== undefined">{{ $t('pluginMaximum', [field.max]) }}</span>
         <span v-if="field.step !== undefined">{{ $t('pluginIncrement', [field.step]) }}</span>
-      </p>
+      </AppText>
       <template v-if="defaultValue !== undefined">
         <details v-if="defaultValue.length > 80 || defaultValue.includes('\n')" class="text-xs text-slate-400">
           <summary class="cursor-pointer hover:text-slate-200">{{ $t('pluginShowDefault') }}</summary>
           <pre class="mt-1 max-h-40 overflow-auto rounded-md bg-well p-2 whitespace-pre-wrap text-slate-200">{{ defaultValue }}</pre>
         </details>
-        <p v-else class="flex flex-wrap gap-x-2 text-xs">
+        <AppText variant="plain" v-else class="flex flex-wrap gap-x-2 text-xs">
           <span class="text-slate-400">{{ $t('default') }}</span>
           <span class="font-medium text-slate-200">{{ defaultValue }}</span>
-        </p>
+        </AppText>
       </template>
       <details v-if="children.some(child => !child.hidden)" class="pt-1 text-xs text-slate-400">
         <summary class="mb-1.5 cursor-pointer hover:text-slate-200">{{ $t('pluginNestedFields') }}</summary>

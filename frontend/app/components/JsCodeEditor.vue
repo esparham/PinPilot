@@ -247,19 +247,19 @@ async function formatCode() {
           <div class="relative">
             <div ref="host" class="js-editor" :class="{ 'pr-10': canFormat }"
               :style="{ '--js-rows': rows ?? 10 }" />
-            <button v-if="canFormat" type="button" class="absolute right-1 top-1 inline-grid size-8 place-items-center rounded-md text-[var(--field-ink)] hover:bg-white/10 disabled:opacity-40"
+            <AppButton variant="plain" v-if="canFormat" type="button" class="absolute right-1 top-1 inline-grid size-8 place-items-center rounded-md text-[var(--field-ink)] hover:bg-white/10 disabled:opacity-40"
               :aria-label="formatLabel" :title="formatLabel"
               :disabled="formatting || !code.trim()" @click="formatCode">
               <svg aria-hidden="true" class="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor"
                 stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
                 <path d="M4 5h16M9 10h11M9 15h11M4 20h16M4 10l2 2.5L4 15" />
               </svg>
-            </button>
+            </AppButton>
           </div>
-          <p class="text-[10px] text-slate-600">
+          <AppText variant="plain" class="text-[10px] text-slate-600">
             {{ $t('codeEditorShortcuts') }} {{ $t('lineCount', lineCount) }}
-          </p>
-          <p v-if="formatError" role="status" class="break-words text-xs text-rose-300">{{ formatError }}</p>
+          </AppText>
+          <AppText variant="plain" v-if="formatError" role="status" class="break-words text-xs text-rose-300">{{ formatError }}</AppText>
         </div>
         <div v-if="$slots.feedback" class="min-w-0">
           <slot name="feedback" />

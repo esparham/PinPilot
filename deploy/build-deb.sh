@@ -36,7 +36,7 @@ install -d "$app_dir/frontend/.output/public"
 cp -r "$frontend_dir/." "$app_dir/frontend/.output/public/"
 
 rsync -r --exclude='/data/' --exclude='__pycache__/' --exclude='*.py[cod]' \
-  --exclude='test_*.py' --exclude='.env*' --exclude='.DS_Store' \
+  --exclude='/tests/' --exclude='test_*.py' --exclude='.env*' --exclude='.DS_Store' \
   "$source_dir/backend/" "$app_dir/backend/"
 printf '%s\n' "$version" > "$app_dir/backend/VERSION"
 

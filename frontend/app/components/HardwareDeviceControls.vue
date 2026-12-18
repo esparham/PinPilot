@@ -12,11 +12,11 @@ const status = computed(() => definition.value?.hardware_interface
 
 <template>
   <div class="mt-3">
-    <p v-if="status" class="wrap-anywhere text-sm"
+    <AppText variant="plain" v-if="status" class="wrap-anywhere text-sm"
       :class="[
         'outputs' in (definition?.status ?? {}) && 'whitespace-pre-wrap',
         device.error || device.sensor_error ? 'text-rose-300' : (device.ports?.value ?? device.value) ? 'text-emerald-200' : 'text-slate-300',
-      ]">{{ status }}</p>
+      ]">{{ status }}</AppText>
     <div v-if="definition?.controls?.length" class="mt-3 flex flex-wrap items-start gap-2">
       <PluginQuickControl v-for="(control, index) in definition?.controls"
         :key="index" :device="device" :control="control" />

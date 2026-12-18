@@ -169,18 +169,18 @@ const appMark = useAppMark()
         <div class="flex items-center gap-3" :class="{ 'lg:hidden': sidebarCollapsed }">
           <img :src="appMark" alt="" class="size-10 shrink-0">
           <div>
-            <p class="text-sm font-bold tracking-wide">PinPilot</p>
-            <p class="mt-0.5 text-[10px] uppercase tracking-[.2em] text-slate-500">{{ $t('hardwareWorkspace') }}</p>
+            <AppText variant="plain" class="text-sm font-bold tracking-wide">PinPilot</AppText>
+            <AppText variant="plain" class="mt-0.5 text-[10px] uppercase tracking-[.2em] text-slate-500">{{ $t('hardwareWorkspace') }}</AppText>
           </div>
         </div>
-        <button type="button" class="hidden size-8 shrink-0 place-items-center rounded-lg text-slate-400 transition-colors hover:bg-white/[.06] hover:text-white lg:grid"
+        <AppButton variant="plain" type="button" class="hidden size-8 shrink-0 place-items-center rounded-lg text-slate-400 transition-colors hover:bg-white/[.06] hover:text-white lg:grid"
           :aria-label="sidebarToggleLabel" :title="sidebarToggleLabel" :aria-expanded="!sidebarCollapsed"
           @click="toggleSidebar">
           <svg aria-hidden="true" class="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor"
             stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" :class="{ 'rotate-180': sidebarCollapsed }">
             <path d="m15 6-6 6 6 6" />
           </svg>
-        </button>
+        </AppButton>
       </div>
 
       <nav class="flex gap-1 overflow-x-auto px-3 pb-3 lg:block lg:flex-1 lg:space-y-1 lg:px-3">
@@ -198,11 +198,11 @@ const appMark = useAppMark()
             <path :d="item.icon" />
           </svg>
           <span :class="{ 'lg:sr-only': sidebarCollapsed }">{{ item.label }}</span>
-          <span v-if="item.count" :title="item.countLabel" class="ml-auto min-w-5 rounded-md bg-white/[.06] px-1.5 py-0.5 text-center text-[10px] tabular-nums text-slate-400"
+          <AppBadge variant="plain" v-if="item.count" :title="item.countLabel" class="ml-auto min-w-5 rounded-md bg-white/[.06] px-1.5 py-0.5 text-center text-[10px] tabular-nums text-slate-400"
             :class="{ 'lg:hidden': sidebarCollapsed }">
             <template v-if="item.countLabel"><span aria-hidden="true">{{ item.count }}</span><span class="sr-only">{{ item.countLabel }}</span></template>
             <template v-else>{{ item.count }}</template>
-          </span>
+          </AppBadge>
         </NuxtLink>
       </nav>
 
@@ -214,27 +214,27 @@ const appMark = useAppMark()
               <i class="size-1.5 rounded-full" :class="store.connected ? 'bg-emerald-300' : 'bg-slate-600'" />{{ store.connected ? $t('live2') : $t('offline2') }}
             </span>
           </div>
-          <p class="mt-3 text-sm font-semibold capitalize">{{ $t('gpioModeValue', [gpioModeLabel(store.gpioMode)]) }}</p>
-          <p class="mt-1 text-[11px] leading-relaxed text-slate-500">{{ store.board?.name || $t('boardLoading') }}</p>
+          <AppText variant="plain" class="mt-3 text-sm font-semibold capitalize">{{ $t('gpioModeValue', [gpioModeLabel(store.gpioMode)]) }}</AppText>
+          <AppText variant="plain" class="mt-1 text-[11px] leading-relaxed text-slate-500">{{ store.board?.name || $t('boardLoading') }}</AppText>
         </div>
         <div class="flex items-center border-t border-white/[.07] pt-4"
           :class="sidebarCollapsed ? 'justify-center' : 'mt-4 justify-between'">
           <div v-if="!sidebarCollapsed">
-            <p class="text-xs font-medium">{{ store.user?.username }}</p>
-            <p class="mt-0.5 text-[10px] text-slate-600">{{ $t('administrator') }}</p>
+            <AppText variant="plain" class="text-xs font-medium">{{ store.user?.username }}</AppText>
+            <AppText variant="plain" class="mt-0.5 text-[10px] text-slate-600">{{ $t('administrator') }}</AppText>
           </div>
-          <button class="text-slate-500 hover:text-rose-300" :aria-label="$t('signOut')" :title="$t('signOut')" @click="store.logout().then(() => navigateTo('/login'))">
+          <AppButton variant="plain" type="submit" class="text-slate-500 hover:text-rose-300" :aria-label="$t('signOut')" :title="$t('signOut')" @click="store.logout().then(() => navigateTo('/login'))">
             <svg aria-hidden="true" class="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
               <path d="M10 4H4v16h6m-2-8h12m-4-4 4 4-4 4" />
             </svg>
-          </button>
+          </AppButton>
         </div>
       </div>
     </aside>
 
     <div class="flex min-w-0 flex-1 flex-col lg:col-start-2">
       <header class="sticky top-0 z-10 flex min-h-14 items-center justify-between gap-4 border-b border-white/[.08] bg-canvas/90 px-3 py-2 backdrop-blur-xl md:px-4 xl:px-5">
-        <h1 class="text-lg font-semibold tracking-tight">{{ title }}</h1>
+        <AppText variant="plain" as="h1" class="text-lg font-semibold tracking-tight">{{ title }}</AppText>
         <div class="flex items-center gap-2 md:gap-3">
           <NuxtLink :to="pageHelp" :aria-label="$t('helpGuide.page')" :title="$t('helpGuide.page')"
             class="grid size-9 shrink-0 place-items-center rounded-full text-slate-400 hover:bg-white/[.06] hover:text-slate-100">
@@ -244,20 +244,20 @@ const appMark = useAppMark()
               <path d="M9.1 9a3 3 0 0 1 5.8 1c0 2-3 2.5-3 4m.1 3h.01" />
             </svg>
           </NuxtLink>
-          <button :aria-label="$t('search')" class="flex items-center gap-2 rounded-full border border-white/[.08] bg-white/[.025] px-3 py-2 text-xs text-slate-400 hover:border-white/15 hover:text-slate-200" @click="openPalette">
+          <AppButton variant="plain" type="submit" :aria-label="$t('search')" class="flex items-center gap-2 rounded-full border border-white/[.08] bg-white/[.025] px-3 py-2 text-xs text-slate-400 hover:border-white/15 hover:text-slate-200" @click="openPalette">
             <span class="hidden sm:inline">{{ $t('search') }}</span>
-            <span class="rounded border border-white/10 bg-white/[.04] px-1.5 py-0.5 font-mono text-[10px]">⌘K</span>
-          </button>
-          <span class="flex items-center gap-2 rounded-full border border-white/[.08] bg-white/[.025] px-3 py-2 text-xs text-slate-400 lg:hidden">
+            <AppBadge variant="plain" class="rounded border border-white/10 bg-white/[.04] px-1.5 py-0.5 font-mono text-[10px]">⌘K</AppBadge>
+          </AppButton>
+          <AppBadge variant="plain" class="flex items-center gap-2 rounded-full border border-white/[.08] bg-white/[.025] px-3 py-2 text-xs text-slate-400 lg:hidden">
             <i class="size-1.5 rounded-full" :class="store.connected ? 'bg-emerald-300 shadow-[0_0_9px_var(--brand)]' : 'bg-slate-600'" />
             <span class="sr-only sm:not-sr-only">{{ store.connected ? $t('liveUpdates') : $t('connecting') }}</span>
-          </span>
+          </AppBadge>
         </div>
       </header>
 
       <main class="w-full flex-1 px-3 py-3 md:px-4 xl:px-5">
         <div v-if="store.error" class="mb-5 flex items-center justify-between rounded-xl border border-rose-400/25 bg-rose-400/[.07] px-4 py-3 text-sm text-rose-200">
-          {{ store.error }}<button class="ml-3 underline" @click="store.load()">{{ $t('retry') }}</button>
+          {{ store.error }}<AppButton variant="plain" type="submit" class="ml-3 underline" @click="store.load()">{{ $t('retry') }}</AppButton>
         </div>
         <slot :ready="ready" />
         <div v-if="!ready" class="grid place-items-center py-24 text-sm text-slate-500">{{ $t('connectingToPinpilot') }}</div>
@@ -269,15 +269,15 @@ const appMark = useAppMark()
       <AppModal v-if="paletteOpen" dismiss-on-backdrop :aria-label="$t('commandPalette')"
         class="mt-[8vh] w-full max-w-xl self-start overflow-hidden rounded-2xl border border-white/10 bg-dialog shadow-2xl"
         @dismiss="closePalette">
-        <input
+        <AppInput variant="plain"
           v-model="paletteQuery" data-modal-focus role="combobox" aria-expanded="true" aria-autocomplete="list"
           :aria-label="$t('jumpToASectionDeviceOrAutomation')" :aria-controls="paletteListId" :aria-activedescendant="activePaletteId"
           class="w-full border-0 border-b border-white/[.08] bg-transparent px-4 py-4 text-sm text-white outline-none placeholder:text-slate-500 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-emerald-300/50"
           :placeholder="$t('jumpToASectionDeviceOrAutomation')"
           @keydown="onPaletteKey"
-        >
+         />
         <div :id="paletteListId" role="listbox" :aria-label="$t('commandPalette')" class="max-h-80 overflow-y-auto p-2">
-          <button
+          <AppButton variant="plain"
             v-for="(item, index) in filteredPalette" :id="paletteOptionId(index)" :key="item.id"
             type="button" role="option" tabindex="-1" :aria-selected="index === paletteIndex"
             class="flex w-full items-center justify-between gap-3 rounded-lg px-3 py-2.5 text-left text-sm"
@@ -286,9 +286,9 @@ const appMark = useAppMark()
           >
             <span class="truncate">{{ item.label }}</span>
             <span class="shrink-0 text-[10px] uppercase tracking-wider text-slate-500">{{ item.group }} · {{ item.hint }}</span>
-          </button>
+          </AppButton>
         </div>
-        <p v-if="!filteredPalette.length" role="status" class="px-3 pb-6 pt-2 text-center text-xs text-slate-500">{{ $t('nothingMatches', [paletteQuery]) }}</p>
+        <AppText variant="plain" v-if="!filteredPalette.length" role="status" class="px-3 pb-6 pt-2 text-center text-xs text-slate-500">{{ $t('nothingMatches', [paletteQuery]) }}</AppText>
       </AppModal>
     </AppModalTransition>
   </div>

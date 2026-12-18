@@ -1,7 +1,7 @@
 """PinPilot virtual source: Raspberry Pi CPU temperature."""
 from pathlib import Path
 
-from backend.plugins.driver_runtime import source_hooks
+from backend.plugins.runtime.driver_runtime import source_hooks
 
 
 TEMPERATURE_C = "temperature_c"

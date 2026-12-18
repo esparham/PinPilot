@@ -25,7 +25,7 @@ const maxZoom = 2
 const panPadding = 96
 const zoom = ref(1)
 const expanded = ref(false)
-const expandButton = ref<HTMLButtonElement | null>(null)
+const expandButton = ref<Pick<HTMLButtonElement, 'focus'> | null>(null)
 const panning = ref(false)
 let pan: { pointer: number; x: number; y: number; scrollLeft: number; scrollTop: number } | undefined
 const preview = ref<{ id: string; position: StepPosition }>()
@@ -325,14 +325,14 @@ onBeforeUnmount(() => {
 <template>
   <div :class="{ 'canvas-expanded': expanded }" @keydown.esc="collapseCanvas">
     <div class="canvas-controls" role="group" :aria-label="$t('workflowCanvas')">
-      <button ref="expandButton" type="button" class="canvas-button mr-auto" :aria-expanded="expanded"
-        @click="expanded = !expanded">{{ $t(expanded ? 'restoreWorkflowDesigner' : 'expandWorkflowDesigner') }}</button>
-      <button type="button" class="canvas-button" :aria-label="$t('zoomOut')" :title="$t('zoomOut')"
-        :disabled="zoom <= minZoom" @click="setZoom(zoom - .1)"><span aria-hidden="true">−</span></button>
-      <button type="button" class="canvas-button canvas-zoom-level" :aria-label="$t('resetWorkflowZoom', [Math.round(zoom * 100)])"
-        :title="$t('resetZoom')" @click="setZoom(1)">{{ Math.round(zoom * 100) }}%</button>
-      <button type="button" class="canvas-button" :aria-label="$t('zoomIn')" :title="$t('zoomIn')"
-        :disabled="zoom >= maxZoom" @click="setZoom(zoom + .1)"><span aria-hidden="true">+</span></button>
+      <AppButton variant="plain" ref="expandButton" type="button" class="canvas-button mr-auto" :aria-expanded="expanded"
+        @click="expanded = !expanded">{{ $t(expanded ? 'restoreWorkflowDesigner' : 'expandWorkflowDesigner') }}</AppButton>
+      <AppButton variant="plain" type="button" class="canvas-button" :aria-label="$t('zoomOut')" :title="$t('zoomOut')"
+        :disabled="zoom <= minZoom" @click="setZoom(zoom - .1)"><span aria-hidden="true">−</span></AppButton>
+      <AppButton variant="plain" type="button" class="canvas-button canvas-zoom-level" :aria-label="$t('resetWorkflowZoom', [Math.round(zoom * 100)])"
+        :title="$t('resetZoom')" @click="setZoom(1)">{{ Math.round(zoom * 100) }}%</AppButton>
+      <AppButton variant="plain" type="button" class="canvas-button" :aria-label="$t('zoomIn')" :title="$t('zoomIn')"
+        :disabled="zoom >= maxZoom" @click="setZoom(zoom + .1)"><span aria-hidden="true">+</span></AppButton>
     </div>
     <div ref="viewport" class="workflow-viewport" :class="{ 'workflow-panning': panning }" tabindex="0"
       role="region" :aria-label="$t('workflowCanvas')" :aria-description="$t('workflowPanHint')"
@@ -358,14 +358,14 @@ onBeforeUnmount(() => {
               :style="{ left: `${node.edge.labelX}px`, top: `${node.edge.labelY}px` }" :title="node.branch">{{ node.branch }}</span>
             <div v-if="node.edge && allowAdd && node.canInsert" class="edge-target absolute"
               :style="{ left: `${node.edge.x}px`, top: `${node.edge.y}px` }">
-              <button type="button" class="step-plus" :aria-label="$t('insertAStepBeforeValue', [label(node.step)])"
-                :title="$t('insertStep')" @click="emit('insert', node.step.id)">+</button>
+              <AppButton variant="plain" type="button" class="step-plus" :aria-label="$t('insertAStepBeforeValue', [label(node.step)])"
+                :title="$t('insertStep')" @click="emit('insert', node.step.id)">+</AppButton>
             </div>
           </template>
           <div v-for="node in layout.nodes" :key="node.step.id" class="workflow-node absolute"
             :class="{ 'workflow-node-dragging': preview?.id === node.step.id, 'workflow-node-selected': node.step.id === selected }"
             :style="{ left: `${node.x}px`, top: `${node.y}px`, width: `${width}px` }">
-            <button type="button" class="step-card" :data-kind="node.step.kind" :data-status="status(node.step.id)"
+            <AppButton variant="plain" type="button" class="step-card" :data-kind="node.step.kind" :data-status="status(node.step.id)"
               :data-progress="stepProgress.get(node.step.id)"
               :class="{ 'step-empty': node.step.kind === 'gap' || (node.step.kind === 'trigger' && !triggerReady) }"
               :aria-pressed="node.step.id === selected" :disabled="disabled" :title="$t('moveWorkflowStepHint')"
@@ -393,31 +393,31 @@ onBeforeUnmount(() => {
                 <span aria-hidden="true">{{ statusMarks[status(node.step.id)!] }}</span>
                 <span class="sr-only">{{ runStatusLabel(status(node.step.id)!) }}</span>
               </span>
-            </button>
+            </AppButton>
             <div v-if="node.step.id === selected" class="step-actions" role="group" :aria-label="$t('workflowStepActions', [label(node.step)])">
-              <button type="button" class="canvas-button" :disabled="disabled" @click="emit('edit', node.step.id)">
+              <AppButton variant="plain" type="button" class="canvas-button" :disabled="disabled" @click="emit('edit', node.step.id)">
                 {{ node.step.kind === 'trigger' && !triggerReady ? $t('addTrigger') : node.step.kind === 'gap' ? $t('replaceWorkflowStep') : $t('edit') }}
-              </button>
-              <button v-if="node.parent" type="button" class="canvas-button step-remove"
+              </AppButton>
+              <AppButton variant="plain" v-if="node.parent" type="button" class="canvas-button step-remove"
                 :aria-label="$t(node.step.kind === 'gap' ? 'removeWorkflowGap' : 'removeStep')" :disabled="disabled"
-                @click="node.step.kind === 'gap' ? emit('skip', node.step.id) : emit('remove', node.step.id)">{{ $t('remove') }}</button>
+                @click="node.step.kind === 'gap' ? emit('skip', node.step.id) : emit('remove', node.step.id)">{{ $t('remove') }}</AppButton>
             </div>
             <span v-if="allowAdd || outgoing.has(node.step.id)" class="step-port step-port-out" aria-hidden="true" />
             <span v-if="node.parent" class="step-port step-port-in" aria-hidden="true" />
             <div v-if="node.step.kind !== 'gap' && allowAdd" class="step-tail"
               :class="{ 'step-tail-open': node.step.id === selected || (!outgoing.has(node.step.id) && node.step.kind !== 'if' && node.step.kind !== 'switch') }">
-              <button type="button" class="step-plus" :aria-label="$t('addStepAfterValue', [label(node.step)])"
-                :title="$t('addStep')" @click="emit('append', node.step.id)">+</button>
+              <AppButton variant="plain" type="button" class="step-plus" :aria-label="$t('addStepAfterValue', [label(node.step)])"
+                :title="$t('addStep')" @click="emit('append', node.step.id)">+</AppButton>
             </div>
           </div>
           <div v-for="branch in layout.emptyBranches" :key="`branch-${branch.parentId}-${branch.route}`" class="workflow-node absolute"
             :style="{ left: `${branch.x}px`, top: `${branch.y}px`, width: `${width}px` }">
-            <button type="button" class="step-card step-empty branch-card"
+            <AppButton variant="plain" type="button" class="step-card step-empty branch-card"
               :disabled="!allowAdd" :aria-label="$t('addStepOnBranch', [branch.label])" :title="branch.label"
               @click="emit('append-branch', branch.parentId, branch.route)">
               <span class="step-icon" aria-hidden="true">+</span>
               <span class="line-clamp-2 break-words leading-tight">{{ branch.label }}</span>
-            </button>
+            </AppButton>
             <span class="step-port step-port-in" aria-hidden="true" />
           </div>
         </div>

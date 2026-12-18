@@ -51,22 +51,22 @@ async function loadModels() {
 
 <template>
   <div class="grid min-w-0 grid-cols-1 gap-2">
-    <label class="field-label">
+    <AppText variant="plain" as="label" class="field-label">
       {{ $t('aiModelId') }}
-      <input :value="model" type="text" maxlength="200" required class="field-control" autocomplete="off"
-        @input="model = ($event.target as HTMLInputElement).value">
-    </label>
+      <AppInput variant="plain" :value="model" type="text" maxlength="200" required class="field-control" autocomplete="off"
+        @input="model = ($event.target as HTMLInputElement).value" />
+    </AppText>
     <div class="flex flex-wrap items-center gap-2">
-      <button type="button" class="device-action" :disabled="!canLoad || loading" @click="loadModels">
+      <AppButton variant="plain" type="button" class="device-action" :disabled="!canLoad || loading" @click="loadModels">
         {{ loading ? $t('aiLoadingModels') : $t('aiLoadModels') }}
-      </button>
+      </AppButton>
       <AppSelect v-if="models.length" :model-value="model || ''" v-model:search="search" class="min-w-0 max-w-full flex-[1_1_12rem]"
         :label="$t('aiAvailableModels')" :placeholder="$t('aiSearchModels')"
         :options="choices" :search-options="matches" :empty-search-label="$t('aiNoMatchingModels')"
         @update:model-value="model = $event" />
     </div>
-    <p v-if="error" role="alert" class="text-xs text-rose-300">{{ error }}</p>
-    <p v-else-if="loaded && !models.length" role="status" class="text-xs text-slate-400">{{ $t('aiNoModels') }}</p>
-    <p v-else-if="!canLoad && provider !== 'local'" class="text-xs text-slate-400">{{ $t('aiSelectKeyToLoadModels') }}</p>
+    <AppText variant="plain" v-if="error" role="alert" class="text-xs text-rose-300">{{ error }}</AppText>
+    <AppText variant="plain" v-else-if="loaded && !models.length" role="status" class="text-xs text-slate-400">{{ $t('aiNoModels') }}</AppText>
+    <AppText variant="plain" v-else-if="!canLoad && provider !== 'local'" class="text-xs text-slate-400">{{ $t('aiSelectKeyToLoadModels') }}</AppText>
   </div>
 </template>

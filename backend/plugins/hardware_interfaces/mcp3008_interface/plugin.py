@@ -1,6 +1,6 @@
 from gpiozero import MCP3008
 
-from backend.plugins.interface_drivers import InterfaceSPI
+from backend.plugins.runtime.interface_drivers import InterfaceSPI
 
 
 def resolve(kind, options):

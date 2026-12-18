@@ -16,7 +16,7 @@ export PINPILOT_ENABLE_PYTHON_SCRIPTS="${PINPILOT_ENABLE_PYTHON_SCRIPTS:-1}"
 mkdir -p backend/data
 backend=("$python" -m uvicorn backend.main:app --host 127.0.0.1 --port 8000 --reload
   --reload-dir "$repo_dir/backend" --reload-exclude "$repo_dir/backend/data"
-  --reload-include "*.json" --reload-include "*.mjs")
+  --reload-include "*.json" --reload-include "*.mjs" --reload-include "*.sql")
 
 if [[ -n "${PINPILOT_MQTT_HOST:-}" ]]; then
   exec "${backend[@]}"

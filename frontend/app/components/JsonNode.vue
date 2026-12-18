@@ -102,24 +102,24 @@ const preview = computed(() => {
 <template>
   <div class="json-node">
     <div class="json-row" :class="(isMapped || wildcardMapped) && 'json-row-mapped'">
-      <button
+      <AppButton variant="plain" type="submit"
         v-if="expandable" class="json-caret" :class="open && 'json-caret-open'"
         :aria-label="open ? $t('collapse') : $t('expand')"
         @click.stop="emit('toggle', path, depth)"
-      >▸</button>
+      >▸</AppButton>
       <span v-else class="json-caret" />
-      <button class="json-pick" :title="$t('useValue', [path])" @click="emit('pick', path, value, type)">
+      <AppButton variant="plain" type="submit" class="json-pick" :title="$t('useValue', [path])" @click="emit('pick', path, value, type)">
         <span class="json-key">{{ nodeKey }}</span>
         <span class="json-type" :class="`json-type-${type}`">{{ type }}</span>
         <span class="json-preview">{{ preview }}</span>
-      </button>
-      <button
+      </AppButton>
+      <AppButton variant="plain" type="submit"
         v-if="wildcardPath && wildcardPath !== path"
         class="json-fanout"
         :class="wildcardMapped && 'json-fanout-mapped'"
         :title="$t('useEveryItemValue', [wildcardPath])"
         @click.stop="emit('pick', wildcardPath, value, 'array')"
-      >{{ $t('each') }}</button>
+      >{{ $t('each') }}</AppButton>
       <span v-if="isMapped || wildcardMapped" class="json-mapped-flag">{{ $t('mapped') }}</span>
     </div>
     <div v-if="expandable && open" class="json-children">

@@ -59,11 +59,11 @@ const rootPreview = computed(() => {
   <div class="json-tree">
     <div class="json-row json-row-root">
       <span class="json-caret" />
-      <button class="json-pick" :title="$t('useTheWholeResponse')" @click="pick('', data, rootType)">
+      <AppButton variant="plain" type="submit" class="json-pick" :title="$t('useTheWholeResponse')" @click="pick('', data, rootType)">
         <span class="json-key">{{ $t('response') }}</span>
         <span class="json-type" :class="`json-type-${rootType}`">{{ rootType }}</span>
         <span class="json-preview">{{ rootPreview }}</span>
-      </button>
+      </AppButton>
     </div>
     <JsonNode
       v-for="entry in rootEntries" :key="String(entry.key)"

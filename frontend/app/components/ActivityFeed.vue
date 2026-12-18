@@ -65,13 +65,13 @@ const now = computed(() => tick.value)
 <template>
   <div>
     <div class="mb-3 flex flex-wrap items-center gap-2">
-      <button
+      <AppButton variant="plain" type="submit"
         v-for="option in [{ id: 'all', label: $t('allActivity', [counts.all]) }, { id: 'workflow', label: $t('automationActivity', [counts.workflows]) }, { id: 'error', label: $t('problemActivity', [counts.errors]) }]"
         :key="option.id"
         class="rounded-lg px-2.5 py-1 text-[11px] transition"
         :class="filter === option.id ? 'bg-emerald-300/10 font-semibold text-emerald-200' : 'text-slate-400 hover:bg-white/[.04]'"
         @click="filter = option.id as any"
-      >{{ option.label }}</button>
+      >{{ option.label }}</AppButton>
       <span class="ml-auto text-[10px] text-slate-600">{{ now >= 0 ? $t('live') : '' }}</span>
     </div>
 
@@ -80,22 +80,22 @@ const now = computed(() => tick.value)
         v-for="entry in filtered" :key="entry.id"
         class="flex items-start gap-2.5 rounded-lg border border-white/[.05] bg-white/[.02] px-3 py-2"
       >
-        <span class="mt-1.5 size-1.5 shrink-0 rounded-full" :class="levelClass(entry.level)" />
+        <AppBadge variant="plain" class="mt-1.5 size-1.5 shrink-0 rounded-full" :class="levelClass(entry.level)" />
         <div class="min-w-0 flex-1">
-          <p class="text-xs leading-5 text-slate-200">
+          <AppText variant="plain" class="text-xs leading-5 text-slate-200">
             <span class="mr-1.5 text-slate-500">{{ kindGlyph(entry.kind) }}</span>{{ entry.message }}
-          </p>
-          <p class="mt-0.5 flex flex-wrap items-center gap-2 text-[10px] text-slate-600">
+          </AppText>
+          <AppText variant="plain" class="mt-0.5 flex flex-wrap items-center gap-2 text-[10px] text-slate-600">
             <span>{{ timeLabel(entry.at) }}</span>
-            <span v-if="entry.detail?.test" class="rounded bg-amber-300/10 px-1.5 text-amber-200">{{ $t('test2') }}</span>
-          </p>
+            <AppBadge variant="plain" v-if="entry.detail?.test" class="rounded bg-amber-300/10 px-1.5 text-amber-200">{{ $t('test2') }}</AppBadge>
+          </AppText>
         </div>
       </div>
     </div>
     <div v-else class="empty-state py-8">
       <div class="empty-glyph">◷</div>
-      <p class="text-sm text-slate-400">{{ filter === 'all' ? $t('nothingHasHappenedYet') : $t('nothingMatchesThisFilter') }}</p>
-      <p class="mt-1 max-w-xs text-xs text-slate-500">{{ $t('eventsAutomationRunsAndWebhookDeliveriesAppear') }}</p>
+      <AppText variant="plain" class="text-sm text-slate-400">{{ filter === 'all' ? $t('nothingHasHappenedYet') : $t('nothingMatchesThisFilter') }}</AppText>
+      <AppText variant="plain" class="mt-1 max-w-xs text-xs text-slate-500">{{ $t('eventsAutomationRunsAndWebhookDeliveriesAppear') }}</AppText>
     </div>
   </div>
 </template>

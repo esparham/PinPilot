@@ -26,7 +26,7 @@ const wires = computed(() => Object.fromEntries(pins.value.map(pin => [
 
 <template>
   <div class="space-y-1 text-xs text-slate-400">
-    <p v-if="!showPinout" class="font-medium text-slate-200">{{ $t(device?.shared_i2c_pins?.length ? 'sharedI2cPins' : 'sharedI2cHeaderPins') }}</p>
+    <AppText variant="plain" v-if="!showPinout" class="font-medium text-slate-200">{{ $t(device?.shared_i2c_pins?.length ? 'sharedI2cPins' : 'sharedI2cHeaderPins') }}</AppText>
     <ul v-if="!showPinout" class="space-y-1">
       <li v-for="pin in pins" :key="pin.physical">
         <span>{{ $t('sharedI2cPin', [pin.signal, pin.physical, pin.bcm]) }}</span>

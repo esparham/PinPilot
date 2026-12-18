@@ -1,3 +1,7 @@
+<script setup lang="ts">
+defineProps<{ variant?: 'plain' }>()
+</script>
+
 <template>
-  <a class="app-link"><slot /></a>
+  <a :class="variant !== 'plain' && 'app-link'"><slot /></a>
 </template>

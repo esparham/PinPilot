@@ -1,5 +1,7 @@
 """Local administrator commands for a PinPilot installation."""
 
+from backend.sql import statement
+
 import argparse
 import os
 import re
@@ -10,8 +12,8 @@ from getpass import GetPassWarning, getpass
 from pathlib import Path
 from warnings import catch_warnings, simplefilter
 
-from backend.auth import MAX_PASSWORD_LENGTH, MIN_PASSWORD_LENGTH, USERNAME_PATTERN, create_first_admin, hash_password
-from backend.db import connect, get_db_path, initialize_database
+from backend.security.auth import MAX_PASSWORD_LENGTH, MIN_PASSWORD_LENGTH, USERNAME_PATTERN, create_first_admin, hash_password
+from backend.storage.db import connect, get_db_path, initialize_database
 
 
 def prompt_password():
@@ -40,7 +42,7 @@ def run_admin(args):
         raise ValueError("Database does not exist. Check the database path or use admin init for a new installation.")
     with closing(connect()) as db:
         if args.command == "list":
-            users = db.execute("SELECT username FROM users ORDER BY username").fetchall()
+            users = db.execute(statement("cli.run_admin_select")).fetchall()
             for user in users:
                 print(user["username"])
             if not users:
@@ -48,19 +50,19 @@ def run_admin(args):
             return
 
         if args.username is None:
-            users = db.execute("SELECT id, username FROM users LIMIT 2").fetchall()
+            users = db.execute(statement("cli.run_admin_select_2")).fetchall()
             if len(users) != 1:
                 raise ValueError("Specify a username from admin list, or run admin init if the list is empty.")
             user = users[0]
         else:
-            user = db.execute("SELECT id, username FROM users WHERE username=?", (args.username,)).fetchone()
+            user = db.execute(statement("cli.user_select"), (args.username,)).fetchone()
             if user is None:
                 raise ValueError("Administrator not found. Run admin list to see available usernames.")
         print(f"Resetting password for {user['username']}.")
         password_hash = prompt_password()
         with db:
-            db.execute("UPDATE users SET password_hash=? WHERE id=?", (password_hash, user["id"]))
-            db.execute("DELETE FROM sessions WHERE user_id=?", (user["id"],))
+            db.execute(statement("cli.run_admin_update"), (password_hash, user["id"]))
+            db.execute(statement("cli.run_admin_delete"), (user["id"],))
         print(f"Password reset for {user['username']}. Sign in again with the new password.")
 
 

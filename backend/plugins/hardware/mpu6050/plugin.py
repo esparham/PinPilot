@@ -5,7 +5,7 @@ from time import sleep
 
 from smbus2 import SMBus
 
-from backend.plugins.interface_drivers import InterfaceI2C
+from backend.plugins.runtime.interface_drivers import InterfaceI2C
 
 
 I2C_BUS = 1

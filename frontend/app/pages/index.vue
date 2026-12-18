@@ -32,23 +32,23 @@ const recentWorkflows = computed(() => store.workflows.slice(0, 4).map(item => (
     <!-- Metrics -->
     <div class="mb-7 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
       <div class="metric-card">
-        <p class="metric-label">{{ $t('hardware') }}</p>
-        <p class="metric-value">{{ hardware.length }}<span class="metric-sub">{{ hardware.filter((d: Device) => d.available !== false).length }} {{ $t('ready2') }}</span></p>
+        <AppText variant="plain" class="metric-label">{{ $t('hardware') }}</AppText>
+        <AppText variant="plain" class="metric-value">{{ hardware.length }}<span class="metric-sub">{{ hardware.filter((d: Device) => d.available !== false).length }} {{ $t('ready2') }}</span></AppText>
         <span class="metric-glyph text-emerald-300">⌘</span>
       </div>
       <div class="metric-card">
-        <p class="metric-label">{{ $t('dataSources') }}</p>
-        <p class="metric-value">{{ sources.length }}<span class="metric-sub">{{ $t('publishingPortCount', publishedPorts) }}</span></p>
+        <AppText variant="plain" class="metric-label">{{ $t('dataSources') }}</AppText>
+        <AppText variant="plain" class="metric-value">{{ sources.length }}<span class="metric-sub">{{ $t('publishingPortCount', publishedPorts) }}</span></AppText>
         <span class="metric-glyph text-violet-300">⇄</span>
       </div>
       <div class="metric-card">
-        <p class="metric-label">{{ $t('automations') }}</p>
-        <p class="metric-value">{{ enabledWorkflows }}<span class="metric-sub">{{ $t('ofEnabled', [store.workflows.length]) }}</span></p>
+        <AppText variant="plain" class="metric-label">{{ $t('automations') }}</AppText>
+        <AppText variant="plain" class="metric-value">{{ enabledWorkflows }}<span class="metric-sub">{{ $t('ofEnabled', [store.workflows.length]) }}</span></AppText>
         <span class="metric-glyph text-sky-300">⤳</span>
       </div>
       <div class="metric-card">
-        <p class="metric-label">{{ $t('outputsOn') }}</p>
-        <p class="metric-value">{{ switchedOn }}<span class="metric-sub">{{ $t('ofSwitchable', [outputs.length]) }}</span></p>
+        <AppText variant="plain" class="metric-label">{{ $t('outputsOn') }}</AppText>
+        <AppText variant="plain" class="metric-value">{{ switchedOn }}<span class="metric-sub">{{ $t('ofSwitchable', [outputs.length]) }}</span></AppText>
         <span class="metric-glyph text-amber-200">◉</span>
       </div>
     </div>
@@ -61,12 +61,12 @@ const recentWorkflows = computed(() => store.workflows.slice(0, 4).map(item => (
             <i class="size-1.5 rounded-full bg-emerald-300" />
             {{ store.board?.detected ? $t('boardDetected') : $t('localDeviceControl') }}
           </div>
-          <h2 class="text-3xl font-semibold leading-tight tracking-tight md:text-4xl">
+          <AppText variant="plain" as="h2" class="text-3xl font-semibold leading-tight tracking-tight md:text-4xl">
             {{ $t('buildSomething') }} <span class="text-emerald-300">{{ $t('real') }}</span>
-          </h2>
-          <p class="mt-3 max-w-xl text-sm leading-6 text-slate-400">
+          </AppText>
+          <AppText variant="plain" class="mt-3 max-w-xl text-sm leading-6 text-slate-400">
             {{ $t('wirePinsPullInLiveDataFrom') }}
-          </p>
+          </AppText>
           <div class="mt-6 flex flex-wrap gap-3">
             <NuxtLink to="/hardware" class="rounded-xl bg-emerald-300 px-4 py-3 text-sm font-bold text-slate-950 hover:bg-emerald-200">
               {{ $t('openPinStudio') }} <span class="ml-2">→</span>
@@ -91,80 +91,80 @@ const recentWorkflows = computed(() => store.workflows.slice(0, 4).map(item => (
     <div class="grid gap-7 2xl:grid-cols-[minmax(0,1.5fr)_minmax(330px,.7fr)]">
       <div class="space-y-7">
         <!-- Hardware -->
-        <section class="panel">
+        <AppCard variant="plain" as="section" class="panel">
           <div class="section-head">
             <div>
-              <p class="eyebrow">{{ $t('liveHardware') }}</p>
-              <h2 class="section-title">{{ $t('yourDevices') }}</h2>
+              <AppText variant="plain" class="eyebrow">{{ $t('liveHardware') }}</AppText>
+              <AppText variant="plain" as="h2" class="section-title">{{ $t('yourDevices') }}</AppText>
             </div>
             <NuxtLink to="/hardware" class="text-xs font-semibold text-emerald-300 hover:text-emerald-200">{{ $t('manageHardware') }}</NuxtLink>
           </div>
           <div v-if="hardware.length" class="grid gap-3 md:grid-cols-2 2xl:grid-cols-3">
-            <article v-for="device in hardware" :key="device.id" class="device-card">
+            <AppCard variant="plain" as="article" v-for="device in hardware" :key="device.id" class="device-card">
               <div class="flex items-start justify-between gap-3">
                 <div class="flex min-w-0 items-center gap-3">
                   <div class="device-icon" :class="device.value ? 'device-icon-on' : ''">
                     {{ hardwareDefinition(device)?.icon || '⌁' }}
                   </div>
                   <div class="min-w-0">
-                    <p class="truncate text-sm font-semibold">{{ device.name }}</p>
-                    <p class="mt-1 truncate text-[10px] uppercase tracking-wider text-slate-500">
+                    <AppText variant="plain" class="truncate text-sm font-semibold">{{ device.name }}</AppText>
+                    <AppText variant="plain" class="mt-1 truncate text-[10px] uppercase tracking-wider text-slate-500">
                       {{ hardwareDefinition(device)?.name || device.kind }}<template v-if="device.pins?.length || device.pin != null"> {{ $t('bcm') }} {{ (device.pins?.length ? device.pins : [device.pin]).join(', ') }}</template>
-                    </p>
+                    </AppText>
                   </div>
                 </div>
                 <i class="mt-1 size-2 shrink-0 rounded-full" :class="device.available === false ? 'bg-rose-400' : 'bg-emerald-300'" />
               </div>
-              <p class="mt-5 text-lg font-semibold" :class="[
+              <AppText variant="plain" class="mt-5 text-lg font-semibold" :class="[
                 'outputs' in (hardwareDefinition(device)?.status ?? {}) ? 'whitespace-pre-wrap wrap-anywhere' : 'truncate',
                 device.error || device.sensor_error ? 'text-rose-300' : device.value ? 'text-emerald-200' : 'text-slate-200',
-              ]" :title="device.error || device.sensor_error || undefined">{{ statusText($t, device, store.board) }}</p>
+              ]" :title="device.error || device.sensor_error || undefined">{{ statusText($t, device, store.board) }}</AppText>
               <PluginControls v-if="device.definition" :device="device" />
-            </article>
+            </AppCard>
           </div>
           <div v-else class="empty-state">
             <div class="empty-glyph">⌘</div>
-            <p class="font-medium">{{ $t('nothingConnectedYet') }}</p>
-            <p class="mt-1 text-xs text-slate-500">{{ $t('startBySelectingAPinAndAdding') }}</p>
+            <AppText variant="plain" class="font-medium">{{ $t('nothingConnectedYet') }}</AppText>
+            <AppText variant="plain" class="mt-1 text-xs text-slate-500">{{ $t('startBySelectingAPinAndAdding') }}</AppText>
             <NuxtLink to="/hardware" class="mt-4 text-xs font-semibold text-emerald-300">{{ $t('goToPinStudio') }}</NuxtLink>
           </div>
-        </section>
+        </AppCard>
 
         <!-- Sources -->
-        <section class="panel">
+        <AppCard variant="plain" as="section" class="panel">
           <div class="section-head">
             <div>
-              <p class="eyebrow">{{ $t('liveData') }}</p>
-              <h2 class="section-title">{{ $t('dataSources') }}</h2>
+              <AppText variant="plain" class="eyebrow">{{ $t('liveData') }}</AppText>
+              <AppText variant="plain" as="h2" class="section-title">{{ $t('dataSources') }}</AppText>
             </div>
             <NuxtLink to="/sources" class="text-xs font-semibold text-emerald-300 hover:text-emerald-200">{{ $t('manageSources') }}</NuxtLink>
           </div>
           <div v-if="sources.length" class="grid gap-3 md:grid-cols-2">
             <article v-for="device in sources" :key="device.id" class="rounded-xl border border-white/[.07] bg-white/[.025] p-4">
               <div class="flex items-start justify-between gap-2">
-                <p class="truncate text-sm font-semibold">{{ device.name }}</p>
-                <span class="shrink-0 rounded bg-violet-200/[.08] px-1.5 py-0.5 text-[9px] uppercase tracking-wider text-violet-100">
+                <AppText variant="plain" class="truncate text-sm font-semibold">{{ device.name }}</AppText>
+                <AppBadge variant="plain" class="shrink-0 rounded bg-violet-200/[.08] px-1.5 py-0.5 text-[9px] uppercase tracking-wider text-violet-100">
                   {{ $t('portCount', Object.keys(device.ports || {}).length) }}
-                </span>
+                </AppBadge>
               </div>
-              <p class="mt-2 text-xs text-slate-400">{{ statusText($t, device, store.board) }}</p>
+              <AppText variant="plain" class="mt-2 text-xs text-slate-400">{{ statusText($t, device, store.board) }}</AppText>
             </article>
           </div>
           <div v-else class="empty-state py-9">
             <div class="empty-glyph">⇄</div>
-            <p class="text-sm text-slate-400">{{ $t('noDataSourcesYet') }}</p>
+            <AppText variant="plain" class="text-sm text-slate-400">{{ $t('noDataSourcesYet') }}</AppText>
             <NuxtLink to="/sources" class="mt-3 text-xs font-semibold text-emerald-300">{{ $t('turnAnApiIntoAutomatableValues') }}</NuxtLink>
           </div>
-        </section>
+        </AppCard>
       </div>
 
       <aside class="space-y-7">
         <!-- Automations -->
-        <section class="panel">
+        <AppCard variant="plain" as="section" class="panel">
           <div class="section-head">
             <div>
-              <p class="eyebrow">{{ $t('logicFlow') }}</p>
-              <h2 class="section-title">{{ $t('automations') }}</h2>
+              <AppText variant="plain" class="eyebrow">{{ $t('logicFlow') }}</AppText>
+              <AppText variant="plain" as="h2" class="section-title">{{ $t('automations') }}</AppText>
             </div>
             <NuxtLink to="/automations" class="text-xs font-semibold text-emerald-300">{{ $t('viewAll') }}</NuxtLink>
           </div>
@@ -180,22 +180,22 @@ const recentWorkflows = computed(() => store.workflows.slice(0, 4).map(item => (
           </div>
           <div v-else class="empty-state py-9">
             <div class="empty-glyph">⤳</div>
-            <p class="text-sm text-slate-400">{{ $t('noAutomationsYet') }}</p>
+            <AppText variant="plain" class="text-sm text-slate-400">{{ $t('noAutomationsYet') }}</AppText>
             <NuxtLink to="/automations" class="mt-3 text-xs font-semibold text-emerald-300">{{ $t('connectAnInputToAnOutput') }}</NuxtLink>
           </div>
-        </section>
+        </AppCard>
 
         <!-- Activity -->
-        <section class="panel">
+        <AppCard variant="plain" as="section" class="panel">
           <div class="section-head">
             <div>
-              <p class="eyebrow">{{ $t('whatHappened') }}</p>
-              <h2 class="section-title">{{ $t('activity') }}</h2>
+              <AppText variant="plain" class="eyebrow">{{ $t('whatHappened') }}</AppText>
+              <AppText variant="plain" as="h2" class="section-title">{{ $t('activity') }}</AppText>
             </div>
-            <span v-if="problems" class="rounded-full bg-rose-400/10 px-2 py-0.5 text-[10px] text-rose-300">{{ $t('problemCount', problems) }}</span>
+            <AppBadge variant="plain" v-if="problems" class="rounded-full bg-rose-400/10 px-2 py-0.5 text-[10px] text-rose-300">{{ $t('problemCount', problems) }}</AppBadge>
           </div>
           <ActivityFeed :entries="store.activity" :limit="12" compact />
-        </section>
+        </AppCard>
       </aside>
     </div>
   </div>
