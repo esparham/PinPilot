@@ -24,14 +24,14 @@ function drag(event: DragEvent) {
 <template>
   <div class="min-w-0">
     <div class="flex items-center gap-1 py-0.5 text-xs">
-      <button v-if="isObject" type="button" class="w-5 shrink-0 text-slate-400" :aria-expanded="expanded"
-        :aria-label="$t('expandValue', [label])" @click="expanded = !expanded">{{ expanded ? '▾' : '▸' }}</button>
+      <AppButton variant="plain" v-if="isObject" type="button" class="w-5 shrink-0 text-slate-400" :aria-expanded="expanded"
+        :aria-label="$t('expandValue', [label])" @click="expanded = !expanded">{{ expanded ? '▾' : '▸' }}</AppButton>
       <span v-else class="w-5 shrink-0" />
-      <button v-if="map" type="button" class="flex min-w-0 items-center gap-2 rounded px-1 text-left hover:bg-emerald-300/10"
+      <AppButton variant="plain" v-if="map" type="button" class="flex min-w-0 items-center gap-2 rounded px-1 text-left hover:bg-emerald-300/10"
         :aria-pressed="selected" :class="{ 'bg-emerald-300/10': selected }"
         :title="$t('useValue', [pathLabel(path) || $t('wholeOutput')])" draggable="true" @dragstart="drag" @click="emit('pick', bindingFor(step, path))">
         <span class="min-w-0 truncate font-medium text-emerald-200">{{ label }}</span><span v-if="!fieldsOnly" class="min-w-0 truncate font-mono text-slate-400">{{ summary }}</span>
-      </button>
+      </AppButton>
       <span v-else class="flex min-w-0 gap-2"><span class="min-w-0 truncate font-medium text-slate-200" :title="label">{{ label }}</span><span class="min-w-0 truncate font-mono text-slate-400">{{ summary }}</span></span>
     </div>
     <div v-if="expanded && (depth || 0) < 16 && entries.length" class="ml-2 border-l border-slate-700 pl-1">

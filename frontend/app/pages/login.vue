@@ -21,14 +21,14 @@ const appMark = useAppMark()
 <template>
   <main class="grid min-h-screen place-items-center px-5 py-12">
     <section class="w-full max-w-md rounded-3xl border border-white/10 bg-panel/95 p-8 shadow-2xl">
-      <div class="mb-8 flex items-center gap-4"><img :src="appMark" alt="" class="size-12 shrink-0"><div><p class="text-xs font-semibold uppercase tracking-[.24em] text-emerald-300">PinPilot</p><h1 class="mt-1 text-2xl font-semibold">{{ $t('welcomeBack') }}</h1></div></div>
-      <p class="mb-6 text-sm text-slate-400">{{ $t('signInToManageYourDevicesAnd') }}</p>
-      <form class="space-y-4" @submit.prevent="submit"><label class="block text-sm text-slate-300">{{ $t('username') }}<input v-model="username" required autocomplete="username" class="mt-2 block w-full rounded-xl border border-white/10 bg-input px-4 py-3 text-white outline-none focus:border-emerald-300/50"></label><label class="block text-sm text-slate-300">{{ $t('password') }}<input v-model="password" required type="password" autocomplete="current-password" class="mt-2 block w-full rounded-xl border border-white/10 bg-input px-4 py-3 text-white outline-none focus:border-emerald-300/50"></label><p v-if="error" class="text-sm text-rose-300">{{ error }}</p><button :disabled="busy" class="w-full rounded-xl bg-emerald-300 px-4 py-3 font-semibold text-slate-950 disabled:opacity-50">{{ busy ? $t('signingIn') : $t('signIn') }}</button></form>
+      <div class="mb-8 flex items-center gap-4"><img :src="appMark" alt="" class="size-12 shrink-0"><div><AppText variant="plain" class="text-xs font-semibold uppercase tracking-[.24em] text-emerald-300">PinPilot</AppText><AppText variant="plain" as="h1" class="mt-1 text-2xl font-semibold">{{ $t('welcomeBack') }}</AppText></div></div>
+      <AppText variant="plain" class="mb-6 text-sm text-slate-400">{{ $t('signInToManageYourDevicesAnd') }}</AppText>
+      <AppForm variant="plain" class="space-y-4" @submit.prevent="submit"><AppText variant="plain" as="label" class="block text-sm text-slate-300">{{ $t('username') }}<AppInput variant="plain" v-model="username" required autocomplete="username" class="mt-2 block w-full rounded-xl border border-white/10 bg-input px-4 py-3 text-white outline-none focus:border-emerald-300/50" /></AppText><AppText variant="plain" as="label" class="block text-sm text-slate-300">{{ $t('password') }}<AppInput variant="plain" v-model="password" required type="password" autocomplete="current-password" class="mt-2 block w-full rounded-xl border border-white/10 bg-input px-4 py-3 text-white outline-none focus:border-emerald-300/50" /></AppText><AppText variant="plain" v-if="error" class="text-sm text-rose-300">{{ error }}</AppText><AppButton variant="plain" type="submit" :disabled="busy" class="w-full rounded-xl bg-emerald-300 px-4 py-3 font-semibold text-slate-950 disabled:opacity-50">{{ busy ? $t('signingIn') : $t('signIn') }}</AppButton></AppForm>
       <details class="mt-6 space-y-3 text-sm text-slate-400">
         <summary class="cursor-pointer text-emerald-300">{{ $t('forgotYourPassword') }}</summary>
-        <p>{{ $t('runThisCommandInATerminalOn') }}</p>
+        <AppText variant="plain">{{ $t('runThisCommandInATerminalOn') }}</AppText>
         <code class="block break-words rounded-xl bg-input p-3 text-xs text-slate-200">sudo pinpilot admin reset-password</code>
-        <p>{{ $t('forADevelopmentCheckoutRunFromThe') }}</p>
+        <AppText variant="plain">{{ $t('forADevelopmentCheckoutRunFromThe') }}</AppText>
         <code class="block break-words rounded-xl bg-input p-3 text-xs text-slate-200">.venv/bin/python -m backend.cli admin reset-password</code>
       </details>
       <NuxtLink to="/help/getting-started" class="mt-5 inline-block text-sm text-emerald-300 underline underline-offset-4">

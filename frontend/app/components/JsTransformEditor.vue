@@ -110,54 +110,54 @@ watch([namedPorts, duplicateName], ([ports, duplicate]) => {
   <div class="space-y-3">
     <div class="flex flex-wrap items-center justify-between gap-2">
       <div>
-        <p class="text-sm font-semibold text-slate-100">{{ $t('customJavascriptTransform') }}</p>
-        <p class="mt-1 text-xs leading-relaxed text-slate-500">
+        <AppText variant="plain" class="text-sm font-semibold text-slate-100">{{ $t('customJavascriptTransform') }}</AppText>
+        <AppText variant="plain" class="mt-1 text-xs leading-relaxed text-slate-500">
           {{ $t('useTheOutputNameFieldsBelowTo') }}
-        </p>
+        </AppText>
       </div>
       <div class="flex items-center gap-2">
-        <button v-if="!code.trim()" class="rounded-lg border border-white/10 px-3 py-1.5 text-xs text-slate-300 hover:border-emerald-300/30 hover:text-emerald-200" @click="insertStarter">{{ $t('insertStarter') }}</button>
-        <button
+        <AppButton variant="plain" type="submit" v-if="!code.trim()" class="rounded-lg border border-white/10 px-3 py-1.5 text-xs text-slate-300 hover:border-emerald-300/30 hover:text-emerald-200" @click="insertStarter">{{ $t('insertStarter') }}</AppButton>
+        <AppButton variant="plain" type="submit"
           class="rounded-lg border border-violet-200/20 bg-violet-200/[.08] px-3 py-1.5 text-xs font-semibold text-violet-50 disabled:opacity-40"
           :disabled="running || !code.trim() || !hasData"
           @click="evaluate"
-        >{{ running ? $t('running2') : $t('run') }}</button>
+        >{{ running ? $t('running2') : $t('run') }}</AppButton>
       </div>
     </div>
 
     <JsCodeEditor ref="codeEditor" v-model="code" :label="$t('customJavascriptTransform')"
       :placeholder="'function transform(response) {\n  return { transformed: response };\n}'" />
 
-    <p v-if="!hasData" class="rounded-lg border border-amber-300/15 bg-amber-300/[.04] p-3 text-[11px] text-amber-100/70">
+    <AppText variant="plain" v-if="!hasData" class="rounded-lg border border-amber-300/15 bg-amber-300/[.04] p-3 text-[11px] text-amber-100/70">
       {{ $t('testTheRequestFirstTheTransformNeeds') }}
-    </p>
+    </AppText>
 
     <div v-else-if="result" class="rounded-xl border p-3" :class="result.ok ? 'border-emerald-300/20 bg-emerald-300/[.04]' : 'border-rose-400/25 bg-rose-400/[.05]'">
-      <p v-if="result.error" class="text-xs text-rose-200">{{ result.error }}</p>
+      <AppText variant="plain" v-if="result.error" class="text-xs text-rose-200">{{ result.error }}</AppText>
       <template v-else>
-        <p class="text-[10px] font-semibold uppercase tracking-wider text-emerald-100/70">
+        <AppText variant="plain" class="text-[10px] font-semibold uppercase tracking-wider text-emerald-100/70">
           {{ $t('javascriptPortCount', portEntries.length) }}
-        </p>
-        <p v-if="duplicateName !== undefined" role="alert" class="mt-2 text-xs text-rose-200">
+        </AppText>
+        <AppText variant="plain" v-if="duplicateName !== undefined" role="alert" class="mt-2 text-xs text-rose-200">
           {{ $t('duplicateJavascriptOutput', [duplicateName]) }}
-        </p>
+        </AppText>
         <div class="mt-2 space-y-3">
           <div v-for="[key, value] in portEntries" :key="key" class="min-w-0 space-y-2">
-            <label class="field-label max-w-sm">
+            <AppText variant="plain" as="label" class="field-label max-w-sm">
               {{ $t('outputName') }}
-              <input type="text" class="field-control font-mono" :aria-label="$t('outputNameForValue', [key])"
+              <AppInput variant="plain" type="text" class="field-control font-mono" :aria-label="$t('outputNameForValue', [key])"
                 :value="nameOverride(key) ?? key" :placeholder="key"
-                @input="outputNames = { ...outputNames, [key]: ($event.target as HTMLInputElement).value }">
-            </label>
-            <p v-if="nameOverride(key)?.trim() && nameOverride(key)?.trim() !== key" class="wrap-anywhere text-[11px] text-slate-400">{{ $t('javascriptKey') }} <code>{{ key }}</code></p>
+                @input="outputNames = { ...outputNames, [key]: ($event.target as HTMLInputElement).value }" />
+            </AppText>
+            <AppText variant="plain" v-if="nameOverride(key)?.trim() && nameOverride(key)?.trim() !== key" class="wrap-anywhere text-[11px] text-slate-400">{{ $t('javascriptKey') }} <code>{{ key }}</code></AppText>
             <ResultValue :value="value" class="max-h-40 wrap-anywhere" />
           </div>
         </div>
       </template>
     </div>
 
-    <p v-if="Object.keys(mappedPorts).length" class="text-[11px] text-slate-500">
+    <AppText variant="plain" v-if="Object.keys(mappedPorts).length" class="text-[11px] text-slate-500">
       {{ $t('javascriptOverridesMappedPorts', [Object.keys(mappedPorts).join(', ')]) }}
-    </p>
+    </AppText>
   </div>
 </template>

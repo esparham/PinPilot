@@ -93,18 +93,18 @@ async function submit(apply: boolean) {
 
 <template>
   <div class="space-y-6">
-    <section class="panel space-y-3">
-      <h3 class="section-title">{{ $t('projectTransfer') }}</h3>
-      <p class="text-sm text-slate-400">{{ $t('projectExportDescription') }}</p>
-      <button class="secondary" :disabled="busy" @click="download">{{ $t('exportProject') }}</button>
-    </section>
-    <section class="panel space-y-4">
-      <h3 class="section-title">{{ $t('importProject') }}</h3>
-      <label class="field-label">{{ $t('projectFile') }}<input type="file" accept=".json,application/json" class="field-control" :disabled="busy" @change="readFile"></label>
-      <p v-if="error" role="alert" class="text-sm text-rose-300">{{ error }}</p>
-      <p v-if="message" role="status" class="text-sm text-emerald-300">{{ message }}</p>
+    <AppCard variant="plain" as="section" class="panel space-y-3">
+      <AppText variant="plain" as="h3" class="section-title">{{ $t('projectTransfer') }}</AppText>
+      <AppText variant="plain" class="text-sm text-slate-400">{{ $t('projectExportDescription') }}</AppText>
+      <AppButton variant="plain" type="submit" class="secondary" :disabled="busy" @click="download">{{ $t('exportProject') }}</AppButton>
+    </AppCard>
+    <AppCard variant="plain" as="section" class="panel space-y-4">
+      <AppText variant="plain" as="h3" class="section-title">{{ $t('importProject') }}</AppText>
+      <AppText variant="plain" as="label" class="field-label">{{ $t('projectFile') }}<AppFileInput type="file" accept=".json,application/json" class="field-control" :disabled="busy" @change="readFile" /></AppText>
+      <AppText variant="plain" v-if="error" role="alert" class="text-sm text-rose-300">{{ error }}</AppText>
+      <AppText variant="plain" v-if="message" role="status" class="text-sm text-emerald-300">{{ message }}</AppText>
       <template v-if="project">
-        <p class="text-sm text-slate-400">{{ $t('projectImportDescription') }}</p>
+        <AppText variant="plain" class="text-sm text-slate-400">{{ $t('projectImportDescription') }}</AppText>
         <fieldset v-for="item in project.devices" :key="item.id" class="space-y-2 rounded-lg border border-white/10 p-3" :disabled="busy">
           <legend class="px-1 text-sm font-semibold">{{ item.name }} · {{ item.kind }}</legend>
           <div class="field-label">{{ $t('projectDeviceMapping') }}
@@ -113,30 +113,30 @@ async function submit(apply: boolean) {
               @update:model-value="mapping[item.id] = $event; preview = undefined" />
           </div>
           <template v-if="!mapping[item.id]">
-            <label v-if="item.pins.length || store.board?.devices.some(device => device.kind === item.kind && device.pins)" class="field-label">{{ $t('projectBcmPins') }}
-              <input v-model="pins[item.id]" class="field-control" @input="preview = undefined">
-            </label>
-            <label v-for="field in item.omitted_options" :key="field" class="field-label">
-              {{ field }}<input v-model="item.options[field]" type="password" autocomplete="off" class="field-control" @input="preview = undefined">
-            </label>
+            <AppText variant="plain" as="label" v-if="item.pins.length || store.board?.devices.some(device => device.kind === item.kind && device.pins)" class="field-label">{{ $t('projectBcmPins') }}
+              <AppInput variant="plain" v-model="pins[item.id]" class="field-control" @input="preview = undefined" />
+            </AppText>
+            <AppText variant="plain" as="label" v-for="field in item.omitted_options" :key="field" class="field-label">
+              {{ field }}<AppInput variant="plain" v-model="item.options[field]" type="password" autocomplete="off" class="field-control" @input="preview = undefined" />
+            </AppText>
             <CredentialPicker v-if="item.kind === 'ai_source' || (item.kind === 'http_json_source' && ['bearer', 'basic', 'api_key'].includes(String(item.options.auth_type)))"
               :model-value="String(item.options.credential_id || '')"
               @update:model-value="item.options.credential_id = $event || ''; preview = undefined" />
           </template>
         </fieldset>
         <div v-if="preview" role="status" class="space-y-1 text-sm" :class="preview.errors.length || preview.missing_plugins.length ? 'text-amber-200' : 'text-emerald-300'">
-          <p v-if="preview.missing_plugins.length">{{ $t('projectMissingPlugins', [preview.missing_plugins.join(', ')]) }}</p>
-          <p v-for="(issue, index) in preview.errors" :key="index">{{ issue }}</p>
-          <p v-for="revision in preview.version_changes" :key="revision.plugin" class="text-amber-200">
+          <AppText variant="plain" v-if="preview.missing_plugins.length">{{ $t('projectMissingPlugins', [preview.missing_plugins.join(', ')]) }}</AppText>
+          <AppText variant="plain" v-for="(issue, index) in preview.errors" :key="index">{{ issue }}</AppText>
+          <AppText variant="plain" v-for="revision in preview.version_changes" :key="revision.plugin" class="text-amber-200">
             {{ $t('projectPluginVersion', [revision.plugin, revision.source, revision.destination]) }}
-          </p>
-          <p v-if="!preview.errors.length && !preview.missing_plugins.length">{{ $t('projectPreviewReady') }}</p>
+          </AppText>
+          <AppText variant="plain" v-if="!preview.errors.length && !preview.missing_plugins.length">{{ $t('projectPreviewReady') }}</AppText>
         </div>
         <div class="flex flex-wrap gap-2">
-          <button class="secondary" :disabled="busy" @click="submit(false)">{{ $t('previewImport') }}</button>
-          <button class="primary" :disabled="busy || !preview || !!preview.errors.length || !!preview.missing_plugins.length" @click="submit(true)">{{ $t('importProject') }}</button>
+          <AppButton variant="plain" type="submit" class="secondary" :disabled="busy" @click="submit(false)">{{ $t('previewImport') }}</AppButton>
+          <AppButton variant="plain" type="submit" class="primary" :disabled="busy || !preview || !!preview.errors.length || !!preview.missing_plugins.length" @click="submit(true)">{{ $t('importProject') }}</AppButton>
         </div>
       </template>
-    </section>
+    </AppCard>
   </div>
 </template>

@@ -54,16 +54,16 @@ defineExpose({ busy })
 
 <template>
   <div class="grid items-start gap-4" :class="{ 'xl:grid-cols-2': standalone && operations.length }">
-    <form class="min-w-0 space-y-4" :class="{ panel: standalone }" @submit.prevent="invoke">
+    <AppForm variant="plain" class="min-w-0 space-y-4" :class="{ panel: standalone }" @submit.prevent="invoke">
       <div v-if="standalone" class="flex flex-wrap items-center justify-between gap-2">
-        <h3 class="section-title">{{ $t('runSourceAction') }}</h3>
-        <button v-if="operations.length" type="submit"
+        <AppText variant="plain" as="h3" class="section-title">{{ $t('runSourceAction') }}</AppText>
+        <AppButton variant="plain" v-if="operations.length" type="submit"
           class="device-action device-action-on min-h-10 min-w-24 disabled:opacity-50" :disabled="!canRun">
           {{ busy ? $t('running2') : $t('run') }}
-        </button>
+        </AppButton>
       </div>
       <template v-if="operations.length">
-        <p v-if="standalone && choices.length === 1" class="text-sm text-slate-300">{{ choices[0]?.label }}</p>
+        <AppText variant="plain" v-if="standalone && choices.length === 1" class="text-sm text-slate-300">{{ choices[0]?.label }}</AppText>
         <div v-else class="field-label">{{ $t('action') }}
           <AppSelect :label="$t('action')" :options="choices" :model-value="operation"
             :disabled="busy || unavailable" @update:model-value="select" />
@@ -72,31 +72,31 @@ defineExpose({ busy })
           <PluginFields :key="operation" v-model="inputs" :schema="selected.parameters" />
         </fieldset>
       </template>
-      <p v-else class="text-sm text-slate-400">{{ $t('sourceHasNoManualActions') }}</p>
+      <AppText variant="plain" v-else class="text-sm text-slate-400">{{ $t('sourceHasNoManualActions') }}</AppText>
       <div v-if="!standalone" class="flex flex-wrap gap-2">
-        <button v-if="operations.length" type="submit" class="device-action device-action-on disabled:opacity-50"
+        <AppButton variant="plain" v-if="operations.length" type="submit" class="device-action device-action-on disabled:opacity-50"
           :disabled="!canRun">
           {{ busy ? $t('running2') : $t('run') }}
-        </button>
+        </AppButton>
         <slot name="actions" :busy="busy" />
       </div>
-    </form>
+    </AppForm>
 
     <section v-if="(standalone && operations.length) || busy || result || message" ref="resultPanel"
       class="min-w-0 scroll-mt-20 space-y-3" :class="standalone ? 'panel' : 'rounded-lg border border-white/10 p-3'"
       aria-live="polite">
-      <h3 :class="standalone ? 'section-title' : 'text-sm font-semibold'">{{ $t('latestManualResult') }}</h3>
-      <p v-if="busy" class="text-sm text-slate-400">{{ $t('running2') }}</p>
-      <p v-else-if="message" role="alert" class="wrap-anywhere text-sm text-rose-300">{{ message }}</p>
+      <AppText variant="plain" as="h3" :class="standalone ? 'section-title' : 'text-sm font-semibold'">{{ $t('latestManualResult') }}</AppText>
+      <AppText variant="plain" v-if="busy" class="text-sm text-slate-400">{{ $t('running2') }}</AppText>
+      <AppText variant="plain" v-else-if="message" role="alert" class="wrap-anywhere text-sm text-rose-300">{{ message }}</AppText>
       <template v-else-if="result">
-        <p v-if="operation === '__read_state' && result.result === null" class="text-sm">{{ $t('noPluginReading') }}</p>
+        <AppText variant="plain" v-if="operation === '__read_state' && result.result === null" class="text-sm">{{ $t('noPluginReading') }}</AppText>
         <ResultValue v-else-if="result.result != null" :value="result.result" />
         <template v-else>
-          <p class="text-sm">{{ $t('completed') }}</p>
+          <AppText variant="plain" class="text-sm">{{ $t('completed') }}</AppText>
           <ResultValue v-if="result.state.last_read_at != null" :value="result.state.ports || result.state.value" />
         </template>
       </template>
-      <p v-else class="text-sm text-slate-400">{{ $t('sourceNoManualResult') }}</p>
+      <AppText variant="plain" v-else class="text-sm text-slate-400">{{ $t('sourceNoManualResult') }}</AppText>
     </section>
   </div>
 </template>

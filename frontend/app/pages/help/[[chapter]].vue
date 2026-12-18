@@ -49,10 +49,10 @@ useHead(() => ({ title: `${chapter.value?.title || t('helpGuide.title')} · PinP
 
     <div class="grid min-w-0 items-start gap-6 pt-6 sm:pt-8 lg:grid-cols-[14rem_minmax(0,1fr)] lg:gap-10">
       <aside class="help-sidebar min-w-0 space-y-5 lg:sticky lg:top-4 lg:max-h-[calc(100dvh-2rem)] lg:overflow-y-auto">
-        <label class="block text-sm font-medium">
+        <AppText variant="plain" as="label" class="block text-sm font-medium">
           {{ $t('helpGuide.search') }}
-          <input v-model="query" type="search" class="field-control" :placeholder="$t('helpGuide.placeholder')">
-        </label>
+          <AppInput variant="plain" v-model="query" type="search" class="field-control" :placeholder="$t('helpGuide.placeholder')" />
+        </AppText>
         <details v-if="chapter" class="help-mobile-topics lg:hidden">
           <summary>{{ $t('helpGuide.topics') }}</summary>
           <nav :aria-label="$t('helpGuide.topics')">
@@ -60,54 +60,54 @@ useHead(() => ({ title: `${chapter.value?.title || t('helpGuide.title')} · PinP
           </nav>
         </details>
         <nav v-if="chapter" :aria-label="$t('helpGuide.topics')" class="hidden lg:block">
-          <p class="help-nav-label">{{ $t('helpGuide.topics') }}</p>
+          <AppText variant="plain" class="help-nav-label">{{ $t('helpGuide.topics') }}</AppText>
           <HelpChapterList sidebar />
         </nav>
       </aside>
 
       <main class="min-w-0">
         <section v-if="searching" class="help-surface help-search">
-          <h1 class="help-title">{{ $t('helpGuide.results') }}</h1>
-          <p class="help-muted mt-3 text-sm" role="status">
+          <AppText variant="plain" as="h1" class="help-title">{{ $t('helpGuide.results') }}</AppText>
+          <AppText variant="plain" class="help-muted mt-3 text-sm" role="status">
             {{ results.length ? $t('helpGuide.matches', results.length) : $t('helpGuide.noMatches') }}
-          </p>
+          </AppText>
           <ul v-if="results.length" lang="en" class="help-results mt-5">
             <li v-for="result in results" :key="result.href" class="py-4">
               <NuxtLink :to="result.href" class="help-link font-semibold" @click="query = ''">
                 {{ result.heading || result.title }}
               </NuxtLink>
-              <p v-if="result.heading" class="help-muted mt-0.5 text-xs">{{ result.title }}</p>
-              <p v-if="result.snippet" class="help-muted mt-1 text-sm leading-relaxed">{{ result.snippet }}</p>
+              <AppText variant="plain" v-if="result.heading" class="help-muted mt-0.5 text-xs">{{ result.title }}</AppText>
+              <AppText variant="plain" v-if="result.snippet" class="help-muted mt-1 text-sm leading-relaxed">{{ result.snippet }}</AppText>
             </li>
           </ul>
         </section>
 
         <div v-else-if="chapter" class="help-chapter">
           <div class="help-surface help-reading">
-            <h1 :id="chapter.titleAnchor" lang="en" class="help-title">{{ chapter.title }}</h1>
+            <AppText variant="plain" as="h1" :id="chapter.titleAnchor" lang="en" class="help-title">{{ chapter.title }}</AppText>
             <details v-if="chapter.outline.length" class="help-outline-compact xl:hidden">
               <summary>{{ $t('helpGuide.onPage') }}</summary>
               <ul lang="en">
                 <li v-for="heading in chapter.outline" :key="heading.anchor">
-                  <a class="help-link" :href="`#${heading.anchor}`">{{ heading.title }}</a>
+                  <AppLink variant="plain" class="help-link" :href="`#${heading.anchor}`">{{ heading.title }}</AppLink>
                 </li>
               </ul>
             </details>
             <article ref="article" lang="en" :aria-labelledby="chapter.titleAnchor" class="guide-article" v-html="chapter.html" />
           </div>
           <nav v-if="chapter.outline.length" class="help-outline hidden xl:block" :aria-label="$t('helpGuide.onPage')">
-            <p class="help-nav-label">{{ $t('helpGuide.onPage') }}</p>
+            <AppText variant="plain" class="help-nav-label">{{ $t('helpGuide.onPage') }}</AppText>
             <ul lang="en">
               <li v-for="heading in chapter.outline" :key="heading.anchor">
-                <a :href="`#${heading.anchor}`">{{ heading.title }}</a>
+                <AppLink variant="plain" :href="`#${heading.anchor}`">{{ heading.title }}</AppLink>
               </li>
             </ul>
           </nav>
         </div>
 
         <div v-else lang="en" class="help-surface help-reading guide-article help-index">
-          <h1 class="help-title">PinPilot Help</h1>
-          <p>Set up your first automation, look up a workspace feature, or build your own plugin.</p>
+          <AppText variant="plain" as="h1" class="help-title">PinPilot Help</AppText>
+          <AppText variant="plain">Set up your first automation, look up a workspace feature, or build your own plugin.</AppText>
           <HelpChapterList />
         </div>
       </main>

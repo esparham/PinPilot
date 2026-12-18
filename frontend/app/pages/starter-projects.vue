@@ -56,23 +56,23 @@ async function create() {
 </script>
 
 <template>
-  <section class="panel space-y-5">
+  <AppCard variant="plain" as="section" class="panel space-y-5">
     <div class="field-label">{{ $t('starterProject') }}
       <AppSelect v-model="recipeId" :label="$t('starterProject')" :disabled="busy"
         :options="recipes.map(item => ({ value: item.id, label: $t(item.label) }))" />
     </div>
     <div class="grid gap-4 md:grid-cols-2">
       <div class="space-y-3">
-        <h3 class="font-semibold">{{ $t('wiringGuide') }}</h3>
-        <p v-for="kind in recipe.kinds" :key="kind" class="text-sm text-slate-300">{{ $t('recipeWiring.' + kind) }}</p>
-        <p v-if="recipe.id === 'motion'" class="text-sm text-slate-300">{{ $t('motionRecipeClear') }}</p>
+        <AppText variant="plain" as="h3" class="font-semibold">{{ $t('wiringGuide') }}</AppText>
+        <AppText variant="plain" v-for="kind in recipe.kinds" :key="kind" class="text-sm text-slate-300">{{ $t('recipeWiring.' + kind) }}</AppText>
+        <AppText variant="plain" v-if="recipe.id === 'motion'" class="text-sm text-slate-300">{{ $t('motionRecipeClear') }}</AppText>
         <details class="detail">
           <summary>{{ $t('recipePinAvailability') }}</summary>
-          <p class="mt-2 text-sm">{{ $t('availableGpio') }}</p>
+          <AppText variant="plain" class="mt-2 text-sm">{{ $t('availableGpio') }}</AppText>
           <ul class="mt-1 flex flex-wrap gap-2 text-xs">
             <li v-for="pin in freePins" :key="pin.physical" class="rounded bg-white/5 px-2 py-1">{{ pinLabel(pin.bcm, pin.physical) }}</li>
           </ul>
-          <p v-if="occupiedPins.length" class="mt-3 text-sm">{{ $t('inUse') }}</p>
+          <AppText variant="plain" v-if="occupiedPins.length" class="mt-3 text-sm">{{ $t('inUse') }}</AppText>
           <ul class="mt-1 flex flex-wrap gap-2 text-xs text-amber-200">
             <li v-for="pin in occupiedPins" :key="pin.physical" class="rounded bg-white/5 px-2 py-1">{{ pinLabel(pin.bcm, pin.physical) }} · {{ used.get(pin.bcm!) }}</li>
           </ul>
@@ -89,8 +89,8 @@ async function create() {
         </div>
       </div>
     </div>
-    <p class="text-sm text-slate-400">{{ $t(recipe.id === 'temperature' ? 'temperatureRecipeNext' : 'lightRecipeNext') }}</p>
-    <p v-if="error" role="alert" class="text-sm text-rose-300">{{ error }}</p>
-    <button class="primary" :disabled="busy || recipe.kinds.some(kind => !assigned[kind])" @click="create">{{ $t('createRecipeDraft') }}</button>
-  </section>
+    <AppText variant="plain" class="text-sm text-slate-400">{{ $t(recipe.id === 'temperature' ? 'temperatureRecipeNext' : 'lightRecipeNext') }}</AppText>
+    <AppText variant="plain" v-if="error" role="alert" class="text-sm text-rose-300">{{ error }}</AppText>
+    <AppButton variant="plain" type="submit" class="primary" :disabled="busy || recipe.kinds.some(kind => !assigned[kind])" @click="create">{{ $t('createRecipeDraft') }}</AppButton>
+  </AppCard>
 </template>

@@ -51,9 +51,9 @@ watch(kind, () => { instanceId.value = '' })
           <AppText as="h2" variant="heading">{{ plugin.name }}</AppText>
           <AppText variant="muted">v{{ plugin.version }} · {{ $t(plugin.builtin ? 'builtIn' : 'thirdParty') }}</AppText>
           <div v-if="plugin.author || plugin.author_url || plugin.repository_url" class="mt-2 flex flex-wrap gap-x-4 gap-y-1 break-all text-xs">
-            <a v-if="plugin.author_url" :href="plugin.author_url" target="_blank" rel="noopener noreferrer" class="text-emerald-200 underline">{{ plugin.author || $t('pluginAuthorPage') }}</a>
+            <AppLink variant="plain" v-if="plugin.author_url" :href="plugin.author_url" target="_blank" rel="noopener noreferrer" class="text-emerald-200 underline">{{ plugin.author || $t('pluginAuthorPage') }}</AppLink>
             <span v-else-if="plugin.author" class="text-slate-300">{{ plugin.author }}</span>
-            <a v-if="plugin.repository_url" :href="plugin.repository_url" target="_blank" rel="noopener noreferrer" class="text-emerald-200 underline">{{ $t('pluginRepository') }}</a>
+            <AppLink variant="plain" v-if="plugin.repository_url" :href="plugin.repository_url" target="_blank" rel="noopener noreferrer" class="text-emerald-200 underline">{{ $t('pluginRepository') }}</AppLink>
           </div>
         </div>
         <AppButton variant="ghost" data-modal-focus :aria-label="$t('closeDialog')" @click="emit('dismiss')">×</AppButton>
@@ -74,13 +74,13 @@ watch(kind, () => { instanceId.value = '' })
 
     <div role="tablist" :aria-label="$t('pluginCapabilities')"
       class="flex shrink-0 gap-4 overflow-x-auto border-b border-white/10 px-4 sm:px-6" @keydown="navigateTabs">
-      <button v-for="section in sections" :id="`plugin-details-tab-${section.id}`" :key="section.id" type="button" role="tab"
+      <AppButton variant="plain" v-for="section in sections" :id="`plugin-details-tab-${section.id}`" :key="section.id" type="button" role="tab"
         :aria-selected="current === section.id" :aria-controls="`plugin-details-panel-${section.id}`"
         :tabindex="current === section.id ? 0 : -1"
         class="shrink-0 border-b-2 border-transparent py-2.5 text-sm font-medium text-slate-400 hover:text-slate-100 aria-selected:border-emerald-300 aria-selected:text-emerald-200"
         @click="current = section.id">
         {{ $t(section.label) }}
-      </button>
+      </AppButton>
     </div>
 
     <section v-for="section in sections" v-show="current === section.id" :id="`plugin-details-panel-${section.id}`"
@@ -89,34 +89,34 @@ watch(kind, () => { instanceId.value = '' })
       <template v-if="current === section.id && device">
         <template v-if="section.id === 'setup'">
           <div class="space-y-2 text-sm text-slate-300">
-            <p v-if="device.description" class="leading-relaxed">{{ device.description }}</p>
-            <p class="text-xs text-slate-400">
+            <AppText variant="plain" v-if="device.description" class="leading-relaxed">{{ device.description }}</AppText>
+            <AppText variant="plain" class="text-xs text-slate-400">
               {{ $t('pluginConfigureIn', [$t(setupPage)]) }}
               <template v-if="device.panels?.setup || device.setup_editor">{{ $t('pluginCustomSetup') }}</template>
-            </p>
-            <p v-if="technical" class="break-all font-mono text-xs text-slate-400">{{ device.kind }}</p>
+            </AppText>
+            <AppText variant="plain" v-if="technical" class="break-all font-mono text-xs text-slate-400">{{ device.kind }}</AppText>
           </div>
           <SharedI2cPins v-if="isSharedI2c" :device="instance" class="rounded-lg border border-white/10 bg-well p-3" />
           <div v-else-if="device.pins" class="space-y-1 rounded-lg border border-white/10 bg-well p-3 text-xs text-slate-300">
-            <p class="font-medium text-slate-100">{{ $t('pluginWiring') }}</p>
-            <p>{{ device.interface.toUpperCase() }} · {{ $t('pinCount', device.pins) }}</p>
-            <p v-if="device.pin_roles?.length">{{ device.pin_roles.join(' · ') }}</p>
-            <p v-if="device.pin_constraints?.fixed_bcm?.length">{{ $t('pluginRequiredPins', [device.pin_constraints.fixed_bcm.join(', ')]) }}</p>
+            <AppText variant="plain" class="font-medium text-slate-100">{{ $t('pluginWiring') }}</AppText>
+            <AppText variant="plain">{{ device.interface.toUpperCase() }} · {{ $t('pinCount', device.pins) }}</AppText>
+            <AppText variant="plain" v-if="device.pin_roles?.length">{{ device.pin_roles.join(' · ') }}</AppText>
+            <AppText variant="plain" v-if="device.pin_constraints?.fixed_bcm?.length">{{ $t('pluginRequiredPins', [device.pin_constraints.fixed_bcm.join(', ')]) }}</AppText>
           </div>
           <PluginCapabilityFields v-if="device.options_schema?.some(field => !field.hidden)"
             :fields="device.options_schema" :technical="technical" />
-          <p v-else class="text-sm text-slate-400">{{ $t('pluginNoSettings') }}</p>
+          <AppText variant="plain" v-else class="text-sm text-slate-400">{{ $t('pluginNoSettings') }}</AppText>
         </template>
 
         <template v-else>
-          <p class="text-sm leading-relaxed text-slate-400">{{ $t(section.hint) }}</p>
+          <AppText variant="plain" class="text-sm leading-relaxed text-slate-400">{{ $t(section.hint) }}</AppText>
           <template v-if="section.id === 'outputs'">
-            <p v-if="definition?.poll_interval_ms" class="text-xs text-slate-400">
+            <AppText variant="plain" v-if="definition?.poll_interval_ms" class="text-xs text-slate-400">
               {{ $t(instance ? 'pluginInstancePollingInterval' : 'pluginPollingInterval') }}
               {{ $t('pluginMilliseconds', [definition.poll_interval_ms]) }}
-            </p>
+            </AppText>
             <PluginCapabilityFields v-if="outputs.length" :fields="outputs" :technical="technical" />
-            <p v-else class="text-sm text-slate-400">{{ $t('pluginNoOutputs') }}</p>
+            <AppText variant="plain" v-else class="text-sm text-slate-400">{{ $t('pluginNoOutputs') }}</AppText>
           </template>
           <ul v-else-if="capabilities.length" class="divide-y divide-white/[.08] rounded-lg border border-white/10">
             <li v-for="capability in capabilities" :key="capability.name">
@@ -127,9 +127,9 @@ watch(kind, () => { instanceId.value = '' })
                   <span class="text-xs text-slate-400">{{ capability.groups.map(group => $t(group.label)).join(' · ') }}</span>
                 </template>
                 <div class="space-y-3">
-                  <p v-for="indicator in capability.indicators" :key="indicator" class="text-xs text-slate-400">{{ $t(indicator) }}</p>
+                  <AppText variant="plain" v-for="indicator in capability.indicators" :key="indicator" class="text-xs text-slate-400">{{ $t(indicator) }}</AppText>
                   <div v-for="group in capability.groups" :key="group.label">
-                    <h3 class="mb-1.5 text-xs font-medium text-slate-300">{{ $t(group.label) }}</h3>
+                    <AppText variant="plain" as="h3" class="mb-1.5 text-xs font-medium text-slate-300">{{ $t(group.label) }}</AppText>
                     <PluginCapabilityFields :fields="group.fields" :technical="technical" />
                   </div>
                 </div>
@@ -141,21 +141,21 @@ watch(kind, () => { instanceId.value = '' })
               </div>
             </li>
           </ul>
-          <p v-else class="text-sm text-slate-400">{{ $t(section.id === 'actions' ? 'pluginNoActions' : 'pluginNoEvents') }}</p>
+          <AppText variant="plain" v-else class="text-sm text-slate-400">{{ $t(section.id === 'actions' ? 'pluginNoActions' : 'pluginNoEvents') }}</AppText>
         </template>
       </template>
     </section>
 
     <footer class="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-white/10 px-4 py-3 sm:px-6">
-      <label class="flex items-center gap-2 text-xs text-slate-300">
-        <input v-model="technical" type="checkbox" class="accent-emerald-300">
+      <AppText variant="plain" as="label" class="flex items-center gap-2 text-xs text-slate-300">
+        <AppCheckbox v-model="technical" type="checkbox" class="accent-emerald-300" />
         {{ $t('pluginTechnicalNames') }}
-      </label>
+      </AppText>
       <div class="flex flex-wrap gap-2">
         <AppButton v-if="!plugin.builtin" variant="ghost" :disabled="busy"
           @click="emit('uninstall')">{{ $t('uninstallPlugin') }}</AppButton>
       </div>
-      <p v-if="technical" class="w-full break-all font-mono text-xs text-slate-400">{{ plugin.plugin_id }} · {{ plugin.file }}</p>
+      <AppText variant="plain" v-if="technical" class="w-full break-all font-mono text-xs text-slate-400">{{ plugin.plugin_id }} · {{ plugin.file }}</AppText>
     </footer>
   </AppDrawer>
 </template>

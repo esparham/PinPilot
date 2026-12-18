@@ -40,7 +40,7 @@ function removeFile() {
     <EditorFileTabs v-model="selected" :files="[mainLabel, ...files.map(file => file.name)]" :locked="[0]" :limit="11"
       @add="addFile" @rename="editFile({ name: $event })" @remove="removeFile" />
     <template v-if="activeFile">
-      <p class="text-xs text-slate-400">{{ $t('scriptFiles.' + runtime) }}</p>
+      <AppText variant="plain" class="text-xs text-slate-400">{{ $t('scriptFiles.' + runtime) }}</AppText>
       <JsCodeEditor :key="selected" :label="$t('scriptFiles.code')" :language="language" :runtime="runtime"
         :model-value="activeFile.code" :max-length="maxLength" :rows="rows"
         @update:model-value="editFile({ code: $event })" />

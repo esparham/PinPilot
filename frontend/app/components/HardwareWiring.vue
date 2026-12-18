@@ -137,25 +137,25 @@ function interfacePinControls(device: Device, hardware: HardwareInterface) {
 <template>
   <div class="wiring-layout">
     <nav class="min-w-0" :aria-label="$t('hardwareTopology')">
-      <h4 class="mb-3 text-xs font-semibold text-slate-400">{{ $t('hardwareTopology') }}</h4>
-      <button type="button" class="wiring-node" :aria-pressed="!selected" @click="selection = null">
+      <AppText variant="plain" as="h4" class="mb-3 text-xs font-semibold text-slate-400">{{ $t('hardwareTopology') }}</AppText>
+      <AppButton variant="plain" type="button" class="wiring-node" :aria-pressed="!selected" @click="selection = null">
         <span class="node-symbol node-board" aria-hidden="true">▦</span>
         <span class="min-w-0">
           <span class="block break-words text-sm font-semibold">{{ board.name }}</span>
           <span class="block text-xs text-slate-400">{{ $t('gpioHeader') }}</span>
         </span>
-      </button>
+      </AppButton>
       <ul class="topology-list">
         <li v-for="{ device, rails, last } in tree" :key="device.id" class="topology-row">
           <span v-for="(show, index) in rails" :key="index" class="tree-rail" :class="{ 'tree-rail-on': show }" />
           <span class="tree-branch" :class="{ 'tree-branch-last': last }" />
-          <button type="button" class="wiring-node" :aria-pressed="selected?.id === device.id" @click="selection = device.id">
+          <AppButton variant="plain" type="button" class="wiring-node" :aria-pressed="selected?.id === device.id" @click="selection = device.id">
             <span class="node-symbol" :class="chip(device) ? 'node-interface' : 'node-device'" aria-hidden="true">{{ chip(device) ? '▤' : '◇' }}</span>
             <span class="min-w-0">
               <span class="block break-words text-sm font-semibold">{{ device.name }}</span>
               <span class="block text-xs text-slate-400">{{ transport(device) }}</span>
             </span>
-          </button>
+          </AppButton>
         </li>
       </ul>
     </nav>
@@ -163,7 +163,7 @@ function interfacePinControls(device: Device, hardware: HardwareInterface) {
     <div class="wiring-detail">
       <template v-if="selected">
         <div class="detail-title">
-          <h4 class="break-words text-base font-semibold">{{ selected.name }}</h4>
+          <AppText variant="plain" as="h4" class="break-words text-base font-semibold">{{ selected.name }}</AppText>
           <slot name="actions" :device="selected" />
         </div>
         <div class="trace-panel">

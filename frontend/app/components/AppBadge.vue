@@ -1,7 +1,7 @@
 <script setup lang="ts">
-defineProps<{ label?: string; tone?: 'neutral' | 'accent' | 'warning' | 'danger' }>()
+defineProps<{ label?: string; tone?: 'neutral' | 'accent' | 'warning' | 'danger'; variant?: 'plain' }>()
 </script>
 
 <template>
-  <span class="app-badge" :data-tone="tone"><slot>{{ label }}</slot></span>
+  <span :class="variant !== 'plain' && 'app-badge'" :data-tone="tone"><slot>{{ label }}</slot></span>
 </template>

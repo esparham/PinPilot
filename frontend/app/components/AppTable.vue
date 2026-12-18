@@ -14,12 +14,13 @@ defineProps<{
   sort?: TableSort
   sortable?: boolean
   emptyText?: string
+  variant?: 'plain'
 }>()
 const emit = defineEmits<{ sort: [column: TableColumn] }>()
 </script>
 
 <template>
-  <table class="app-table">
+  <table :class="variant !== 'plain' && 'app-table'">
     <caption v-if="caption || $slots.caption"><slot name="caption">{{ caption }}</slot></caption>
     <template v-if="columns">
       <thead>

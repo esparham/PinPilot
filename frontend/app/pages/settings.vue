@@ -59,7 +59,7 @@ function selectLanguage(value: string) {
 <template>
   <div>
   <div role="tablist" :aria-label="$t('settings')" class="mb-6 flex flex-wrap gap-2" @keydown="navigateTabs">
-    <button
+    <AppButton variant="plain"
       v-for="tab in tabs"
       :id="`settings-tab-${tab.id}`"
       :key="tab.id"
@@ -72,21 +72,21 @@ function selectLanguage(value: string) {
       @click="router.replace({ hash: tab.id === 'appearance' ? '' : `#${tab.id}` })"
     >
       {{ $t(tab.label) }}
-    </button>
+    </AppButton>
   </div>
-  <section v-show="activeTab === 'appearance'" id="settings-panel-appearance" role="tabpanel" aria-labelledby="settings-tab-appearance" tabindex="0" class="panel">
+  <AppCard variant="plain" as="section" v-show="activeTab === 'appearance'" id="settings-panel-appearance" role="tabpanel" aria-labelledby="settings-tab-appearance" tabindex="0" class="panel">
     <AppText id="appearance-heading" as="h2" variant="heading">{{ $t('appearance') }}</AppText>
     <div class="mt-4 grid gap-4 sm:grid-cols-2">
       <div>
-        <p class="field-label">{{ $t('theme') }}</p>
+        <AppText variant="plain" class="field-label">{{ $t('theme') }}</AppText>
         <AppSelect v-model="theme" :label="$t('theme')" :options="themes" />
       </div>
       <div>
-        <p class="field-label">{{ $t('accentColor') }}</p>
+        <AppText variant="plain" class="field-label">{{ $t('accentColor') }}</AppText>
         <AppSelect v-model="accent" :label="$t('accentColor')" :options="accents" />
       </div>
       <div v-for="field in appearanceFields" :key="field.key">
-        <p class="field-label">{{ $t(field.label) }}</p>
+        <AppText variant="plain" class="field-label">{{ $t(field.label) }}</AppText>
         <AppSelect
           v-model="appearance[field.key]"
           :label="$t(field.label)"
@@ -94,29 +94,29 @@ function selectLanguage(value: string) {
         />
       </div>
       <div>
-        <p class="field-label">{{ $t('language') }}</p>
+        <AppText variant="plain" class="field-label">{{ $t('language') }}</AppText>
         <AppSelect :model-value="locale" :label="$t('language')" :options="languages" @change="selectLanguage" />
       </div>
     </div>
-  </section>
-  <section v-show="activeTab === 'board'" id="settings-panel-board" role="tabpanel" aria-labelledby="settings-tab-board" tabindex="0" class="panel"><p class="eyebrow">{{ $t('boardProfile') }}</p><h2 class="section-title mt-1">{{ store.board?.name || $t('board') }}</h2><p class="mt-2 text-sm leading-relaxed text-slate-400">{{ store.board?.detected ? $t('detectedAutomaticallyFromTheDeviceTreeValue', [store.board.detected_model]) : $t('thisHostCouldNotBeIdentifiedAutomatically') }}</p><div class="field-label mt-6">{{ $t('raspberryPiModel') }}<AppSelect v-if="store.board" :model-value="store.board.model" :options="boardModelOptions" @change="selectBoard($event)" /></div><div class="mt-5 grid grid-cols-2 gap-3"><div class="rounded-xl border border-white/[.07] bg-white/[.025] p-4"><p class="text-[10px] uppercase tracking-wider text-slate-500">{{ $t('headerSize') }}</p><p class="mt-2 text-xl font-semibold">{{ store.board?.header_size }} <span class="text-sm font-normal text-slate-500">{{ $t('pins') }}</span></p></div><div class="rounded-xl border border-white/[.07] bg-white/[.025] p-4"><p class="text-[10px] uppercase tracking-wider text-slate-500">{{ $t('gpioAccess') }}</p><p class="mt-2 text-xl font-semibold capitalize">{{ gpioModeLabel(gpioMode) }}</p></div></div><p class="mt-4 rounded-xl border border-amber-300/10 bg-amber-300/[.04] p-3 text-xs leading-relaxed text-amber-100/60">{{ $t('changingTheBoardProfileRequiresRemovingConfigured') }}</p></section>
-  <section v-show="activeTab === 'account'" id="settings-panel-account" role="tabpanel" aria-labelledby="settings-tab-account" tabindex="0" class="panel">
+  </AppCard>
+  <AppCard variant="plain" as="section" v-show="activeTab === 'board'" id="settings-panel-board" role="tabpanel" aria-labelledby="settings-tab-board" tabindex="0" class="panel"><AppText variant="plain" class="eyebrow">{{ $t('boardProfile') }}</AppText><AppText variant="plain" as="h2" class="section-title mt-1">{{ store.board?.name || $t('board') }}</AppText><AppText variant="plain" class="mt-2 text-sm leading-relaxed text-slate-400">{{ store.board?.detected ? $t('detectedAutomaticallyFromTheDeviceTreeValue', [store.board.detected_model]) : $t('thisHostCouldNotBeIdentifiedAutomatically') }}</AppText><div class="field-label mt-6">{{ $t('raspberryPiModel') }}<AppSelect v-if="store.board" :model-value="store.board.model" :options="boardModelOptions" @change="selectBoard($event)" /></div><div class="mt-5 grid grid-cols-2 gap-3"><div class="rounded-xl border border-white/[.07] bg-white/[.025] p-4"><AppText variant="plain" class="text-[10px] uppercase tracking-wider text-slate-500">{{ $t('headerSize') }}</AppText><AppText variant="plain" class="mt-2 text-xl font-semibold">{{ store.board?.header_size }} <span class="text-sm font-normal text-slate-500">{{ $t('pins') }}</span></AppText></div><div class="rounded-xl border border-white/[.07] bg-white/[.025] p-4"><AppText variant="plain" class="text-[10px] uppercase tracking-wider text-slate-500">{{ $t('gpioAccess') }}</AppText><AppText variant="plain" class="mt-2 text-xl font-semibold capitalize">{{ gpioModeLabel(gpioMode) }}</AppText></div></div><AppText variant="plain" class="mt-4 rounded-xl border border-amber-300/10 bg-amber-300/[.04] p-3 text-xs leading-relaxed text-amber-100/60">{{ $t('changingTheBoardProfileRequiresRemovingConfigured') }}</AppText></AppCard>
+  <AppCard variant="plain" as="section" v-show="activeTab === 'account'" id="settings-panel-account" role="tabpanel" aria-labelledby="settings-tab-account" tabindex="0" class="panel">
     <div class="flex flex-wrap items-center justify-between gap-4">
       <div class="min-w-0">
-        <h2 class="section-title wrap-anywhere">{{ store.user?.username }}</h2>
-        <p class="mt-1 text-sm text-slate-400">{{ $t('administrator') }}</p>
+        <AppText variant="plain" as="h2" class="section-title wrap-anywhere">{{ store.user?.username }}</AppText>
+        <AppText variant="plain" class="mt-1 text-sm text-slate-400">{{ $t('administrator') }}</AppText>
       </div>
       <AppButton variant="danger" @click="store.logout().then(() => navigateTo('/login'))">{{ $t('signOut') }}</AppButton>
     </div>
-  </section>
-  <section v-show="activeTab === 'credentials'" id="settings-panel-credentials" role="tabpanel" aria-labelledby="settings-tab-credentials" tabindex="0" class="panel">
+  </AppCard>
+  <AppCard variant="plain" as="section" v-show="activeTab === 'credentials'" id="settings-panel-credentials" role="tabpanel" aria-labelledby="settings-tab-credentials" tabindex="0" class="panel">
     <CredentialSettings v-if="activeTab === 'credentials'" />
-  </section>
+  </AppCard>
   <section v-show="activeTab === 'project-transfer'" id="settings-panel-project-transfer" role="tabpanel" aria-labelledby="settings-tab-project-transfer" tabindex="0">
     <ProjectTransfer />
   </section>
-  <section v-show="activeTab === 'about'" id="settings-panel-about" role="tabpanel" aria-labelledby="settings-tab-about" tabindex="0" class="panel">
+  <AppCard variant="plain" as="section" v-show="activeTab === 'about'" id="settings-panel-about" role="tabpanel" aria-labelledby="settings-tab-about" tabindex="0" class="panel">
     <AboutPinPilot v-if="activeTab === 'about'" />
-  </section>
+  </AppCard>
   </div>
 </template>
