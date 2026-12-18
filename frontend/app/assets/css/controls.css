@@ -120,7 +120,7 @@
   max-height: min(16rem, calc(50dvh - 1rem));
   margin: .4rem 0;
   position-try-fallbacks: flip-block;
-  position-visibility: anchors-visible;
+  position-visibility: anchor-visible;
   overscroll-behavior: contain;
 }
 
