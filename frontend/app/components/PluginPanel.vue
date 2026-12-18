@@ -5,11 +5,10 @@ import { getAppearanceFont } from '~/composables/useAppearancePreferences'
 const props = defineProps<{
   url?: string; kind: string; mode: 'setup' | 'live' | 'source'
   device?: Device | null; options?: Record<string, any>
-  preview?: { srcdoc: string; options: Record<string, unknown> }
 }>()
 const emit = defineEmits<{ draft: [options: Record<string, any>]; valid: [valid: boolean] }>()
 const frame = ref<HTMLIFrameElement>()
-const { locale, t } = useI18n()
+const { locale } = useI18n()
 const editor = ref<{ id: number | string; title: string }>()
 const editorValue = ref('')
 const editorError = ref(false)
@@ -72,7 +71,7 @@ function initialize() {
   loaded = true
   ready = true
   // Setup frames start from saved public options. Draft credentials stay in the editing frame.
-  send('init', { kind: props.kind, options: props.preview?.options ?? props.device?.options ?? {}, theme: readHostTheme(), locale: locale.value })
+  send('init', { kind: props.kind, options: props.device?.options ?? {}, theme: readHostTheme(), locale: locale.value })
   // Read the applied CSS after the host updates its root attributes and accent style.
   themeObserver = new MutationObserver(() => send('theme', { theme: readHostTheme() }))
   themeObserver.observe(document.documentElement, {
@@ -85,12 +84,6 @@ function initialize() {
 async function receive(event: MessageEvent) {
   if (!ready || event.origin !== 'null' || event.source !== frame.value?.contentWindow || event.data?.protocol !== 2) return
   const { type, options, action, parameters, id } = event.data
-  if (props.preview) {
-    if (type === 'action' || type === 'preview' || type === 'editJson') {
-      send('error', { id, message: t('pluginDevelopment.previewRequestUnavailable') })
-    }
-    return
-  }
   if (props.mode === 'setup' && type === 'invalidDraft') emit('valid', false)
   if (props.mode === 'setup' && type === 'draft' && options && typeof options === 'object' && !Array.isArray(options)) {
     emit('draft', options)
@@ -161,7 +154,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <iframe ref="frame" :src="url" :srcdoc="preview?.srcdoc" :title="$t('valueValuePanel', [kind, mode])" sandbox="allow-scripts"
+  <iframe ref="frame" :src="url" :title="$t('valueValuePanel', [kind, mode])" sandbox="allow-scripts"
     class="w-full rounded-lg border border-white/10 bg-dialog"
     :class="mode === 'source' ? 'h-[75vh] min-h-96' : mode === 'setup' ? 'h-[520px]' : 'h-64'" @load="initialize" />
   <AppModalTransition>

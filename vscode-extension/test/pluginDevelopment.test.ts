@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { isPythonBindings, pluginTemplate, pythonBindings, pythonBindingsFile, updatePythonBindings } from '../app/utils/pluginDevelopment.ts'
+import { isPythonBindings, pluginTemplate, pythonBindings, pythonBindingsFile, updatePythonBindings } from '../src/pluginDevelopment.ts'
 
 test('starter bindings follow manifest action names and survive a copied device kind', () => {
   const { files } = pluginTemplate(false)

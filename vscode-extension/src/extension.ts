@@ -1,8 +1,8 @@
 import * as vscode from 'vscode'
 import * as fs from 'node:fs/promises'
 import * as path from 'node:path'
-import { pluginTemplate, pythonBindings, isPythonBindings, updatePythonBindings } from '../../frontend/app/utils/pluginDevelopment'
-import { pluginPanelTemplate } from '../../frontend/app/utils/pluginPanelTemplate'
+import { pluginTemplate, pythonBindings, isPythonBindings, updatePythonBindings } from './pluginDevelopment'
+import { pluginPanelTemplate } from './pluginPanelTemplate'
 import { panelExample } from './panelExample'
 
 type Files = Record<string, string | { base64: string }>
