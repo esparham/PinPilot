@@ -169,6 +169,12 @@ class Pico:
         return reply["result"]
 
     def mock_exchange(self, capability, values):
+        if capability == "hello":
+            return {"capabilities": ["digital_write", "shift_write", "i2c_write", "digital_edges", "analog_read",
+                                     "dht_read", "pwm_write", "servo_write", "gpio_edges", "distance_read",
+                                     "rc_read", "i2c_transfer", "spi_transfer"],
+                    "diagnostics": {"pins": {pin: {"last_written_value": value} for pin, value in self.values.items()},
+                                    "pin_status_note": "Simulated last writes only; no physical pin readings."}}
         if capability in {"digital_write", "shift_write", "pwm_write", "servo_write"}:
             self.values.update(values)
             return None
@@ -205,8 +211,17 @@ class Pico:
         if operation == "install_firmware":
             return self.install_firmware()
         state = {"board_id": self.options["board_id"], "transport": self.options["transport"]}
+        inspect = operation == "__read_state"
+        if inspect:
+            if self.options["transport"] == "mqtt":
+                state["connection"] = {"broker": self.options["broker"], "port": self.options["port"],
+                                       "tls": self.options.get("tls", False),
+                                       "request_topic": self.topic + "/request", "reply_topic": self.topic + "/reply"}
+            else:
+                state["connection"] = {"serial_path": self.options["serial_path"], "baud_rate": 115200}
+        started = time.monotonic()
         try:
-            reply = self.exchange("hello", {})
+            reply = self.exchange("hello", {"inspect": True} if inspect else {})
         except (ValueError, OSError) as exc:
             self.context.publish_status({"available": False, "error": str(exc)})
             state.update(connected=False, error=str(exc))
@@ -215,7 +230,14 @@ class Pico:
             state["connected"] = True
             if isinstance(reply, dict) and "capabilities" in reply:
                 state["capabilities"] = reply["capabilities"]
-        if operation == "__read_state":
+            if inspect:
+                state["round_trip_ms"] = round((time.monotonic() - started) * 1000, 2)
+                state["diagnostics_supported"] = isinstance(reply, dict) and "diagnostics" in reply
+                if state["diagnostics_supported"]:
+                    state["diagnostics"] = reply["diagnostics"]
+                else:
+                    state["diagnostics_note"] = "Install the updated Pico firmware to enable board diagnostics and pin status."
+        if inspect:
             if self.context.mock:
                 state["simulated"] = True
             return state

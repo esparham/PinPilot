@@ -32,7 +32,7 @@ const formatLabels: Partial<Record<typeof props.language, string>> = {
   javascript: 'formatJavascript',
   typescript: 'formatTypescript',
   python: 'formatPython',
-  json: 'pluginDevelopment.formatJson',
+  json: 'formatJson',
 }
 const canFormat = computed(() => !!formatLabels[props.language])
 const formatLabel = computed(() => t(formatting.value ? 'formatting' : formatLabels[props.language] ?? ''))

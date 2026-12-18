@@ -1,8 +1,8 @@
 import catalog from '../.generated/catalog.json'
 import hostThemeCSS from '../../frontend/app/assets/css/themes.css?raw'
 import { generatedPanel } from './generated'
-import { buildPluginPanel } from '../../frontend/app/utils/pluginPanelBuild'
-import { pluginPanelPreview } from '../../frontend/app/utils/pluginPanelPreview'
+import { buildPluginPanel } from '../src/pluginPanelBuild'
+import { pluginPanelPreview } from '../src/pluginPanelPreview'
 const api = (window as any).acquireVsCodeApi()
 const root = document.querySelector('#app')!
 const isWorkbench = document.body.dataset.pinpilotView === 'workbench'

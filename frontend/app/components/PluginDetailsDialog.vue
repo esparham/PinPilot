@@ -51,9 +51,9 @@ watch(kind, () => { instanceId.value = '' })
           <AppText as="h2" variant="heading">{{ plugin.name }}</AppText>
           <AppText variant="muted">v{{ plugin.version }} · {{ $t(plugin.builtin ? 'builtIn' : 'thirdParty') }}</AppText>
           <div v-if="plugin.author || plugin.author_url || plugin.repository_url" class="mt-2 flex flex-wrap gap-x-4 gap-y-1 break-all text-xs">
-            <a v-if="plugin.author_url" :href="plugin.author_url" target="_blank" rel="noopener noreferrer" class="text-emerald-200 underline">{{ plugin.author || $t('pluginDevelopment.authorPage') }}</a>
+            <a v-if="plugin.author_url" :href="plugin.author_url" target="_blank" rel="noopener noreferrer" class="text-emerald-200 underline">{{ plugin.author || $t('pluginAuthorPage') }}</a>
             <span v-else-if="plugin.author" class="text-slate-300">{{ plugin.author }}</span>
-            <a v-if="plugin.repository_url" :href="plugin.repository_url" target="_blank" rel="noopener noreferrer" class="text-emerald-200 underline">{{ $t('pluginDevelopment.repository') }}</a>
+            <a v-if="plugin.repository_url" :href="plugin.repository_url" target="_blank" rel="noopener noreferrer" class="text-emerald-200 underline">{{ $t('pluginRepository') }}</a>
           </div>
         </div>
         <AppButton variant="ghost" data-modal-focus :aria-label="$t('closeDialog')" @click="emit('dismiss')">×</AppButton>

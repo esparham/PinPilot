@@ -44,12 +44,11 @@ const nav = computed(() => [
 ])
 
 const activeId = computed(() => {
-  if (route.path === '/plugin-development') return 'plugins'
   const path = route.path.split('/').filter(Boolean)[0] || 'overview'
   return nav.value.some(item => item.id === path) ? path : 'overview'
 })
 const title = computed(() => nav.value.find(item => item.id === activeId.value)?.label || t('overview'))
-const pageHelp = computed(() => route.path === '/plugin-development' ? '/help/plugin-development' : `/help/${activeId.value}`)
+const pageHelp = computed(() => `/help/${activeId.value}`)
 
 const paletteOpen = ref(false)
 const paletteQuery = ref('')
@@ -260,8 +259,8 @@ const appMark = useAppMark()
         <div v-if="store.error" class="mb-5 flex items-center justify-between rounded-xl border border-rose-400/25 bg-rose-400/[.07] px-4 py-3 text-sm text-rose-200">
           {{ store.error }}<button class="ml-3 underline" @click="store.load()">{{ $t('retry') }}</button>
         </div>
-        <slot v-if="ready" />
-        <div v-else class="grid place-items-center py-24 text-sm text-slate-500">{{ $t('connectingToPinpilot') }}</div>
+        <slot :ready="ready" />
+        <div v-if="!ready" class="grid place-items-center py-24 text-sm text-slate-500">{{ $t('connectingToPinpilot') }}</div>
       </main>
     </div>
 

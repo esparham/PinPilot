@@ -943,6 +943,11 @@
             {"name": "board_id", "label": "Board ID", "type": "string", "required": true},
             {"name": "transport", "label": "Transport", "type": "string", "required": true},
             {"name": "connected", "label": "Connected", "type": "boolean", "required": true},
+            {"name": "connection", "label": {"en": "Connection details", "de": "Verbindungsdetails"}, "type": "object"},
+            {"name": "round_trip_ms", "label": {"en": "Response time (ms)", "de": "Antwortzeit (ms)"}, "type": "number"},
+            {"name": "diagnostics_supported", "label": {"en": "Firmware diagnostics supported", "de": "Firmware-Diagnose unterstützt"}, "type": "boolean"},
+            {"name": "diagnostics", "label": {"en": "Board diagnostics and pin status", "de": "Board-Diagnose und Pin-Status"}, "type": "object"},
+            {"name": "diagnostics_note", "label": {"en": "Diagnostics information", "de": "Diagnosehinweis"}, "type": "string"},
             {"name": "capabilities", "label": "Capabilities", "type": "array", "items": {"type": "string"}},
             {"name": "error", "label": "Error", "type": "string"},
             {"name": "simulated", "label": "Simulated", "type": "boolean"}

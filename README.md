@@ -96,6 +96,7 @@ are needed only for their integrations.
 | `PINPILOT_MQTT_HOST`, `PINPILOT_MQTT_PORT`, `PINPILOT_MQTT_TLS`, `PINPILOT_MQTT_USERNAME`, `PINPILOT_MQTT_PASSWORD` | Broker connection settings. See [Connect an MQTT broker](#connect-an-mqtt-broker). |
 | `PINPILOT_ENABLE_NODE_SCRIPTS`, `PINPILOT_ENABLE_PYTHON_SCRIPTS`, `PINPILOT_NODE_SCRIPT_DIR`, `PINPILOT_PYTHON_SCRIPT_DIR` | Opt into trusted scripts with `1`. The dev launcher enables both by default. Script working directories default to `script-node/` and `script-python/` beside the database. |
 | `PINPILOT_LOG_LEVEL` | `INFO`. Controls Python logging. |
+| `UVICORN_SSL_CERTFILE`, `UVICORN_SSL_KEYFILE` | Unset (HTTP). Set both to absolute PEM certificate-chain and private-key paths to serve HTTPS directly. See [Serve the app over HTTPS](#serve-the-app-over-https). |
 | `NUXT_DEV_BACKEND_URL`, `PINPILOT_REPOSITORY_URL` | Override the Nuxt dev proxy target or set the optional About-page source link at dev start or build time. |
 
 To recover a development account, run from the repository root with the same
@@ -501,9 +502,60 @@ sudo journalctl -u pinpilot -f
 sudo systemctl restart pinpilot
 ```
 
-Use a TLS reverse proxy for access beyond a trusted local network. Service
-installs use terminal-only first-time setup. Development runs retain browser
-setup by default.
+Service installs use terminal-only first-time setup. Development runs retain
+browser setup by default.
+
+### Serve the app over HTTPS
+
+PinPilot can serve the dashboard, API, and Socket.IO connections directly over
+HTTPS using Uvicorn's TLS support. HTTP remains the default. Obtain a TLS
+certificate for the hostname you use to access PinPilot and its matching
+private key, both in PEM format. The certificate file should include any
+intermediate certificates.
+
+For a service installation, place the files at
+`/etc/pinpilot/tls/fullchain.pem` and `/etc/pinpilot/tls/privkey.pem`.
+Make the directory accessible to the `pinpilot` group and keep the private key
+readable only by root and that group (directory mode `0750`, key mode `0640`).
+The service's filesystem restrictions prevent reading certificates under
+`/home`. Keep certificates and private keys outside the repository.
+
+Create or edit `/etc/pinpilot.env` as root and add:
+
+```ini
+UVICORN_SSL_CERTFILE=/etc/pinpilot/tls/fullchain.pem
+UVICORN_SSL_KEYFILE=/etc/pinpilot/tls/privkey.pem
+PINPILOT_COOKIE_SECURE=1
+PINPILOT_CORS_ORIGINS=https://pi.example.com:8000
+```
+
+Replace `pi.example.com` with your certificate hostname. The allowed origin
+must match the browser's HTTPS address, including the port, for Socket.IO live
+connections. List multiple allowed origins separated by commas if needed.
+
+The service reads this optional file on startup; it overrides the unit's
+default environment settings. Restart PinPilot, then open
+`https://<certificate-hostname>:8000` and sign in again:
+
+```sh
+sudo systemctl restart pinpilot
+```
+
+Port 8000 now accepts HTTPS only. Restart the service after renewing or
+replacing the certificate. To return to HTTP, remove both `UVICORN_SSL_*`
+entries, set `PINPILOT_COOKIE_SECURE=0`, and remove or update
+`PINPILOT_CORS_ORIGINS`, then restart.
+
+For a local checkout, set the same four variables in `.env`, load it using
+the [local configuration instructions](#local-configuration), build the
+frontend with `npm --prefix frontend run build`, and start `./dev-backend.sh`.
+Open the HTTPS backend on port 8000 to use the built dashboard. These TLS
+settings do not enable HTTPS on the Nuxt development server on port 3000.
+A self-signed certificate requires trusting it on each client before use.
+
+Alternatively, terminate TLS at a reverse proxy and keep the backend on HTTP.
+Set `PINPILOT_COOKIE_SECURE=1` for the HTTPS UI and configure
+`PINPILOT_CORS_ORIGINS` if it uses a separate origin.
 
 For packaged Python drivers, custom browser panels, and typed automation chains, see the [plugin protocol v2 author guide](docs/plugin-protocol-v2.md).
 For pinout schemas, device bindings, and Pico setup, see [Hardware interface plugins](docs/HARDWARE_INTERFACES.md).

@@ -54,7 +54,9 @@ useHead(() => ({
 </script>
 
 <template>
-  <NuxtLayout>
-    <NuxtPage />
+  <NuxtLayout v-slot="layout">
+    <NuxtPage v-slot="{ Component }">
+      <component :is="Component" v-if="layout?.ready ?? true" />
+    </NuxtPage>
   </NuxtLayout>
 </template>

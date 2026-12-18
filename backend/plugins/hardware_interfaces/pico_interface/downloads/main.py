@@ -1,6 +1,8 @@
 """PinPilot MicroPython firmware for Raspberry Pi Pico family boards."""
 
 import json
+import gc
+import machine
 import os
 import select
 import sys
@@ -15,6 +17,7 @@ ADC_PINS = {26, 27, 28}
 outputs, buttons, analog, dht_cache = {}, {}, {}, {}
 session = os.urandom(4).hex()
 edge_inputs, pwm_outputs = {}, {}
+pin_modes = {}
 edge_order = 0
 EDGE_LIMIT = 128
 CAPABILITIES = ("digital_write", "shift_write", "i2c_write", "digital_edges", "analog_read", "dht_read",
@@ -98,6 +101,7 @@ def prepare(pin):
     clear_input(pin)
     clear_pwm(pin)
     outputs.pop(pin, None)
+    pin_modes.pop(pin, None)
 
 
 def pwm_write(numbers, values, servo):
@@ -162,9 +166,48 @@ def output(pin, value):
         outputs[pin].value(value)
 
 
+def diagnostics():
+    pins = {}
+    for pin in sorted(set(range(23)) | ADC_PINS):
+        state = {"mode": pin_modes.get(pin, "untracked"), "level": None}
+        if TRANSPORT == "uart" and pin in (0, 1):
+            state["mode"] = "transport_uart"
+        elif pin in outputs:
+            state.update(mode="digital_output", level=bool(outputs[pin].value()))
+        elif pin in pwm_outputs:
+            pwm, frequency = pwm_outputs[pin]
+            state.update(mode="pwm_output", frequency_hz=frequency, duty_cycle=pwm.duty_u16() / 65535)
+        elif pin in edge_inputs:
+            capture = edge_inputs[pin]
+            state.update(mode="digital_input", level=bool(capture.pin.value()),
+                         pull=capture.request["pull"], debounce_us=capture.debounce,
+                         pending_edges=capture.count, overflow=capture.overflow)
+        elif pin in buttons:
+            entry = buttons[pin]
+            state.update(mode="digital_input", level=bool(entry[0].value()), pull="up",
+                         pressed=entry[3], pending_edges=len(entry[4]))
+        elif pin in analog:
+            state.update(mode="analog_input", cached_normalized_value=analog[pin][1])
+        elif pin in dht_cache:
+            model, sampled_at, reading = dht_cache[pin]
+            state.update(mode="dht", model=model, cached_reading=reading,
+                         sample_age_ms=time.ticks_diff(time.ticks_ms(), sampled_at))
+        pins["GP" + str(pin)] = state
+    return {"firmware": "PinPilot Pico", "diagnostics_version": 1,
+            "micropython": sys.version, "platform": sys.platform, "machine": os.uname().machine,
+            "unique_id": machine.unique_id().hex(), "cpu_frequency_hz": machine.freq(),
+            "ticks_ms": time.ticks_ms(), "session": session,
+            "memory_free_bytes": gc.mem_free(), "memory_allocated_bytes": gc.mem_alloc(),
+            "status_led": led_value if status_led is not None else None, "pins": pins,
+            "pin_status_note": "Snapshot only. Null levels are unknown. Untracked pins may be unused or used by buses or timed sensors. Analog and DHT values are cached; inspection does not configure pins or consume events."}
+
+
 def exchange(capability, values):
     if capability == "hello":
-        return {"capabilities": CAPABILITIES}
+        result = {"capabilities": CAPABILITIES}
+        if values.get("inspect"):
+            result["diagnostics"] = diagnostics()
+        return result
     numbers = {key: int(key[2:]) for key in values if key.startswith("GP")}
     if len(numbers) != len(values) or any(pin not in GPIO for pin in numbers.values()):
         raise ValueError("Unknown GPIO endpoint")
@@ -196,6 +239,7 @@ def exchange(capability, values):
         for pin in numbers.values():
             prepare(pin)
         bus = SoftI2C(sda=Pin(numbers[key]), scl=Pin(numbers[clocks[0]]), freq=100_000, timeout=100_000)
+        pin_modes.update({numbers[key]: "i2c_sda", numbers[clocks[0]]: "i2c_scl"})
         if capability == "i2c_transfer" and "length" in request:
             length = request["length"]
             if type(length) is not int or not 1 <= length <= 32:
@@ -225,6 +269,8 @@ def exchange(capability, values):
         select_pin = Pin(numbers[selects[0]], Pin.OUT, value=1)
         bus = SoftSPI(baudrate=speed, polarity=mode >> 1, phase=mode & 1,
                       sck=Pin(numbers[clocks[0]]), mosi=Pin(numbers[writes[0]]), miso=Pin(numbers[reads[0]]))
+        pin_modes.update({numbers[writes[0]]: "spi_mosi", numbers[reads[0]]: "spi_miso",
+                          numbers[clocks[0]]: "spi_clock", numbers[selects[0]]: "spi_select"})
         received = bytearray(len(frame))
         select_pin.off()
         try:
@@ -257,6 +303,7 @@ def exchange(capability, values):
         trigger, echo = numbers[triggers[0]], numbers[echoes[0]]
         prepare(echo)
         source = Pin(echo, Pin.IN, Pin.PULL_DOWN)
+        pin_modes[echo] = "distance_echo"
         output(trigger, 0)
         time.sleep_us(2)
         output(trigger, 1)
@@ -272,6 +319,7 @@ def exchange(capability, values):
             time.sleep_ms(100)
             prepare(pin)
             source = Pin(pin, Pin.IN, Pin.PULL_DOWN)
+            pin_modes[pin] = "rc_input"
             start = time.ticks_us()
             while not source.value() and time.ticks_diff(time.ticks_us(), start) < values[key]:
                 pass
