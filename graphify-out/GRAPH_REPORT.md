@@ -1,17 +1,17 @@
 # Graph Report - PinPilot  (2026-12-18)
 
 ## Corpus Check
-- 303 files · ~206,962 words
+- 303 files · ~207,298 words
 - Verdict: corpus is large enough that graph structure adds value.
 - Unclassified: 14 file(s) not represented in the graph (top: (none) 6, .woff2 2, .example 1)
 
 ## Summary
-- 3351 nodes · 6667 edges · 199 communities (150 shown, 49 thin omitted)
-- Extraction: 93% EXTRACTED · 7% INFERRED · 0% AMBIGUOUS · INFERRED: 472 edges (avg confidence: 0.86)
+- 3351 nodes · 6666 edges · 199 communities (150 shown, 49 thin omitted)
+- Extraction: 93% EXTRACTED · 7% INFERRED · 0% AMBIGUOUS · INFERRED: 471 edges (avg confidence: 0.86)
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `96d71393`
+- Built from commit: `a204a9c5`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
@@ -213,16 +213,16 @@
 10. `Package` - 25 edges
 
 ## Surprising Connections (you probably didn't know these)
-- `timeLabel()` --calls--> `t()`  [INFERRED]
-  frontend/app/components/ActivityFeed.vue → backend/plugins/data_sources/email_client/web/Panel.vue
-- `loadModels()` --calls--> `t()`  [INFERRED]
-  frontend/app/components/AiModelPicker.vue → backend/plugins/data_sources/email_client/web/Panel.vue
-- `controls` --calls--> `t()`  [INFERRED]
-  frontend/app/components/BoardPinout.vue → backend/plugins/data_sources/email_client/web/Panel.vue
-- `header` --calls--> `t()`  [INFERRED]
-  frontend/app/components/BoardPinout.vue → backend/plugins/data_sources/email_client/web/Panel.vue
-- `options` --calls--> `t()`  [INFERRED]
-  frontend/app/components/CredentialPicker.vue → backend/plugins/data_sources/email_client/web/Panel.vue
+- `sidebarToggleLabel` --calls--> `t()`  [INFERRED]
+  frontend/app/layouts/default.vue → backend/plugins/data_sources/email_client/web/Panel.vue
+- `nav` --calls--> `t()`  [INFERRED]
+  frontend/app/layouts/default.vue → backend/plugins/data_sources/email_client/web/Panel.vue
+- `title` --calls--> `t()`  [INFERRED]
+  frontend/app/layouts/default.vue → backend/plugins/data_sources/email_client/web/Panel.vue
+- `paletteItems` --calls--> `t()`  [INFERRED]
+  frontend/app/layouts/default.vue → backend/plugins/data_sources/email_client/web/Panel.vue
+- `actionBinding()` --calls--> `t()`  [INFERRED]
+  frontend/app/components/SourceBuilder.vue → backend/plugins/data_sources/email_client/web/Panel.vue
 
 ## Import Cycles
 - None detected.
@@ -306,7 +306,7 @@ Cohesion: 0.11
 Nodes (24): attachedPins(), childrenByParent, chip(), configuredPins(), emit, interfacePinControls(), props, selected (+16 more)
 
 ### Community 22 - "default.vue"
-Cohesion: 0.08
+Cohesion: 0.07
 Nodes (29): activeId, activePaletteId, activePaletteItem, appMark, closePalette(), filteredPalette, { gpioModeLabel }, hardwareCount (+21 more)
 
 ### Community 23 - "test_hardware.py"
@@ -830,23 +830,23 @@ Cohesion: 0.50
 Nodes (4): nextStep(), save(), testSource(), validateConfiguration()
 
 ## Knowledge Gaps
-- **7 isolated node(s):** `PATH`, `PINPILOT_GPIO_MODE`, `PINPILOT_ENABLE_NODE_SCRIPTS`, `PINPILOT_ENABLE_PYTHON_SCRIPTS`, `PINPILOT_MQTT_HOST` (+2 more)
-  These have ≤1 connection - possible missing edges. (Counts symbols only; 1430 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
+- **7 isolated node(s):** `NUXT_DEV_BACKEND_URL`, `PATH`, `PINPILOT_ENABLE_NODE_SCRIPTS`, `PINPILOT_ENABLE_PYTHON_SCRIPTS`, `PINPILOT_GPIO_MODE` (+2 more)
+  These have ≤1 connection - possible missing edges. (Counts symbols only; 1431 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
 - **49 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
 
 ## Suggested Questions
 _Questions this graph is uniquely positioned to answer:_
 
 - **Why does `t()` connect `t` to `PluginFields.vue`, `SourceBuilder.vue`, `automations.vue`, `history.vue`, `hardware.vue`, `detail.vue`, `ScriptFilesEditor.vue`, `WorkflowValue.vue`, `removeStep`, `sampleOutput`, `app.vue`, `HardwareWiring.vue`, `default.vue`, `ancestors`, `JsCodeEditor.vue`, `PluginQuickControl.vue`, `formatCode`, `diagnostics.vue`, `terminalPin`, `workflow.ts`, `plugins.vue`, `JsTransformEditor.vue`, `CredentialPicker.vue`, `ProjectTransfer.vue`, `email_client/web/Panel.vue`, `settings.vue`, `invalidate`, `value`, `PluginActionRunner.vue`, `usesDataSourcesPage`, `CredentialSettings.vue`, `starter-projects.vue`, `request`, `JsonTree.vue`, `emit`, `HardwareDeviceControls.vue`, `save`, `FieldMapper.vue`, `run`, `WorkflowOutput.vue`, `login.vue`, `ref`, `setup.vue`, `PluginPanel.vue`, `PluginCapabilityFields.vue`, `pages/index.vue`, `[[chapter]].vue`, `JsonNode.vue`, `HttpRequestLayout.vue`, `ActivityFeed.vue`, `addDevice`, `loadMessages`, `pinMessage`?**
-  _High betweenness centrality (0.128) - this node is a cross-community bridge._
+  _High betweenness centrality (0.144) - this node is a cross-community bridge._
 - **Are the 127 inferred relationships involving `t()` (e.g. with `app.vue` and `timeLabel()`) actually correct?**
   _`t()` has 127 INFERRED edges - model-reasoned connections that need verification._
-- **What connects `PATH`, `PINPILOT_GPIO_MODE`, `PINPILOT_ENABLE_NODE_SCRIPTS` to the rest of the system?**
+- **What connects `NUXT_DEV_BACKEND_URL`, `PATH`, `PINPILOT_ENABLE_NODE_SCRIPTS` to the rest of the system?**
   _7 weakly-connected nodes found - possible missing edges._
 - **Should `automations.vue` be split into smaller, more focused modules?**
   _Cohesion score 0.015748031496062992 - nodes in this community are weakly interconnected._
 - **Why does `vue` connect `vue` to `PluginFields.vue`, `index.ts`, `AppButton.vue`, `AppMenu.vue`, `AppModal.vue`, `AppCodeEditor.vue`, `Panel.vue`, `email_client/web/Panel.vue`, `AppDataGrid.vue`, `main.ts`, `AppDropzone.vue`, `frontend/package.json`, `AppSelect.vue`?**
-  _High betweenness centrality (0.078) - this node is a cross-community bridge._
+  _High betweenness centrality (0.082) - this node is a cross-community bridge._
 - **Are the 9 inferred relationships involving `HardwareManager` (e.g. with `DeviceDirection` and `InterfaceBinding`) actually correct?**
   _`HardwareManager` has 9 INFERRED edges - model-reasoned connections that need verification._
 - **Should `SourceBuilder.vue` be split into smaller, more focused modules?**

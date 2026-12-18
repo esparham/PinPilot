@@ -260,8 +260,8 @@ const appMark = useAppMark()
         <div v-if="store.error" class="mb-5 flex items-center justify-between rounded-xl border border-rose-400/25 bg-rose-400/[.07] px-4 py-3 text-sm text-rose-200">
           {{ store.error }}<button class="ml-3 underline" @click="store.load()">{{ $t('retry') }}</button>
         </div>
-        <slot v-if="ready" />
-        <div v-else class="grid place-items-center py-24 text-sm text-slate-500">{{ $t('connectingToPinpilot') }}</div>
+        <slot :ready="ready" />
+        <div v-if="!ready" class="grid place-items-center py-24 text-sm text-slate-500">{{ $t('connectingToPinpilot') }}</div>
       </main>
     </div>
 
