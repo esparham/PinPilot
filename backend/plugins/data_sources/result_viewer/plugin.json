@@ -47,7 +47,10 @@
           "inspection_only": true,
           "publish_result": true
         }
-      ]
+      ],
+      "panels": {
+        "source": "index.html"
+      }
     }
   ]
 }

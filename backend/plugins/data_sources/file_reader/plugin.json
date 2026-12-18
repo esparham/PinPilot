@@ -69,7 +69,10 @@
             }
           ]
         }
-      ]
+      ],
+      "panels": {
+        "source": "index.html"
+      }
     }
   ]
 }

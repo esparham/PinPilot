@@ -260,7 +260,10 @@
         }
       ],
       "dynamic_outputs": true,
-      "timeout_option": "timeout_seconds"
+      "timeout_option": "timeout_seconds",
+      "panels": {
+        "source": "index.html"
+      }
     }
   ]
 }

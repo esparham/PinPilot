@@ -138,7 +138,10 @@
           "label": "Clear the log",
           "parameters": []
         }
-      ]
+      ],
+      "panels": {
+        "source": "index.html"
+      }
     }
   ]
 }

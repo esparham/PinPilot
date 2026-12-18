@@ -988,6 +988,7 @@ input.field-control[type="range"] {
 .app-popover:popover-open { display: grid; gap: .75rem; }
 .app-tooltip-trigger { font: inherit; color: inherit; border: 0; background: transparent; padding: .25rem; }
 .app-tooltip [role="tooltip"] { z-index: 80; border: 1px solid var(--pp-line, rgb(var(--overlay-rgb) / .16)); box-shadow: 0 4px 16px rgb(0 0 0 / .25); overflow-wrap: anywhere; pointer-events: none; }
+.app-toast-region { position: fixed; inset-inline-end: 1rem; inset-block-end: 1rem; z-index: 110; }
 .app-toast { z-index: 110; display: flex; align-items: center; gap: .75rem; box-shadow: 0 8px 24px rgb(0 0 0 / .25); }
 .app-code-toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem; padding: .5rem .75rem; border-bottom: 1px solid var(--pp-line, rgb(var(--overlay-rgb) / .16)); color: var(--field-label); font-size: .8rem; }
 .app-code-error { padding: .5rem .75rem; overflow-wrap: anywhere; color: #e11d48; }
