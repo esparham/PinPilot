@@ -258,3 +258,13 @@ def run_test(draft, board):
         if data["error"]:
             data["error"] = scrub(data["error"])
         return data
+
+
+def preview_draft(draft):
+    with tempfile.TemporaryDirectory(prefix="pinpilot-preview-") as directory:
+        package, _ = stage(Path(directory), draft.files)
+        package.worker = v2.Worker(package.root, draft=True)
+        try:
+            return package.preview(draft.kind, draft.options)
+        finally:
+            package.close()

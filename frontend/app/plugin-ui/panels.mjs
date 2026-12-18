@@ -9,7 +9,7 @@ const bundled = fileURLToPath(new URL('../../../backend/plugins', import.meta.ur
 
 function panels(manifestPath, output) {
   const { plugin_id: id, devices } = JSON.parse(readFileSync(manifestPath, 'utf8'))
-  if (!/^[a-z0-9][a-z0-9_-]*$/.test(id)) throw new Error(`Invalid plugin ID in ${manifestPath}`)
+  if (!/^[a-z][a-z0-9_.-]{0,79}$/.test(id)) throw new Error(`Invalid plugin ID in ${manifestPath}`)
   const web = join(dirname(manifestPath), 'web')
   const pages = new Set(devices.flatMap(device => Object.values(device.panels ?? {})))
   return [...pages].flatMap(page => {
@@ -32,7 +32,20 @@ function compile(panel, watch) {
     root: frontend,
     configFile: false,
     publicDir: false,
-    plugins: [vue()],
+    plugins: [vue(), {
+      name: 'pinpilot-panel-stylesheet',
+      generateBundle: {
+        order: 'post',
+        handler(_options, bundle) {
+          // Keep the panel stylesheet URL valid when the component has no styles
+          // or when its last style block is removed during a watched rebuild.
+          const filename = panel.name + '.css'
+          if (!Object.hasOwn(bundle, filename)) {
+            this.emitFile({ type: 'asset', fileName: filename, source: '' })
+          }
+        },
+      },
+    }],
     define: { 'process.env.NODE_ENV': JSON.stringify('production') },
     build: {
       outDir: panel.outDir,

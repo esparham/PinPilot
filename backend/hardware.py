@@ -50,14 +50,14 @@ class HardwareManager:
 
     def set_board(self, model: str | None) -> dict[str, Any]:
         with self._lock:
-            if any(item["pins"] for item in self._devices.values()) or any(self._resources.values()):
+            if self._pin_owners or any(self._resources.values()):
                 raise RuntimeError("Remove configured devices before changing the board profile")
             self.board = board_info(model, software_pwm=self._software_pwm)
             return self.board
 
     def has_physical_devices(self) -> bool:
         with self._lock:
-            return any(item["pins"] for item in self._devices.values()) or any(self._resources.values())
+            return bool(self._pin_owners) or any(self._resources.values())
 
     def allocate_pins(self, device_id: str, pins: list[int], roles: list[str] | None = None) -> list[int]:
         if len(set(pins)) != len(pins):

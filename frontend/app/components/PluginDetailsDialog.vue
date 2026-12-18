@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { exportedDevicePorts, usePinpilot, type PluginSummary } from '~/composables/usePinpilot'
 
-const props = defineProps<{ plugin: PluginSummary; busy: boolean; copyError?: string }>()
-const emit = defineEmits<{ dismiss: []; uninstall: []; copy: [] }>()
+const props = defineProps<{ plugin: PluginSummary; busy: boolean }>()
+const emit = defineEmits<{ dismiss: []; uninstall: [] }>()
 const opened = ref(true)
 
 const store = usePinpilot()
@@ -152,12 +152,9 @@ watch(kind, () => { instanceId.value = '' })
         {{ $t('pluginTechnicalNames') }}
       </label>
       <div class="flex flex-wrap gap-2">
-        <AppButton v-if="plugin.editable" variant="primary" :disabled="busy"
-          @click="emit('copy')">{{ $t('pluginDevelopment.editCopy') }}</AppButton>
         <AppButton v-if="!plugin.builtin" variant="ghost" :disabled="busy"
           @click="emit('uninstall')">{{ $t('uninstallPlugin') }}</AppButton>
       </div>
-      <p v-if="copyError" role="alert" class="w-full break-words text-sm text-rose-300">{{ copyError }}</p>
       <p v-if="technical" class="w-full break-all font-mono text-xs text-slate-400">{{ plugin.plugin_id }} · {{ plugin.file }}</p>
     </footer>
   </AppDrawer>

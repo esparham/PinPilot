@@ -16,3 +16,8 @@ graphify-out/*
 !graphify-out/GRAPH_REPORT.md
 
 /frontend/public/plugin-ui/
+/vscode-extension/node_modules/
+/vscode-extension/out/
+/vscode-extension/media/
+/vscode-extension/*.vsix
+/vscode-extension/.generated/
