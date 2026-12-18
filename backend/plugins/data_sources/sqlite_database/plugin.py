@@ -231,7 +231,7 @@ class Database:
         draft = draft_action.get()
         if action == "list_backups":
             return {"backups": self.list_backups()}
-        if draft and action in {"backup", "restore"}:
+        if draft and action in {"backup", "restore", "remove_backup"}:
             return {"backup": None}
         try:
             with self.lock, self.connect(draft=draft) as db:
@@ -246,6 +246,15 @@ class Database:
                     return {"backup": name}
                 if action == "restore":
                     return self.restore(db, inputs["name"])
+                if action == "remove_backup":
+                    name = inputs["name"]
+                    if not BACKUP.fullmatch(name) or name not in self.list_backups():
+                        raise ValueError("Choose an existing backup")
+                    try:
+                        (self.backups / name).unlink()
+                    except OSError as exc:
+                        raise ValueError(f"Could not remove backup: {exc}") from exc
+                    return {"backup": name}
                 if action in {"insert", "update", "delete"}:
                     return self.write(db, action, inputs)
         except sqlite3.Error as exc:

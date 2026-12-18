@@ -292,6 +292,27 @@
           "hidden": true,
           "inspection_only": true,
           "timeout_seconds": 60
+        },
+        {
+          "name": "remove_backup",
+          "label": "Remove database backup",
+          "parameters": [
+            {
+              "name": "name",
+              "label": "Backup filename",
+              "type": "text"
+            }
+          ],
+          "result": [
+            {
+              "name": "backup",
+              "label": "Backup filename",
+              "type": "text",
+              "nullable": true
+            }
+          ],
+          "hidden": true,
+          "inspection_only": true
         }
       ]
     }

@@ -32,6 +32,10 @@
     "restoreBackup": "Restore database backup",
     "restorePrompt": "Replace all collections with {0}? PinPilot will first save the current records in a recovery snapshot.",
     "restored": "Backup restored. Recovery snapshot: {0}.",
+    "remove": "Remove",
+    "removeBackup": "Remove database backup",
+    "removeBackupPrompt": "Permanently remove backup {0}? Current records will be kept.",
+    "backupRemoved": "Removed backup {0}.",
     "filters": {
       "contains": "Contains text",
       "exists": "Exists",
@@ -96,6 +100,10 @@
     "restoreBackup": "Datenbanksicherung wiederherstellen",
     "restorePrompt": "Alle Sammlungen durch {0} ersetzen? PinPilot sichert zuerst die aktuellen Datensätze.",
     "restored": "Sicherung wiederhergestellt. Sicherheitssicherung: {0}.",
+    "remove": "Entfernen",
+    "removeBackup": "Datenbanksicherung entfernen",
+    "removeBackupPrompt": "Sicherung {0} endgültig entfernen? Die aktuellen Datensätze bleiben erhalten.",
+    "backupRemoved": "Sicherung {0} entfernt.",
     "filters": {
       "contains": "Enthält Text",
       "exists": "Vorhanden",

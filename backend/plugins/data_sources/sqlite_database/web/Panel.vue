@@ -228,6 +228,15 @@ async function restoreBackup(name) {
   })
 }
 
+async function removeBackup(name) {
+  if (!await confirm(label('removeBackup'), label('removeBackupPrompt', name), label('remove'))) return
+  return run(async () => {
+    await action('remove_backup', { name })
+    notice.value = ['backupRemoved', name]
+    await loadBackups()
+  })
+}
+
 function newCollection() {
   collectionName.value.value = ''
   collectionDialog.value.showModal()
@@ -380,7 +389,13 @@ onBeforeUnmount(() => {
         <AppButton @click="backup">{{ label('createBackup') }}</AppButton>
       </header>
       <ul v-if="backups.length" class="backups">
-        <li v-for="name in backups" :key="name"><code>{{ name }}</code><AppButton @click="restoreBackup(name)">{{ label('restore') }}</AppButton></li>
+        <li v-for="name in backups" :key="name">
+          <code>{{ name }}</code>
+          <div class="actions">
+            <AppButton @click="restoreBackup(name)">{{ label('restore') }}</AppButton>
+            <AppButton @click="removeBackup(name)">{{ label('remove') }}</AppButton>
+          </div>
+        </li>
       </ul>
       <p v-else class="muted">{{ label('noBackups') }}</p>
     </section>

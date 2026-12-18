@@ -942,6 +942,28 @@ def open_device(kind, options, context):
         self.action(source, "restore", name=safety)
         self.assertEqual(self.action(source, "query", collection="sensors")["action_result"]["rows"], [added["record"]])
 
+    def test_sqlite_backup_removal_keeps_records_and_other_backups(self):
+        source = self.device("sqlite_database", options={"storage_key": "test-db"})
+        record = self.action(source, "insert", collection="sensors", value=23)["action_result"]["record"]
+        backup = self.action(source, "backup")["action_result"]["backup"]
+        other = self.action(source, "backup")["action_result"]["backup"]
+        folder = self.folder / "databases" / "test-db"
+
+        self.assertEqual(self.action(source, "remove_backup", name=backup)["action_result"], {"backup": backup})
+        self.assertFalse((folder / "backups" / backup).exists())
+        self.assertEqual(self.action(source, "list_backups")["action_result"]["backups"], [other])
+        self.assertEqual(self.action(source, "query", collection="sensors")["action_result"]["rows"], [record])
+
+        for name in (backup, "../records.sqlite3", "../backups/" + other, "records.sqlite3"):
+            with self.subTest(name=name):
+                response = self.client.post(f"/api/devices/{source}/actions", json={
+                    "action": "remove_backup", "parameters": {"name": name},
+                })
+                self.assertEqual(response.status_code, 422)
+                self.assertIn("Choose an existing backup", response.json()["detail"])
+        self.assertTrue((folder / "records.sqlite3").is_file())
+        self.assertTrue((folder / "backups" / other).is_file())
+
     def test_http_response_body_is_scoped_to_action_output(self):
         http = self.device("http_json_source", options={"url": "https://example.invalid", "interval_seconds": 0})
         state = {**main.manager.describe(http), "action_result": {"status_code": 200, "response_body": {"enabled": True}}}
