@@ -345,8 +345,9 @@ class Package:
             if spec["category"] not in {"hardware", "source"}:
                 raise ValueError("Category must be hardware or source")
             _field_specs(spec.get("options", []), f"{kind}.options")
+            allowed_panels = {"setup", "source" if spec["category"] == "source" else "live"}
             for panel, asset in spec.get("panels", {}).items():
-                if (panel not in {"setup", "live", "source"} or (panel == "source" and spec["category"] != "source")
+                if (panel not in allowed_panels
                         or not isinstance(asset, str) or not asset.endswith(".html") or not _path(root / "web", asset).is_file()):
                     raise ValueError(f"Invalid panel: {asset}")
             self.contract(kind, spec=spec)

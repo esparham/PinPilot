@@ -1,12 +1,12 @@
 // This function runs inside the same sandbox as custom panels.
-export function generatedPanel(device: any) {
+export function generatedPanel(device: any, mode: 'setup' | 'live' | 'source') {
   const { Vue: { createApp, h, reactive }, AppButton, AppSelect, AppText, onPanelMessage, sendPanelMessage } = (window as any).PinPilotUI
   const options = reactive({} as any)
-  const state = reactive({ ports: {} } as any)
+  const state = reactive({ ports: {}, history: [], busy: false, error: '' } as any)
   function fields(schema: any[], model: any): any[] {
     return schema.filter(field => !field.hidden && (!field.show_if || model[field.show_if.field] === field.show_if.equals)).map(field => {
       const value = model[field.name] ?? field.default
-      const set = (value: any) => { model[field.name] = value; sendPanelMessage('draft', { options: JSON.parse(JSON.stringify(options)) }) }
+      const set = (value: any) => { model[field.name] = value; if (mode === 'setup') sendPanelMessage('draft', { options: JSON.parse(JSON.stringify(options)) }) }
       if (field.type === 'object' && field.fields) {
         model[field.name] ??= value || {}
         return h('fieldset', [h('legend', field.label || field.name), ...fields(field.fields, model[field.name])])
@@ -22,10 +22,49 @@ export function generatedPanel(device: any) {
     })
   }
   onPanelMessage((message: any) => {
-    if (message.type === 'init') Object.assign(options, message.options)
-    if (message.type === 'state') Object.assign(state, message.state)
-    if (message.type === 'actionResult') state.result = message.result
+    if (message.type === 'init') {
+      for (const field of device.options || device.options_schema || []) {
+        if (field.default !== undefined) options[field.name] = field.default
+      }
+      Object.assign(options, message.options)
+      if (mode === 'setup') sendPanelMessage('draft', { options: JSON.parse(JSON.stringify(options)) })
+    }
+    if (message.type === 'state') { Object.assign(state, message.state); delete state.result }
+    if (message.type === 'actionResult') {
+      state.result = message.result
+      state.busy = false
+      if (mode === 'source') state.history = [message.result, ...state.history].slice(0, 10)
+    }
+    if (message.type === 'error') { state.error = String(message.message); state.busy = false }
   })
   const parameters = reactive({} as any)
-  createApp({ render: () => h('div', { style: 'padding:16px;display:grid;gap:12px' }, [h(AppText, { as: 'h1', variant: 'heading' }, () => device.name), ...fields(device.options || device.options_schema || [], options), ...(device.actions || []).filter((action: any) => !action.hidden).map((action: any) => { parameters[action.name] ??= {}; return h('fieldset', [h('legend', action.label || action.name), ...fields(action.parameters || [], parameters[action.name]), h(AppButton, { onClick: () => sendPanelMessage('action', { action: action.name, parameters: JSON.parse(JSON.stringify(parameters[action.name])), id: action.name }) }, () => action.label || action.name)]) }), h('pre', JSON.stringify(state, null, 2))]) }).mount('#generated')
+  createApp({ render: () => h('section', { class: 'app-stack', style: 'padding:16px' }, [
+    h(AppText, { as: 'h1', variant: 'heading' }, () => device.name + ' · ' + (mode === 'setup' ? 'Setup' : mode === 'source' ? 'Source workspace' : 'Live')),
+    ...(device.hardware_interface ? [h('h2', 'Interface endpoints'), h('ul', (device.hardware_interface.endpoints || []).map((endpoint: any) => h('li', endpoint.id + ' · ' + (endpoint.capabilities || []).join(', '))))] : []),
+    ...(mode === 'setup' ? [
+      h('p', 'Configure this device. The host form saves these settings.'),
+      ...fields(device.options || device.options_schema || [], options),
+    ] : [
+      h('h2', 'Latest output'),
+      h('pre', JSON.stringify(state.result ?? state.ports, null, 2)),
+      state.available === false ? h('p', { role: 'status' }, 'Device unavailable') : null,
+      ...(device.actions || []).filter((action: any) => !action.hidden).map((action: any) => {
+        parameters[action.name] ??= Object.fromEntries((action.parameters || []).filter((field: any) => field.default !== undefined).map((field: any) => [field.name, field.default]))
+        return h('fieldset', [
+          h('legend', action.label || action.name),
+          ...fields(action.parameters || [], parameters[action.name]),
+          h(AppButton, { disabled: state.busy, onClick: () => {
+            state.error = ''
+            state.busy = true
+            sendPanelMessage('action', { action: action.name, parameters: JSON.parse(JSON.stringify(parameters[action.name])), id: action.name })
+          } }, () => action.label || action.name),
+        ])
+      }),
+      state.error ? h('p', { role: 'alert' }, state.error) : null,
+      ...(mode === 'source' ? [
+        h('h2', 'Recent results'),
+        state.history.length ? h('ol', state.history.map((result: any) => h('li', h('pre', JSON.stringify(result, null, 2))))) : h('p', 'Run an action to see its results here. The last ten results are kept for this session.'),
+      ] : []),
+    ]),
+  ]) }).mount('#generated')
 }

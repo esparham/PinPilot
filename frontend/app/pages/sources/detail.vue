@@ -51,12 +51,6 @@ useHead({ title: () => `${device.value?.name || t('dataSources')} · PinPilot` }
         :url="sourcePanel" :kind="device.kind" mode="source" :device="device" />
       <PluginActionRunner v-else :key="device.id" :device="device" standalone />
 
-      <section v-if="!sourcePanel && device.definition?.panels?.live" class="panel space-y-3">
-        <h3 class="section-title">{{ $t('sourceLiveView') }}</h3>
-        <PluginPanel :key="device.id" :url="device.definition.panels.live"
-          :kind="device.kind" mode="live" :device="device" />
-      </section>
-
       <section v-if="!sourcePanel || outputs.length" class="panel space-y-4">
         <div class="flex flex-wrap items-baseline justify-between gap-2">
           <h3 class="section-title">{{ $t('sourcePublishedOutputs') }}</h3>

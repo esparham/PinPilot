@@ -7,21 +7,15 @@ const helpRoutes = readdirSync(new URL('./app/help/en/', import.meta.url))
 
 async function watchPluginPanels(_options: unknown, nuxt: import('nuxt/schema').Nuxt) {
   if (!nuxt.options.dev) return
-  const { buildBundledPanels } = await import('./app/plugin-ui/panels.mjs')
-  const builds = await buildBundledPanels(true)
-  for (const watcher of builds) {
-    if (!('on' in watcher)) continue
-    nuxt.hook('close', () => watcher.close())
-    nuxt.hook('vite:serverCreated', (server, { isClient }) => {
-      if (!isClient) return
-      watcher.on('event', (event) => {
-        if (event.code === 'BUNDLE_END') {
-          void event.result?.close()
-          server.ws.send({ type: 'full-reload' })
-        }
-      })
-    })
-  }
+  const { watchBundledPanels } = await import('./app/plugin-ui/panels.mjs')
+  let reload: (() => void) | undefined
+  nuxt.hook('vite:serverCreated', (server, { isClient }) => {
+    if (isClient) reload = () => server.ws.send({ type: 'full-reload' })
+  })
+  const watcher = await watchBundledPanels({
+    onRebuild: () => reload?.(),
+  })
+  nuxt.hook('close', () => watcher.close())
 }
 
 export default defineNuxtConfig({

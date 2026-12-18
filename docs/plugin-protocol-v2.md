@@ -46,7 +46,7 @@ PinPilot installs third-party plugins as v2 ZIP packages. Devices using retired 
 | `actions` | Named commands with `label`, optional `parameters`, optional `result`, and optional `sample_interval_ms` on a measurement action |
 | `controls` | Optional Hardware card controls bound to declared actions and outputs |
 | `events` | Named occurrences with `label` and optional `payload` |
-| `preview`, `panels` | Enable the generated preview button and optionally set `setup`, `live`, and `source` HTML paths relative to `web/` |
+| `preview`, `panels` | Enable the generated preview button and optionally set HTML paths relative to `web/`: `setup` and `source` for data sources; `setup` and `live` for hardware |
 
 Hardware devices can declare `setup_help` with a `title`, `description`, and optional `links`. Each link has a `label` and either an HTTPS `url` or a `download` matching a filename in the package-level `downloads` map. Titles, descriptions, and link labels accept plain text or a map of locale codes to text with an `en` fallback. Downloads require sign-in and are served as attachments.
 
@@ -119,7 +119,7 @@ Serve panel files from `web/`. PinPilot mounts them in a sandboxed iframe with a
 
 Load package styles and classic scripts using relative URLs within `web/`. For a live panel action, PinPilot calls `run(action, parameters)` on the Python device instance and sends its result back to the panel with the request ID.
 
-A data source can declare `"panels": {"source": "index.html"}` to place its packaged panel in the main area of its Data Sources detail page. That replaces the generated manual action form and the supplementary live panel on that page. It uses the same action and state messages as a live panel.
+A data source can declare `"panels": {"source": "index.html"}` to place its packaged panel in the main area of its Data Sources detail page. That replaces the generated manual action form on that page. Data sources support `setup` and `source` panels; hardware supports `setup` and `live` panels. It uses the same action and state messages as a live panel.
 
 | Direction | Message |
 | --- | --- |
@@ -178,6 +178,8 @@ Load bundled font bytes through `FontFace` so they work inside the sandbox. Styl
 The host form saves configuration. A preview performs the plugin's sample operation, which can include a real HTTP request, without installing the draft or triggering its connections.
 
 ## Vue panels and shared controls
+
+New VS Code projects leave `panels.setup` unset so PinPilot builds the Setup form from the device's `options` in `plugin.json`, including defaults, choices, conditional fields, and validation. This is the same pattern used by Email Client and SQLite Database. The Vue and HTML starters provide a `source` workspace with session read history for data sources, or a compact `live` panel for hardware. The extension previews Setup and Source for data sources, and Setup and Live for hardware. Actions and outputs stay declared in the manifest. Choose **App generated** to use native forms without custom panel assets.
 
 Vue is the default for new custom panels. In **Plugin Development**, select a component type, choose **Live**, **Setup**, or **Source**, then select **Add or open panel**. PinPilot adds the panel HTML and JavaScript to the draft and registers the entry in `plugin.json`. The Vue starter uses render functions and can be edited, exported, and installed directly in Plugin Development. Choose **HTML / JavaScript** to generate a plain DOM starter with the same theme and message bridge. Existing panel files can be opened from the same control.
 
@@ -274,9 +276,9 @@ From a PinPilot checkout with the frontend dependencies installed, run:
 npm --prefix frontend run build:plugin-panel -- /path/to/your/plugin
 ```
 
-The command writes `settings.panel.js` and, when the panel has styles, `settings.panel.css` beside the entry. In `settings.html`, add `<main id="app"></main>`, load `/plugin-ui/v1/sdk.js` before `settings.panel.js`, and load `/plugin-ui/v1/sdk.css` before the optional panel stylesheet. Use relative URLs for the generated panel files. Include the HTML and generated files when you ZIP the plugin. PinPilot serves the SDK and runs the compiled panel inside the existing sandbox.
+For a standalone package, the command writes `settings.panel.js` and `settings.panel.css` beside the entry (the stylesheet may be empty). For a repository plugin under `backend/plugins/`, it writes them to `frontend/public/plugin-ui/v1/panels/<plugin-id>/`; use those absolute public URLs in the HTML, as the VS Code generator does. In `settings.html`, add `<main id="app"></main>`, load `/plugin-ui/v1/sdk.js` before `settings.panel.js`, and load `/plugin-ui/v1/sdk.css` before the optional panel stylesheet. Use relative URLs for the generated panel files. Include the HTML and generated files when you ZIP the plugin. PinPilot serves the SDK and runs the compiled panel inside the existing sandbox.
 
-The regular frontend build discovers bundled panel entries using the same convention and serves their bundles under `/plugin-ui/v1/panels/<plugin-id>/`. The development server watches their source files and reloads the dashboard after a rebuild. Restart the dev server to discover newly added panel entries.
+The regular frontend build discovers bundled panel entries using the same convention and serves their bundles under `/plugin-ui/v1/panels/<plugin-id>/`. The development server watches their source files and reloads the dashboard after a rebuild. New manifests and `.panel.ts` entries are discovered while the dev server is running; no restart is needed. When the single-plugin command targets a repository plugin under `backend/plugins/`, it writes to the same public asset directory. For standalone packages, it writes bundles alongside the HTML under `web/`.
 
 ## Reference flows
 

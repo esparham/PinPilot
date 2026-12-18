@@ -86,15 +86,15 @@ test('new plugins open beside the editor and survive preview and extension resta
     await provider.handle({ command: 'ready' }, panel.webview)
     const initial = panel.webview.messages.at(-1)
     assert.equal(initial.directory, selected)
-    assert(initial.sdk && initial.css && initial.files['web/setup.vue'])
-    assert(initial.files['web/setup.html'].includes('src="setup.panel.js"'))
+    assert(initial.sdk && initial.css && initial.files['web/source.vue'])
+    assert(initial.files['web/source.html'].includes('src="source.panel.js"'))
     assert.equal(initial.credentials, undefined)
-    const changed = await fs.readFile(path.join(selected, 'web/setup.vue'), 'utf8') + '\n<!-- unsaved change -->'
-    vscode.workspace.textDocuments = [{ uri: uri(path.join(selected, 'web/setup.vue')), getText: () => changed }]
+    const changed = await fs.readFile(path.join(selected, 'web/source.vue'), 'utf8') + '\n<!-- unsaved change -->'
+    vscode.workspace.textDocuments = [{ uri: uri(path.join(selected, 'web/source.vue')), getText: () => changed }]
     documentChanged({ document: vscode.workspace.textDocuments[0] })
     await new Promise(resolve => setTimeout(resolve, 400))
-    assert.equal(panel.webview.messages.at(-1).files['web/setup.vue'], changed)
-    assert.equal(view.webview.messages.at(-1).files['web/setup.vue'], changed)
+    assert.equal(panel.webview.messages.at(-1).files['web/source.vue'], changed)
+    assert.equal(view.webview.messages.at(-1).files['web/source.vue'], changed)
     const before = panel.webview.messages.length
     await provider.handle({ command: 'settings', settings: { theme: 'ocean' } }, panel.webview)
     assert.equal(panel.webview.messages.length, before, 'Settings must not echo into the originating preview')
@@ -103,7 +103,7 @@ test('new plugins open beside the editor and survive preview and extension resta
     await commands.get('pinpilot.preview')()
     assert.notEqual(panels.at(-1), panel)
     await provider.handle({ command: 'ready' }, panels.at(-1).webview)
-    assert.equal(panels.at(-1).webview.messages.at(-1).files['web/setup.vue'], changed)
+    assert.equal(panels.at(-1).webview.messages.at(-1).files['web/source.vue'], changed)
     provider.dispose()
     extension.activate(context(storage))
     await sidebar()
@@ -133,6 +133,8 @@ test('creation prompts for metadata and selects each repository plugin group', a
       const target = path.join(directory, 'backend/plugins', group, 'test-plugin')
       assert.equal(storage.get('pinpilot.pluginDirectory'), target)
       const manifest = JSON.parse(await fs.readFile(path.join(target, 'plugin.json'), 'utf8'))
+      assert.equal(manifest.devices[0].panels.setup, undefined, 'Use PinPilot native setup fields from plugin.json')
+      assert.equal(await fs.access(path.join(target, 'web/setup.vue')).then(() => true, () => false), false)
       assert.equal(manifest.name, 'Test plugin')
       assert.equal(manifest.plugin_id, 'test-plugin')
       assert.equal(manifest.version, '1.0.0')
@@ -141,7 +143,10 @@ test('creation prompts for metadata and selects each repository plugin group', a
       assert.equal(manifest.repository_url, 'https://github.com/example/plugin')
       assert.equal(manifest.devices[0].kind, 'test_plugin')
       assert.equal(manifest.devices[0].name, 'Test plugin')
-      assert.match(await fs.readFile(path.join(target, 'web/setup.vue'), 'utf8'), /const label = "Test plugin"/)
+      const page = type === 'source' ? 'source' : 'live'
+      assert.deepEqual(Object.keys(manifest.devices[0].panels), [page])
+      assert.equal(await fs.access(path.join(target, `web/${type === 'source' ? 'live' : 'source'}.vue`)).then(() => true, () => false), false)
+      assert.match(await fs.readFile(path.join(target, `web/${page}.vue`), 'utf8'), /const heading = "Test plugin · (Live|Message board)"/)
       for (const mode of Object.keys(manifest.devices[0].panels)) {
         const html = await fs.readFile(path.join(target, `web/${mode}.html`), 'utf8')
         assert(html.includes(`src="/plugin-ui/v1/panels/test-plugin/${mode}.panel.js"`))
@@ -172,4 +177,139 @@ test('connection fields survive webview and host reloads without reaching the pr
     await provider.handle({ command: 'ready' }, panel.webview)
     assert.equal(panel.webview.messages.at(-1).credentials, undefined)
   } finally { provider.dispose() }
+})
+
+// Compile the actual files produced by the New Plugin command, then exercise
+// their public bridge handlers without requiring a running Pi or browser.
+test('Vue starters use native setup and separate source history from live status', async () => {
+  const { parse, compileScript, compileTemplate } = require('../../frontend/node_modules/@vue/compiler-sfc')
+  const { transformSync } = require('esbuild')
+  const { runInNewContext } = require('node:vm')
+  const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'pinpilot-starters-'))
+  extension.activate(context(new Map()))
+  await sidebar()
+  provider.chooseFolder = async () => directory
+  try {
+    for (const type of ['source', 'hardware', 'interface']) {
+      await provider.handle({ command: 'new', type, mode: 'vue' })
+      const target = path.join(directory, 'test-plugin')
+      const modes = type === 'source' ? ['source'] : ['live']
+      for (const mode of modes) {
+        const source = await fs.readFile(path.join(target, `web/${mode}.vue`), 'utf8')
+        const { descriptor, errors } = parse(source)
+        assert.deepEqual(errors, [])
+        const template = compileTemplate({ source: descriptor.template.content, filename: 'panel.vue', id: 'test' })
+        assert.deepEqual(template.errors, [])
+        assert.equal(descriptor.template.content.includes('Recent reads'), mode === 'source')
+        assert.equal(descriptor.template.content.includes('host form saves'), mode === 'setup')
+        const compiled = compileScript(descriptor, { id: 'test' }).content
+        const code = transformSync(compiled, { loader: 'ts', format: 'cjs' }).code
+        let receive
+        const sent = []
+        const module = { exports: {} }
+        runInNewContext(code, {
+          exports: module.exports, module,
+          require: () => ({ defineComponent: value => value, reactive: value => value, ref: value => ({ value }), onBeforeUnmount() {} }),
+          PinPilotUI: { onPanelMessage: handler => { receive = handler; return () => {} }, sendPanelMessage: (type, payload) => sent.push({ type, ...payload }) },
+        })
+        const panel = module.exports.default.setup({}, { expose() {} })
+        receive({ type: 'init', options: { message: 'Configured message', initial: true, extra: 'preserved' } })
+        if (type !== 'interface') {
+          receive({ type: 'state', state: { ports: type === 'source' ? { message: 'Published' } : { enabled: false } } })
+          assert.equal(panel.value.value, type === 'source' ? 'Published' : false)
+          assert.equal(sent.length, 0, 'Live panels must not emit setup drafts')
+          panel.run(type === 'source' ? 'read' : 'set', type === 'source' ? {} : { enabled: true })
+          assert.equal(sent.at(-1).action, type === 'source' ? 'read' : 'set')
+          receive({ type: 'error', id: sent.at(-1).id, message: 'Test failure' })
+          assert.equal(panel.busy.value, false)
+          assert.equal(panel.error.value, 'Test failure')
+          for (let index = 0; index < 12; index++) {
+            panel.run(type === 'source' ? 'read' : 'set')
+            receive({ type: 'actionResult', id: sent.at(-1).id, result: type === 'source' ? { message: 'Read ' + index } : { enabled: true } })
+          }
+          assert.equal(panel.value.value, type === 'source' ? 'Read 11' : true)
+          assert.equal(panel.history?.value.length ?? 0, mode === 'source' ? 10 : 0)
+        }
+      }
+      await fs.rm(target, { recursive: true })
+    }
+  } finally { provider.dispose(); await fs.rm(directory, { recursive: true, force: true }) }
+})
+
+test('HTML starters use native setup, live state, actions, and bounded read history', async () => {
+  const { runInNewContext } = require('node:vm')
+  const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'pinpilot-html-'))
+  extension.activate(context(new Map()))
+  await sidebar()
+  provider.chooseFolder = async () => directory
+  try {
+    await provider.handle({ command: 'new', type: 'source', mode: 'html' })
+    const target = path.join(directory, 'test-plugin')
+    for (const mode of ['source']) {
+      const elements = {}
+      const element = () => ({ textContent: '', children: [], addEventListener(type, handler) { this[type] = handler }, prepend(child) { this.children.unshift(child) }, get lastChild() { return { remove: () => this.children.pop() } } })
+      const document = {
+        getElementById: id => elements[id] ??= element(),
+        querySelectorAll: () => [],
+        createElement: element,
+        documentElement: { style: { setProperty() {} } },
+      }
+      let receive
+      const sent = []
+      const parent = { postMessage: message => sent.push(message) }
+      const code = await fs.readFile(path.join(target, `web/${mode}.js`), 'utf8')
+      runInNewContext(code, { document, window: { parent, addEventListener: (_, handler) => { receive = handler } } })
+      const reply = data => receive({ source: parent, data: { protocol: 2, ...data } })
+      reply({ type: 'init', options: { message: 'Configured', extra: 'preserved' } })
+      {
+        reply({ type: 'state', state: { ports: { message: 'Published' } } })
+        assert.equal(elements.value.textContent, 'Published')
+        assert.equal(sent.length, 0)
+        for (let index = 0; index < 12; index++) {
+          elements.read.onclick()
+          assert.equal(sent.at(-1).action, 'read')
+          reply({ type: 'actionResult', id: sent.at(-1).id, result: { message: 'Read ' + index } })
+        }
+        assert.equal(elements.value.textContent, 'Read 11')
+        if (mode === 'source') assert.equal(elements.history.children.length, 10)
+        elements.read.onclick()
+        reply({ type: 'error', id: sent.at(-1).id, message: 'Unavailable' })
+        assert.equal(elements.error.textContent, 'Unavailable')
+      }
+    }
+  } finally { provider.dispose(); await fs.rm(directory, { recursive: true, force: true }) }
+})
+
+test('app-generated preview separates configuration, live controls, and source results', async () => {
+  const { transformSync } = require('esbuild')
+  const { runInNewContext } = require('node:vm')
+  const code = transformSync(await fs.readFile(path.join(__dirname, '../web/generated.ts'), 'utf8'), { loader: 'ts', format: 'cjs' }).code
+  for (const mode of ['setup', 'live', 'source']) {
+    let receive, render
+    const sent = []
+    const module = { exports: {} }
+    const ui = {
+      Vue: {
+        reactive: value => value,
+        h: (tag, props, children) => ({ tag, props, children }),
+        createApp(component) { render = component.render; return { mount() {} } },
+      },
+      AppButton: 'button', AppText: 'text',
+      onPanelMessage: handler => { receive = handler },
+      sendPanelMessage: (type, payload) => sent.push({ type, ...payload }),
+    }
+    runInNewContext(code, { module, exports: module.exports, window: { PinPilotUI: ui } })
+    module.exports.generatedPanel({ name: 'Message', options: [{ name: 'message', type: 'text', default: 'Hello' }], actions: [{ name: 'read', label: 'Read message' }] }, mode)
+    receive({ type: 'init', options: {} })
+    const page = JSON.stringify(render())
+    assert.equal(page.includes('Configure this device'), mode === 'setup')
+    assert.equal(page.includes('Recent results'), mode === 'source')
+    assert.equal(page.includes('Read message'), mode !== 'setup')
+    assert.equal(sent.length, mode === 'setup' ? 1 : 0)
+    if (mode === 'setup') assert.equal(sent[0].options.message, 'Hello')
+    if (mode === 'source') {
+      receive({ type: 'actionResult', result: { message: 'Actual read' } })
+      assert(JSON.stringify(render()).includes('Actual read'))
+    }
+  }
 })

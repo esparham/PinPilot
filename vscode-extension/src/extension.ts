@@ -3,6 +3,7 @@ import * as fs from 'node:fs/promises'
 import * as path from 'node:path'
 import { pluginTemplate, pythonBindings, isPythonBindings, updatePythonBindings } from '../../frontend/app/utils/pluginDevelopment'
 import { pluginPanelTemplate } from '../../frontend/app/utils/pluginPanelTemplate'
+import { panelExample } from './panelExample'
 
 type Files = Record<string, string | { base64: string }>
 class PluginView implements vscode.WebviewViewProvider, vscode.Disposable {
@@ -333,19 +334,20 @@ class PluginView implements vscode.WebviewViewProvider, vscode.Disposable {
       manifest.devices[0].name = metadata.name
       const repository = await this.pluginRoot()
       if (m.mode !== 'generated') {
-        manifest.devices[0].panels = { setup: 'setup.html', live: 'live.html', ...(m.type === 'source' ? { source: 'source.html' } : {}) }
-        for (const mode of (m.type === 'source' ? ['setup','live','source'] : ['setup','live']) as ('setup' | 'live' | 'source')[]) {
+        manifest.devices[0].panels = m.type === 'source' ? { source: 'source.html' } : { live: 'live.html' }
+        for (const mode of (m.type === 'source' ? ['source'] : ['live']) as ('live' | 'source')[]) {
           const template = pluginPanelTemplate(mode, m.mode === 'vue', mode + '.js')
-          draft.files[`web/${mode}.html`] = template.html
-          draft.files[`web/${mode}.js`] = template.js
+          const example = panelExample(mode, m.type, metadata.name)
+          draft.files[`web/${mode}.html`] = template.html.replace('<main id="panel" style="padding: 1rem"></main>', '<main id="panel" style="padding: 1rem">' + example.html + '</main>')
+          draft.files[`web/${mode}.js`] = example.js
           if (m.mode === 'vue') {
             const assets = repository ? `/plugin-ui/v1/panels/${manifest.plugin_id}/` : ''
             draft.files[`web/${mode}.html`] = template.html.replace(mode + '.js', assets + mode + '.panel.js')
             if (repository) {
               draft.files[`web/${mode}.html`] = (draft.files[`web/${mode}.html`] as string).replace('</head>', `  <link rel="stylesheet" href="${assets}${mode}.panel.css">\n</head>`)
             }
-            draft.files[`web/${mode}.panel.ts`] = `import Panel from './${mode}.vue'\nconst { Vue, AppButton, AppText, onPanelMessage } = globalThis.PinPilotUI\nonPanelMessage()\nVue.createApp(Panel).component('AppButton', AppButton).component('AppText', AppText).mount('#panel')\n`
-            draft.files[`web/${mode}.vue`] = '<template><AppText as="h1" variant="heading">{{ label }}</AppText><AppButton @click="count++">{{ count }}</AppButton></template>\n<script setup>\nimport { ref } from "vue"\nconst count = ref(0)\nconst label = ' + JSON.stringify(metadata.name).replaceAll('<', '\\u003c') + '\n</script>\n'
+            draft.files[`web/${mode}.panel.ts`] = `import Panel from './${mode}.vue'\nconst { Vue } = globalThis.PinPilotUI\nVue.createApp(Panel).mount('#panel')\n`
+            draft.files[`web/${mode}.vue`] = example.vue
             delete draft.files[`web/${mode}.js`]
           }
         }
