@@ -157,7 +157,7 @@ async def plugin_asset(plugin_id: str, asset: str):
     except ValueError:
         raise HTTPException(status_code=404)
     return FileResponse(path, headers={
-        "Content-Security-Policy": "sandbox allow-scripts; default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; media-src 'self'; frame-ancestors 'self'; base-uri 'none'; form-action 'none'",
+        "Content-Security-Policy": "sandbox allow-scripts; default-src 'none'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; media-src 'self'; frame-ancestors 'self'; base-uri 'none'; form-action 'none'",
         "X-Content-Type-Options": "nosniff", "Cache-Control": "no-cache",
     })
 

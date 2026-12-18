@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="stylesheet" href="/plugin-ui/v1/sdk.css">
+  <style>body{padding:1rem}main{display:grid;gap:1rem;max-width:48rem;margin:auto}section{min-width:0}button{cursor:pointer}</style>
+</head>
+<body>
+  <div id="app"></div>
+  <script src="/plugin-ui/v1/sdk.js"></script>
+  <script>
+    const ui = PinPilotUI
+    const { h, ref, reactive, createApp } = ui.Vue
+    ui.onPanelMessage()
+    const state = window.fixture = reactive({ page: 1, pages: 10, tab: 'one', drawer: false, dialog: false, toast: false, code: 'const x={a:1}', python: 'x={"a":1}', input: '', textarea: '' })
+    const bind = (key, name = 'modelValue') => ({ [name]: state[key], ['onUpdate:' + name]: value => { state[key] = value } })
+    const section = (id, children) => h('section', { 'data-testid': id }, children)
+    createApp({ setup: () => () => h('main', [
+      section('accordion', h(ui.AppAccordion, { label: 'Details' }, () => h('button', 'Inside accordion'))),
+      section('alert', h(ui.AppAlert, { title: 'Notice', message: 'Persistent message', dismissLabel: 'Dismiss' })),
+      section('standalone-pagination', h(ui.AppPagination, { label: 'Standalone pages', pages: 10, previousLabel: 'Previous', nextLabel: 'Next' })),
+      section('pagination', h(ui.AppPagination, { ...bind('page'), label: 'Pages', pages: state.pages, previousLabel: 'Previous', nextLabel: 'Next' })),
+      section('select', h(ui.AppSelect, { label: 'Choice', options: [{value:'one',label:'First'}, {value:'two',label:'Second'}, {value:'disabled',label:'Disabled',disabled:true}] })),
+      section('tabs', h(ui.AppTabs, { label: 'Views', tabs: [{ value: 'one', label: 'One' }, { value: 'disabled', label: 'Unavailable', disabled: true }, { value: 'two', label: 'Two' }] }, { default: ({tab}) => 'Content ' + tab.label })),
+      section('table', h(ui.AppTable, { columns: [{key:'name',label:'Name'}], rows: [{id:'legacy',cells:{name:'Legacy'}}] })),
+      section('grid', h(ui.AppDataGrid, { label:'People', columns:[{field:'name',label:'Name',sortable:true},{field:'age',label:'Age',sortable:true}], rows:[{name:'Zoe',age:30},{name:'Amy',age:25}] })),
+      section('form', h(ui.AppForm, { variant: 'plain' }, () => [h(ui.AppInput, { ...bind('input'), id:'input',label:'Input label',required:true }), h(ui.AppTextarea, { ...bind('textarea'),label:'Notes',rows:3 })])),
+      section('editor', h(ui.AppCodeEditor, { ...bind('code'),label:'JavaScript source' })),
+      section('python', h(ui.AppCodeEditor, { ...bind('python'),language:'python',label:'Python source' })),
+      section('popover', h(ui.AppPopover, {label:'Actions',triggerLabel:'Open popover'}, () => 'Popover content')),
+      section('tooltip', h(ui.AppTooltip, {label:'Help',text:'Tooltip description'})),
+      section('navigation', h(ui.AppSidebar, {title:'Navigation',items:[{href:'#home',label:'Home',current:true},{href:'#next',label:'Next section'}]})),
+      section('progress', h(ui.AppProgress, {label:'Completed',value:50,max:100})),
+      section('empty', h(ui.AppEmptyState, {title:'No records',description:'Add your first record'})),
+      section('skeleton', h(ui.AppSkeleton, {lines:3})),
+      section('icon', h(ui.AppIconButton, {icon:'settings',label:'Settings'})),
+      h(ui.AppButton, {onClick:()=>state.toast=true}, ()=>'Show toast'),
+      h(ui.AppToast, {...bind('toast','open'),label:'Saved',message:'Changes saved',duration:800}),
+      h(ui.AppButton, {onClick:()=>state.dialog=true}, ()=>'Open dialog'),
+      h(ui.AppDialog, {...bind('dialog','open'),label:'Parent dialog'}, {default:({close})=>[h(ui.AppButton,{onClick:()=>state.drawer=true},()=> 'Open drawer'),h(ui.AppButton,{onClick:close},()=> 'Close dialog')]}),
+      h('div', {style:'height:600px'}, 'Long panel content'),
+      h(ui.AppDrawer, {...bind('drawer','open'),label:'Drawer'}, {default:({close})=>[h('p','Drawer content'),h(ui.AppButton,{onClick:close},()=> 'Close drawer')]}),
+    ]) }).mount('#app')
+  </script>
+</body>
+</html>

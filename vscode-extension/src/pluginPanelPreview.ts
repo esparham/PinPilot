@@ -13,7 +13,7 @@ export function pluginPanelPreview(html: string, path: string, files: Record<str
   policy.httpEquiv = 'Content-Security-Policy'
   policy.content = [
     "default-src 'none'",
-    `script-src 'unsafe-inline' data: ${sdk}sdk.js ${sdk}panels/`,
+    `script-src 'unsafe-inline' 'wasm-unsafe-eval' data: ${sdk}sdk.js ${sdk}formatter.js ${sdk}panels/`,
     `style-src 'unsafe-inline' data: ${sdk}sdk.css ${sdk}panels/`,
     'img-src data:', 'media-src data:', 'font-src data:', "base-uri 'none'", "form-action 'none'",
   ].join('; ')

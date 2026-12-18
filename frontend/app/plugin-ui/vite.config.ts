@@ -3,7 +3,13 @@ import vue from '@vitejs/plugin-vue'
 import { defineConfig } from 'vite'
 
 export default defineConfig({
-  plugins: [vue()],
+  plugins: [vue(), {
+    name: 'lazy-plugin-formatter',
+    enforce: 'pre',
+    resolveId(source) {
+      if (/\/utils\/formatCode(?:\.ts)?$/.test(source)) return fileURLToPath(new URL('./formatCode.ts', import.meta.url))
+    },
+  }],
   publicDir: false,
   define: {
     'process.env.NODE_ENV': JSON.stringify('production'),

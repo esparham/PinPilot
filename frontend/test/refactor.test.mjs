@@ -85,7 +85,7 @@ const renderer = Vue.createRenderer({
   createElement: tag => new Element(tag), createText: text => ({ text }), createComment: () => ({}),
   setText(node, text) { node.text = text }, setElementText(node, text) { node.text = text },
   insert(node, parent) { parent.children.push(node); node.parent = parent }, remove(node) { node.parent.children = node.parent.children.filter(item => item !== node) },
-  parentNode: node => node.parent, nextSibling: () => null,
+  parentNode: node => node.parent, nextSibling: node => node.parent?.children[node.parent.children.indexOf(node) + 1] ?? null,
   patchProp(node, key, _old, value) {
     if (/^on[A-Z]/.test(key) && !key.startsWith('onUpdate:')) node.addEventListener(key.slice(2).toLowerCase(), value)
     else node[key] = value
@@ -100,13 +100,13 @@ function mount(setup) {
 }
 
 test('UI wrappers preserve controlled values, modifiers, native events, focus, and checked state', async () => {
-  const Input = (await import('../app/components/AppInput.vue')).default
-  const Checkbox = (await import('../app/components/AppCheckbox.vue')).default
+  const Input = (await import('../app/components/ui/AppInput.vue')).default
+  const Checkbox = (await import('../app/components/ui/AppCheckbox.vue')).default
   const value = Vue.ref('initial')
   const inputRef = Vue.ref()
   let inputEvents = 0
   const input = mount(() => () => Vue.h(Input, { ref: inputRef, value: value.value, variant: 'plain', onInput: () => inputEvents++ }))
-  const element = input.root.children[0]
+  const element = input.root.children.find(child => child.tagName === 'INPUT')
   assert.equal(element.value, 'initial')
   element.value = 'edited'
   element.dispatch('input')
@@ -122,8 +122,9 @@ test('UI wrappers preserve controlled values, modifiers, native events, focus, a
 
   const model = Vue.ref('')
   const bound = mount(() => () => Vue.h(Input, { modelValue: model.value, modelModifiers: { trim: true }, 'onUpdate:modelValue': next => { model.value = next } }))
-  bound.root.children[0].value = '  topic  '
-  bound.root.children[0].dispatch('input')
+  const boundInput = bound.root.children.find(child => child.tagName === 'INPUT')
+  boundInput.value = '  topic  '
+  boundInput.dispatch('input')
   assert.equal(model.value, 'topic')
   bound.app.unmount()
 
@@ -135,7 +136,7 @@ test('UI wrappers preserve controlled values, modifiers, native events, focus, a
   assert.equal(checkbox.root.children[0].checked, false)
   checkbox.app.unmount()
 
-  const Form = (await import('../app/components/AppForm.vue')).default
+  const Form = (await import('../app/components/ui/AppForm.vue')).default
   const formRef = Vue.ref()
   const form = mount(() => () => Vue.h(Form, { ref: formRef }))
   form.root.children[0].valid = false

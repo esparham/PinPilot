@@ -3,11 +3,12 @@ import { build as viteBuild } from '../frontend/node_modules/vite/dist/node/inde
 import { cp, mkdir, readFile, writeFile } from 'node:fs/promises'
 
 // Bundle the public component reference into the webview so it is available offline.
-const index = await readFile('../frontend/app/plugin-ui/index.ts', 'utf8')
+const indexURL = new URL('../frontend/app/plugin-ui/index.ts', import.meta.url)
+const index = await readFile(indexURL, 'utf8')
 const reference = await readFile('../docs/plugin-protocol-v2.md', 'utf8')
 const components = []
-for (const name of new Set(index.match(/App[A-Z]\w+/g))) {
-  const source = await readFile('../frontend/app/components/' + name + '.vue', 'utf8')
+for (const [, name, componentPath] of index.matchAll(/export \{ default as (App\w+) \} from '([^']+)'/g)) {
+  const source = await readFile(new URL(componentPath, indexURL), 'utf8')
   const example = name === 'AppSelect'
     ? '<AppSelect v-model="selection" label="Device" :options="[{ value: \'led\', label: \'LED\' }]" />'
     : `<${name}>Example</${name}>`
@@ -44,3 +45,4 @@ await viteBuild({
 await mkdir('media/sdk', { recursive: true })
 await cp('../frontend/public/plugin-ui/v1/sdk.js', 'media/sdk/sdk.js')
 await cp('../frontend/public/plugin-ui/v1/sdk.css', 'media/sdk/sdk.css')
+await cp('../frontend/public/plugin-ui/v1/formatter.js', 'media/sdk/formatter.js')
