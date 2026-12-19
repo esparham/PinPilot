@@ -121,12 +121,19 @@ const layout = computed(() => {
   const mergeEdges = nodes.flatMap(node => (node.step.merge_from ?? []).flatMap(id => {
     const source = positions.get(id)
     return source ? [{ id: JSON.stringify([id, node.step.id]), path: connector(source, node).path,
-      complete: ['succeeded', 'pinned'].includes(status(id) ?? '') && ['succeeded', 'pinned'].includes(status(node.step.id) ?? '') }] : []
+      complete: props.stepProgress.has(node.step.id) && ['succeeded', 'pinned'].includes(status(id) ?? '') && ['succeeded', 'pinned'].includes(status(node.step.id) ?? '') }] : []
   }))
   return {
     nodes,
     emptyBranches,
-    mergeEdges,
+    // Shared branch segments must keep the completed path on top of skipped paths.
+    edges: [
+      ...nodes.flatMap(node => node.edge ? [{ id: node.step.id, path: node.edge.path, empty: false,
+        complete: props.stepProgress.has(node.step.id) && ['succeeded', 'pinned'].includes(status(node.step.id) ?? '') }] : []),
+      ...emptyBranches.map(branch => ({ id: `branch-${branch.parentId}-${branch.route}`, path: branch.edge.path,
+        empty: true, complete: false })),
+      ...mergeEdges.map(edge => ({ ...edge, empty: false })),
+    ].sort((a, b) => Number(a.complete) - Number(b.complete)),
     width: Math.max(margin, ...bounds.map(position => position.x)) + width + margin * 2,
     height: Math.max(margin, ...bounds.map(position => position.y)) + height + margin * 2,
   }
@@ -345,16 +352,13 @@ onBeforeUnmount(() => {
       }">
         <div class="workflow-grid">
           <svg class="pointer-events-none absolute inset-0 h-full w-full" aria-hidden="true">
-            <path v-for="node in layout.nodes.filter(item => item.edge)" :key="node.step.id"
-              class="workflow-edge" :class="{ 'workflow-edge-complete': status(node.step.id) === 'succeeded' || status(node.step.id) === 'pinned' }"
-              :d="node.edge!.path" fill="none" stroke="currentColor" />
-            <path v-for="branch in layout.emptyBranches" :key="`branch-${branch.parentId}-${branch.route}`"
-              class="workflow-edge workflow-edge-empty" :d="branch.edge.path" fill="none" stroke="currentColor" />
-            <path v-for="edge in layout.mergeEdges" :key="edge.id" class="workflow-edge"
-              :class="{ 'workflow-edge-complete': edge.complete }" :d="edge.path" fill="none" stroke="currentColor" />
+            <path v-for="edge in layout.edges" :key="edge.id" class="workflow-edge"
+              :class="{ 'workflow-edge-complete': edge.complete, 'workflow-edge-empty': edge.empty }"
+              :d="edge.path" fill="none" stroke="currentColor" />
           </svg>
           <template v-for="node in layout.nodes" :key="`edge-${node.step.id}`">
             <span v-if="node.edge && node.branch" class="workflow-edge-label absolute max-w-32 truncate text-[11px]"
+              :class="{ 'workflow-edge-label-below': node.step.route === 'false' }"
               :style="{ left: `${node.edge.labelX}px`, top: `${node.edge.labelY}px` }" :title="node.branch">{{ node.branch }}</span>
             <div v-if="node.edge && allowAdd && node.canInsert" class="edge-target absolute"
               :style="{ left: `${node.edge.x}px`, top: `${node.edge.y}px` }">
@@ -502,6 +506,7 @@ onBeforeUnmount(() => {
 .workflow-edge-complete { color: var(--color-emerald-300); }
 .workflow-edge-empty { stroke-dasharray: 4 3; }
 .workflow-edge-label { color: var(--color-slate-300); background: var(--color-code); padding-inline: .25rem; translate: -100% -115%; }
+.workflow-edge-label-below { translate: -100% 15%; }
 .workflow-node:focus-within, .workflow-node-selected { z-index: 1; }
 .workflow-node.workflow-node-dragging { z-index: 2; }
 .step-card {

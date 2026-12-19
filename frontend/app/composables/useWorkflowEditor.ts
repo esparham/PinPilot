@@ -527,8 +527,15 @@ export function useWorkflowEditor() {
   const stepNeedsInput = computed(() => inputFields.value.some(needsValue))
   const canTestStep = computed(() => {
     const item = selected.value
-    return !!item && !hasGapOnPath.value && !invalidFields.value.length && !stepNeedsInput.value
-      && !invalidMerges.value.has(item.id) && !ancestors(item).some(parent => invalidMerges.value.has(parent.id))
+    if (!item) return false
+    const path = [item, ...ancestors(item)]
+    const fullLoops = new Set(path.filter(node => node.kind === 'foreach'
+      && (node.id === item.id || path.some(next => (next.after === node.id && next.route === 'next')
+        || next.merge_from?.includes(node.id)))).map(node => node.id))
+    const needed = (draft.value?.steps ?? []).filter(node => path.includes(node)
+      || loopScope(node).some(id => id && fullLoops.has(id)))
+    return !hasGapOnPath.value && !invalidFields.value.length && !stepNeedsInput.value
+      && !needed.some(node => invalidMerges.value.has(node.id) || invalidBindings.value.has(node.id))
       && (item.kind !== 'fields' || !!inputFields.value.length)
       && (item.kind !== 'action' || !!capability(item))
       && (selectedSource.value?.definition.setup_editor !== 'http' || !!selectedSource.value.copyFrom || !!item.inputs.url)

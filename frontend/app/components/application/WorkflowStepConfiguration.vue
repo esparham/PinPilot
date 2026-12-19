@@ -57,6 +57,7 @@ const {
             <AppSelect :label="$t('outputToShow')" :model-value="shownBinding ? bindingKey(shownBinding) : ''"
               :options="bindingChoices" :disabled="!bindingChoices.length" :placeholder="(shownBinding && bindingLabel(shownBinding)) || $t('choosePreviousStepOutput')"
               @update:model-value="setInput('value', bindingChoices.find(choice => choice.value === $event)?.binding)" />
+            <AppText v-if="stepInputErrors.value" variant="plain" role="alert" class="text-xs text-rose-300">{{ stepInputErrors.value }}</AppText>
           </div>
         </template>
         <section v-if="comparisonEditor && !javascriptCondition" class="workflow-comparison-fields space-y-3" :aria-label="$t('inputs')">
@@ -65,7 +66,7 @@ const {
             :picked="picked" :binding-label="bindingLabel" :error="stepInputErrors.value"
             @update:model-value="setInput('value', $event)" />
           <div v-for="row in comparisonRows" :key="`${selected.id}-${row.right.name}`"
-            :class="(row.case || row.rule) && 'space-y-2 rounded-lg border border-slate-700/60 p-2.5'">
+            class="workflow-condition-card">
             <div v-if="row.case || row.rule" class="workflow-comparison-case-header">
               <AppInput variant="plain" v-if="row.case" v-model="row.case.name" class="field-control"
                 maxlength="60" :aria-label="$t('caseName', [row.number])"
@@ -79,12 +80,12 @@ const {
                 :aria-label="$t('removeRuleValue', [row.number])" :title="$t('removeRuleValue', [row.number])"
                 @click="removeRule(row.rule.id)"><span aria-hidden="true">×</span></AppButton>
             </div>
-            <div class="workflow-comparison-row" :class="{ 'comparison-row-with-left': row.left }">
+            <div class="workflow-comparison-row" :class="{ 'workflow-comparison-row-with-left': row.left }">
               <WorkflowValue v-if="row.left" embedded compact :field="row.left"
                 :model-value="selected.inputs[row.left.name]" :choices="bindingChoices" :picked="picked"
                 :binding-label="bindingLabel" :error="stepInputErrors[row.left.name]"
                 @update:model-value="setInput(row.left.name, $event)" />
-              <div class="space-y-1">
+              <div class="workflow-condition-operator space-y-1">
                 <span class="flex min-h-8 items-center text-xs font-medium text-slate-200">{{ $t('comparison') }}</span>
                 <AppSelect class="workflow-comparison-select" :model-value="row.comparison.comparison || 'eq'"
                   :label="row.case ? $t('caseComparison', [row.number]) : row.rule ? $t('ruleValueComparison', [row.number]) : $t('comparison')"

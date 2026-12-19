@@ -1,4 +1,4 @@
-import { bindingFor, bindingKey, bindingValue, pathLabel, usesSharedValue, type Binding, type FieldChoice, type OutputPath, type StepRun, type WorkflowDraft, type WorkflowRun, type WorkflowStep } from '~/utils/workflow'
+import { bindingFor, bindingKey, bindingValue, loopOutputPathAvailable, pathLabel, usesSharedValue, type Binding, type FieldChoice, type OutputPath, type StepRun, type WorkflowDraft, type WorkflowRun, type WorkflowStep } from '~/utils/workflow'
 import { publishedSourcePorts } from '~/utils/pinpilot/devices'
 import type { Device, PortDefinition } from '~/types/pinpilot'
 
@@ -42,7 +42,8 @@ export function useWorkflowOutputs({ draft, selected, stepMap, outputs, iteratio
   const { t } = useI18n()
 
   function sampleOutput(step: WorkflowStep) {
-    if (iterationPath.value.includes(step.id)) return
+    const origin = outputOrigin(step)
+    if (origin.kind === 'foreach' && iterationPath.value.includes(origin.id)) return iterationSample(origin)
     const pinned = draft.value?.pins[step.id]
     if (pinned !== undefined) return pinned
     const sample = outputs.value[step.id]
@@ -52,6 +53,16 @@ export function useWorkflowOutputs({ draft, selected, stepMap, outputs, iteratio
       if (Object.keys(payload).length) return { payload }
     }
     return sample
+  }
+  function iterationSample(loop: WorkflowStep) {
+    const binding = loop.inputs.items
+    const source = bindingValue(binding) ? ancestors(loop, true).find(step => step.id === binding.$ref.step) : undefined
+    const items = source ? outputAt(pickerOutput(source), binding.$ref.path) : binding
+    if (!Array.isArray(items) || !items.length) return
+    const entry = showingLiveRun.value ? liveRun.value?.steps[loop.id] : results.value[loop.id]
+    const lastIndex = entry?.output?.result?.iterations?.at(-1)?.index
+    const index = Number.isInteger(lastIndex) && lastIndex >= 0 && lastIndex < items.length ? lastIndex : 0
+    return { result: { item: items[index], index } }
   }
   const conditionMissingSources = computed(() => {
     if (!scriptedStep.value) return []
@@ -101,7 +112,10 @@ export function useWorkflowOutputs({ draft, selected, stepMap, outputs, iteratio
   }
   function bindingLabel(binding: Binding) {
     const source = predecessors.value.find(step => step.id === binding.$ref.step && step.kind !== 'gap')
-    if (source) return outputLabel(source, binding.$ref.path)
+    if (!source) return
+    const origin = outputOrigin(source)
+    if (origin.kind === 'foreach' && !loopOutputPathAvailable(binding.$ref.path, iterationPath.value.includes(origin.id))) return
+    return outputLabel(source, binding.$ref.path)
   }
   const bindingChoices = computed<FieldChoice[]>(() => {
     const step = previousInputStep.value
@@ -134,6 +148,8 @@ export function useWorkflowOutputs({ draft, selected, stepMap, outputs, iteratio
   const inspectionResult = computed(() => inspectionValue(selected.value, stepOutput.value))
 
   function pickerOutput(step: WorkflowStep) {
+    const origin = outputOrigin(step)
+    if (origin.kind === 'foreach' && iterationPath.value.includes(origin.id)) return sampleOutput(step) ?? declaredOutput(step)
     if (inspecting.value && showingLiveRun.value) return liveRun.value?.steps[step.id]?.output
     return sampleOutput(step)
   }
@@ -143,7 +159,7 @@ export function useWorkflowOutputs({ draft, selected, stepMap, outputs, iteratio
     const binding = step.inputs.value
     if (bindingValue(binding)) {
       const source = stepMap.value.get(binding.$ref.step)
-      const sourceOutput = source ? (showingLiveRun.value ? liveRun.value?.steps[source.id]?.output : sampleOutput(source)) : undefined
+      const sourceOutput = source ? pickerOutput(source) : undefined
       if (sourceOutput !== undefined) return outputAt(sourceOutput, binding.$ref.path)
     }
     if (inspectionPreviewId.value !== step.id) {

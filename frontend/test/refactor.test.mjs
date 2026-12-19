@@ -206,6 +206,119 @@ test('extracted editor modules initialize together and retain workflow selection
 })
 
 
+test('loop bindings use the current scope and block invalid saved selections before running', async () => {
+  reset()
+  const { useWorkflowEditor } = await import('../app/composables/useWorkflowEditor.ts')
+  const ref = (step, ...path) => ({ $ref: { step, path: ['result', ...path] } })
+  const fetch = globalThis.$fetch
+  let editor
+  const { app } = mount(() => { editor = useWorkflowEditor(); return () => null })
+  try {
+    await settle()
+    editor.draft.value.steps.splice(1, 1,
+      { id: 'loop', kind: 'foreach', after: 'trigger', route: 'next', inputs: { items: [{ id: 1 }, { id: 2 }] } },
+      { id: 'show', kind: 'show', after: 'loop', route: 'each', inputs: { value: ref('loop', 'iterations') } },
+      { id: 'later', kind: 'fields', after: 'show', route: 'next', inputs: { ok: true } },
+      { id: 'done', kind: 'show', after: 'loop', route: 'next', inputs: { value: ref('loop', 'iterations') } },
+    )
+    editor.openStep('show')
+    assert.deepEqual(editor.invalidFields.value, ['value'])
+    assert.equal(editor.canTestStep.value, false)
+    assert.equal(editor.stepInputErrors.value.value, 'chooseAFieldFromPreviousStep')
+    assert.equal(editor.bindingLabel(ref('loop', 'iterations')), undefined)
+    assert.deepEqual(editor.previousOutput.value, { result: { item: { id: 1 }, index: 0 } })
+    const count = requests.length
+    await editor.runSelectedStep()
+    assert.equal(requests.length, count)
+    editor.openStep('loop')
+    assert.equal(editor.canTestStep.value, false)
+    editor.openStep('trigger')
+    assert.equal(editor.canTestStep.value, true)
+
+    // Recorded history must never replace the current item's fields in the picker.
+    globalThis.$fetch = async (url, options) => url.endsWith('/runs')
+      ? [{ id: 'live', status: 'succeeded', steps: { loop: { status: 'succeeded', output: {
+        result: { count: 2, iterations: [{ index: 0, steps: {} }, { index: 1, steps: {} }] },
+      } } } }]
+      : fetch(url, options)
+    editor.current.value.published_revision = 1
+    const store = usePinpilot()
+    store.activity.unshift({ id: 'completed', kind: 'workflow', detail: { workflow_id: 'workflow', run_id: 'live' } })
+    await settle()
+    assert.equal(editor.showingLiveRun.value, true)
+    editor.openStep('later')
+    assert.equal(editor.canTestStep.value, false)
+    editor.openStep('show')
+    assert.deepEqual(editor.bindingChoices.value.map(choice => choice.binding.$ref.path),
+      [[], ['result'], ['result', 'item'], ['result', 'index'], ['result', 'item', 'id']])
+    assert.deepEqual(editor.previousOutput.value, { result: { item: { id: 2 }, index: 1 } })
+    assert.equal(editor.pluginInputSample(ref('loop', 'item', 'id')), 2)
+    for (const field of ['item', 'index']) {
+      editor.setInput('value', ref('loop', field))
+      assert.equal(editor.canTestStep.value, true)
+    }
+    editor.setInput('value', { nested: [ref('loop', 'count')] })
+    assert.deepEqual(editor.invalidFields.value, ['value'])
+
+    // Wait passes the loop output through and must preserve the same restrictions.
+    editor.draft.value.steps.push({ id: 'wait', kind: 'wait', after: 'loop', route: 'each', inputs: { seconds: 0 } })
+    editor.selected.value.after = 'wait'
+    editor.selected.value.route = 'next'
+    editor.setInput('value', ref('wait', 'iterations'))
+    assert.equal(editor.canTestStep.value, false)
+    editor.setInput('value', ref('wait', 'item'))
+    assert.equal(editor.canTestStep.value, true)
+    assert.deepEqual(editor.previousOutput.value, { result: { item: { id: 2 }, index: 1 } })
+
+    editor.openStep('done')
+    assert.equal(editor.canTestStep.value, true)
+    editor.setInput('value', ref('loop', 'item'))
+    assert.equal(editor.canTestStep.value, false)
+    editor.setInput('value', ref('loop', 'iterations', 0, 'steps'))
+    assert.equal(editor.canTestStep.value, true)
+    editor.setInput('value', ref('loop'))
+    assert.equal(editor.canTestStep.value, true)
+  } finally { globalThis.$fetch = fetch; app.unmount() }
+})
+
+test('a draft loop run populates the input tree and nested item choices from its HTTP response', async () => {
+  reset()
+  const { useWorkflowEditor } = await import('../app/composables/useWorkflowEditor.ts')
+  const fetch = globalThis.$fetch
+  const ref = (step, ...path) => ({ $ref: { step, path: ['result', ...path] } })
+  const items = [{ id: 1, title: 'First' }, { id: 2, title: 'Last' }]
+  const iteration = { result: { item: items[1], index: 1 } }
+  let editor
+  const { app } = mount(() => { editor = useWorkflowEditor(); return () => null })
+  try {
+    await settle()
+    editor.draft.value.steps.splice(1, 1,
+      { id: 'http', kind: 'fields', after: 'trigger', route: 'next', inputs: { response_body: items } },
+      { id: 'loop', kind: 'foreach', after: 'http', route: 'next', inputs: { items: ref('http', 'response_body') } },
+      { id: 'show', kind: 'show', after: 'loop', route: 'each', inputs: { value: { $ref: { step: 'loop', path: [] } } } },
+    )
+    globalThis.$fetch = async (url, options) => url === '/api/workflows/test'
+      ? { status: 'succeeded', steps: {
+        trigger: { status: 'succeeded', output: { payload: {} } },
+        http: { status: 'succeeded', output: { result: { response_body: items } } },
+        loop: { status: 'succeeded', output: { result: { count: 2, iterations: [{ index: 0 }, { index: 1 }] } } },
+        show: { status: 'succeeded', output: { result: iteration } },
+      } }
+      : fetch(url, options)
+    editor.openStep('show')
+    await editor.runSelectedStep()
+    assert.deepEqual(editor.previousOutput.value, iteration)
+    assert.deepEqual(editor.inspectionResult.value, iteration)
+    assert.equal(editor.pluginInputSample(ref('loop', 'item', 'title')), 'Last')
+    const title = editor.bindingChoices.value.find(choice => choice.binding.$ref.path.join('.') === 'result.item.title')
+    assert(title)
+    editor.setInput('value', title.binding)
+    assert.equal(editor.canTestStep.value, true)
+    assert.equal(editor.inspectionResult.value, 'Last')
+    assert(!editor.bindingChoices.value.some(choice => choice.binding.$ref.path.includes('iterations')))
+  } finally { globalThis.$fetch = fetch; app.unmount() }
+})
+
 test('source builder retains native form validation before saving', async () => {
   reset()
   const { useSourceBuilder } = await import('../app/composables/useSourceBuilder.ts')
@@ -227,4 +340,41 @@ test('source builder retains native form validation before saving', async () => 
     assert.equal(saved, false)
     assert.equal(builder.busy.value, false)
   } finally { view.app.unmount() }
+})
+
+test('completed workflow branches render above shared skipped connections', async () => {
+  const Canvas = (await import('../app/components/application/WorkflowCanvas.vue')).default
+  const { renderToString } = await import('vue/server-renderer')
+  for (const route of ['true', 'false']) {
+    const steps = [
+      { id: 'trigger', kind: 'trigger', after: null, route: 'next' },
+      { id: 'condition', kind: 'if', after: 'trigger', route: 'next' },
+      { id: 'yes', kind: 'action', after: 'condition', route: 'true' },
+      { id: 'no', kind: 'action', after: 'condition', route: 'false' },
+    ]
+    const results = Object.fromEntries(steps.map(step => [step.id, {
+      status: step.kind !== 'action' || step.route === route ? 'succeeded' : 'skipped',
+    }]))
+    const stepProgress = new Map(steps.filter(step => results[step.id].status === 'succeeded').map(step => [step.id, 'finished']))
+    const app = Vue.createSSRApp(Canvas, { steps, results, selected: '', pins: {}, triggerReady: true,
+      invalidBindings: new Map(), stepProgress,
+      label: step => step.id, icon: () => '' })
+    app.config.globalProperties.$t = key => key
+    app.component('AppButton', { template: '<button><slot /></button>' })
+    const html = await renderToString(app)
+    const paths = [...html.matchAll(/<path[^>]+class="([^"]+)"[^>]+d="([^"]+)"/g)]
+    assert.equal(paths.length, 3)
+    assert(!paths[0][1].includes('workflow-edge-complete'))
+    assert(paths.slice(1).every(path => path[1].includes('workflow-edge-complete')))
+    // Both branches share their initial horizontal segment; only the chosen branch is on top.
+    const branchPaths = paths.filter(path => path[2].startsWith('M 512 '))
+    assert.equal(branchPaths.length, 2)
+    assert(branchPaths.at(-1)[1].includes('workflow-edge-complete'))
+    const falseLabel = html.match(/<span[^>]*workflow-edge-label-below[^>]*>/g)
+    assert.equal(falseLabel?.length, 1)
+    // Retaining the run results must not retain highlights after progress expires.
+    stepProgress.clear()
+    const cleared = await renderToString(app)
+    assert(!cleared.includes('workflow-edge-complete'))
+  }
 })

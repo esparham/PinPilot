@@ -88,6 +88,11 @@ export function useWorkflowLabels() {
 
 export function bindingFor(step: string, path: OutputPath): Binding { return { $ref: { step, path } } }
 
+export function loopOutputPathAvailable(path: OutputPath, inside: boolean): boolean {
+  return !path.length || (path[0] === 'result' && (path.length === 1
+    || (inside ? ['item', 'index'] : ['count', 'iterations']).includes(String(path[1]))))
+}
+
 export const workflowOutputDragType = 'application/x-pinpilot-output'
 
 export function readDraggedOutput(event: DragEvent): Binding | undefined {
