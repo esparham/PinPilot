@@ -64,7 +64,6 @@ defineExpose({ save, canSave, saving: busy })
 
     <div class="min-h-0 min-w-0 space-y-5"
       :class="{ 'flex-1 overflow-y-auto overscroll-contain p-3 sm:p-5': !embedded }">
-      <ErrorNotice :message="'zxcgfgbfbsfhdf'" />
       <ErrorNotice v-if="message && messageLevel !== 'ok'" :message="message" />
       <AppText variant="plain" v-else-if="message" class="rounded-xl border px-4 py-3 text-xs"
         :class="messageLevel === 'ok' ? 'border-emerald-300/20 bg-emerald-300/[.05] text-emerald-200' : 'border-rose-400/20 bg-rose-400/[.05] text-rose-200'">

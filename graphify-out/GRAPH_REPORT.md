@@ -1,17 +1,17 @@
 # Graph Report - PinPilot  (2026-12-19)
 
 ## Corpus Check
-- 478 files · ~232,178 words
+- 478 files · ~232,220 words
 - Verdict: corpus is large enough that graph structure adds value.
 - Unclassified: 14 file(s) not represented in the graph (top: (none) 6, .woff2 2, .example 1)
 
 ## Summary
-- 3475 nodes · 6971 edges · 222 communities (149 shown, 73 thin omitted)
-- Extraction: 94% EXTRACTED · 6% INFERRED · 0% AMBIGUOUS · INFERRED: 404 edges (avg confidence: 0.86)
+- 3475 nodes · 6972 edges · 221 communities (149 shown, 72 thin omitted)
+- Extraction: 94% EXTRACTED · 6% INFERRED · 0% AMBIGUOUS · INFERRED: 405 edges (avg confidence: 0.86)
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `396937fa`
+- Built from commit: `064271cb`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
@@ -190,7 +190,7 @@
 - detail.vue
 - WorkflowWebhookRequest.vue
 - BoardPinout.vue
-- result_viewer/plugin.py
+- Context
 - diagnostics.vue
 - useHardwareEditor.ts
 - AppSwitch.vue
@@ -213,7 +213,6 @@
 - on_event
 - assign
 - run.mjs
-- ErrorReportingTests
 - EmailClientApiTests
 - LifespanTests
 
@@ -226,25 +225,25 @@
 6. `Workflows` - 50 edges
 7. `PluginV2Tests` - 46 edges
 8. `LCD1602` - 35 edges
-9. `HardwareInterfaceTests` - 30 edges
-10. `useHardwareEditor()` - 30 edges
+9. `useHardwareEditor()` - 30 edges
+10. `HardwareInterfaceTests` - 30 edges
 
 ## Surprising Connections (you probably didn't know these)
 - `run()` --calls--> `operation`  [INFERRED]
   backend/plugins/data_sources/sqlite_database/web/Panel.vue → frontend/app/components/application/PluginActionRunner.vue
+- `comparisonOptions()` --calls--> `label`  [INFERRED]
+  backend/plugins/data_sources/sqlite_database/web/Panel.vue → frontend/app/components/application/PluginQuickControl.vue
 - `run()` --calls--> `sendPanelMessage()`  [INFERRED]
   backend/plugins/data_sources/cpu_temperature/web/Panel.vue → frontend/app/plugin-ui/index.ts
 - `run()` --calls--> `sendPanelMessage()`  [INFERRED]
   backend/plugins/data_sources/file_reader/web/Panel.vue → frontend/app/plugin-ui/index.ts
 - `run()` --calls--> `sendPanelMessage()`  [INFERRED]
   backend/plugins/data_sources/system_clock/web/Panel.vue → frontend/app/plugin-ui/index.ts
-- `run()` --calls--> `sendPanelMessage()`  [INFERRED]
-  backend/plugins/data_sources/ai/web/Panel.vue → frontend/app/plugin-ui/index.ts
 
 ## Import Cycles
 - None detected.
 
-## Communities (222 total, 73 thin omitted)
+## Communities (221 total, 72 thin omitted)
 
 ### Community 0 - "useWorkflowEditor"
 Cohesion: 0.05
@@ -279,8 +278,8 @@ Cohesion: 0.05
 Nodes (47): if, needs, permissions, runs-on, steps, strategy, runs-on, steps (+39 more)
 
 ### Community 5 - "driver_runtime.py"
-Cohesion: 0.07
-Nodes (6): gpio_hooks(), open_device(), resolve(), manifest_spec(), source_hooks(), open_gpio_interface()
+Cohesion: 0.06
+Nodes (7): ResultViewer, gpio_hooks(), open_device(), resolve(), manifest_spec(), source_hooks(), open_gpio_interface()
 
 ### Community 6 - "workflows.py"
 Cohesion: 0.06
@@ -707,8 +706,8 @@ Cohesion: 0.29
 Nodes (4): declarations(), load_translations(), resolve_metadata(), resolve_text()
 
 ### Community 130 - "DriverRuntime"
-Cohesion: 0.42
-Nodes (3): DriverRuntime, handle(), open_device()
+Cohesion: 0.23
+Nodes (4): DriverRuntime, handle(), open_device(), ErrorReportingTests
 
 ### Community 133 - "refreshMail"
 Cohesion: 0.67
@@ -747,8 +746,8 @@ Cohesion: 0.33
 Nodes (4): model, props, value, selected
 
 ### Community 161 - "error_message"
-Cohesion: 0.18
-Nodes (9): main(), access(), invoke(), notify(), respond(), send(), Context, error_message() (+1 more)
+Cohesion: 0.25
+Nodes (7): main(), access(), invoke(), notify(), respond(), send(), error_message()
 
 ### Community 162 - "SharedI2cPins.vue"
 Cohesion: 0.25
@@ -857,13 +856,13 @@ Nodes (4): [source, resultFile, errorFile, maxResultChars], sourceUrl, vite@^8.3
 ## Knowledge Gaps
 - **7 isolated node(s):** `NUXT_DEV_BACKEND_URL`, `PATH`, `PINPILOT_ENABLE_NODE_SCRIPTS`, `PINPILOT_ENABLE_PYTHON_SCRIPTS`, `PINPILOT_GPIO_MODE` (+2 more)
   These have ≤1 connection - possible missing edges. (Counts symbols only; 1517 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
-- **73 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
+- **72 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
 
 ## Suggested Questions
 _Questions this graph is uniquely positioned to answer:_
 
 - **Why does `vue` connect `vue` to `useWorkflowGraph`, `dependencies`, `Panel.vue`, `AppSelect.vue`, `file_logger/web/Panel.vue`, `http_json/web/Panel.vue`, `result_viewer/web/Panel.vue`, `useWorkflowHistory`, `AppCheckbox.vue`, `index.ts`, `frontend/package.json`, `system_clock/web/Panel.vue`, `refactor.test.mjs`, `email_client/web/Panel.vue`, `cpu_temperature/web/Panel.vue`, `AppInput.vue`, `useHardwareEditor.ts`, `ref`, `AppCodeEditor.vue`, `ai/web/Panel.vue`, `AppMenu.vue`, `AppDataGrid.vue`, `PluginFields.vue`, `useWorkflowOutputs`, `AppDialog.vue`, `AppButton.vue`, `vue`, `main.ts`, `AppModal.vue`, `AppDropzone.vue`?**
-  _High betweenness centrality (0.120) - this node is a cross-community bridge._
+  _High betweenness centrality (0.116) - this node is a cross-community bridge._
 - **Are the 61 inferred relationships involving `useWorkflowEditor()` (e.g. with `addCase()` and `addField()`) actually correct?**
   _`useWorkflowEditor()` has 61 INFERRED edges - model-reasoned connections that need verification._
 - **What connects `NUXT_DEV_BACKEND_URL`, `PATH`, `PINPILOT_ENABLE_NODE_SCRIPTS` to the rest of the system?**
@@ -871,8 +870,8 @@ _Questions this graph is uniquely positioned to answer:_
 - **Should `useWorkflowEditor` be split into smaller, more focused modules?**
   _Cohesion score 0.05067920585161965 - nodes in this community are weakly interconnected._
 - **Why does `useWorkflowEditor()` connect `useWorkflowEditor` to `ref`, `refactor.test.mjs`?**
-  _High betweenness centrality (0.034) - this node is a cross-community bridge._
+  _High betweenness centrality (0.025) - this node is a cross-community bridge._
 - **Should `connect` be split into smaller, more focused modules?**
   _Cohesion score 0.08020050125313283 - nodes in this community are weakly interconnected._
-- **Why does `connect()` connect `connect` to `workflows.py`, `projects.py`, `workflows.py`, `PluginV2Tests`, `credentials.py`, `security/auth.py`, `AiSource`, `RoadmapTests`, `plugins.py`, `json`, `service.py`, `AiSource`, `json`?**
+- **Why does `HardwareManager` connect `HardwareManager` to `DriverRuntime`, `board.py`, `development.py`, `test_hardware.py`, `projects.py`, `PluginV2Tests`, `EmailClientApiTests`, `RoadmapTests`, `json`, `.add_package_instance`, `HardwareInterfaceTests`, `service.py`?**
   _High betweenness centrality (0.018) - this node is a cross-community bridge._
