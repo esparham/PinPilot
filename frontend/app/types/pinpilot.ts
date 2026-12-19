@@ -140,7 +140,7 @@ export type WorkflowStepProgress = {
 export type PinpilotState = {
   devices: Device[]; workflows: Workflow[]; board: Board | null
   plugins: PluginSummary[]; pluginErrors: PluginCatalog['errors']; retiredTimers: PluginCatalog['retired_timers']; activity: ActivityEntry[]; webhookReceipts: WorkflowWebhookReceipt[]
-  connected: boolean; gpioMode: string; error: string
+  actionError: string; connected: boolean; gpioMode: string; error: string
   workflowStepProgress: Record<string, WorkflowStepProgress>
   authenticated: boolean; setupRequired: boolean
   recordings: Recording[] | null; recordingsError: boolean

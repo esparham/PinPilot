@@ -2,6 +2,7 @@ import type { ActivityEntry, Board, Device, PinpilotState, PluginCatalog, Previe
 import type { Workflow } from '~/utils/workflow'
 import { connectPinpilotLive, disconnectPinpilotLive } from '~/services/pinpilotLive'
 import { localizePluginMetadata } from '~/utils/pinpilot/pluginText'
+import { apiErrorMessage } from '~/utils/errorHelp'
 import { isOlderState } from '~/utils/pinpilot/deviceState'
 
 // Keep existing imports working while the state, transport, and presentation helpers
@@ -16,7 +17,7 @@ export function usePinpilot() {
   const { t, locale } = useI18n()
   const state = useState<PinpilotState>('pinpilot-state', () => ({
     devices: [], workflows: [], board: null, plugins: [], pluginErrors: [], retiredTimers: [],
-    activity: [], webhookReceipts: [], workflowStepProgress: {}, connected: false, gpioMode: 'unknown', error: '',
+    activity: [], webhookReceipts: [], workflowStepProgress: {}, connected: false, gpioMode: 'unknown', error: '', actionError: '',
     authenticated: false, setupRequired: false, user: null, recordings: null, recordingsError: false,
   }))
   const data = state.value
@@ -48,6 +49,7 @@ export function usePinpilot() {
         '/api/auth/session', { credentials: 'include', cache: 'no-store' },
       )
       if (!session.authenticated) {
+        store.actionError = ''
         store.webhookReceipts = []
         store.recordings = null
         store.recordingsError = false
@@ -70,6 +72,7 @@ export function usePinpilot() {
     async logout() {
       await $fetch('/api/auth/logout', { method: 'POST', credentials: 'include' })
       store.authenticated = false; store.user = null
+      store.actionError = ''
       store.webhookReceipts = []
       store.recordings = null; store.recordingsError = false
       disconnectPinpilotLive(); store.connected = false
@@ -105,11 +108,11 @@ export function usePinpilot() {
         const failure = results.find(result => result.status === 'rejected')
         if (failure?.status === 'rejected') {
           const error: any = failure.reason
-          store.error = error?.data?.detail || error?.message || t('somePinpilotDataCouldNotBeLoaded')
+          store.error = apiErrorMessage(error, t('somePinpilotDataCouldNotBeLoaded'))
           if (error?.status === 401 || error?.statusCode === 401) await navigateTo('/login')
         } else store.error = ''
       } catch (error: any) {
-        store.error = error?.data?.detail || t('couldNotReachPinpilotApi')
+        store.error = apiErrorMessage(error, t('couldNotReachPinpilotApi'))
         if (error?.status === 401 || error?.statusCode === 401) await navigateTo('/login')
       }
     },
@@ -171,7 +174,17 @@ export function usePinpilot() {
   // while the underlying state remains plain, serializable data.
   store = new Proxy(data, {
     get(target, key, receiver) {
-      if (typeof key === 'string' && key in actions) return actions[key as keyof typeof actions]
+      if (typeof key === 'string' && key in actions) {
+        const action = actions[key as keyof typeof actions]
+        if (!['selectBoard', 'createDevice', 'updateDevice', 'deleteDevice', 'executeAction', 'installPackage', 'removePlugin'].includes(key)) return action
+        return async (...args: any[]) => {
+          try { return await (action as Function)(...args) }
+          catch (error) {
+            data.actionError = apiErrorMessage(error, t('operationFailed'))
+            throw error
+          }
+        }
+      }
       if (typeof key === 'string' && key in localized) return localized[key as keyof typeof localized].value
       return Reflect.get(target, key, receiver)
     },

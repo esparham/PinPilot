@@ -113,7 +113,8 @@ test('plugin status and UI text render package translations in both languages', 
     }, null, locale)
     assert.equal(reading({ outputs: ['x', 'y', 'z'], message: texts.axes }, { x: 1, y: 2, z: 3 }), 'X 1 · Y 2 · Z 3')
     assert.equal(reading({ output: 'uid', waiting: texts.waiting }, {}), texts.waiting[locale])
-    assert.equal(reading({ output: 'uid', error: texts.waiting }, {}, { error: 'Device error' }), texts.waiting[locale])
+    assert.equal(reading({ output: 'uid', error: texts.waiting }, {}, { error: 'Device error' }), 'Device error')
+    assert.equal(reading({ output: 'uid', error: texts.waiting }, {}, { available: false, sensor_error: 'GPIO busy' }), 'GPIO busy')
     for (const count of [1, 3]) {
       assert.equal(reading({ output: 'lines', format: 'count', message: texts.count }, { lines: count }),
         locale === 'en' ? `${count} ${count === 1 ? 'line logged' : 'lines logged'}` : `${count} ${count === 1 ? 'Zeile' : 'Zeilen'}`)
@@ -441,5 +442,40 @@ test('completed workflow branches render above shared skipped connections', asyn
     stepProgress.clear()
     const cleared = await renderToString(app)
     assert(!cleared.includes('workflow-edge-complete'))
+  }
+})
+
+
+test('failed mutations remain visible even without a local error handler', async () => {
+  reset()
+  const store = usePinpilot()
+  const fetch = globalThis.$fetch
+  try {
+    globalThis.$fetch = async () => { throw { data: { detail: 'GPIO busy' } } }
+    await assert.rejects(() => store.deleteDevice('sensor'))
+    assert.equal(store.actionError, 'GPIO busy')
+    // A routine refresh must not erase the action failure before it is read.
+    globalThis.$fetch = fetch
+    await store.load()
+    assert.equal(store.actionError, 'GPIO busy')
+  } finally { globalThis.$fetch = fetch }
+})
+
+test('troubleshooting renders the original error and setup guidance in English and German', async () => {
+  const { renderToString } = await import('@vue/server-renderer')
+  const Notice = (await import('../app/components/application/ErrorNotice.vue')).default
+  for (const locale of ['en', 'de']) {
+    const messages = JSON.parse(readFileSync(new URL(`../i18n/locales/${locale}.json`, import.meta.url)))
+    const i18n = createI18n({ legacy: false, locale, messages: { [locale]: messages } })
+    const app = Vue.createSSRApp({ render: () => Vue.h(Notice, { message: "No such file or directory: /dev/i2c-1" }) })
+    app.use(i18n)
+    app.component('NuxtLink', { props: ['to'], render() { return Vue.h('a', { href: this.to }, this.$slots.default?.()) } })
+    const html = await renderToString(app)
+    assert.match(html, /role="alert"/)
+    assert.match(html, /<details/)
+    assert.match(html, /No such file or directory: \/dev\/i2c-1/)
+    assert.match(html, /sudo raspi-config/)
+    assert.ok(html.includes(messages.errorHelp.title))
+    assert.match(html, /href="\/diagnostics"/)
   }
 })

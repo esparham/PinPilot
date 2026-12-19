@@ -100,6 +100,8 @@ function configuredStatusText(t: Translate, device: Device, board: Board | null,
 }
 
 export function statusText(t: Translate, device: Device, board: Board | null = null, locale = 'en'): string {
+  const error = device.sensor_error || device.error
+  if (error) return error
   const definition = definitionFor(board, device)
   const status = definition?.status ?? (device.available === false
     ? board?.devices.find(item => item.kind === device.kind)?.status

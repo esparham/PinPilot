@@ -1170,5 +1170,20 @@
   "pluginJsonEditor": {
     "label": "JSON value",
     "invalid": "Enter a valid JSON value."
+  },
+  "errorHelp": {
+    "title": "Troubleshoot this error",
+    "documentation": "Read the official documentation",
+    "diagnostics": "Open Diagnostics",
+    "gpiod": "The gpiod Python library is missing from the environment running this driver. On the PinPilot host, run the install command shown in the error using that exact Python interpreter. For a plugin with its own environment, install it there. Restart PinPilot after installation, then retry. On a development computer without GPIO hardware, use PINPILOT_GPIO_MODE=mock instead.",
+    "pull": "This pin has a fixed physical pull resistor that software cannot remove. On Raspberry Pi, GPIO2 and GPIO3 normally have pull-ups and also serve I²C. Choose another available GPIO, or select a compatible pull-up setting if your device and wiring support it. Power off before changing wiring, then save the device again.",
+    "busy": "The pin or bus may already be claimed by another device, process, or enabled hardware interface. Check Hardware for existing assignments and check other GPIO services on the host. GPIO2/GPIO3 may be used by I²C. Release the conflicting owner or choose a free pin, then retry. Restart PinPilot if an earlier failed setup left a claim behind.",
+    "permissions": "The PinPilot service account may lack access to the device file. On the host, check the permissions and group ownership of the /dev path in the error and the account running PinPilot. Grant that account access through the appropriate device group, then restart the service. In a container, also check that the device is passed through.",
+    "i2c": "The selected I²C bus may be disabled or absent. On Raspberry Pi OS, open raspi-config on the host, choose Interface Options → I2C and enable it. Reboot if requested, check that the matching /dev/i2c-* device exists, then retry. A custom bus or GPIO route may require a board-specific overlay. In a container, pass through the bus device.",
+    "spi": "The selected SPI bus may be disabled or absent. On Raspberry Pi OS, open raspi-config on the host, choose Interface Options → SPI and enable it. Reboot if requested, check the matching /dev/spidev* device, bus number and chip select, then retry. In a container, pass through the bus device.",
+    "wiring": "The bus device may not be responding. Power off and check power, ground, SDA/SCL wiring and the configured bus and address against the device documentation. Enable the bus on the host if needed. Restore power and retry.",
+    "worker": "The plugin process stopped or did not respond in time. PinPilot will try to reopen it on the next action or reading. Check Diagnostics for earlier errors, confirm the plugin dependencies and host permissions, then retry. Restart PinPilot if the problem persists.",
+    "unknown": "Check Diagnostics for the same time and device, or search for the reference shown above. The earlier log entries often contain the underlying cause. Check the device configuration and plugin dependencies, then retry.",
+    "dismiss": "Dismiss"
   }
 }

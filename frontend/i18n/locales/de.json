@@ -1170,5 +1170,20 @@
   "pluginJsonEditor": {
     "label": "JSON-Wert",
     "invalid": "Gib einen gültigen JSON-Wert ein."
+  },
+  "errorHelp": {
+    "title": "Hilfe zu diesem Fehler",
+    "documentation": "Offizielle Dokumentation lesen",
+    "diagnostics": "Diagnose öffnen",
+    "gpiod": "Die Python-Bibliothek gpiod fehlt in der Umgebung dieses Treibers. Führe auf dem PinPilot-Rechner den im Fehler genannten Installationsbefehl mit genau diesem Python-Interpreter aus. Hat das Plugin eine eigene Umgebung, installiere die Bibliothek dort. Starte PinPilot danach neu und versuche es erneut. Auf einem Entwicklungsrechner ohne GPIO-Hardware kannst du PINPILOT_GPIO_MODE=mock verwenden.",
+    "pull": "Dieser Pin hat einen festen physischen Pull-Widerstand, den Software nicht entfernen kann. GPIO2 und GPIO3 haben beim Raspberry Pi normalerweise Pull-ups und dienen auch als I²C-Pins. Wähle einen anderen freien GPIO oder eine passende Pull-up-Einstellung, falls Gerät und Verdrahtung dies unterstützen. Schalte vor Änderungen an der Verdrahtung die Stromversorgung aus und speichere das Gerät erneut.",
+    "busy": "Der Pin oder Bus wird möglicherweise bereits von einem Gerät, Prozess oder einer aktivierten Hardwareschnittstelle belegt. Prüfe die Zuordnungen unter Hardware und andere GPIO-Dienste auf dem Rechner. GPIO2/GPIO3 können durch I²C belegt sein. Gib die Ressource frei oder wähle einen freien Pin. Starte PinPilot neu, falls ein fehlgeschlagener Einrichtungsversuch eine Belegung hinterlassen hat.",
+    "permissions": "Dem PinPilot-Dienstkonto fehlt möglicherweise der Zugriff auf die Gerätedatei. Prüfe auf dem Rechner die Rechte und Gruppe des im Fehler genannten /dev-Pfads sowie das Dienstkonto. Gewähre diesem Konto Zugriff über die passende Gerätegruppe und starte den Dienst neu. Prüfe bei Containern auch die Gerätefreigabe.",
+    "i2c": "Der gewählte I²C-Bus ist möglicherweise deaktiviert oder nicht vorhanden. Öffne unter Raspberry Pi OS raspi-config auf dem Rechner und aktiviere Interface Options → I2C. Starte bei Aufforderung neu und prüfe das passende /dev/i2c-*-Gerät. Versuche es danach erneut. Ein eigener Bus oder eine andere GPIO-Route kann ein boardspezifisches Overlay erfordern. Gib bei Containern das Busgerät frei.",
+    "spi": "Der gewählte SPI-Bus ist möglicherweise deaktiviert oder nicht vorhanden. Öffne unter Raspberry Pi OS raspi-config und aktiviere Interface Options → SPI. Starte bei Aufforderung neu und prüfe das passende /dev/spidev*-Gerät, die Busnummer und Chip Select. Gib bei Containern das Busgerät frei und versuche es erneut.",
+    "wiring": "Das Busgerät antwortet möglicherweise nicht. Schalte die Stromversorgung aus und prüfe Versorgung, Masse, SDA/SCL-Verdrahtung sowie Bus und Adresse anhand der Gerätedokumentation. Aktiviere bei Bedarf den Bus. Schalte die Versorgung wieder ein und versuche es erneut.",
+    "worker": "Der Plugin-Prozess wurde beendet oder hat nicht rechtzeitig geantwortet. PinPilot versucht ihn bei der nächsten Aktion oder Messung erneut zu öffnen. Prüfe frühere Fehler in der Diagnose, Plugin-Abhängigkeiten und Zugriffsrechte. Versuche es erneut und starte PinPilot neu, falls das Problem bestehen bleibt.",
+    "unknown": "Prüfe die Diagnose für denselben Zeitpunkt und dasselbe Gerät oder suche nach der oben genannten Referenz. Frühere Protokolleinträge enthalten oft die Ursache. Prüfe Gerätekonfiguration und Plugin-Abhängigkeiten und versuche es erneut.",
+    "dismiss": "Schließen"
   }
 }

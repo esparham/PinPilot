@@ -107,7 +107,7 @@ const {
           </div>
         </div>
         <footer class="shrink-0 space-y-3 border-t border-white/10 px-5 py-4 sm:px-7">
-          <AppText variant="plain" v-if="saveError" role="alert" class="wrap-anywhere rounded-xl border border-rose-400/25 bg-rose-400/[.07] px-4 py-3 text-sm text-rose-200">{{ saveError }}</AppText>
+          <ErrorNotice v-if="saveError" :message="saveError" class="rounded-xl border border-rose-400/25 bg-rose-400/[.07] px-4 py-3" />
           <AppText variant="plain" v-if="setupComplete" role="status" class="text-sm text-emerald-200">{{ $t('hardwareSetupCompleted') }}</AppText>
           <div class="flex flex-wrap justify-end gap-3">
             <AppButton variant="plain" type="button" class="rounded-xl border border-white/10 px-4 py-3 text-sm text-slate-300" :disabled="busy" @click="closeDeviceModal">{{ $t('cancel') }}</AppButton>

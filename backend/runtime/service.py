@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from backend.runtime.errors import error_message
 from backend.sql import statement
 import asyncio
 import json
@@ -336,7 +337,7 @@ async def lifespan(_: FastAPI):
             cb = lambda event, ident=row["id"]: button_callback(ident, event)
             await asyncio.to_thread(manager.add_device, row["id"], kind, config, cb)
         except Exception as exc:
-            restore_errors[row["id"]] = str(exc)
+            restore_errors[row["id"]] = error_message(exc)
             logger.exception("Could not restore device %s (%s)", row["name"], row["id"])
     stopping = asyncio.Event()
     mqtt.start(workflows.dispatch)

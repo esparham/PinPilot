@@ -1,3 +1,4 @@
+import { apiErrorMessage } from '~/utils/errorHelp'
 import { translatePluginText } from '~/utils/pinpilot/pluginText'
 import { definitionFor as deviceDefinition, deviceNameTaken, hardwarePinCapability, usePinpilot, usesDataSourcesPage, usesPin, type Device, type DeviceDefinition, type HardwarePinConnection, type PluginSetupAction, type PluginText } from '~/composables/usePinpilot'
 import type { InjectionKey } from 'vue'
@@ -321,8 +322,7 @@ export function useHardwareEditor() {
       }
       closeDeviceModal()
     } catch (error: any) {
-      const detail = error?.data?.detail
-      saveError.value = typeof detail === 'string' && detail ? detail : error?.message || t('actionFailed')
+      saveError.value = apiErrorMessage(error, t('actionFailed'))
     } finally {
       runningSetupAction.value = ''
       busy.value = false

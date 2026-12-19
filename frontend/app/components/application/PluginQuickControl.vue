@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { apiErrorMessage } from '~/utils/errorHelp'
 import { translatePluginText } from '~/utils/pinpilot/pluginText'
 import { controlActive, definitionFor, rgbHex, usePinpilot, type Device, type DeviceControl } from '~/composables/usePinpilot'
 
@@ -34,7 +35,7 @@ async function execute(name: string, values: Record<string, unknown> = {}) {
     const response = await store.executeAction(props.device, name, values)
     result.value = response.action_result
   } catch (failure: any) {
-    error.value = typeof failure?.data?.detail === 'string' ? failure.data.detail : t('operationFailed')
+    error.value = apiErrorMessage(failure, t('operationFailed'))
   }
 }
 
@@ -109,7 +110,7 @@ onBeforeUnmount(() => hold(false))
       </fieldset>
       <AppButton variant="plain" type="submit" class="device-action" :disabled="busy || unavailable">{{ label }}</AppButton>
     </AppForm>
-    <AppText variant="plain" v-if="error" role="alert" class="mt-1 wrap-anywhere text-xs text-rose-300">{{ error }}</AppText>
+    <ErrorNotice v-if="error" :message="error" class="mt-1" />
     <ResultValue v-else-if="result != null" class="mt-2" :value="result" aria-live="polite" />
   </div>
 </template>

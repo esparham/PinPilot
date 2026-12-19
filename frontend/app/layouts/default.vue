@@ -257,7 +257,11 @@ const appMark = useAppMark()
 
       <main class="w-full flex-1 px-3 py-3 md:px-4 xl:px-5">
         <div v-if="store.error" class="mb-5 flex items-center justify-between rounded-xl border border-rose-400/25 bg-rose-400/[.07] px-4 py-3 text-sm text-rose-200">
-          {{ store.error }}<AppButton variant="plain" type="submit" class="ml-3 underline" @click="store.load()">{{ $t('retry') }}</AppButton>
+          <ErrorNotice :message="store.error" /><AppButton variant="plain" type="submit" class="ml-3 underline" @click="store.load()">{{ $t('retry') }}</AppButton>
+        </div>
+        <div v-if="store.actionError" class="mb-5 flex items-start justify-between gap-3 rounded-xl border border-rose-400/25 bg-rose-400/[.07] px-4 py-3">
+          <ErrorNotice :message="store.actionError" />
+          <AppButton variant="plain" type="button" class="shrink-0 text-sm underline" @click="store.actionError = ''">{{ $t('errorHelp.dismiss') }}</AppButton>
         </div>
         <slot :ready="ready" />
         <div v-if="!ready" class="grid place-items-center py-24 text-sm text-slate-500">{{ $t('connectingToPinpilot') }}</div>
