@@ -505,6 +505,35 @@ sudo systemctl restart pinpilot
 Service installs use terminal-only first-time setup. Development runs retain
 browser setup by default.
 
+### Command-line tools
+
+The installed `pinpilot` command also connects to the running service without
+`sudo`. From a checkout, use `.venv/bin/python -m backend.cli` instead.
+
+```sh
+pinpilot status
+pinpilot --username admin doctor
+pinpilot --username admin workflow list
+pinpilot --username admin workflow run WORKFLOW_ID
+pinpilot --username admin project export project.json
+pinpilot --username admin project import project.json --dry-run
+pinpilot --username admin project import project.json --yes
+```
+
+Except for public `status`, service commands prompt for the administrator password
+and revoke their temporary login session afterward. Put global options before the
+command: `--url` (or `PINPILOT_URL`) selects the service, `--timeout` sets the
+per-request timeout, and `--password-stdin` reads a password from a protected input
+stream for scripting. Remote sign-in should use HTTPS. Results are JSON, with a
+nonzero exit code for failures. The default URL is `http://127.0.0.1:8000`.
+
+Project export refuses to overwrite a file and uses the UI's credential-excluding
+configuration format, rather than a full database backup. Import adds to the
+workspace and requires `--yes`; use `--dry-run` first. Imported workflows remain paused until started in the UI. Workflow run executes an enabled, published manual
+workflow. If a request times out, check the workspace before retrying.
+See the [command-line guide](frontend/app/help/en/cli.md) for mappings,
+diagnostic limits, scripting, and administrator recovery.
+
 ### Serve the app over HTTPS
 
 PinPilot can serve the dashboard, API, and Socket.IO connections directly over
