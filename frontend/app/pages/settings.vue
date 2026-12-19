@@ -108,6 +108,7 @@ function selectLanguage(value: string) {
       </div>
       <AppButton variant="danger" @click="store.logout().then(() => navigateTo('/login'))">{{ $t('signOut') }}</AppButton>
     </div>
+    <TwoFactorSettings v-if="activeTab === 'account'" class="mt-6 border-t border-white/10 pt-6" />
   </AppCard>
   <AppCard variant="plain" as="section" v-show="activeTab === 'credentials'" id="settings-panel-credentials" role="tabpanel" aria-labelledby="settings-tab-credentials" tabindex="0" class="panel">
     <CredentialSettings v-if="activeTab === 'credentials'" />

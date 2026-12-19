@@ -59,10 +59,12 @@ export function usePinpilot() {
       store.user = session.user
       return session
     },
-    async login(username: string, password: string) {
-      store.user = await $fetch<{ id: string; username: string }>('/api/auth/login', { method: 'POST', body: { username, password }, credentials: 'include' })
+    async login(username: string, password: string, code = '') {
+      const result = await $fetch<{ two_factor_required?: boolean }>('/api/auth/login', { method: 'POST', body: { username, password, code }, credentials: 'include' })
+      if (result.two_factor_required) return false
       const session = await store.checkSession()
       if (!session.authenticated) throw new Error(t('signedInButTheSessionCookieWas'))
+      return true
     },
     async setup(username: string, password: string) {
       store.user = await $fetch<{ id: string; username: string }>('/api/auth/setup', { method: 'POST', body: { username, password }, credentials: 'include' })
@@ -117,6 +119,7 @@ export function usePinpilot() {
       }
     },
     connectLive() { connectPinpilotLive(data, replaceDevices, () => store.load()) },
+    reconnectLive() { disconnectPinpilotLive(); store.connected = false; store.connectLive() },
     async selectBoard(model: string) { await $fetch('/api/board', { method: 'PUT', body: { model }, credentials: 'include' }); await store.load() },
     async createDevice(payload: object) {
       const device = await $fetch<Device>('/api/devices', { method: 'POST', body: payload, credentials: 'include' })

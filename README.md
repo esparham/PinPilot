@@ -505,6 +505,21 @@ sudo systemctl restart pinpilot
 Service installs use terminal-only first-time setup. Development runs retain
 browser setup by default.
 
+### Two-factor authentication
+
+Enable optional 2FA in **Settings → Account → Set up authenticator**. Scan the QR
+code with Google Authenticator, Microsoft Authenticator, Apple Passwords, or another
+TOTP app; manual setup keys also work. PinPilot uses the standard six-digit,
+30-second SHA-1 TOTP format. Confirm a working code before enabling and save the
+single-use recovery codes shown afterward. Keep the Pi and phone clocks synchronized.
+
+Browser and CLI sign-ins require a code when 2FA is enabled. CLI scripts can pass
+`--password-stdin --code-stdin` and supply the password and code on separate lines.
+Password reset keeps 2FA enabled. If the authenticator and recovery codes are lost,
+run `sudo pinpilot admin reset-2fa --yes` locally, then sign in and enroll again.
+Security changes revoke older sessions. See the [2FA guide](frontend/app/help/en/settings.md#two-factor-authentication)
+for enrollment, recovery, and backup details.
+
 ### Command-line tools
 
 The installed `pinpilot` command also connects to the running service without

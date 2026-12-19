@@ -11,6 +11,7 @@ import os
 import secrets
 import time
 from pathlib import Path
+from contextlib import closing, nullcontext
 from typing import Any
 from uuid import uuid4
 
@@ -72,22 +73,24 @@ def create_first_admin(username: str, password_hash: str) -> str | None:
     return user_id
 
 
-def create_session(user_id: str, password_hash: str) -> str | None:
+def create_session(user_id: str, password_hash: str, *, connection=None) -> str | None:
     expiry = str(int(time.time()) + SESSION_SECONDS)
     nonce = secrets.token_urlsafe(24)
     payload = f"{user_id}.{expiry}.{nonce}"
     signature = hmac.new(secret_key(), payload.encode(), hashlib.sha256).hexdigest()
     token = f"{payload}.{signature}"
     token_hash = hashlib.sha256(nonce.encode()).hexdigest()
-    with connect() as db:
+    with nullcontext(connection) if connection is not None else closing(connect()) as db:
         inserted = db.execute(
             statement("auth.create_session_insert"),
             (token_hash, int(expiry), user_id, password_hash),
         )
+        if connection is None:
+            db.commit()
     return token if inserted.rowcount else None
 
 
-def session_user(token: str | None) -> dict[str, Any] | None:
+def session_user(token: str | None, *, connection=None) -> dict[str, Any] | None:
     if not token:
         return None
     try:
@@ -97,7 +100,7 @@ def session_user(token: str | None) -> dict[str, Any] | None:
         if int(expiry) < time.time() or not hmac.compare_digest(signature, expected):
             return None
         token_hash = hashlib.sha256(nonce.encode()).hexdigest()
-        with connect() as db:
+        with nullcontext(connection) if connection is not None else closing(connect()) as db:
             row = db.execute(statement("auth.session_user_select"), (user_id, token_hash, int(time.time()))).fetchone()
         return dict(row) if row else None
     except (ValueError, OSError):

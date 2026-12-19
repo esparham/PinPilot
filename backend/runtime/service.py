@@ -311,6 +311,7 @@ async def telemetry_loop(stopping: asyncio.Event) -> None:
 async def schedule_loop(stopping: asyncio.Event) -> None:
     triggers = TimedTriggers()
     while not stopping.is_set():
+        await disconnect_revoked_sessions()
         mqtt.refresh()
         for row, payload in triggers.scheduled(time.time()):
             asyncio.create_task(workflows.dispatch([row], payload, str(uuid4()), ()))
@@ -459,6 +460,13 @@ async def socket_connect(sid: str, environ: dict[str, Any], auth: Any = None) ->
         return False
     await sio.emit("device_snapshot", {"devices": await asyncio.to_thread(device_listing)}, to=sid)
     return True
+
+
+async def disconnect_revoked_sessions():
+    for sid, _ in list(sio.manager.get_participants("/", None)):
+        environ = sio.get_environ(sid)
+        if not environ or not await asyncio.to_thread(socket_is_authenticated, environ):
+            await sio.disconnect(sid)
 
 
 @sio.event

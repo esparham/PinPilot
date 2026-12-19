@@ -5,7 +5,7 @@ arguments=("$@")
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --db|--url|--username|--timeout) shift; if [[ $# -gt 0 ]]; then shift; fi ;;
-    --*=*|--password-stdin) shift ;;
+    --*=*|--password-stdin|--code-stdin) shift ;;
     *) break ;;
   esac
 done

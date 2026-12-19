@@ -21,7 +21,7 @@ pinpilot --timeout 120 --username admin workflow run WORKFLOW_ID
 
 `--timeout` sets the timeout for each HTTP request in seconds; the default is 60. If an import or workflow run times out, check the workspace or run history before retrying: the service may still complete the operation.
 
-For scripts, `--password-stdin` reads the password from the first line of standard input. Supply it through your secret manager or a protected file, rather than a command argument. JSON results go to standard output; failures go to standard error. Exit status is zero on success, one on operational failure, and two for invalid command syntax. No login password or session is saved to disk.
+For scripts, `--password-stdin` reads the password from the first line of standard input. When 2FA is enabled, the CLI also prompts for an authenticator or recovery code. Pass `--code-stdin` to read that code from standard input; with `--password-stdin --code-stdin`, put the password on the first line and the code on the second. Codes are never accepted as command arguments. Supply secrets through your secret manager or a protected file, rather than a command argument. JSON results go to standard output; failures go to standard error. Exit status is zero on success, one on operational failure, and two for invalid command syntax. No login password or session is saved to disk.
 
 ## Diagnose an installation
 
@@ -60,6 +60,9 @@ Local administrator commands work even when the service is stopped:
 sudo pinpilot admin init
 sudo pinpilot admin list
 sudo pinpilot admin reset-password
+sudo pinpilot admin reset-2fa --yes
 ```
 
 Use `--db /absolute/path/to/pinpilot.db` before `admin` for a custom database. `--db` applies only to these local commands. See [account recovery](settings.md#account) for password-reset behavior.
+
+Password reset preserves enabled 2FA. `admin reset-2fa --yes` removes a lost authenticator and its recovery codes, keeps the password, and revokes sessions. See [two-factor authentication](settings.md#two-factor-authentication).

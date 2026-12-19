@@ -62,11 +62,20 @@ def run_admin(args):
             user = db.execute(statement("cli.user_select"), (args.username,)).fetchone()
             if user is None:
                 raise ValueError("Administrator not found. Run admin list to see available usernames.")
+        if args.command == "reset-2fa":
+            if not args.yes:
+                raise ValueError("Pass --yes to remove the authenticator and recovery codes and revoke all sessions.")
+            with db:
+                db.execute(statement("two_factor.disable"), (user["id"],))
+                db.execute(statement("two_factor.revoke_sessions"), (user["id"],))
+            print(f"Two-factor authentication removed for {user['username']}. Sign in and enroll a new authenticator.")
+            return
         print(f"Resetting password for {user['username']}.")
         password_hash = prompt_password()
         with db:
             db.execute(statement("cli.run_admin_update"), (password_hash, user["id"]))
             db.execute(statement("cli.run_admin_delete"), (user["id"],))
+            db.execute(statement("two_factor.cancel_pending"), (user["id"],))
         print(f"Password reset for {user['username']}. Sign in again with the new password.")
 
 
@@ -93,7 +102,18 @@ def run_service(args):
             with catch_warnings():
                 simplefilter("error", GetPassWarning)
                 password = getpass("Password: ")
-        api_request(client, "POST", "api/auth/login", json={"username": args.username, "password": password})
+        login = {"username": args.username, "password": password}
+        result = api_request(client, "POST", "api/auth/login", json=login)
+        if result.get("two_factor_required"):
+            if args.code_stdin:
+                code = sys.stdin.readline().rstrip("\r\n")
+            else:
+                with catch_warnings():
+                    simplefilter("error", GetPassWarning)
+                    code = getpass("Authenticator or recovery code: ")
+            if not code:
+                raise ValueError("A verification code is required.")
+            api_request(client, "POST", "api/auth/login", json={**login, "code": code})
         try:
             if args.group == "doctor":
                 health = api_request(client, "GET", "api/health")
@@ -162,6 +182,7 @@ def main(argv=None):
     parser.add_argument("--url", default=os.getenv("PINPILOT_URL", "http://127.0.0.1:8000"), help="Running service URL (or PINPILOT_URL)")
     parser.add_argument("--username", help="Administrator username for service commands")
     parser.add_argument("--password-stdin", action="store_true", help="Read the login password from the first stdin line")
+    parser.add_argument("--code-stdin", action="store_true", help="Read the 2FA code from stdin after the password, if needed")
     parser.add_argument("--timeout", type=positive_timeout, default=60, help="Request timeout in seconds (default: 60)")
     groups = parser.add_subparsers(dest="group", required=True)
     groups.add_parser("status", help="Show public service health and GPIO mode")
@@ -187,6 +208,9 @@ def main(argv=None):
     init.add_argument("username", nargs="?", default="admin")
     reset = commands.add_parser("reset-password", help="Set a new password and revoke sessions")
     reset.add_argument("username", nargs="?", help="Defaults to the sole administrator")
+    reset_factor = commands.add_parser("reset-2fa", help="Remove a lost authenticator and revoke sessions")
+    reset_factor.add_argument("username", nargs="?", help="Defaults to the sole administrator")
+    reset_factor.add_argument("--yes", action="store_true", help="Confirm removal of two-factor authentication")
     args = parser.parse_args(argv)
 
     if args.db is not None and args.group != "admin":

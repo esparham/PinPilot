@@ -105,6 +105,19 @@ CREATE TABLE IF NOT EXISTS sessions (
     expires_at INTEGER NOT NULL,
     created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
+CREATE TABLE IF NOT EXISTS user_2fa (
+    user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+    secret BLOB,
+    pending_secret BLOB,
+    pending_expires INTEGER NOT NULL DEFAULT 0,
+    last_counter INTEGER NOT NULL DEFAULT -1,
+    recovery_hashes TEXT NOT NULL DEFAULT '[]'
+);
+CREATE TABLE IF NOT EXISTS auth_failures (
+    subject TEXT PRIMARY KEY,
+    started_at INTEGER NOT NULL,
+    attempts INTEGER NOT NULL
+);
 
 -- name: begin_upgrade
 BEGIN IMMEDIATE
