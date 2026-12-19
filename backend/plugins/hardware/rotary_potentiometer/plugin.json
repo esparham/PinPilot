@@ -12,14 +12,8 @@
       "direction": "sensor",
       "description": "Read the wiper position through a Pico or MCP3008 ADC channel.",
       "setup_help": {
-        "title": {
-          "en": "Wire the potentiometer",
-          "de": "Potentiometer anschließen"
-        },
-        "description": {
-          "en": "Connect the center wiper to a Pico ADC pin or an MCP3008 channel. Connect the outer terminals to ground and the ADC reference voltage. For a Pico, use 3.3 V.",
-          "de": "Verbinde den mittleren Schleifer mit einem Pico-ADC-Pin oder einem MCP3008-Kanal. Verbinde die äußeren Anschlüsse mit Masse und der ADC-Referenzspannung. Verwende beim Pico 3,3 V."
-        }
+        "title": "setup.title",
+        "description": "setup.description"
       },
       "terminals": [
         {

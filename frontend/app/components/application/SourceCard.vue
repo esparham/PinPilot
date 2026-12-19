@@ -36,7 +36,7 @@ defineEmits<{ edit: [device: Device]; remove: [device: Device] }>()
             {{ summary }}
           </AppText>
           <AppText variant="plain" v-if="!device.error" class="mt-1 break-words text-xs text-slate-400">
-            {{ tag === 'HTTP' && device.status_code ? `HTTP ${device.status_code}` : statusText($t, device, board) }}
+            {{ tag === 'HTTP' && device.status_code ? `HTTP ${device.status_code}` : statusText($t, device, board, $i18n.locale) }}
           </AppText>
           <AppText variant="plain" v-if="publishedSourcePorts(device).length" class="mt-1 text-xs text-slate-400">
             {{ $t('publishedOutputCount', publishedSourcePorts(device).length) }}

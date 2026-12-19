@@ -1,11 +1,13 @@
 <script setup lang="ts">
 import { useId } from 'vue'
+import { localizePluginMetadata } from '~/utils/pinpilot/pluginText'
 
-const { t } = useI18n()
+const { t, locale } = useI18n()
 const fieldId = useId()
 const props = defineProps<{ schema: any[]; editorRows?: number; compactJsonLabel?: string; configuredSecrets?: string[] }>()
 const model = defineModel<Record<string, any>>({ required: true })
 const errors = ref<Record<string, string>>({})
+const fields = computed(() => localizePluginMetadata(props.schema, locale.value))
 
 function set(name: string, selected: any) {
   const next = { ...model.value }
@@ -59,7 +61,7 @@ function changeInput(field: any, input: HTMLInputElement) {
 
 <template>
   <div class="grid gap-3">
-    <div v-for="field in schema.filter(shown)" :key="field.name" class="min-w-0">
+    <div v-for="field in fields.filter(shown)" :key="field.name" class="min-w-0">
       <slot v-if="$slots[field.name]" :name="field.name" :value="value(field)" :set-value="selected => set(field.name, selected)" />
       <fieldset v-else-if="field.type === 'object' && field.fields" class="rounded-lg border border-white/10 p-3">
         <legend class="px-1 text-xs">{{ field.label || field.name }}</legend>

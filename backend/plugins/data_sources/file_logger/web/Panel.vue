@@ -1,10 +1,9 @@
 <script setup>
 import { computed, onBeforeUnmount, ref } from 'vue'
-import messages from './messages.json'
 
-const { AppAlert, AppToast, AppBadge, AppButton, AppCard, AppDialog, AppEmptyState, AppInput, AppSelect, AppStat, AppText, AppTextarea, onPanelMessage, sendPanelMessage } = window.PinPilotUI
+const { AppAlert, AppToast, AppBadge, AppButton, AppCard, AppDialog, AppEmptyState, AppInput, AppSelect, AppStat, AppText, AppTextarea, onPanelMessage, sendPanelMessage, usePluginI18n } = window.PinPilotUI
 
-const locale = ref('en')
+const { locale, t } = usePluginI18n()
 const options = ref({})
 const ports = ref({})
 const reading = ref({})
@@ -19,13 +18,8 @@ const disabled = computed(() => !ready.value || busy.value)
 let sequence = 0
 let pending
 
-function t(key) {
-  return (messages[locale.value] || messages.en)[key]
-}
-
 const stop = onPanelMessage(message => {
   if (message.type === 'init' || message.type === 'locale') {
-    locale.value = message.locale?.split('-')[0] || 'en'
     document.title = t('loggerTitle')
     if (message.type === 'init') {
       options.value = message.options || {}

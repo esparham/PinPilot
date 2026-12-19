@@ -30,13 +30,13 @@ export interface PortDefinition {
 }
 export interface StatusOutput {
   output: string
-  labels?: Partial<Record<'true' | 'false', string>>
+  labels?: Partial<Record<'true' | 'false', PluginText>>
   format?: 'percent' | 'rgb' | 'text' | 'count'
 }
 export type DeviceStatus = (StatusOutput | { outputs: Array<string | StatusOutput> }) & {
-  message?: string
-  waiting?: string
-  error?: string
+  message?: PluginText
+  waiting?: PluginText
+  error?: PluginText
 }
 export interface DeviceControl {
   type?: 'action' | 'toggle' | 'hold' | 'range' | 'color'
@@ -44,8 +44,8 @@ export interface DeviceControl {
   parameter?: string
   output?: string
   off_action?: string
-  label?: string
-  off_label?: string
+  label?: PluginText
+  off_label?: PluginText
   mock_only?: boolean
 }
 export interface HardwareInterface {
@@ -64,7 +64,9 @@ export interface PluginSetupAction {
   label: PluginText
   confirm: PluginText
 }
+export type PluginTranslations = Record<string, Record<string, string>>
 export interface DeviceDefinition {
+  translations?: PluginTranslations
   setup_help?: {
     title: PluginText
     description: PluginText
@@ -81,7 +83,7 @@ export interface DeviceDefinition {
   outputs?: PortDefinition[]
   status?: DeviceStatus
   controls?: DeviceControl[]
-  pin_ui?: { labels?: string[]; hint?: string; warnings?: Record<string, string> }
+  pin_ui?: { labels?: PluginText[]; hint?: PluginText; warnings?: Record<string, PluginText> }
   options_schema?: any[]
   pin_roles?: string[]; pin_constraints?: Record<string, any>
 }

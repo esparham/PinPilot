@@ -1,0 +1,15 @@
+{
+  "temperatureTitle": "CPU temperature",
+  "temperatureDescription": "The latest temperature reported by the host sensor.",
+  "working": "Working…",
+  "ready": "Ready",
+  "unavailable": "Unavailable",
+  "sourceUnavailable": "This source is unavailable. Check its configuration or try the action again.",
+  "operationFailed": "The operation did not complete. Try again.",
+  "read": "Read now",
+  "temperature": "Temperature",
+  "sensorPath": "Sensor path",
+  "noTemperature": "No temperature reading is available on this host.",
+  "success": "Action completed.",
+  "dismiss": "Dismiss"
+}

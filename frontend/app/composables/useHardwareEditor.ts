@@ -1,3 +1,4 @@
+import { translatePluginText } from '~/utils/pinpilot/pluginText'
 import { definitionFor as deviceDefinition, deviceNameTaken, hardwarePinCapability, usePinpilot, usesDataSourcesPage, usesPin, type Device, type DeviceDefinition, type HardwarePinConnection, type PluginSetupAction, type PluginText } from '~/composables/usePinpilot'
 import type { InjectionKey } from 'vue'
 
@@ -244,7 +245,7 @@ export function useHardwareEditor() {
     || !!chosenDevice.value?.hardware_interface || !!(parentPinout.value && activeTerminal.value))
   const softwarePwmUnavailable = computed(() => requiredPinRoles.value.includes('software_pwm')
     && !headerPins.value.some(pin => pin.functions.includes('software_pwm')))
-  function pinMessage(label: string) { return t(label, [], { missingWarn: false, fallbackWarn: false }) }
+  function pinMessage(label: PluginText) { return translatePluginText(t, label, locale.value) }
   const pinSelectionHint = computed(() => {
     if (softwarePwmUnavailable.value) return t('softwarePwmUnavailable')
     const hint = chosenDevice.value?.pin_ui?.hint

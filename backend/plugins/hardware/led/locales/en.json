@@ -1,0 +1,7 @@
+{
+  "on": "On",
+  "off": "Off",
+  "valueBrightness": "{0} brightness",
+  "ledFixedPullUp": "GPIO 2 and 3 return high after removal in both Active high settings. If your LED is wired to ground, move its signal wire to GPIO 17 (physical pin 11) and leave Active high enabled. To keep GPIO 2 or 3, wire the LED from 3.3 V through a resistor to GPIO and disable Active high.",
+  "brightnessValue": "Brightness {0}%"
+}

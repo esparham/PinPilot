@@ -1,0 +1,10 @@
+{
+  "on": "On",
+  "off": "Off",
+  "setRgbColor": "Set color for {0}",
+  "red": "Red",
+  "green": "Green",
+  "blue": "Blue",
+  "selectRgbPinsInOrder": "Select the red, green, and blue GPIO pins in that order.",
+  "colorValue": "Color {0}"
+}

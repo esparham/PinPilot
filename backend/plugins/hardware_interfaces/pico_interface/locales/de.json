@@ -1,0 +1,13 @@
+{
+  "setup.title": "Pico-Firmware einrichten",
+  "setup.description": "Installiere MicroPython für dein Pico-Modell und verbinde das Board per USB-Datenkabel mit dem Pi. Gib unten die Verbindungseinstellungen ein. Firmware installieren speichert diese Einstellungen, erzeugt settings.py und überträgt die Datei zusammen mit main.py per USB.",
+  "setup.installFirmware": "Firmware installieren",
+  "setup.installFirmwareConfirm": "Diese Schnittstelle speichern und main.py und settings.py auf dem ausgewählten USB-Gerät ersetzen. Das Gerät startet neu.",
+  "setup.installMicroPython": "MicroPython installieren",
+  "setup.downloadGuide": "Einrichtungsanleitung herunterladen",
+  "state.connection": "Verbindungsdetails",
+  "state.roundTripMs": "Antwortzeit (ms)",
+  "state.diagnosticsSupported": "Firmware-Diagnose unterstützt",
+  "state.diagnostics": "Board-Diagnose und Pin-Status",
+  "state.diagnosticsNote": "Diagnosehinweis"
+}

@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url'
 import { test } from 'node:test'
 import { compileScript, parse } from '@vue/compiler-sfc'
 import * as Vue from 'vue'
+import { createI18n } from 'vue-i18n'
 
 // Run the actual Nuxt modules and Vue components without a browser or new test dependencies.
 const appRoot = new URL('../app/', import.meta.url)
@@ -28,6 +29,7 @@ let state
 let requests
 let socket
 let route
+const testLocale = Vue.ref('en')
 const fixtures = {
   devices: [{ id: 'sensor', name: 'Sensor', kind: 'sensor', direction: 'source', pin: null, value: 1, mock: true, state_at: 20 }],
   workflows: [{ id: 'workflow', revision: 1, published_revision: null, enabled: false, manual_trigger: true,
@@ -38,6 +40,7 @@ const fixtures = {
   board: { model: 'mock', name: 'Mock board', gpio_mode: 'mock', devices: [], pins: [], models: [] },
 }
 function reset() {
+  testLocale.value = 'en'
   state = undefined
   requests = []
   route = Vue.reactive({ path: '/automations', query: { workflow: 'workflow' }, hash: '' })
@@ -45,7 +48,7 @@ function reset() {
 class Document { activeElement = null }
 Object.assign(globalThis, Vue, {
   Document,
-  useI18n: () => ({ t: key => key, te: () => false, locale: Vue.ref('en') }),
+  useI18n: () => ({ t: key => key, te: () => false, locale: testLocale }),
   useState: (_key, initial) => state ??= Vue.ref(initial()),
   useRoute: () => route,
   useRouter: () => ({ push: async () => {}, replace: async () => {} }),
@@ -92,12 +95,74 @@ const renderer = Vue.createRenderer({
   },
 })
 const settle = async () => { for (let i = 0; i < 12; i++) await Vue.nextTick() }
+
+test('plugin status and UI text render package translations in both languages', async () => {
+  const { statusText, outputStateLabel } = await import('../app/utils/pinpilot/status.ts')
+  const { translatePluginText } = await import('../app/utils/pinpilot/pluginText.ts')
+  const texts = {
+    axes: { en: 'X {0} · Y {1} · Z {2}', de: 'X {0} · Y {1} · Z {2}' },
+    waiting: { en: 'Waiting for a tag', de: 'Warte auf einen Tag' },
+    count: { en: '{count} line logged | {count} lines logged', de: '{count} Zeile | {count} Zeilen' },
+    enabled: { en: 'Motion detected', de: 'Bewegung erkannt' },
+  }
+  for (const locale of ['en', 'de']) {
+    const messages = JSON.parse(readFileSync(new URL(`../i18n/locales/${locale}.json`, import.meta.url)))
+    const { t } = createI18n({ legacy: false, locale, messages: { [locale]: messages } }).global
+    const reading = (status, ports, extra = {}) => statusText(t, {
+      definition: { status }, ports, ...extra,
+    }, null, locale)
+    assert.equal(reading({ outputs: ['x', 'y', 'z'], message: texts.axes }, { x: 1, y: 2, z: 3 }), 'X 1 · Y 2 · Z 3')
+    assert.equal(reading({ output: 'uid', waiting: texts.waiting }, {}), texts.waiting[locale])
+    assert.equal(reading({ output: 'uid', error: texts.waiting }, {}, { error: 'Device error' }), texts.waiting[locale])
+    for (const count of [1, 3]) {
+      assert.equal(reading({ output: 'lines', format: 'count', message: texts.count }, { lines: count }),
+        locale === 'en' ? `${count} ${count === 1 ? 'line logged' : 'lines logged'}` : `${count} ${count === 1 ? 'Zeile' : 'Zeilen'}`)
+    }
+    assert.equal(outputStateLabel(t, { output: 'motion', labels: { true: texts.enabled } }, 'motion', true, locale), texts.enabled[locale])
+    assert.equal(translatePluginText(t, 'on', locale), messages.on)
+    assert.equal(translatePluginText(t, { en: 'Hello {0}', de: 'Hallo {0}' }, locale, ['Pi']), locale === 'en' ? 'Hello Pi' : 'Hallo Pi')
+    assert.equal(translatePluginText(t, { en: 'English', de: 'Deutsch' }, 'de-DE'), 'Deutsch')
+    assert.equal(translatePluginText(t, { en: 'English' }, 'fr'), 'English')
+    assert.equal(reading({ outputs: ['line_1', 'line_2'], message: '{0}\n{1}' }, { line_1: 'Hello', line_2: 'Pi' }), 'Hello\nPi')
+  }
+})
+
 function mount(setup) {
   const root = new Element()
   const app = renderer.createApp({ setup })
   app.mount(root)
   return { app, root }
 }
+
+test('plugin metadata changes language without translating identifiers, defaults, or live payloads', async () => {
+  const { localizePluginMetadata } = await import('../app/utils/pinpilot/pluginText.ts')
+  assert.deepEqual(localizePluginMetadata({ label: 'channel', name: 'channel', default: 'channel' }, 'fr', {
+    en: { channel: 'Channel' }, fr: { channel: 'Canal' },
+  }), { label: 'Canal', name: 'channel', default: 'channel' })
+  reset()
+  const store = usePinpilot()
+  await store.load()
+  const text = { en: 'Channel', de: 'Kanal' }
+  const definition = { kind: 'sensor', name: 'Sensor', options_schema: [{ name: 'label', label: text,
+    default: { label: 'keep', en: 'user data' }, options: [{ value: { label: 'keep' }, label: text }] }],
+    actions: [{ name: 'read', label: text, parameters: [{ name: 'port', label: text }] }],
+    translations: { en: { channel: 'Channel' }, de: { channel: 'Kanal' } } }
+  state.value.devices[0].definition = definition
+  state.value.devices[0].ports = { label: text }
+  state.value.board.devices = [definition]
+  assert.equal(store.devices[0].definition.options_schema[0].label, 'Channel')
+  testLocale.value = 'de-DE'
+  const field = store.devices[0].definition.options_schema[0]
+  assert.equal(field.label, 'Kanal')
+  assert.equal(field.name, 'label')
+  assert.deepEqual(field.default, { label: 'keep', en: 'user data' })
+  assert.deepEqual(field.options[0].value, { label: 'keep' })
+  assert.equal(store.board.devices[0].actions[0].parameters[0].label, 'Kanal')
+  assert.deepEqual(store.devices[0].ports.label, text)
+  assert.deepEqual(state.value.devices[0].definition.options_schema[0].label, text)
+  testLocale.value = 'fr'
+  assert.equal(store.devices[0].definition.options_schema[0].label, 'Channel')
+})
 
 test('UI wrappers preserve controlled values, modifiers, native events, focus, and checked state', async () => {
   const Input = (await import('../app/components/ui/AppInput.vue')).default

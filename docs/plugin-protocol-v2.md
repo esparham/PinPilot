@@ -79,7 +79,17 @@ Use `status.outputs` in place of `status.output` to display several readings tog
 
 PinPilot joins the readings with ` · ` by default. A `message` can lay them out using placeholders such as `{0}` and `{1}` in display order. A missing reading shows a dash when another reading is available. If every selected reading is missing, PinPilot shows the waiting label, which you can override with `waiting`.
 
-Optional formats include `percent` for a 0–1 reading, `rgb` for three 0–1 color channels, and `text` for a plain string without the declared unit. A single-output status also supports `count` for pluralizing a message. A percent message receives the rounded number and supplies its own percent sign. PinPilot displays device errors and unavailability before readings. Use `error` to supply a short error label for a device that reports an error while available. Status labels and messages can reference a PinPilot translation key.
+Optional formats include `percent` for a 0–1 reading, `rgb` for three 0–1 color channels, and `text` for a plain string without the declared unit. A single-output status also supports `count` for pluralizing a message. A percent message receives the rounded number and supplies its own percent sign. PinPilot displays device errors and unavailability before readings. Use `error` to supply a short error label for a device that reports an error while available. Keep plugin translations in `locales/en.json`, `locales/de.json`, and other locale files inside the package. Each file is a flat JSON object mapping keys to text. Every translated key needs an English fallback. The same files supply generated controls and Vue or plain JavaScript panels for hardware, data sources, and hardware interfaces. The loader resolves display keys throughout device descriptions, setup help, nested option schemas, choices, action parameters and results, events, outputs, status, controls, and pin UI. It preserves identifiers, choice values, defaults, resource declarations, and runtime payloads. PinPilot selects the current UI language, then its base language, then English. Literal text and available PinPilot translation keys remain supported.
+
+For example, keep `"message": "accelerationAxes"` in `plugin.json` and put this in `locales/en.json` (with the same key in `locales/de.json`):
+
+```json
+{
+  "accelerationAxes": "X {0} · Y {1} · Z {2}"
+}
+```
+
+A `count` message can use `{count}` and pipe-separated plural forms, such as `"linesLogged": "{count} line logged | {count} lines logged"`. Plugin translations stay scoped to their package and do not require changes to the frontend catalogs. Additional languages require only another locale file; a partial locale falls back to English per key. Flat keys may contain dots, such as `filters.equals`. You can translate a generated action-completion event with a key matching its identifier, such as `completed_read`; otherwise its label uses the English action label.
 
 Set `pin_ui.labels` in the same order as `pin_roles` to name signals in the pin picker. Use `pin_ui.hint` for wiring instructions and `pin_ui.warnings` to map selected BCM numbers to warnings, such as `{"2": "This signal requires an external pull-down."}`.
 
@@ -93,7 +103,7 @@ Declare `controls` in the order they should appear on the device card. Every ent
 | `range` | Sets a numeric `parameter` using its declared `min`, `max`, and `step`, and reads the current value from `output`. |
 | `color` | Sends a hex color to a text `parameter`. Its `output` can publish a hex string or three 0–1 color channels. |
 
-Use `mock_only: true` to show a control in mock mode. The action still enforces its own runtime restrictions. Labels default to the action label. Set `label` to override it and `off_label` to label the action shown when a toggle is active. Pin hints, pin labels, warnings, and control labels can use literal text or PinPilot translation keys.
+Use `mock_only: true` to show a control in mock mode. The action still enforces its own runtime restrictions. Labels default to the action label. Set `label` to override it and `off_label` to label the action shown when a toggle is active. Pin hints, pin labels, warnings, and control labels can reference keys from the package locale files. Control labels can interpolate `{0}` for the device name.
 
 ## Python hooks
 
@@ -123,7 +133,7 @@ A data source can declare `"panels": {"source": "index.html"}` to place its pack
 
 | Direction | Message |
 | --- | --- |
-| Host → panel | `init` with `kind`, public `options`, current `theme`, and current `locale` |
+| Host → panel | `init` with `kind`, public `options`, current `theme`, current `locale`, and package `translations` |
 | Host → panel | `theme` with a fresh `theme` snapshot when the host appearance changes |
 | Host → panel | `locale` with the active language code after a language change |
 | Setup panel → host | `draft` with replacement `options`, or `invalidDraft` to disable save |
@@ -176,6 +186,20 @@ window.addEventListener('message', ({ source, data }) => {
 Load bundled font bytes through `FontFace` so they work inside the sandbox. Style text and controls with the inherited font or set their `font-family` explicitly. Give the panel default styles for the time before initialization and for older PinPilot versions.
 
 The host form saves configuration. A preview performs the plugin's sample operation, which can include a real HTTP request, without installing the draft or triggering its connections.
+
+## Panel translations
+
+The host includes the package locale dictionaries as `translations` in `init`. The SDK's `usePluginI18n()` consumes that message and later `locale` messages. Vue panels can use the reactive locale and translator directly:
+
+```js
+const { usePluginI18n } = window.PinPilotUI
+const { locale, t } = usePluginI18n()
+// In a Vue template: {{ t('greeting', ['Pi']) }}
+// Named values: t('greetingNamed', { name: 'Pi' })
+// Plural forms: t('linesLogged', 3)
+```
+
+Use the same helper in plain JavaScript, redraw on `init` and `locale`, and call its returned `stop()` function when disposing the panel. Vue components clean it up automatically. Keep the full locale (for example `de-DE`) for date and number formatting; text lookup falls back through the base language and English. The app and VS Code preview both send locale files to panels, so panels need no translation imports, build-time locale list, or network requests. Vue I18n message syntax applies to interpolation and plural forms.
 
 ## Vue panels and shared controls
 

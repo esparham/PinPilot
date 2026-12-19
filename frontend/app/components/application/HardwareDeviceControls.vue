@@ -3,11 +3,11 @@ import { definitionFor, exportedDevicePorts, statusText, type Board, type Device
 
 const props = defineProps<{ board: Board | null; device: Device }>()
 const definition = computed(() => definitionFor(props.board, props.device))
-const { t } = useI18n()
+const { t, locale } = useI18n()
 const status = computed(() => definition.value?.hardware_interface
   ? props.device.error || (props.device.available === false ? t('unavailableOnThisHost')
-    : definition.value.status ? statusText(t, props.device, props.board) : '')
-  : statusText(t, props.device, props.board))
+    : definition.value.status ? statusText(t, props.device, props.board, locale.value) : '')
+  : statusText(t, props.device, props.board, locale.value))
 </script>
 
 <template>

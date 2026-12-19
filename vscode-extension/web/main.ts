@@ -1,3 +1,4 @@
+import { localizePluginMetadata } from '../../frontend/app/utils/pinpilot/pluginText'
 import catalog from '../.generated/catalog.json'
 import hostThemeCSS from '../../frontend/app/assets/css/themes.css?raw'
 import { generatedPanel } from './generated'
@@ -79,14 +80,25 @@ function theme() {
     canvas: token('--theme-canvas'), panel: token('--theme-panel'), dialog: token('--color-dialog') || token('--theme-panel'), control: token('--theme-control'), input: token('--color-input') || token('--theme-control'), text: token('--theme-page-ink'), mutedText: token('--label-ink'), accent: value('accent') || `rgb(${token('--accent-rgb')})`, accentText: token('--primary-ink'),
   } }
 }
-function initialize() { frame.contentWindow?.postMessage({ protocol: 2, type: 'init', kind: value('kind'), options: JSON.parse(value('options')), locale: 'en', theme: theme() }, '*') }
+function translations() {
+  return Object.fromEntries(Object.entries(files).flatMap(([path, content]) => {
+    const match = /^locales\/([^/]+)\.json$/.exec(path)
+    return match && typeof content === 'string' ? [[match[1], JSON.parse(content)]] : []
+  }))
+}
+function initialize() {
+  try {
+    frame.contentWindow?.postMessage({ protocol: 2, type: 'init', kind: value('kind'),
+    options: JSON.parse(value('options')), locale: 'en', theme: theme(), translations: translations() }, '*')
+  } catch (error) { status(String(error)) }
+}
 frame.onload = initialize
 async function render() {
   if (!isWorkbench || !manifest || !sdk) return
   document.getElementById('preview-empty')!.hidden = true
   const version = ++generation
   try {
-    const device = manifest.devices.find((d: any) => d.kind === value('kind')) || manifest.devices[0]
+    const device: any = localizePluginMetadata(manifest.devices.find((d: any) => d.kind === value('kind')) || manifest.devices[0], 'en', translations())
     const panelSelect = document.getElementById('panel') as HTMLSelectElement
     const modes = device.category === 'source' ? ['setup', 'source'] : ['setup', 'live']
     const previousPanel = panelSelect.value

@@ -1,0 +1,4 @@
+{
+  "setup.title": "Wire the potentiometer",
+  "setup.description": "Connect the center wiper to a Pico ADC pin or an MCP3008 channel. Connect the outer terminals to ground and the ADC reference voltage. For a Pico, use 3.3 V."
+}

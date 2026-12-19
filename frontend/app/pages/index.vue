@@ -118,7 +118,7 @@ const recentWorkflows = computed(() => store.workflows.slice(0, 4).map(item => (
               <AppText variant="plain" class="mt-5 text-lg font-semibold" :class="[
                 'outputs' in (hardwareDefinition(device)?.status ?? {}) ? 'whitespace-pre-wrap wrap-anywhere' : 'truncate',
                 device.error || device.sensor_error ? 'text-rose-300' : device.value ? 'text-emerald-200' : 'text-slate-200',
-              ]" :title="device.error || device.sensor_error || undefined">{{ statusText($t, device, store.board) }}</AppText>
+              ]" :title="device.error || device.sensor_error || undefined">{{ statusText($t, device, store.board, $i18n.locale) }}</AppText>
               <PluginControls v-if="device.definition" :device="device" />
             </AppCard>
           </div>
@@ -147,7 +147,7 @@ const recentWorkflows = computed(() => store.workflows.slice(0, 4).map(item => (
                   {{ $t('portCount', Object.keys(device.ports || {}).length) }}
                 </AppBadge>
               </div>
-              <AppText variant="plain" class="mt-2 text-xs text-slate-400">{{ statusText($t, device, store.board) }}</AppText>
+              <AppText variant="plain" class="mt-2 text-xs text-slate-400">{{ statusText($t, device, store.board, $i18n.locale) }}</AppText>
             </article>
           </div>
           <div v-else class="empty-state py-9">

@@ -31,7 +31,7 @@ useHead({ title: () => `${device.value?.name || t('dataSources')} · PinPilot` }
             <AppText variant="plain" class="text-sm text-slate-400">{{ definition?.name || device.kind }}</AppText>
             <AppText variant="plain" v-if="device.available === false" class="text-sm text-rose-300">{{ $t('offline') }}</AppText>
             <AppText variant="plain" v-else-if="!device.error" class="wrap-anywhere text-sm text-slate-300">
-              {{ definition?.setup_editor === 'http' && device.status_code ? `HTTP ${device.status_code}` : statusText($t, device, store.board) }}
+              {{ definition?.setup_editor === 'http' && device.status_code ? `HTTP ${device.status_code}` : statusText($t, device, store.board, $i18n.locale) }}
             </AppText>
           </div>
         </div>

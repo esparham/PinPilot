@@ -33,7 +33,10 @@ async function open(name, { options = {}, ports = {}, replies = {}, autoReply = 
   page.setDefaultTimeout(5000)
   page.on('pageerror', error => errors.push(`${name}: ${error.message}`))
   await page.goto(base)
-  await page.evaluate(({ name, options, ports, replies, autoReply }) => {
+  const translations = Object.fromEntries(await Promise.all(['en', 'de'].map(async locale => [locale,
+    JSON.parse(await readFile(new URL(`${name}/locales/${locale}.json`, plugins))),
+  ])))
+  await page.evaluate(({ name, options, ports, replies, autoReply, translations }) => {
     window.requests = []
     window.autoReply = autoReply
     const frame = document.querySelector('iframe')
@@ -47,11 +50,11 @@ async function open(name, { options = {}, ports = {}, replies = {}, autoReply = 
       }
     })
     frame.onload = () => {
-      send({ type: 'init', locale: 'en', options, theme: { colorScheme: 'dark' } })
+      send({ type: 'init', locale: 'en', translations, options, theme: { colorScheme: 'dark' } })
       send({ type: 'state', state: { available: true, ports } })
     }
     frame.src = '/panels/' + name
-  }, { name, options, ports, replies, autoReply })
+  }, { name, options, ports, replies, autoReply, translations })
   const frame = page.frameLocator('iframe')
   await frame.getByRole('heading', { level: 1 }).waitFor()
   return { page, frame }
@@ -68,8 +71,10 @@ try {
       try { manifest = JSON.parse(await readFile(new URL(name + '/plugin.json', plugins))) } catch { continue }
       if (name === 'script_source') { assert.equal(manifest.devices[0].panels, undefined); continue }
       assert.equal(manifest.devices[0].panels.source, 'index.html', name)
-      const labels = JSON.parse(await readFile(new URL(name + '/web/messages.json', plugins)))
-      assert.deepEqual(Object.keys(labels.en), Object.keys(labels.de), name)
+      const labels = Object.fromEntries(await Promise.all(['en', 'de'].map(async locale => [locale,
+        JSON.parse(await readFile(new URL(`${name}/locales/${locale}.json`, plugins))),
+      ])))
+      assert.deepEqual(Object.keys(labels.en).sort(), Object.keys(labels.de).sort(), name)
       const { page, frame } = await open(name, {
         options: { storage_key: 'test-records', email_address: 'test@example.com' },
         replies: { collections: { collections: [] }, list_backups: { backups: [] }, list_folders: { folders: [] }, list_messages: { messages: [] } },

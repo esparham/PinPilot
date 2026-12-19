@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { localizePluginMetadata } from '~/utils/pinpilot/pluginText'
+
 interface CapabilityValue {
   type?: string
   label?: string
@@ -22,8 +24,9 @@ interface CapabilityField extends CapabilityValue {
 }
 
 const props = defineProps<{ fields: CapabilityField[]; technical?: boolean }>()
-const { t } = useI18n()
-const visibleFields = computed(() => props.fields.filter(field => !field.hidden))
+const { t, locale } = useI18n()
+const fields = computed(() => localizePluginMetadata(props.fields, locale.value))
+const visibleFields = computed(() => fields.value.filter(field => !field.hidden))
 const typeLabels: Record<string, string> = {
   boolean: 'pluginTypeBoolean',
   integer: 'pluginTypeInteger',
@@ -54,7 +57,7 @@ function formatValue(value: unknown, field?: CapabilityValue) {
 
 const rows = computed(() => visibleFields.value.map(field => {
   const condition = field.show_if
-  const controller = condition && props.fields.find(item => item.name === condition.field)
+  const controller = condition && fields.value.find(item => item.name === condition.field)
   return {
     field,
     defaultValue: field.type === 'secret' ? undefined : formatValue(field.default, field),

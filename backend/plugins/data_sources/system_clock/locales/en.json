@@ -1,0 +1,21 @@
+{
+  "clockTitle": "System clock",
+  "clockDescription": "Read the time on the PinPilot host in the configured timezone.",
+  "working": "Working…",
+  "ready": "Ready",
+  "unavailable": "Unavailable",
+  "sourceUnavailable": "This source is unavailable. Check its configuration or try the action again.",
+  "operationFailed": "The operation did not complete. Try again.",
+  "read": "Read now",
+  "timezone": "Timezone",
+  "local": "Host local time",
+  "utc": "UTC",
+  "time": "Time",
+  "date": "Date",
+  "weekday": "Weekday",
+  "timestamp": "Unix timestamp",
+  "isoTime": "ISO timestamp",
+  "noReading": "Read the source to see a value here.",
+  "success": "Action completed.",
+  "dismiss": "Dismiss"
+}

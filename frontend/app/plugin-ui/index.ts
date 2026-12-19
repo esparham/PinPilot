@@ -1,4 +1,5 @@
 import * as Vue from 'vue'
+import { createI18n } from 'vue-i18n'
 import './theme.css'
 import '../assets/css/controls.css'
 
@@ -43,11 +44,27 @@ function onPanelMessage(handler?: (message: Record<string, any>) => void) {
   return () => window.removeEventListener('message', receive)
 }
 
+/** One locale implementation for Vue and plain JavaScript plugin panels. */
+function usePluginI18n() {
+  const { locale, t, rt, setLocaleMessage } = createI18n({
+    legacy: false, locale: 'en', fallbackLocale: 'en', missingWarn: false, fallbackWarn: false,
+  }).global
+  const stop = onPanelMessage(message => {
+    if (message.type !== 'init' && message.type !== 'locale') return
+    for (const [language, messages] of Object.entries(message.translations ?? {})) {
+      setLocaleMessage(language, messages as Record<string, string>)
+    }
+    if (message.locale) locale.value = message.locale
+  })
+  if (Vue.getCurrentInstance()) Vue.onBeforeUnmount(stop)
+  return { locale, t, rt, stop }
+}
+
 function sendPanelMessage(type: string, payload: Record<string, unknown> = {}) {
   window.parent.postMessage({ ...payload, protocol: 2, type }, '*')
 }
 
-export { Vue, onPanelMessage, sendPanelMessage }
+export { Vue, onPanelMessage, sendPanelMessage, usePluginI18n }
 
 export { default as AppAccordion } from '../components/ui/AppAccordion.vue'
 export { default as AppButton } from '../components/ui/AppButton.vue'

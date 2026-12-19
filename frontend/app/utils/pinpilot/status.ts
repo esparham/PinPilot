@@ -1,4 +1,5 @@
 import type { Board, Device, DeviceStatus, StatusOutput } from '~/types/pinpilot'
+import { translatePluginText } from './pluginText'
 import { definitionFor, exportedDevicePorts, isSource, publishedSourcePorts, rgbHex } from './devices'
 
 type Translate = ReturnType<typeof useI18n>['t']
@@ -54,19 +55,17 @@ function sourceStatusText(t: Translate, device: Device, board: Board | null): st
   return `${shown.join(' · ')}${names.length > 3 ? t('valueMore', [names.length - 3]) : ''}`
 }
 
-const statusTranslation = { missingWarn: false, fallbackWarn: false }
-
-export function outputStateLabel(t: Translate, status: DeviceStatus | undefined, name: string, value: unknown) {
+export function outputStateLabel(t: Translate, status: DeviceStatus | undefined, name: string, value: unknown, locale = 'en') {
   if (!status || typeof value !== 'boolean') return
   const entries = 'outputs' in status ? status.outputs : [status]
   const output = entries.find((entry): entry is StatusOutput => typeof entry !== 'string' && entry.output === name)
   const label = output?.labels?.[value ? 'true' : 'false']
-  return label ? t(label, [], statusTranslation) : undefined
+  return label ? translatePluginText(t, label, locale) : undefined
 }
 
-function formatStatusReading(t: Translate, value: unknown, output: StatusOutput, unit: string | undefined, hasMessage: boolean): string {
+function formatStatusReading(t: Translate, value: unknown, output: StatusOutput, unit: string | undefined, hasMessage: boolean, locale: string): string {
   if (value === undefined || value === null) return '—'
-  const label = outputStateLabel(t, output, output.output, value)
+  const label = outputStateLabel(t, output, output.output, value, locale)
   if (label) return label
   if (output.format === 'percent' && typeof value === 'number') {
     const percent = Math.round(value * 100)
@@ -77,36 +76,35 @@ function formatStatusReading(t: Translate, value: unknown, output: StatusOutput,
   return formatPort(t, value, unit)
 }
 
-function configuredStatusText(t: Translate, device: Device, board: Board | null, status: DeviceStatus): string {
+function configuredStatusText(t: Translate, device: Device, board: Board | null, status: DeviceStatus, locale: string): string {
   const error = device.sensor_error || device.error
   if (error && !status.error) return error
   if (device.available === false) return t('unavailableOnThisHost')
-  if (error && status.error) return t(status.error, [], statusTranslation)
+  if (error && status.error) return translatePluginText(t, status.error, locale)
 
   const entries = 'outputs' in status ? status.outputs : [status]
   const outputs = entries.map(entry => typeof entry === 'string' ? { output: entry } : entry)
   const values = outputs.map(output => device.ports?.[output.output])
   if (values.every(value => value === undefined || value === null)) {
-    return t(status.waiting ?? 'waitingForFirstReading', [], statusTranslation)
+    return translatePluginText(t, status.waiting ?? 'waitingForFirstReading', locale)
   }
-  const messageOptions = { ...statusTranslation, default: true }
   if ('output' in status && status.format === 'count' && status.message && typeof values[0] === 'number') {
-    return t(status.message, [values[0]], messageOptions)
+    return translatePluginText(t, status.message, locale, [values[0]], values[0])
   }
   const declared = exportedDevicePorts(board, device)
   const readings = outputs.map((output, index) => {
     const unit = declared.find(port => port.name === output.output)?.unit
-    return formatStatusReading(t, values[index], output, unit, Boolean(status.message))
+    return formatStatusReading(t, values[index], output, unit, Boolean(status.message), locale)
   })
-  return status.message ? t(status.message, readings, messageOptions) : readings.join(' · ')
+  return status.message ? translatePluginText(t, status.message, locale, readings) : readings.join(' · ')
 }
 
-export function statusText(t: Translate, device: Device, board: Board | null = null): string {
+export function statusText(t: Translate, device: Device, board: Board | null = null, locale = 'en'): string {
   const definition = definitionFor(board, device)
   const status = definition?.status ?? (device.available === false
     ? board?.devices.find(item => item.kind === device.kind)?.status
     : undefined)
-  if (status) return configuredStatusText(t, device, board, status)
+  if (status) return configuredStatusText(t, device, board, status, locale)
   if (isSource(device)) return sourceStatusText(t, device, board)
   if (device.value !== undefined) return typeof device.value === 'string' ? device.value : JSON.stringify(device.value)
   return device.error || t('ready')

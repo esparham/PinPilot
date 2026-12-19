@@ -1,0 +1,4 @@
+{
+  "setup.title": "Potentiometer anschließen",
+  "setup.description": "Verbinde den mittleren Schleifer mit einem Pico-ADC-Pin oder einem MCP3008-Kanal. Verbinde die äußeren Anschlüsse mit Masse und der ADC-Referenzspannung. Verwende beim Pico 3,3 V."
+}

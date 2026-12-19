@@ -1,6 +1,5 @@
 <script setup>
 import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue'
-import messagesBundle from './messages.json'
 
 const {
   AppAlert,
@@ -20,10 +19,11 @@ const {
   AppText,
   AppTextarea,
   onPanelMessage,
+  usePluginI18n,
   sendPanelMessage,
 } = window.PinPilotUI
 
-const locale = ref('en')
+const { locale, t } = usePluginI18n()
 const ready = ref(false)
 const available = ref(true)
 const busy = ref(false)
@@ -117,12 +117,6 @@ const filteredContacts = computed(() => {
     : contacts.value
   return list.map((c, idx) => ({ ...c, id: c.uid || c.href || idx, title: c.name || c.email }))
 })
-
-function t(key, ...values) {
-  const dict = messagesBundle[locale.value] || messagesBundle.en
-  const text = dict[key] || messagesBundle.en[key] || key
-  return text.replace(/\{(\d+)\}/g, (_, idx) => String(values[Number(idx)] ?? ''))
-}
 
 function request(type, payload) {
   const id = ++sequence
@@ -294,7 +288,7 @@ async function toggleFlag(item, field) {
 async function testConn() {
   await run(async () => {
     const res = await action('test_connection')
-    notice.value = t('connectionOk', res.email_address || account.email)
+    notice.value = t('connectionOk', [res.email_address || account.email])
   })
 }
 
@@ -354,7 +348,7 @@ async function sendCompose() {
       references: compose.references,
     })
     composeOpen.value = false
-    notice.value = t('sentNotice', compose.to.trim())
+    notice.value = t('sentNotice', [compose.to.trim()])
   })
 }
 
@@ -533,7 +527,6 @@ watch(activeTab, tab => {
 
 function handleMessage(data) {
   if (data.type === 'init') {
-    locale.value = data.locale?.split('-')[0] || 'en'
     document.title = t('title')
     account.email = data.options?.email_address || ''
     account.provider = data.options?.provider || 'gmail'
@@ -545,7 +538,6 @@ function handleMessage(data) {
     ready.value = true
     refreshMail()
   } else if (data.type === 'locale') {
-    locale.value = data.locale?.split('-')[0] || 'en'
     document.title = t('title')
   } else if (data.type === 'state') {
     const wasDown = !available.value
@@ -583,7 +575,7 @@ function submitPanelForm(event, task) {
         <AppText as="h1" variant="heading" class="account-title">{{ account.email || t('title') }}</AppText>
         <AppFlex>
           <AppBadge :label="account.provider" tone="neutral" />
-          <AppBadge :label="t('unreadBadge', unreadCount)" tone="accent" />
+          <AppBadge :label="t('unreadBadge', [unreadCount])" tone="accent" />
         </AppFlex>
       </div>
     </header>
@@ -709,7 +701,7 @@ function submitPanelForm(event, task) {
             </div>
 
             <footer class="list-footer">
-              <AppText as="span" variant="muted">{{ t('page', page, total) }}</AppText>
+              <AppText as="span" variant="muted">{{ t('page', [page, total]) }}</AppText>
               <AppFlex>
                 <AppButton :disabled="page <= 1" @click="run(() => loadMessages(page - 1))">
                   {{ t('previous') }}
@@ -974,7 +966,7 @@ function submitPanelForm(event, task) {
     <template #default="{ close }">
       <div class="dialog-body">
         <AppText as="h2" variant="heading">{{ t('deleteTitle') }}</AppText>
-        <AppText as="p" variant="body">{{ t('deletePrompt', selectedMessage?.subject || '') }}</AppText>
+        <AppText as="p" variant="body">{{ t('deletePrompt', [selectedMessage?.subject || '']) }}</AppText>
         <label class="inline-check">
           <AppCheckbox v-model="deletePermanent" />
           <AppText as="span" variant="body">{{ t('deletePermanent') }}</AppText>
@@ -1061,7 +1053,7 @@ function submitPanelForm(event, task) {
   <AppDialog :open="Boolean(pendingDelete)" alert :label="t('delete')" @update:open="!$event && (pendingDelete = null)">
     <div class="dialog-body">
       <AppText as="h2" variant="heading">{{ t('delete') }}</AppText>
-      <AppText>{{ t('deleteItemPrompt', pendingDelete?.title || '') }}</AppText>
+      <AppText>{{ t('deleteItemPrompt', [pendingDelete?.title || '']) }}</AppText>
       <AppFlex class="end">
         <AppButton :disabled="disabled" @click="pendingDelete = null">{{ t('cancel') }}</AppButton>
         <AppButton variant="danger" :disabled="disabled" @click="confirmItemDelete">{{ t('delete') }}</AppButton>

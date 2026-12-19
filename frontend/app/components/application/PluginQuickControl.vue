@@ -1,9 +1,10 @@
 <script setup lang="ts">
+import { translatePluginText } from '~/utils/pinpilot/pluginText'
 import { controlActive, definitionFor, rgbHex, usePinpilot, type Device, type DeviceControl } from '~/composables/usePinpilot'
 
 const props = defineProps<{ device: Device; control: DeviceControl }>()
 const store = usePinpilot()
-const { t } = useI18n()
+const { t, locale } = useI18n()
 const action = computed(() => definitionFor(store.board, props.device)?.actions?.find(item => item.name === props.control.action))
 const fields = computed(() => (action.value?.parameters ?? []).map(field => ({
   ...field, required: field.required ?? !Object.hasOwn(field, 'default'),
@@ -15,7 +16,7 @@ const unavailable = computed(() => props.device.available === false)
 const label = computed(() => {
   const key = active.value && props.control.type === 'toggle' && props.control.off_label
     ? props.control.off_label : props.control.label
-  return key ? t(key, [props.device.name], { missingWarn: false, fallbackWarn: false }) : action.value?.label
+  return key ? translatePluginText(t, key, locale.value, [props.device.name]) : action.value?.label
 })
 
 const inputs = ref<Record<string, any>>({})

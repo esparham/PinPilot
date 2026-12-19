@@ -1,9 +1,10 @@
 <script setup lang="ts">
+import { translatePluginText } from '~/utils/pinpilot/pluginText'
 import { definitionFor, hardwarePinCapability, type Board, type Device, type HardwareInterface, type HardwarePinConnection } from '~/composables/usePinpilot'
 
 const props = defineProps<{ board: Board; devices: Device[] }>()
 const emit = defineEmits<{ pin: [bcm: number]; interfacePin: [device: Device, pin: string] }>()
-const { t } = useI18n()
+const { t, locale } = useI18n()
 const traceColors = ['#2dd4bf', '#60a5fa', '#f59e0b', '#a78bfa', '#fb7185', '#84cc16']
 function traceColor(index: number) { return traceColors[index % traceColors.length] }
 
@@ -89,7 +90,7 @@ function wiresFor(device: Device) {
     const signal = role && role !== 'digital' ? role.replace(/^(i2c|spi|uart)_/, '').toUpperCase()
       : i2c
     return {
-      from: `GPIO ${gpio}`, to: pin?.label ?? (label ? t(label, [], { missingWarn: false, fallbackWarn: false })
+      from: `GPIO ${gpio}`, to: pin?.label ?? (label ? translatePluginText(t, label, locale.value)
         : definition?.terminals?.[index]?.label ?? signal ?? `GPIO ${gpio}`),
       fromPin: String(gpio), toPin: pin?.id, capability: hardwarePinCapability(device, definition, gpio, !!pin),
     }

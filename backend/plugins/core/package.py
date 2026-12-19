@@ -16,6 +16,7 @@ from backend.plugins.core.contracts import (
     _status_spec, configuration_options, fields, redact,
 )
 from backend.plugins.runtime.supervisor import Worker
+from backend.plugins.core.translations import load_translations, resolve_metadata, resolve_text
 
 
 class Package:
@@ -29,6 +30,12 @@ class Package:
             raise ValueError("Expected protocol 2 and a valid plugin ID")
         if not _path(root, meta["entry"]).is_file() or not meta["entry"].endswith(".py"):
             raise ValueError("Python entry point does not exist")
+        self.translations = load_translations(root)
+        self.texts = {}
+        for locale, messages in self.translations.items():
+            for key, text in messages.items():
+                self.texts.setdefault(key, {})[locale] = text
+
         self.downloads = meta.get("downloads", {})
         if not isinstance(self.downloads, dict):
             raise ValueError("downloads must map filenames to package files")
@@ -104,7 +111,8 @@ class Package:
 
     def contract(self, kind, *, spec=None, overrides=None):
         spec = spec if spec is not None else self.devices[kind]
-        resolved = {**spec, **(overrides or {})}
+        spec = resolve_metadata(spec, self.texts)
+        resolved = resolve_metadata({**spec, **(overrides or {})}, self.texts)
         if "poll_interval_ms" in resolved:
             raise ValueError("Replace poll_interval_ms with a Schedule workflow and a read action")
         if any(field.get("name") == "poll_interval_ms" for field in spec.get("options", [])):
@@ -140,7 +148,10 @@ class Package:
             add_host_event(VALUE_CHANGED, "Value changed", outputs)
         for action in actions:
             if "result" in action and action["name"] != READ_STATE and not action.get("inspection_only"):
-                add_host_event(f"completed_{action['name']}", f"{action['label']} completed",
+                action_label = action["label"]
+                english_label = action_label.get("en", action["name"]) if isinstance(action_label, dict) else action_label
+                completion = self.texts.get(f"completed_{action['name']}", f"{english_label} completed")
+                add_host_event(f"completed_{action['name']}", completion,
                                [field for field in action["result"] if not field.get("workflow_only")])
         pins = spec.get("pin_roles", [])
         raw_direction = spec.get("direction", DeviceDirection.BIDIRECTIONAL)
@@ -179,13 +190,13 @@ class Package:
         return DeviceDefinition(
             hardware_interface=hardware_interface, terminals=terminals,
             setup_help=self.setup_help(spec, actions),
-            kind=kind, name=spec["name"], direction=direction,
+            kind=kind, name=resolve_text(spec["name"], self.texts), direction=direction,
             interface=spec.get("interface", DeviceInterface.GPIO if pins else DeviceInterface.VIRTUAL),
             pins=len(pins), pin_roles=tuple(pins),
             description=spec.get("description", ""), options_schema=tuple(spec.get("options", [])),
             events=tuple(events), actions=tuple(actions), outputs=tuple(outputs),
             pin_constraints=spec.get("pin_constraints", {}), icon=spec.get("icon", ""),
-            bundled=self.builtin,
+            bundled=self.builtin, translations=self.translations,
             dynamic_outputs=bool(spec.get("dynamic_outputs")),
             setup_editor=spec.get("setup_editor", ""),
             status=status,
