@@ -20,6 +20,41 @@ class HardwareInterfaceTests(unittest.TestCase):
             self.addCleanup(KINDS[kind].close)
         self.addCleanup(self.manager.close)
 
+    def test_motor_drivers_expose_outputs_to_connected_motors(self):
+        hardware = self.manager
+        for kind in ("l293d_interface", "dc_motor", "uln2003_interface", "unipolar_stepper"):
+            self.addCleanup(KINDS[kind].close)
+        hardware.add_device("bridge", "l293d_interface", {"pins": [5, 6, 12, 13, 16, 17]})
+        with self.assertRaisesRegex(ValueError, "compatible H-bridge hardware interface"):
+            hardware.add_device("direct", "dc_motor", {})
+        for motor, pair in (("left", ("OUT1", "OUT2")), ("right", ("OUT3", "OUT4"))):
+            hardware.add_device(motor, "dc_motor", {"connection": {"interface_id": "bridge", "terminals": {
+                "FORWARD": pair[0], "BACKWARD": pair[1],
+            }}})
+        hardware.execute_action("left", "forward")
+        hardware.execute_action("right", "backward")
+        self.assertEqual(hardware.execute_action("bridge", READ_STATE)["action_result"]["outputs"], {
+            "OUT1": 1, "OUT2": 0, "OUT3": 0, "OUT4": 1,
+        })
+        hardware.execute_action("left", "reverse")
+        hardware.execute_action("right", "stop")
+        self.assertEqual(hardware.execute_action("bridge", READ_STATE)["action_result"]["outputs"], {
+            "OUT1": 0, "OUT2": 1, "OUT3": 0, "OUT4": 0,
+        })
+        hardware.add_device("coils", "uln2003_interface", {"pins": [18, 19, 20, 21]})
+        hardware.add_device("stepper", "unipolar_stepper", {"options": {"hold": True}, "connection": {
+            "interface_id": "coils", "terminals": {f"COIL{i}": f"OUT{i}" for i in range(1, 5)},
+        }})
+        self.assertEqual(hardware.execute_action("stepper", "move", {"steps": 2})["ports"], {"position": 2})
+        self.assertEqual(hardware.execute_action("coils", READ_STATE)["action_result"]["outputs"], {
+            "OUT1": False, "OUT2": True, "OUT3": False, "OUT4": False,
+        })
+        self.assertEqual(hardware.execute_action("stepper", "move", {"steps": -1})["ports"], {"position": 1})
+        hardware.execute_action("stepper", "release")
+        self.assertEqual(hardware.execute_action("coils", READ_STATE)["action_result"]["outputs"], {
+            f"OUT{i}": False for i in range(1, 5)
+        })
+
     def test_potentiometer_publishes_changes_outside_its_deadband(self):
         context = Mock()
         readings = [0.25, 0.253, 0.247, 0.27, 0.271]

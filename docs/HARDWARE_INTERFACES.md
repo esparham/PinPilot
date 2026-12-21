@@ -7,6 +7,8 @@ In **Hardware → Add hardware interface**, add the physical board or chip and c
 | 74HC595 | LEDs, relay modules, buzzers, LED boards, bar graphs, single-digit seven-segment displays, RGB LEDs with each channel fully on or off, and fixed-speed H-bridge control |
 | Raspberry Pi Pico | GPIO outputs, digital inputs and event capture, PWM, servos, timed sensors, I²C devices, SPI devices, and analog inputs on GP26–GP28 |
 | MCP3008 | Analog inputs and rotary potentiometers on CH0–CH7 |
+| ULN2003 | Four-phase unipolar stepper motors, such as the 28BYJ-48 |
+| L293D | Two independently controlled DC motors |
 | PCA9685 | Digital outputs and dimmable LEDs, including RGB and LED boards. Set the shared frequency to 50 Hz to connect servos. |
 
 The **74HC595** provides eight digital outputs, Q0–Q7. Configure SER, SRCLK, and RCLK, and keep SRCLR high and OE low for always-enabled operation. Use current-limiting resistors for LEDs and logic-level inputs for relay modules and H-bridges.
@@ -14,6 +16,10 @@ The **74HC595** provides eight digital outputs, Q0–Q7. Configure SER, SRCLK, a
 For a **rotary potentiometer**, connect the middle wiper to an ADC channel. Connect the outer terminals to ground and the ADC reference voltage. The plugin publishes a position from 0 to 1 and emits threshold-crossing events. The Pico uses 3.3 V. With an MCP3008, keep the input within the converter's reference range. The existing **Analog input (MCP3008)** device remains available for single-channel setups.
 
 The **PCA9685** defaults to I²C address 64 (0x40) on the Pi's I²C1 bus. Connect SDA to GPIO2 and SCL to GPIO3, share ground, and hold OE low to enable the outputs. Power the logic and bus pull-ups at 3.3 V when they connect directly to a Pi or Pico. [NXP data sheet](https://www.nxp.com/docs/en/data-sheet/PCA9685.pdf)
+
+For an **L293D**, add the interface first and map IN1–IN4, 1,2 EN and 3,4 EN to six free Raspberry Pi GPIOs. Connect VCC1 to the 5 V logic supply, VCC2 to the rated motor supply and all ground pins to common ground. Add a **DC motor** device, choose the L293D under **Connected through**, and map FORWARD and BACKWARD to OUT1 and OUT2. The DC motor device requires an interface connection and uses no GPIO pins of its own. A second motor uses OUT3 and OUT4. The interface disables each bridge when its motor stops. Observe the L293D's current and thermal limits. [TI data sheet](https://www.ti.com/lit/ds/symlink/l293d.pdf)
+
+For a **ULN2003 stepper motor driver** board, map IN1–IN4 to four free GPIOs, connect the board to the motor's rated supply and share ground with the Pi. Connect the unipolar motor's common lead to the positive motor supply. Add a **Unipolar stepper motor** device through the ULN2003 and map Coil 1–4 to OUT1–OUT4 in order. The Move half-steps action accepts positive or negative step counts. Adjust the half-step delay to suit the motor. Coils are released after a move unless Hold torque after movement is enabled. The position is a relative commanded step count. [TI data sheet](https://www.ti.com/lit/ds/symlink/uln2003a.pdf)
 
 See the [Pico installation and connection instructions](../backend/plugins/hardware_interfaces/pico_interface/downloads/README.md) for the updated firmware.
 
