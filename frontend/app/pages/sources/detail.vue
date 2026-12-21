@@ -36,6 +36,7 @@ useHead({ title: () => `${device.value?.name || t('dataSources')} · PinPilot` }
           </div>
         </div>
         <div class="flex flex-wrap gap-2">
+          <DeviceFavoriteButton :device-id="device.id" />
           <NuxtLink v-if="exportedDevicePorts(store.board, device).length"
             :to="{ path: '/history', query: { device: device.id } }" class="device-action">
             {{ $t('outputHistory') }}

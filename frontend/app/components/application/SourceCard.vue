@@ -47,6 +47,7 @@ defineEmits<{ edit: [device: Device]; remove: [device: Device] }>()
         <AppBadge variant="plain" v-if="workflowCount" class="rounded-lg bg-emerald-300/[.08] px-2 py-1 text-[10px] text-emerald-200">
           {{ $t('automationCount', workflowCount) }}
         </AppBadge>
+        <DeviceFavoriteButton :device-id="device.id" class="relative z-10" />
         <AppButton variant="plain" class="device-action" @click="$emit('edit', device)">{{ $t('edit') }}</AppButton>
         <NuxtLink v-if="exportedDevicePorts(board, device).length" :to="{ path: '/history', query: { device: device.id } }" class="device-action">
           {{ $t('outputHistory') }}

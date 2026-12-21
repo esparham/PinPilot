@@ -25,6 +25,7 @@ const { openCreate, store, devices, openPin, openInterfacePin, openEdit, removeD
       <HardwareWiring v-if="store.board" :board="store.board" :devices="devices" @pin="openPin" @interface-pin="openInterfacePin">
         <template #actions="{ device }">
           <div class="flex shrink-0 gap-2">
+            <DeviceFavoriteButton :device-id="device.id" />
             <AppButton variant="plain" type="button" class="device-action" @click="openEdit(device)">{{ $t('edit') }}</AppButton>
             <AppButton variant="plain" type="button" class="device-action" @click="removeDevice(device)">{{ $t('remove') }}</AppButton>
           </div>
@@ -52,6 +53,7 @@ const { openCreate, store, devices, openPin, openInterfacePin, openEdit, removeD
               <AppText variant="plain" class="mt-1 text-xs text-slate-400">{{ definitionFor(device)?.name || $t('hardware') }}</AppText>
             </div>
             <div class="flex shrink-0 gap-2">
+              <DeviceFavoriteButton :device-id="device.id" />
               <AppButton variant="plain" type="button" class="device-action" @click="openEdit(device)">{{ $t('edit') }}</AppButton>
               <AppButton variant="plain" type="button" class="device-action" @click="removeDevice(device)">{{ $t('remove') }}</AppButton>
             </div>
