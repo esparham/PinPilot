@@ -1,0 +1,271 @@
+{
+  "protocol": 2,
+  "plugin_id": "l293d-interface",
+  "name": "L293D motor driver",
+  "version": "1.0.0",
+  "entry": "plugin.py",
+  "devices": [
+    {
+      "kind": "l293d_interface",
+      "name": "L293D motor driver",
+      "category": "hardware",
+      "direction": "bus",
+      "description": "Two H-bridges for DC motors. Connect each motor across OUT1/OUT2 or OUT3/OUT4. Use a separate rated motor supply, 5 V logic supply and common ground.",
+      "pin_roles": [
+        "software_pwm",
+        "software_pwm",
+        "software_pwm",
+        "software_pwm",
+        "digital",
+        "digital"
+      ],
+      "pin_ui": {
+        "labels": [
+          "IN1",
+          "IN2",
+          "IN3",
+          "IN4",
+          "EN12",
+          "EN34"
+        ]
+      },
+      "hardware_interface": {
+        "layout": "dual_inline",
+        "pins": [
+          {
+            "id": "EN12",
+            "label": "1,2 EN",
+            "position": 1,
+            "role": "control"
+          },
+          {
+            "id": "IN1",
+            "label": "IN1",
+            "position": 2,
+            "role": "signal"
+          },
+          {
+            "id": "OUT1",
+            "label": "OUT1",
+            "position": 3,
+            "role": "pwm_write"
+          },
+          {
+            "id": "GND1",
+            "label": "GND",
+            "position": 4,
+            "role": "ground"
+          },
+          {
+            "id": "GND2",
+            "label": "GND",
+            "position": 5,
+            "role": "ground"
+          },
+          {
+            "id": "OUT2",
+            "label": "OUT2",
+            "position": 6,
+            "role": "pwm_write"
+          },
+          {
+            "id": "IN2",
+            "label": "IN2",
+            "position": 7,
+            "role": "signal"
+          },
+          {
+            "id": "VCC2",
+            "label": "VCC2 (motor)",
+            "position": 8,
+            "role": "power"
+          },
+          {
+            "id": "EN34",
+            "label": "3,4 EN",
+            "position": 9,
+            "role": "control"
+          },
+          {
+            "id": "IN3",
+            "label": "IN3",
+            "position": 10,
+            "role": "signal"
+          },
+          {
+            "id": "OUT3",
+            "label": "OUT3",
+            "position": 11,
+            "role": "pwm_write"
+          },
+          {
+            "id": "GND3",
+            "label": "GND",
+            "position": 12,
+            "role": "ground"
+          },
+          {
+            "id": "GND4",
+            "label": "GND",
+            "position": 13,
+            "role": "ground"
+          },
+          {
+            "id": "OUT4",
+            "label": "OUT4",
+            "position": 14,
+            "role": "pwm_write"
+          },
+          {
+            "id": "IN4",
+            "label": "IN4",
+            "position": 15,
+            "role": "signal"
+          },
+          {
+            "id": "VCC1",
+            "label": "VCC1 (5 V logic)",
+            "position": 16,
+            "role": "power"
+          }
+        ],
+        "upstream": [
+          "IN1",
+          "IN2",
+          "IN3",
+          "IN4",
+          "EN12",
+          "EN34"
+        ],
+        "endpoints": [
+          {
+            "id": "OUT1",
+            "pin": "OUT1",
+            "capabilities": [
+              "digital_write",
+              "pwm_write"
+            ]
+          },
+          {
+            "id": "OUT2",
+            "pin": "OUT2",
+            "capabilities": [
+              "digital_write",
+              "pwm_write"
+            ]
+          },
+          {
+            "id": "OUT3",
+            "pin": "OUT3",
+            "capabilities": [
+              "digital_write",
+              "pwm_write"
+            ]
+          },
+          {
+            "id": "OUT4",
+            "pin": "OUT4",
+            "capabilities": [
+              "digital_write",
+              "pwm_write"
+            ]
+          }
+        ]
+      },
+      "actions": [
+        {
+          "name": "__read_state",
+          "label": "Read current state",
+          "inspection_only": true,
+          "result": [
+            {
+              "name": "outputs",
+              "label": "Last commanded outputs",
+              "type": "object",
+              "required": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "kind": "dc_motor",
+      "controls": [
+        {
+          "action": "forward"
+        },
+        {
+          "action": "backward"
+        },
+        {
+          "action": "reverse"
+        },
+        {
+          "action": "stop"
+        }
+      ],
+      "icon": "\u26ed",
+      "name": "DC motor",
+      "category": "hardware",
+      "description": "A DC motor connected to a compatible hardware interface such as the L293D. Connect its leads across one H-bridge output pair.",
+      "direction": "output",
+      "outputs": [
+        {
+          "name": "value",
+          "label": "Value",
+          "type": "object",
+          "nullable": true
+        }
+      ],
+      "options": [
+        {
+          "name": "pwm",
+          "label": "PWM speed control",
+          "type": "boolean",
+          "default": true
+        }
+      ],
+      "events": [],
+      "actions": [
+        {
+          "name": "forward",
+          "label": "Forward",
+          "parameters": []
+        },
+        {
+          "name": "backward",
+          "label": "Backward",
+          "parameters": []
+        },
+        {
+          "name": "reverse",
+          "label": "Reverse",
+          "parameters": []
+        },
+        {
+          "name": "stop",
+          "label": "Stop",
+          "parameters": []
+        }
+      ],
+      "terminals": [
+        {
+          "id": "FORWARD",
+          "label": "FORWARD",
+          "capability": "digital_write",
+          "optional_capabilities": [
+            "pwm_write"
+          ]
+        },
+        {
+          "id": "BACKWARD",
+          "label": "BACKWARD",
+          "capability": "digital_write",
+          "optional_capabilities": [
+            "pwm_write"
+          ]
+        }
+      ]
+    }
+  ]
+}
