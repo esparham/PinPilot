@@ -79,14 +79,11 @@ async function create() {
         </details>
       </div>
       <div class="space-y-3">
-        <div v-for="kind in recipe.kinds" :key="kind" class="field-label">
-          {{ store.board?.devices.find(device => device.kind === kind)?.name || kind }}
-          <AppSelect :model-value="assigned[kind] || ''" :disabled="busy"
-            :label="store.board?.devices.find(device => device.kind === kind)?.name || kind"
-            :options="[{ value: '', label: $t('chooseADeviceOrDataSource') }, ...available(kind).map(device => ({ value: device.id, label: device.name }))]"
-            @update:model-value="assigned[kind] = $event" />
-          <NuxtLink v-if="!available(kind).length" :to="{ path: '/hardware', query: { add: kind } }" class="text-emerald-300 underline">{{ $t('addADevice') }}</NuxtLink>
-        </div>
+        <RecipeDeviceAssignment v-for="kind in recipe.kinds" :key="kind" :kind="kind"
+          :label="store.board?.devices.find(device => device.kind === kind)?.name || kind"
+          :model-value="assigned[kind] || ''" :busy="busy"
+          :options="[{ value: '', label: $t('chooseADeviceOrDataSource') }, ...available(kind).map(device => ({ value: device.id, label: device.name }))]"
+          :has-devices="!!available(kind).length" @update:model-value="assigned[kind] = $event" />
       </div>
     </div>
     <AppText variant="plain" class="text-sm text-slate-400">{{ $t(recipe.id === 'temperature' ? 'temperatureRecipeNext' : 'lightRecipeNext') }}</AppText>

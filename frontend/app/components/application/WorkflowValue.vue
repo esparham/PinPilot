@@ -18,7 +18,6 @@ const mode = ref<ValueMode>(
     : isObject.value && (props.preferObject || !props.native || containsBinding(model.value)) ? 'object' : 'fixed',
 )
 const entries = computed(() => isObject.value ? Object.entries(model.value) : [])
-const entryField = { name: 'value', type: 'json', raw_text: true }
 const renamedRows = new Map<string, symbol>()
 const draftName = ref('')
 const fixedInput = ref<Pick<HTMLTextAreaElement, 'focus'>>()
@@ -146,21 +145,10 @@ function remove(key: string) {
     </template>
     <template v-else-if="mode === 'object'">
       <div class="space-y-2 rounded-lg border border-slate-700/60 bg-well p-2" role="group" :aria-label="fieldPath">
-        <WorkflowValue v-for="[key, value] in entries" :key="renamedRows.get(key) ?? key"
-          class="rounded-md border border-white/10 bg-inset/20 p-2"
-          embedded :field="entryField" :model-value="value" :choices="choices" :picked="compact ? null : picked" :binding-label="bindingLabel"
+        <WorkflowObjectEntry v-for="[key, value] in entries" :key="renamedRows.get(key) ?? key" :name="key"
+          :value="value" :choices="choices" :picked="compact ? null : picked" :binding-label="bindingLabel"
           :resolve-sample="resolveSample" :depth="depth + 1" :path="`${fieldPath}.${key}`"
-          @update:model-value="model = { ...model, [key]: $event }">
-          <template #heading>
-            <AppInput variant="plain" :value="key" class="field-control object-key" :aria-label="$t('fieldNameForValue', [`${fieldPath}.${key}`])"
-              autocomplete="off" spellcheck="false" @change="rename(key, $event.target as HTMLInputElement)"
-              @keydown.enter.prevent="rename(key, $event.target as HTMLInputElement)" />
-          </template>
-          <template #field-actions>
-            <AppButton variant="plain" type="button" class="device-action min-h-8 shrink-0 text-sm" :aria-label="$t('removeValue2', [key])"
-              :title="$t('removeValue2', [key])" @click="remove(key)">×</AppButton>
-          </template>
-        </WorkflowValue>
+          @update:value="model = { ...model, [key]: $event }" @rename="rename(key, $event)" @remove="remove(key)" />
         <div class="flex flex-wrap gap-2">
           <AppInput variant="plain" v-model="draftName" class="field-control object-key" :aria-label="$t('newFieldForValue', [fieldPath])" :placeholder="$t('fieldName')"
             autocomplete="off" spellcheck="false" @input="message = ''" @keydown.enter.prevent="add" />
@@ -224,5 +212,4 @@ function remove(key: string) {
 }
 .compact-value-reference,
 .compact-value-control { margin-top: 0; }
-.object-key { flex: 1 1 7rem; width: auto; min-width: 0; min-height: 2rem; margin-top: 0; padding: .25rem .5rem; font-family: var(--font-mono); }
 </style>

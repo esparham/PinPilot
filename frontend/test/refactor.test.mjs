@@ -458,6 +458,41 @@ test('source builder retains native form validation before saving', async () => 
   } finally { view.app.unmount() }
 })
 
+test('workflow configuration renders settings for the selected step', async () => {
+  reset()
+  const { useWorkflowEditor, useWorkflowEditorContext } = await import('../app/composables/useWorkflowEditor.ts')
+  const Configuration = (await import('../app/components/application/WorkflowStepConfiguration.vue')).default
+  const Settings = (await import('../app/components/application/WorkflowStepSettings.vue')).default
+  const { renderToString } = await import('vue/server-renderer')
+  globalThis.useWorkflowEditorContext = useWorkflowEditorContext
+  try {
+    const app = Vue.createSSRApp({
+      setup() {
+        const editor = useWorkflowEditor()
+        editor.draft.value = structuredClone(fixtures.workflows[0].draft)
+        editor.draft.value.steps[1].name = 'Selected step'
+        editor.selectedId.value = 'show'
+        return () => Vue.h(Configuration)
+      },
+    })
+    app.config.globalProperties.$t = key => key
+    app.config.warnHandler = message => { throw new Error(message) }
+    app.component('WorkflowStepSettings', Settings)
+    app.component('AppText', { template: '<span><slot /></span>' })
+    app.component('AppInput', { template: '<input />' })
+    app.component('AppSelect', { template: '<select />' })
+    app.component('AppButton', { template: '<button><slot /></button>' })
+    for (const name of ['SourceBuilder', 'WorkflowValue', 'WorkflowComparisonRow', 'WorkflowInputRow', 'JsCodeEditor', 'i18n-t']) {
+      app.component(name, { render: () => null })
+    }
+    const html = await renderToString(app)
+    assert.match(html, /stepSettings/)
+    assert.match(html, /<input[^>]*value="Selected step"/)
+  } finally {
+    delete globalThis.useWorkflowEditorContext
+  }
+})
+
 test('completed workflow branches render above shared skipped connections', async () => {
   const Canvas = (await import('../app/components/application/WorkflowCanvas.vue')).default
   const { renderToString } = await import('vue/server-renderer')

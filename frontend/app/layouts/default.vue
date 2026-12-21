@@ -184,26 +184,8 @@ const appMark = useAppMark()
       </div>
 
       <nav class="flex gap-1 overflow-x-auto px-3 pb-3 lg:block lg:flex-1 lg:space-y-1 lg:px-3">
-        <NuxtLink
-          v-for="item in nav" :key="item.id" :to="item.to"
-          class="workspace-nav-link group flex shrink-0 items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm transition lg:w-full"
-          :class="[activeId === item.id ? 'bg-emerald-300/10 font-semibold text-emerald-200 ring-1 ring-inset ring-emerald-300/10' : 'text-slate-400 hover:bg-white/[.04] hover:text-white', { 'lg:justify-center lg:px-0': sidebarCollapsed }]"
-          :title="sidebarCollapsed ? item.label : undefined"
-        >
-          <svg
-            aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-            stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"
-            class="mx-0.5 size-5 shrink-0" :class="activeId === item.id ? 'text-emerald-300' : 'text-slate-500 group-hover:text-current'"
-          >
-            <path :d="item.icon" />
-          </svg>
-          <span :class="{ 'lg:sr-only': sidebarCollapsed }">{{ item.label }}</span>
-          <AppBadge variant="plain" v-if="item.count" :title="item.countLabel" class="ml-auto min-w-5 rounded-md bg-white/[.06] px-1.5 py-0.5 text-center text-[10px] tabular-nums text-slate-400"
-            :class="{ 'lg:hidden': sidebarCollapsed }">
-            <template v-if="item.countLabel"><span aria-hidden="true">{{ item.count }}</span><span class="sr-only">{{ item.countLabel }}</span></template>
-            <template v-else>{{ item.count }}</template>
-          </AppBadge>
-        </NuxtLink>
+        <WorkspaceNavItem v-for="item in nav" :key="item.id" :item="item" :active="activeId === item.id"
+          :sidebar-collapsed="sidebarCollapsed" />
       </nav>
 
       <div class="hidden p-4 lg:block">
@@ -281,16 +263,9 @@ const appMark = useAppMark()
           @keydown="onPaletteKey"
          />
         <div :id="paletteListId" role="listbox" :aria-label="$t('commandPalette')" class="max-h-80 overflow-y-auto p-2">
-          <AppButton variant="plain"
-            v-for="(item, index) in filteredPalette" :id="paletteOptionId(index)" :key="item.id"
-            type="button" role="option" tabindex="-1" :aria-selected="index === paletteIndex"
-            class="flex w-full items-center justify-between gap-3 rounded-lg px-3 py-2.5 text-left text-sm"
-            :class="index === paletteIndex ? 'bg-emerald-300/10 text-emerald-100' : 'text-slate-300 hover:bg-white/[.05]'"
-            @mousedown.prevent @click="runPaletteItem(item)" @mousemove="paletteIndex = index"
-          >
-            <span class="truncate">{{ item.label }}</span>
-            <span class="shrink-0 text-[10px] uppercase tracking-wider text-slate-500">{{ item.group }} · {{ item.hint }}</span>
-          </AppButton>
+          <CommandPaletteItem v-for="(item, index) in filteredPalette" :key="item.id" :id="paletteOptionId(index)"
+            :label="item.label" :group="item.group" :hint="item.hint" :selected="index === paletteIndex"
+            @choose="runPaletteItem(item)" @activate="paletteIndex = index" />
         </div>
         <AppText variant="plain" v-if="!filteredPalette.length" role="status" class="px-3 pb-6 pt-2 text-center text-xs text-slate-500">{{ $t('nothingMatches', [paletteQuery]) }}</AppText>
       </AppModal>

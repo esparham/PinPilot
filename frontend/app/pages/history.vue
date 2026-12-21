@@ -102,28 +102,10 @@ const fitReadings = ref(true)
             <span class="history-muted ms-2 text-sm">{{ $t('historyLatestCount', { count: recent.length }) }}</span>
           </summary>
           <ul class="divide-y divide-current/10 border-t border-current/10">
-            <li v-for="(sample, index) in recent" :key="sample.id" class="min-w-0 py-3">
-              <div class="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
-                <div class="min-w-0 flex-1 basis-40">
-                  <div class="history-muted flex flex-wrap items-baseline gap-x-2 text-xs tabular-nums">
-                    <span v-if="index === 0" class="font-semibold">{{ $t('historyLatest') }}</span>
-                    <time :datetime="new Date(sample.at * 1000).toISOString()">{{ sampleDate(sample) }}</time>
-                  </div>
-                  <AppText class="mt-1 text-sm tabular-nums" :class="sample.expandable ? 'truncate font-mono' : 'wrap-anywhere'">
-                    {{ sample.preview }} {{ sample.unit || history.unit }}
-                  </AppText>
-                </div>
-                <AppButton v-if="sample.expandable" type="button" class="history-control history-inspect"
-                  :aria-expanded="expandedSampleId === sample.id" :aria-controls="`history-result-${sample.id}`"
-                  @click="expandedSampleId = expandedSampleId === sample.id ? undefined : sample.id">
-                  {{ $t(expandedSampleId === sample.id ? 'historyHideValue' : 'historyShowValue') }}
-                </AppButton>
-              </div>
-              <div v-if="sample.expandable" v-show="expandedSampleId === sample.id" :id="`history-result-${sample.id}`" class="mt-2 min-w-0">
-                <ResultValue v-if="expandedSampleId === sample.id" :value="sample.value"
-                  class="history-result-body max-w-full wrap-anywhere" />
-              </div>
-            </li>
+            <HistorySampleRow v-for="(sample, index) in recent" :key="sample.id" :sample="sample"
+              :latest="index === 0" :date="sampleDate(sample)" :unit="history.unit"
+              :expanded="expandedSampleId === sample.id"
+              @toggle="expandedSampleId = expandedSampleId === sample.id ? undefined : sample.id" />
           </ul>
         </details>
       </AppCard>
@@ -132,8 +114,8 @@ const fitReadings = ref(true)
 </template>
 
 <style scoped>
-.history-muted { color: var(--label-ink); }
-.sensor-choice, .history-control {
+:deep(.history-muted) { color: var(--label-ink); }
+.sensor-choice, :deep(.history-control) {
   border: 1px solid rgb(var(--overlay-rgb) / .16);
   border-radius: .65rem;
   background: var(--color-control);
@@ -141,17 +123,17 @@ const fitReadings = ref(true)
   color: var(--page-ink);
 }
 .sensor-choice { display: block; width: 100%; text-align: start; }
-.sensor-choice[aria-pressed="true"], .sensor-choice:hover, .history-control:hover {
+.sensor-choice[aria-pressed="true"], .sensor-choice:hover, :deep(.history-control:hover) {
   border-color: var(--brand);
   background: rgb(var(--brand-rgb) / .12);
 }
 .sensor-choice[aria-pressed="true"] { box-shadow: inset 3px 0 var(--brand); }
 button:not(:disabled) { cursor: pointer; }
 button:disabled, input:disabled { cursor: not-allowed; opacity: .65; }
-.history-select, input.history-control { margin-top: 0; }
-.history-select :deep(.app-select-trigger), .history-control { min-height: 2.7rem; font-size: .875rem; }
+.history-select, :deep(input.history-control) { margin-top: 0; }
+.history-select :deep(.app-select-trigger), :deep(.history-control) { min-height: 2.7rem; font-size: .875rem; }
 .history-select :deep(button:not(:disabled)) { cursor: pointer; }
 .history-record { border-color: rgb(var(--brand-rgb) / .4); background: rgb(var(--brand-rgb) / .12); font-weight: 600; }
-.history-inspect { padding: .35rem .65rem; font-size: .75rem; }
-.history-result-body { color: var(--page-ink); }
+:deep(.history-inspect) { padding: .35rem .65rem; font-size: .75rem; }
+:deep(.history-result-body) { color: var(--page-ink); }
 </style>

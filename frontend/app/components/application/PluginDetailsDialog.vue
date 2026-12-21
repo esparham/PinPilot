@@ -83,68 +83,10 @@ watch(kind, () => { instanceId.value = '' })
       </AppButton>
     </div>
 
-    <section v-for="section in sections" v-show="current === section.id" :id="`plugin-details-panel-${section.id}`"
-      :key="section.id" role="tabpanel" :aria-labelledby="`plugin-details-tab-${section.id}`" tabindex="0"
-      class="min-h-0 flex-1 space-y-4 overflow-y-auto px-4 py-4 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-emerald-300 sm:px-6">
-      <template v-if="current === section.id && device">
-        <template v-if="section.id === 'setup'">
-          <div class="space-y-2 text-sm text-slate-300">
-            <AppText variant="plain" v-if="device.description" class="leading-relaxed">{{ device.description }}</AppText>
-            <AppText variant="plain" class="text-xs text-slate-400">
-              {{ $t('pluginConfigureIn', [$t(setupPage)]) }}
-              <template v-if="device.panels?.setup || device.setup_editor">{{ $t('pluginCustomSetup') }}</template>
-            </AppText>
-            <AppText variant="plain" v-if="technical" class="break-all font-mono text-xs text-slate-400">{{ device.kind }}</AppText>
-          </div>
-          <SharedI2cPins v-if="isSharedI2c" :device="instance" class="rounded-lg border border-white/10 bg-well p-3" />
-          <div v-else-if="device.pins" class="space-y-1 rounded-lg border border-white/10 bg-well p-3 text-xs text-slate-300">
-            <AppText variant="plain" class="font-medium text-slate-100">{{ $t('pluginWiring') }}</AppText>
-            <AppText variant="plain">{{ device.interface.toUpperCase() }} · {{ $t('pinCount', device.pins) }}</AppText>
-            <AppText variant="plain" v-if="device.pin_roles?.length">{{ device.pin_roles.join(' · ') }}</AppText>
-            <AppText variant="plain" v-if="device.pin_constraints?.fixed_bcm?.length">{{ $t('pluginRequiredPins', [device.pin_constraints.fixed_bcm.join(', ')]) }}</AppText>
-          </div>
-          <PluginCapabilityFields v-if="device.options_schema?.some(field => !field.hidden)"
-            :fields="device.options_schema" :technical="technical" />
-          <AppText variant="plain" v-else class="text-sm text-slate-400">{{ $t('pluginNoSettings') }}</AppText>
-        </template>
-
-        <template v-else>
-          <AppText variant="plain" class="text-sm leading-relaxed text-slate-400">{{ $t(section.hint) }}</AppText>
-          <template v-if="section.id === 'outputs'">
-            <AppText variant="plain" v-if="definition?.poll_interval_ms" class="text-xs text-slate-400">
-              {{ $t(instance ? 'pluginInstancePollingInterval' : 'pluginPollingInterval') }}
-              {{ $t('pluginMilliseconds', [definition.poll_interval_ms]) }}
-            </AppText>
-            <PluginCapabilityFields v-if="outputs.length" :fields="outputs" :technical="technical" />
-            <AppText variant="plain" v-else class="text-sm text-slate-400">{{ $t('pluginNoOutputs') }}</AppText>
-          </template>
-          <ul v-else-if="capabilities.length" class="divide-y divide-white/[.08] rounded-lg border border-white/10">
-            <li v-for="capability in capabilities" :key="capability.name">
-              <AppAccordion v-if="capability.groups.length">
-                <template #summary>
-                  <span class="font-medium">{{ capability.label || capability.name }}</span>
-                  <code v-if="technical && capability.label !== capability.name" class="text-xs text-slate-400">{{ capability.name }}</code>
-                  <span class="text-xs text-slate-400">{{ capability.groups.map(group => $t(group.label)).join(' · ') }}</span>
-                </template>
-                <div class="space-y-3">
-                  <AppText variant="plain" v-for="indicator in capability.indicators" :key="indicator" class="text-xs text-slate-400">{{ $t(indicator) }}</AppText>
-                  <div v-for="group in capability.groups" :key="group.label">
-                    <AppText variant="plain" as="h3" class="mb-1.5 text-xs font-medium text-slate-300">{{ $t(group.label) }}</AppText>
-                    <PluginCapabilityFields :fields="group.fields" :technical="technical" />
-                  </div>
-                </div>
-              </AppAccordion>
-              <div v-else class="flex flex-wrap items-baseline gap-x-3 gap-y-1 px-3 py-2.5">
-                <span class="font-medium">{{ capability.label || capability.name }}</span>
-                <code v-if="technical && capability.label !== capability.name" class="text-xs text-slate-400">{{ capability.name }}</code>
-                <span v-for="indicator in capability.indicators" :key="indicator" class="text-xs text-slate-400">{{ $t(indicator) }}</span>
-              </div>
-            </li>
-          </ul>
-          <AppText variant="plain" v-else class="text-sm text-slate-400">{{ $t(section.id === 'actions' ? 'pluginNoActions' : 'pluginNoEvents') }}</AppText>
-        </template>
-      </template>
-    </section>
+    <PluginDetailsSection v-for="section in sections" :key="section.id" :section="section"
+      :active="current === section.id" :device="device" :instance="instance" :definition="definition"
+      :outputs="outputs" :technical="technical" :setup-page="setupPage" :is-shared-i2c="isSharedI2c"
+      :capabilities="capabilities" />
 
     <footer class="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-white/10 px-4 py-3 sm:px-6">
       <AppText variant="plain" as="label" class="flex items-center gap-2 text-xs text-slate-300">

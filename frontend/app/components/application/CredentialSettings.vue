@@ -68,13 +68,8 @@ async function remove(item: Credential) {
       <AppButton variant="plain" type="button" class="device-action ml-2" @click="refresh()">{{ $t('refresh') }}</AppButton>
     </AppText>
     <ul v-if="data?.length" class="divide-y divide-white/10">
-      <li v-for="item in data" :key="item.id" class="flex flex-wrap items-center justify-between gap-3 py-3">
-        <span class="min-w-0 wrap-anywhere text-sm">{{ item.name }}</span>
-        <div class="flex gap-2">
-          <AppButton variant="plain" type="button" class="device-action" :disabled="busy" @click="openForm(item)">{{ $t('edit') }}</AppButton>
-          <AppButton variant="plain" type="button" class="device-action" :disabled="busy" @click="remove(item)">{{ $t('remove') }}</AppButton>
-        </div>
-      </li>
+      <CredentialRow v-for="item in data" :key="item.id" :name="item.name" :busy="busy" @edit="openForm(item)"
+        @remove="remove(item)" />
     </ul>
     <AppText variant="plain" v-else-if="status === 'success'" class="empty-state">{{ $t('noSavedCredentials') }}</AppText>
     <AppText variant="plain" v-if="message && !formOpen" role="alert" class="text-sm text-rose-300">{{ message }}</AppText>

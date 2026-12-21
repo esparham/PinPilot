@@ -105,25 +105,14 @@ async function submit(apply: boolean) {
       <AppText variant="plain" v-if="message" role="status" class="text-sm text-emerald-300">{{ message }}</AppText>
       <template v-if="project">
         <AppText variant="plain" class="text-sm text-slate-400">{{ $t('projectImportDescription') }}</AppText>
-        <fieldset v-for="item in project.devices" :key="item.id" class="space-y-2 rounded-lg border border-white/10 p-3" :disabled="busy">
-          <legend class="px-1 text-sm font-semibold">{{ item.name }} · {{ item.kind }}</legend>
-          <div class="field-label">{{ $t('projectDeviceMapping') }}
-            <AppSelect :model-value="mapping[item.id] || ''" :label="$t('projectDeviceMapping')" :disabled="busy"
-              :options="[{ value: '', label: $t('projectCreateDevice') }, ...matching(item).map(device => ({ value: device.id, label: device.name }))]"
-              @update:model-value="mapping[item.id] = $event; preview = undefined" />
-          </div>
-          <template v-if="!mapping[item.id]">
-            <AppText variant="plain" as="label" v-if="item.pins.length || store.board?.devices.some(device => device.kind === item.kind && device.pins)" class="field-label">{{ $t('projectBcmPins') }}
-              <AppInput variant="plain" v-model="pins[item.id]" class="field-control" @input="preview = undefined" />
-            </AppText>
-            <AppText variant="plain" as="label" v-for="field in item.omitted_options" :key="field" class="field-label">
-              {{ field }}<AppInput variant="plain" v-model="item.options[field]" type="password" autocomplete="off" class="field-control" @input="preview = undefined" />
-            </AppText>
-            <CredentialPicker v-if="item.kind === 'ai_source' || (item.kind === 'http_json_source' && ['bearer', 'basic', 'api_key'].includes(String(item.options.auth_type)))"
-              :model-value="String(item.options.credential_id || '')"
-              @update:model-value="item.options.credential_id = $event || ''; preview = undefined" />
-          </template>
-        </fieldset>
+        <ProjectDeviceMapping v-for="item in project.devices" :key="item.id" :name="item.name" :kind="item.kind"
+          :options="item.options" :omitted-options="item.omitted_options" :busy="busy"
+          :mapping="mapping[item.id] || ''" :pin-text="pins[item.id]"
+          :show-pins="!!(item.pins.length || store.board?.devices.some(device => device.kind === item.kind && device.pins))"
+          :matching="[{ value: '', label: $t('projectCreateDevice') }, ...matching(item).map(device => ({ value: device.id, label: device.name }))]"
+          @map="mapping[item.id] = $event; preview = undefined" @pins="pins[item.id] = $event; preview = undefined"
+          @option="(field, value) => { item.options[field] = value; preview = undefined }"
+          @invalidate="preview = undefined" />
         <div v-if="preview" role="status" class="space-y-1 text-sm" :class="preview.errors.length || preview.missing_plugins.length ? 'text-amber-200' : 'text-emerald-300'">
           <AppText variant="plain" v-if="preview.missing_plugins.length">{{ $t('projectMissingPlugins', [preview.missing_plugins.join(', ')]) }}</AppText>
           <AppText variant="plain" v-for="(issue, index) in preview.errors" :key="index">{{ issue }}</AppText>

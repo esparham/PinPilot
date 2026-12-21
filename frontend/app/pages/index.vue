@@ -167,22 +167,10 @@ onBeforeUnmount(() => {
           <h2 class="section-title !mt-0">{{ $t('home.favorites') }} <span class="ml-1 text-xs font-normal text-slate-400">{{ favorites.length }}</span></h2>
         </div>
         <div v-if="visibleFavorites.length" class="grid gap-3 lg:grid-cols-2">
-          <AppCard v-for="device in visibleFavorites" :key="device.id" variant="plain" as="article" class="device-card min-w-0">
-            <div class="flex items-start justify-between gap-2">
-              <div class="min-w-0">
-                <NuxtLink :to="deviceLink(device)" class="text-sm font-semibold break-words hover:text-emerald-300">{{ device.name }}</NuxtLink>
-                <p class="mt-1 text-xs text-slate-400">{{ definitionFor(store.board, device)?.name || device.kind }}</p>
-              </div>
-              <div class="flex shrink-0 items-center gap-1">
-                <span class="mr-1 size-2 rounded-full" :class="hasProblem(device) ? 'bg-rose-400' : 'bg-emerald-300'" :title="hasProblem(device) ? $t('home.deviceProblem') : $t('ready2')" />
-                <AppButton variant="plain" class="device-action" :title="$t('home.moveEarlier')" :aria-label="$t('home.moveEarlier')" :disabled="favorites[0]?.id === device.id" @click="moveFavorite(device.id, -1)">↑</AppButton>
-                <AppButton variant="plain" class="device-action" :title="$t('home.moveLater')" :aria-label="$t('home.moveLater')" :disabled="favorites.at(-1)?.id === device.id" @click="moveFavorite(device.id, 1)">↓</AppButton>
-                <DeviceFavoriteButton :device-id="device.id" />
-              </div>
-            </div>
-            <SharedI2cPins v-if="!device.connection && definitionFor(store.board, device)?.interface === 'i2c' && !device.pins?.length" :device="device" class="mt-3" />
-            <HardwareDeviceControls :board="store.board" :device="device" />
-          </AppCard>
+          <FavoriteDeviceCard v-for="device in visibleFavorites" :key="device.id" :device="device"
+            :board="store.board" :definition="definitionFor(store.board, device)" :to="deviceLink(device)"
+            :problem="hasProblem(device)" :first="favorites[0]?.id === device.id"
+            :last="favorites.at(-1)?.id === device.id" @move="moveFavorite(device.id, $event)" />
         </div>
         <div v-else class="py-8 text-center text-sm text-slate-400">
           <p>{{ $t(devices.length ? 'home.emptyFavorites' : 'home.noDevices') }}</p>

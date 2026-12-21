@@ -1,7 +1,10 @@
 <script setup lang="ts">
+import WorkflowCanvasNode from './WorkflowCanvasNode.vue'
+import WorkflowEdgeControls from './WorkflowEdgeControls.vue'
+import WorkflowEmptyBranch from './WorkflowEmptyBranch.vue'
 import { useWorkflowLabels, type Route, type StepPosition, type StepRun, type WorkflowStep } from '~/utils/workflow'
 
-const { branchLabel, branchOptions, runStatusLabel, stepLabel } = useWorkflowLabels()
+const { branchLabel, branchOptions } = useWorkflowLabels()
 const props = defineProps<{
   steps: WorkflowStep[]; selected: string; results: Record<string, StepRun>
   label: (step: WorkflowStep) => string; icon: (step: WorkflowStep) => string; pins: Record<string, unknown>; allowAdd?: boolean; triggerReady: boolean; disabled?: boolean
@@ -37,8 +40,6 @@ let pointerX = 0
 let pointerY = 0
 let scrollFrame = 0
 let suppressClick = false
-
-const statusMarks: Record<StepRun['status'], string> = { succeeded: '✓', failed: '!', pinned: '◆', skipped: '–' }
 
 const automaticLayout = computed(() => {
   const positions = new Map<string, StepPosition>()
@@ -356,74 +357,24 @@ onBeforeUnmount(() => {
               :class="{ 'workflow-edge-complete': edge.complete, 'workflow-edge-empty': edge.empty }"
               :d="edge.path" fill="none" stroke="currentColor" />
           </svg>
-          <template v-for="node in layout.nodes" :key="`edge-${node.step.id}`">
-            <span v-if="node.edge && node.branch" class="workflow-edge-label absolute max-w-32 truncate text-[11px]"
-              :class="{ 'workflow-edge-label-below': node.step.route === 'false' }"
-              :style="{ left: `${node.edge.labelX}px`, top: `${node.edge.labelY}px` }" :title="node.branch">{{ node.branch }}</span>
-            <div v-if="node.edge && allowAdd && node.canInsert" class="edge-target absolute"
-              :style="{ left: `${node.edge.x}px`, top: `${node.edge.y}px` }">
-              <AppButton variant="plain" type="button" class="step-plus" :aria-label="$t('insertAStepBeforeValue', [label(node.step)])"
-                :title="$t('insertStep')" @click="emit('insert', node.step.id)">+</AppButton>
-            </div>
-          </template>
-          <div v-for="node in layout.nodes" :key="node.step.id" class="workflow-node absolute"
-            :class="{ 'workflow-node-dragging': preview?.id === node.step.id, 'workflow-node-selected': node.step.id === selected }"
-            :style="{ left: `${node.x}px`, top: `${node.y}px`, width: `${width}px` }">
-            <AppButton variant="plain" type="button" class="step-card" :data-kind="node.step.kind" :data-status="status(node.step.id)"
-              :data-progress="stepProgress.get(node.step.id)"
-              :class="{ 'step-empty': node.step.kind === 'gap' || (node.step.kind === 'trigger' && !triggerReady) }"
-              :aria-pressed="node.step.id === selected" :disabled="disabled" :title="$t('moveWorkflowStepHint')"
-              :aria-description="$t('moveWorkflowStepHint')" aria-keyshortcuts="Shift+ArrowUp Shift+ArrowDown Shift+ArrowLeft Shift+ArrowRight"
-              @pointerdown="startDrag($event, node.step.id, node)" @pointermove="trackDrag"
-              @pointerup="finishDrag" @pointercancel="finishDrag" @lostpointercapture="finishDrag"
-              @keydown="moveWithKeys($event, node.step.id, node)"
-              @click="($event.detail === 0 || !suppressClick) && emit('select', node.step.id)">
-              <span class="step-icon" aria-hidden="true">{{ node.step.kind === 'trigger' && !triggerReady ? '+' : icon(node.step) }}</span>
-              <span v-if="node.step.kind === 'trigger' && !triggerReady">{{ $t('addTrigger') }}</span>
-              <span v-else class="min-w-0">
-                <span v-if="node.step.kind === 'trigger' || node.step.name" class="block truncate text-[10px] font-medium text-slate-400">
-                  {{ node.step.kind === 'trigger' ? $t('trigger') : stepLabel(node.step.kind) }}
-                </span>
-                <span class="line-clamp-2 break-words leading-tight" :title="label(node.step)">{{ node.step.kind === 'gap' ? $t('emptyWorkflowStep') : label(node.step) }}</span>
-              </span>
-              <span v-if="stepProgress.get(node.step.id) === 'running'" class="step-status step-running-mark" :title="runStatusLabel('running')">
-                <span class="sr-only">{{ runStatusLabel('running') }}</span>
-              </span>
-              <span v-else-if="invalidBindings.has(node.step.id)" class="step-status text-amber-300!" :title="$t('reviewInvalidWorkflowBindings')">
-                <span aria-hidden="true">!</span>
-                <span class="sr-only">{{ $t('reviewInvalidWorkflowBindings') }}</span>
-              </span>
-              <span v-else-if="status(node.step.id)" class="step-status" :title="runStatusLabel(status(node.step.id)!)">
-                <span aria-hidden="true">{{ statusMarks[status(node.step.id)!] }}</span>
-                <span class="sr-only">{{ runStatusLabel(status(node.step.id)!) }}</span>
-              </span>
-            </AppButton>
-            <div v-if="node.step.id === selected" class="step-actions" role="group" :aria-label="$t('workflowStepActions', [label(node.step)])">
-              <AppButton variant="plain" type="button" class="canvas-button" :disabled="disabled" @click="emit('edit', node.step.id)">
-                {{ node.step.kind === 'trigger' && !triggerReady ? $t('addTrigger') : node.step.kind === 'gap' ? $t('replaceWorkflowStep') : $t('edit') }}
-              </AppButton>
-              <AppButton variant="plain" v-if="node.parent" type="button" class="canvas-button step-remove"
-                :aria-label="$t(node.step.kind === 'gap' ? 'removeWorkflowGap' : 'removeStep')" :disabled="disabled"
-                @click="node.step.kind === 'gap' ? emit('skip', node.step.id) : emit('remove', node.step.id)">{{ $t('remove') }}</AppButton>
-            </div>
-            <span v-if="allowAdd || outgoing.has(node.step.id)" class="step-port step-port-out" aria-hidden="true" />
-            <span v-if="node.parent" class="step-port step-port-in" aria-hidden="true" />
-            <div v-if="node.step.kind !== 'gap' && allowAdd" class="step-tail"
-              :class="{ 'step-tail-open': node.step.id === selected || (!outgoing.has(node.step.id) && node.step.kind !== 'if' && node.step.kind !== 'switch') }">
-              <AppButton variant="plain" type="button" class="step-plus" :aria-label="$t('addStepAfterValue', [label(node.step)])"
-                :title="$t('addStep')" @click="emit('append', node.step.id)">+</AppButton>
-            </div>
-          </div>
-          <div v-for="branch in layout.emptyBranches" :key="`branch-${branch.parentId}-${branch.route}`" class="workflow-node absolute"
-            :style="{ left: `${branch.x}px`, top: `${branch.y}px`, width: `${width}px` }">
-            <AppButton variant="plain" type="button" class="step-card step-empty branch-card"
-              :disabled="!allowAdd" :aria-label="$t('addStepOnBranch', [branch.label])" :title="branch.label"
-              @click="emit('append-branch', branch.parentId, branch.route)">
-              <span class="step-icon" aria-hidden="true">+</span>
-              <span class="line-clamp-2 break-words leading-tight">{{ branch.label }}</span>
-            </AppButton>
-            <span class="step-port step-port-in" aria-hidden="true" />
-          </div>
+          <WorkflowEdgeControls v-for="node in layout.nodes" :key="`edge-${node.step.id}`" :edge="node.edge"
+            :branch="node.branch" :below="node.step.route === 'false'" :can-insert="!!(allowAdd && node.canInsert)"
+            :name="label(node.step)" @insert="emit('insert', node.step.id)" />
+          <WorkflowCanvasNode v-for="node in layout.nodes" :key="node.step.id" :kind="node.step.kind"
+            :has-name="!!node.step.name" :x="node.x" :y="node.y" :width="width"
+            :dragging="preview?.id === node.step.id" :selected="node.step.id === selected" :disabled="disabled"
+            :trigger-ready="triggerReady" :progress="stepProgress.get(node.step.id)" :status="status(node.step.id)"
+            :invalid="invalidBindings.has(node.step.id)" :name="label(node.step)" :icon="icon(node.step)"
+            :parent="!!node.parent" :outgoing="outgoing.has(node.step.id)" :allow-add="allowAdd"
+            @drag-start="startDrag($event, node.step.id, node)" @drag-move="trackDrag" @drag-end="finishDrag"
+            @move-keys="moveWithKeys($event, node.step.id, node)"
+            @select="($event.detail === 0 || !suppressClick) && emit('select', node.step.id)"
+            @edit="emit('edit', node.step.id)" @skip="emit('skip', node.step.id)"
+            @remove="emit('remove', node.step.id)" @append="emit('append', node.step.id)" />
+          <WorkflowEmptyBranch v-for="branch in layout.emptyBranches"
+            :key="`branch-${branch.parentId}-${branch.route}`" :x="branch.x" :y="branch.y" :width="width"
+            :label="branch.label" :allow-add="allowAdd"
+            @append="emit('append-branch', branch.parentId, branch.route)" />
         </div>
       </div>
     </div>
@@ -453,7 +404,7 @@ onBeforeUnmount(() => {
   overscroll-behavior: contain;
 }
 .workflow-viewport:focus-visible { outline: 1px solid var(--color-emerald-300); outline-offset: -2px; }
-.workflow-panning, .workflow-panning .step-card:not(:disabled) { cursor: grabbing; }
+.workflow-panning, :deep(.workflow-panning .step-card:not(:disabled)) { cursor: grabbing; }
 .workflow-surface {
   position: relative;
   width: max(calc(100% + 2 * var(--canvas-padding)), calc(var(--canvas-width) * var(--canvas-zoom) + 2 * var(--canvas-padding)));
@@ -478,7 +429,7 @@ onBeforeUnmount(() => {
   padding: .3rem .6rem;
   border-bottom: 1px solid var(--color-slate-700);
 }
-.canvas-button {
+:deep(.canvas-button) {
   display: inline-grid;
   min-width: 1.8rem;
   min-height: 1.8rem;
@@ -490,10 +441,10 @@ onBeforeUnmount(() => {
   color: var(--color-slate-200);
   font-size: .75rem;
 }
-.canvas-button:hover:not(:disabled), .canvas-button:focus-visible { border-color: var(--color-emerald-300); }
-.canvas-button:disabled { opacity: .5; cursor: not-allowed; }
+:deep(.canvas-button:hover:not(:disabled)), :deep(.canvas-button:focus-visible) { border-color: var(--color-emerald-300); }
+:deep(.canvas-button:disabled) { opacity: .5; cursor: not-allowed; }
 .canvas-zoom-level { min-width: 3.75rem; font-variant-numeric: tabular-nums; }
-.step-actions {
+:deep(.step-actions) {
   position: absolute;
   bottom: calc(100% + .25rem);
   left: 0;
@@ -501,63 +452,63 @@ onBeforeUnmount(() => {
   gap: .25rem;
   white-space: nowrap;
 }
-.step-remove { color: var(--color-rose-300); }
+:deep(.step-remove) { color: var(--color-rose-300); }
 .workflow-edge { color: var(--color-slate-600); }
 .workflow-edge-complete { color: var(--color-emerald-300); }
 .workflow-edge-empty { stroke-dasharray: 4 3; }
-.workflow-edge-label { color: var(--color-slate-300); background: var(--color-code); padding-inline: .25rem; translate: -100% -115%; }
-.workflow-edge-label-below { translate: -100% 15%; }
+:deep(.workflow-edge-label) { color: var(--color-slate-300); background: var(--color-code); padding-inline: .25rem; translate: -100% -115%; }
+:deep(.workflow-edge-label-below) { translate: -100% 15%; }
 .workflow-node:focus-within, .workflow-node-selected { z-index: 1; }
 .workflow-node.workflow-node-dragging { z-index: 2; }
-.step-card {
+:deep(.step-card) {
   position: relative; display: flex; align-items: center; gap: .6rem; width: 100%; height: 60px;
   padding: .55rem .65rem; border: 1px solid var(--color-slate-600); border-radius: .7rem;
   background: var(--color-raised); box-shadow: 0 3px 8px rgb(0 0 0 / .18);
   color: var(--color-slate-100); font-size: .8rem; font-weight: 650; text-align: left;
 }
-.step-card:not(:disabled) { cursor: grab; touch-action: none; user-select: none; }
-.step-card.branch-card:not(:disabled) { cursor: pointer; touch-action: manipulation; }
-.workflow-node-dragging .step-card:not(:disabled) { cursor: grabbing; }
-.step-card[data-kind="trigger"] { border-radius: 1rem .7rem .7rem 1rem; }
-.step-card:hover:not(:disabled), .step-card[aria-pressed="true"] { border-color: var(--color-emerald-300); }
-.step-card[aria-pressed="true"] { box-shadow: 0 0 0 2px color-mix(in srgb, var(--color-emerald-300) 24%, transparent); }
-.step-card[data-progress] {
+:deep(.step-card:not(:disabled)) { cursor: grab; touch-action: none; user-select: none; }
+:deep(.step-card.branch-card:not(:disabled)) { cursor: pointer; touch-action: manipulation; }
+:deep(.workflow-node-dragging .step-card:not(:disabled)) { cursor: grabbing; }
+:deep(.step-card[data-kind="trigger"]) { border-radius: 1rem .7rem .7rem 1rem; }
+:deep(.step-card:hover:not(:disabled)), :deep(.step-card[aria-pressed="true"]) { border-color: var(--color-emerald-300); }
+:deep(.step-card[aria-pressed="true"]) { box-shadow: 0 0 0 2px color-mix(in srgb, var(--color-emerald-300) 24%, transparent); }
+:deep(.step-card[data-progress]) {
   border-color: var(--color-emerald-300);
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-emerald-300) 50%, transparent);
 }
-.step-running-mark { width: .5rem; height: .5rem; border-radius: 50%; background: currentColor; }
+:deep(.step-running-mark) { width: .5rem; height: .5rem; border-radius: 50%; background: currentColor; }
 @media (prefers-reduced-motion: no-preference) {
-  .step-card[data-progress="running"] { animation: step-running 1s ease-in-out infinite alternate; }
+  :deep(.step-card[data-progress="running"]) { animation: step-running 1s ease-in-out infinite alternate; }
 }
 @keyframes step-running {
   to { box-shadow: 0 0 0 5px color-mix(in srgb, var(--color-emerald-300) 24%, transparent); }
 }
-.step-card.step-empty { border-style: dashed; background: var(--color-code); }
-.step-icon {
+:deep(.step-card.step-empty) { border-style: dashed; background: var(--color-code); }
+:deep(.step-icon) {
   display: grid; place-items: center; flex: none; width: 2rem; height: 2rem; border-radius: .45rem;
   background: color-mix(in srgb, var(--step-accent, var(--color-emerald-300)) 15%, transparent);
   color: var(--step-accent, var(--color-emerald-300)); font-size: 1.15rem; line-height: 1;
 }
-.step-card[data-kind="if"], .step-card[data-kind="switch"], .step-card[data-kind="foreach"], .step-card[data-kind="wait"] { --step-accent: var(--color-amber-300); }
-.step-card[data-kind="transform"], .step-card[data-kind="fields"], .step-card[data-kind="merge"] { --step-accent: var(--color-sky-300); }
-.step-card[data-kind="show"] { --step-accent: var(--color-violet-300); }
-.step-status { margin-left: auto; flex: none; color: var(--color-emerald-300); }
-.step-card[data-status="failed"] .step-status { color: var(--color-rose-300); }
-.step-card[data-status="skipped"] .step-status { color: var(--color-slate-400); }
-.step-port { position: absolute; top: 50%; width: .45rem; height: .45rem; border: 1px solid var(--color-slate-500); border-radius: 50%; background: var(--color-code); translate: -50% -50%; pointer-events: none; }
-.step-port-in { left: 0; }
-.step-port-out { left: 100%; }
-.step-tail { position: absolute; left: 100%; top: 50%; display: flex; align-items: center; translate: 0 -50%; }
-.step-tail::before { content: ''; width: 1.2rem; border-top: 1px solid var(--color-slate-600); }
-.edge-target { translate: -50% -50%; }
-.step-plus {
+:deep(.step-card[data-kind="if"]), :deep(.step-card[data-kind="switch"]), :deep(.step-card[data-kind="foreach"]), :deep(.step-card[data-kind="wait"]) { --step-accent: var(--color-amber-300); }
+:deep(.step-card[data-kind="transform"]), :deep(.step-card[data-kind="fields"]), :deep(.step-card[data-kind="merge"]) { --step-accent: var(--color-sky-300); }
+:deep(.step-card[data-kind="show"]) { --step-accent: var(--color-violet-300); }
+:deep(.step-status) { margin-left: auto; flex: none; color: var(--color-emerald-300); }
+:deep(.step-card[data-status="failed"] .step-status) { color: var(--color-rose-300); }
+:deep(.step-card[data-status="skipped"] .step-status) { color: var(--color-slate-400); }
+:deep(.step-port) { position: absolute; top: 50%; width: .45rem; height: .45rem; border: 1px solid var(--color-slate-500); border-radius: 50%; background: var(--color-code); translate: -50% -50%; pointer-events: none; }
+:deep(.step-port-in) { left: 0; }
+:deep(.step-port-out) { left: 100%; }
+:deep(.step-tail) { position: absolute; left: 100%; top: 50%; display: flex; align-items: center; translate: 0 -50%; }
+:deep(.step-tail::before) { content: ''; width: 1.2rem; border-top: 1px solid var(--color-slate-600); }
+:deep(.edge-target) { translate: -50% -50%; }
+:deep(.step-plus) {
   display: grid; place-items: center; width: 1.65rem; height: 1.65rem;
   border: 1px solid var(--color-slate-600); border-radius: .4rem; background: var(--color-raised);
   color: var(--color-slate-200); font-size: 1.15rem; line-height: 1;
 }
-.step-plus:hover, .step-plus:focus-visible { border-color: var(--color-emerald-300); color: var(--color-emerald-200); }
+:deep(.step-plus:hover), :deep(.step-plus:focus-visible) { border-color: var(--color-emerald-300); color: var(--color-emerald-200); }
 @media (hover: hover) {
-  .step-tail:not(.step-tail-open), .edge-target { opacity: 0; }
-  .workflow-node:hover .step-tail, .workflow-node:focus-within .step-tail, .edge-target:hover, .edge-target:focus-within { opacity: 1; }
+  :deep(.step-tail:not(.step-tail-open)), :deep(.edge-target) { opacity: 0; }
+  :deep(.workflow-node:hover .step-tail), :deep(.workflow-node:focus-within .step-tail), :deep(.edge-target:hover), :deep(.edge-target:focus-within) { opacity: 1; }
 }
 </style>

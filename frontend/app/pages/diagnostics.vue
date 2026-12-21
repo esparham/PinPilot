@@ -129,17 +129,8 @@ onBeforeUnmount(() => clearInterval(timer))
           {{ $t(logStream ? 'noLogEntries' : 'loading') }}
         </AppText>
         <ol v-if="visibleLogs.length" class="max-h-[60vh] divide-y divide-slate-400/15 overflow-auto">
-          <li v-for="entry in visibleLogs" :key="entry.id" class="space-y-2 px-4 py-3.5">
-            <div class="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-400">
-              <AppBadge variant="plain" class="rounded-md px-2 py-0.5 font-mono font-semibold" :class="severityColors[entry.level]">{{ entry.level }}</AppBadge>
-              <time class="tabular-nums" :datetime="new Date(entry.at * 1000).toISOString()">{{ new Date(entry.at * 1000).toLocaleString(locale) }}</time>
-              <span class="wrap-anywhere font-mono">{{ entry.logger }}</span>
-            </div>
-            <AppText variant="plain" class="wrap-anywhere whitespace-pre-wrap text-sm leading-6 text-slate-100">{{ entry.message }}</AppText>
-            <AppAccordion v-if="entry.traceback" :label="$t('logTraceback')" class="rounded-md border border-slate-400/20">
-              <pre class="overflow-auto rounded-md bg-control p-3 text-xs">{{ entry.traceback }}</pre>
-            </AppAccordion>
-          </li>
+          <DiagnosticLogEntry v-for="entry in visibleLogs" :key="entry.id" :entry="entry"
+            :severity-class="severityColors[entry.level]" :locale="locale" />
         </ol>
       </div>
       <AppButton variant="plain" v-if="hasOlder" type="button" class="border border-slate-400/35 bg-control text-slate-100 hover:bg-slate-400/10 disabled:opacity-50"

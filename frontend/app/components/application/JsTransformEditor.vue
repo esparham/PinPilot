@@ -142,16 +142,8 @@ watch([namedPorts, duplicateName], ([ports, duplicate]) => {
           {{ $t('duplicateJavascriptOutput', [duplicateName]) }}
         </AppText>
         <div class="mt-2 space-y-3">
-          <div v-for="[key, value] in portEntries" :key="key" class="min-w-0 space-y-2">
-            <AppText variant="plain" as="label" class="field-label max-w-sm">
-              {{ $t('outputName') }}
-              <AppInput variant="plain" type="text" class="field-control font-mono" :aria-label="$t('outputNameForValue', [key])"
-                :value="nameOverride(key) ?? key" :placeholder="key"
-                @input="outputNames = { ...outputNames, [key]: ($event.target as HTMLInputElement).value }" />
-            </AppText>
-            <AppText variant="plain" v-if="nameOverride(key)?.trim() && nameOverride(key)?.trim() !== key" class="wrap-anywhere text-[11px] text-slate-400">{{ $t('javascriptKey') }} <code>{{ key }}</code></AppText>
-            <ResultValue :value="value" class="max-h-40 wrap-anywhere" />
-          </div>
+          <TransformOutputRow v-for="[key, value] in portEntries" :key="key" :output-key="key" :value="value"
+            :name-override="nameOverride(key)" @rename="outputNames = { ...outputNames, [key]: $event }" />
         </div>
       </template>
     </div>

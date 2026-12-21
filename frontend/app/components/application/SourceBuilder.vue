@@ -51,15 +51,9 @@ defineExpose({ save, canSave, saving: busy })
     <!-- HTTP: the three-step flow, because it has three real concerns -->
     <div v-if="isHttp && !sharedSource" class="flex shrink-0 flex-wrap items-center gap-1 border-b border-white/[.08]"
       :class="embedded ? 'pb-3' : 'px-3 py-3 sm:px-5'">
-      <AppButton variant="plain" v-for="item in httpSteps" :key="item.id"
-        class="flex items-center gap-1.5 rounded-xl px-2 py-2 text-left text-xs transition disabled:cursor-not-allowed disabled:opacity-40 @min-[24rem]/source:px-3"
-        :class="step === item.id ? 'bg-emerald-300/10 font-semibold text-emerald-200 ring-1 ring-inset ring-emerald-300/20' : 'text-slate-400 hover:bg-white/[.04]'"
-        :disabled="item.id > step && !canAdvance" :title="item.id > step && !canAdvance ? advanceHint : item.hint"
-        @click="step = item.id">
-        <AppBadge variant="plain" class="grid size-5 place-items-center rounded-md text-[10px]"
-          :class="step === item.id ? 'bg-emerald-300 text-slate-950' : 'bg-white/10'">{{ item.id }}</AppBadge>
-        <span>{{ item.label }}</span>
-      </AppButton>
+      <SourceBuilderStepButton v-for="item in httpSteps" :key="item.id" :id="item.id" :label="item.label"
+        :active="step === item.id" :disabled="item.id > step && !canAdvance"
+        :title="item.id > step && !canAdvance ? advanceHint : item.hint" @select="step = item.id" />
     </div>
 
     <div class="min-h-0 min-w-0 space-y-5"
@@ -303,18 +297,8 @@ defineExpose({ save, canSave, saving: busy })
             <AppText variant="plain" class="text-[10px] font-semibold uppercase tracking-wider text-emerald-200/70">{{
               $t('portsThisSourceWillPublish') }}</AppText>
             <div class="mt-3 grid grid-cols-1 gap-2 @min-[27rem]/source:grid-cols-2 @min-[47rem]/source:grid-cols-3">
-              <div v-for="(value, key) in publishedPorts" :key="key"
-                class="rounded-lg border border-white/[.07] bg-inset/25 px-3 py-2">
-                <AppText variant="plain" class="wrap-anywhere font-mono text-[11px] font-semibold text-emerald-100">{{
-                  key }}
-                </AppText>
-                <AppText variant="plain" class="mt-0.5 break-all font-mono text-[10px] text-slate-400">{{
-                  portPreview(value) }}
-                </AppText>
-                <AppText variant="plain" v-if="transformPorts[key] !== undefined"
-                  class="mt-1 text-[9px] uppercase tracking-wider text-violet-300/70">{{ $t('fromJavascript') }}
-                </AppText>
-              </div>
+              <PublishedPortPreview v-for="(value, key) in publishedPorts" :key="key" :name="String(key)"
+                :preview="portPreview(value)" :from-javascript="transformPorts[key] !== undefined" />
             </div>
             <AppText variant="plain" v-if="!publishedCount" class="mt-2 text-xs text-amber-200/80">{{
               $t('noPortsMappedYetGoBackTo') }}</AppText>
@@ -446,21 +430,8 @@ defineExpose({ save, canSave, saving: busy })
               $t('portsThisSourcePublishes') }}</AppText>
 
             <div v-if="Object.keys(genericPorts).length" class="mt-3 grid gap-2">
-              <div v-for="(value, key) in genericPorts" :key="key"
-                class="min-w-0 rounded-lg border border-white/[.07] bg-inset/25 px-3 py-2">
-                <div class="flex items-start justify-between gap-3">
-                  <AppText variant="plain"
-                    class="min-w-0 wrap-anywhere font-mono text-[11px] font-semibold text-emerald-100">{{
-                    key }}</AppText>
-                  <AppBadge variant="plain"
-                    class="shrink-0 rounded bg-white/[.06] px-1.5 py-0.5 text-[9px] uppercase tracking-wider text-slate-400">
-                    {{ portType(String(key), value) }}
-                  </AppBadge>
-                </div>
-                <ResultValue v-if="isAi" class="mt-2" :value="value" />
-                <AppText variant="plain" v-else class="mt-0.5 break-all font-mono text-[10px] text-slate-400">{{
-                  portPreview(value) }}</AppText>
-              </div>
+              <SourcePortPreview v-for="(value, key) in genericPorts" :key="key" :name="String(key)" :value="value"
+                :type="portType(String(key), value)" :preview="portPreview(value)" :is-ai="isAi" />
             </div>
 
             <div v-else-if="declaredOutputs.length" class="mt-3 grid gap-2">

@@ -25,30 +25,17 @@ const {
         </fieldset>
       </template>
       <template v-else-if="inputSources.length">
-        <details v-for="{ step, output } in inputSources" :key="`${selected.id}-${step.id}`"
-          class="workflow-detail" :open="step.id === previousInputStep?.id || visibleBinding?.$ref.step === step.id">
-          <summary>{{ inputSourceLabel(step) }}</summary>
-          <div class="mt-2 space-y-2">
-            <template v-if="step.kind === 'trigger'">
-              <details v-if="canEditTriggerSample" class="workflow-detail">
-                <summary>{{ $t('enterSampleJson') }}</summary>
-                <AppText variant="plain" as="label" class="field-label mt-2">{{ $t('eventPayload') }}
-                  <AppTextarea variant="plain" v-model="sampleText" :placeholder="samplePlaceholder" rows="5" class="field-control font-mono text-xs" spellcheck="false"
-                    :disabled="!!busy" @input="trigger && invalidate(trigger.id)" />
-                </AppText>
-              </details>
-              <AppButton variant="plain" v-if="canCaptureTriggerSample" type="button" class="device-action text-xs" :disabled="!!busy" @click="capture">
-                {{ $t('captureNextEvent') }}
-              </AppButton>
-              <AppText variant="plain" v-if="canCaptureTriggerSample && capability(step)?.sample_from_outputs
-                && !output && !sampleText.trim()" class="text-xs text-slate-400">{{ $t('captureOrEnterTriggerSample') }}</AppText>
-            </template>
-            <AppText variant="plain" v-if="results[step.id]?.status === 'skipped'" class="text-xs text-slate-400">{{ $t('thisSampleTookADifferentBranchThe') }}</AppText>
-            <WorkflowOutput :step="step.id" :value="output ?? declaredOutput(step)" :fields-only="!output"
-              :selected-binding="visibleBinding ? bindingKey(visibleBinding) : undefined"
-              map @pick="pickOutput" />
-          </div>
-        </details>
+        <WorkflowInputSource v-for="{ step, output } in inputSources" :key="`${selected.id}-${step.id}`"
+          :step-id="step.id" :trigger-step="step.kind === 'trigger'" :output="output"
+          :open="step.id === previousInputStep?.id || visibleBinding?.$ref.step === step.id"
+          :name="inputSourceLabel(step)" :can-edit-trigger-sample="canEditTriggerSample" :sample-text="sampleText"
+          :sample-placeholder="samplePlaceholder" :busy="!!busy"
+          :can-capture-trigger-sample="canCaptureTriggerSample"
+          :sample-from-outputs="!!capability(step)?.sample_from_outputs"
+          :skipped="results[step.id]?.status === 'skipped'"
+          :declared-output="output == null ? declaredOutput(step) : undefined"
+          :selected-binding="visibleBinding ? bindingKey(visibleBinding) : undefined" @sample="sampleText = $event"
+          @invalidate="trigger && invalidate(trigger.id)" @capture="capture" @pick="pickOutput" />
         <AppText variant="plain" v-if="picked" class="break-words text-xs text-emerald-200">
           {{ $t(comparisonEditor ? 'selectedComparisonOutputHint' : 'selectedOutputHint', [bindingLabel(picked) || pathLabel(picked.$ref.path) || $t('wholeOutput')]) }}
         </AppText>

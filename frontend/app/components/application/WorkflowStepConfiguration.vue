@@ -65,38 +65,14 @@ const {
             :field="inputFields[0]" :model-value="selected.inputs.value" :choices="bindingChoices"
             :picked="picked" :binding-label="bindingLabel" :error="stepInputErrors.value"
             @update:model-value="setInput('value', $event)" />
-          <div v-for="row in comparisonRows" :key="`${selected.id}-${row.right.name}`"
-            class="workflow-condition-card">
-            <div v-if="row.case || row.rule" class="workflow-comparison-case-header">
-              <AppInput variant="plain" v-if="row.case" v-model="row.case.name" class="field-control"
-                maxlength="60" :aria-label="$t('caseName', [row.number])"
-                :placeholder="$t('caseValue', [row.number])" @input="invalidate(selected.id)" />
-              <span v-else class="text-sm font-medium">{{ $t('rule') }} {{ row.number }}</span>
-              <AppButton variant="plain" v-if="row.case" type="button" class="workflow-button workflow-button-danger workflow-comparison-remove"
-                :disabled="(selected.cases?.length || 0) <= 1 || draft.steps.some(step => step.after === selected?.id && step.route === row.case.id)"
-                :aria-label="$t('removeCaseValue', [row.number])" :title="$t('removeCaseValue', [row.number])"
-                @click="removeCase(row.case.id)"><span aria-hidden="true">×</span></AppButton>
-              <AppButton variant="plain" v-else-if="(selected.rules?.length || 0) > 1" type="button" class="workflow-button workflow-button-danger workflow-comparison-remove"
-                :aria-label="$t('removeRuleValue', [row.number])" :title="$t('removeRuleValue', [row.number])"
-                @click="removeRule(row.rule.id)"><span aria-hidden="true">×</span></AppButton>
-            </div>
-            <div class="workflow-comparison-row" :class="{ 'workflow-comparison-row-with-left': row.left }">
-              <WorkflowValue v-if="row.left" embedded compact :field="row.left"
-                :model-value="selected.inputs[row.left.name]" :choices="bindingChoices" :picked="picked"
-                :binding-label="bindingLabel" :error="stepInputErrors[row.left.name]"
-                @update:model-value="setInput(row.left.name, $event)" />
-              <div class="workflow-condition-operator space-y-1">
-                <span class="flex min-h-8 items-center text-xs font-medium text-slate-200">{{ $t('comparison') }}</span>
-                <AppSelect class="workflow-comparison-select" :model-value="row.comparison.comparison || 'eq'"
-                  :label="row.case ? $t('caseComparison', [row.number]) : row.rule ? $t('ruleValueComparison', [row.number]) : $t('comparison')"
-                  :options="comparisonOptions" @update:model-value="row.comparison.comparison = $event; invalidate(selected.id)" />
-              </div>
-              <WorkflowValue embedded compact :field="row.right"
-                :model-value="selected.inputs[row.right.name]" :choices="bindingChoices" :picked="picked"
-                :binding-label="bindingLabel" :error="stepInputErrors[row.right.name]"
-                @update:model-value="setInput(row.right.name, $event)" />
-            </div>
-          </div>
+          <WorkflowComparisonRow v-for="row in comparisonRows" :key="`${selected.id}-${row.right.name}`" :row="row"
+            :inputs="selected.inputs" :rule-removable="(selected.rules?.length || 0) > 1" :choices="bindingChoices"
+            :picked="picked" :binding-label="bindingLabel" :errors="stepInputErrors"
+            :comparison-options="comparisonOptions"
+            :case-removable="!!(row.case && (selected.cases?.length || 0) > 1 && !draft.steps.some(step => step.after === selected?.id && step.route === row.case.id))"
+            @case-name="row.case.name = $event" @invalidate="invalidate(selected.id)" @remove-case="removeCase"
+            @remove-rule="removeRule" @input="setInput"
+            @comparison="row.comparison.comparison = $event; invalidate(selected.id)" />
           <div v-if="groupedCondition || sharedValueCondition || caseCondition" class="flex flex-wrap items-center gap-x-3 gap-y-1">
             <AppButton variant="plain" v-if="groupedCondition" type="button" class="workflow-button workflow-button-accent workflow-comparison-add"
               :disabled="(selected.rules?.length || 0) >= 20" @click="addRule">
