@@ -267,11 +267,12 @@ async def telemetry_loop(stopping: asyncio.Event) -> None:
             for device in devices:
                 ident = device["id"]
                 definition = device["definition"]
-                if definition["direction"] == "source" and ident not in watched and ident not in sampled and ident not in recording:
-                    continue
                 measurement = next((action for action in definition["actions"]
                                     if action.get("sample_interval_ms")), None)
                 if measurement is None:
+                    continue
+                if (definition["direction"] == "source" and not measurement.get("always_sample")
+                        and ident not in watched and ident not in sampled and ident not in recording):
                     continue
                 sampling.add(ident)
                 cadence = max(measurement["sample_interval_ms"] / 1000, 0.2)

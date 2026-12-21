@@ -137,6 +137,10 @@ class Package:
             if type(timeout) is not int or not 1 <= timeout <= 60:
                 raise ValueError("An action timeout must be an integer between 1 and 60 seconds")
             interval = action.get("sample_interval_ms")
+            if "always_sample" in action and type(action["always_sample"]) is not bool:
+                raise ValueError("always_sample must be a boolean")
+            if action.get("always_sample") and interval is None:
+                raise ValueError("An always-sampled action needs a measurement interval")
             if interval is not None and (type(interval) is not int or not 100 <= interval <= 3_600_000
                                          or any(f.get("required", "default" not in f) for f in action.get("parameters", []))):
                 raise ValueError("A measurement action needs an interval between 100 and 3600000 ms and no required inputs")

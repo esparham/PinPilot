@@ -83,7 +83,8 @@ Architecture: $arch
 Maintainer: Mojtaba Esparham
 Section: electronics
 Priority: optional
-Depends: python3.13, python3.13-venv, libc6 (>= 2.41), libgcc-s1, libstdc++6, libatomic1, libffi8, libssl3t64, libyaml-0-2, ca-certificates, util-linux, systemd (>= 257), init-system-helpers
+Depends: python3.13, python3.13-venv, libc6 (>= 2.41), libgcc-s1, libstdc++6, libatomic1, libffi8, libssl3t64, libyaml-0-2, ca-certificates, util-linux, iputils-ping, openssh-client, systemd (>= 257), init-system-helpers
+Recommends: bluez
 Suggests: nodejs, npm
 Homepage: https://github.com/esparham/PinPilot
 Installed-Size: $(du -sk "$package_dir/usr" | cut -f1)

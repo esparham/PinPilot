@@ -140,6 +140,7 @@ class ActionSpec(_Capability, total=False):
     interface_only: bool
     interface_capability: str
     sample_interval_ms: int
+    always_sample: bool
     timeout_seconds: int
 
 

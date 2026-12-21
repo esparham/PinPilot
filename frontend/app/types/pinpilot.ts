@@ -79,7 +79,7 @@ export interface DeviceDefinition {
   virtual?: boolean; description: string; icon?: string
   protocol?: number; bundled?: boolean; setup_editor?: string; panels?: { setup?: string; live?: string; source?: string }; preview?: boolean
   events?: Array<{ name: string; label: string; payload?: PortDefinition[]; sample_from_outputs?: boolean }>
-  actions?: Array<{ name: string; label: string; parameters?: any[]; result?: PortDefinition[]; publish_result?: boolean; dynamic_result?: boolean; hidden?: boolean; sample_interval_ms?: number }>
+  actions?: Array<{ name: string; label: string; parameters?: any[]; result?: PortDefinition[]; publish_result?: boolean; dynamic_result?: boolean; hidden?: boolean; sample_interval_ms?: number; always_sample?: boolean }>
   outputs?: PortDefinition[]
   status?: DeviceStatus
   controls?: DeviceControl[]

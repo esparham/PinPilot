@@ -1,0 +1,199 @@
+{
+  "protocol": 2,
+  "plugin_id": "pinpilot-system-monitor",
+  "name": "System Monitor",
+  "version": "1.0.0",
+  "entry": "plugin.py",
+  "devices": [
+    {
+      "kind": "system_monitor",
+      "name": {
+        "en": "System Monitor",
+        "de": "Systemmonitor"
+      },
+      "description": {
+        "en": "Monitor Linux CPU, memory, disk, uptime and network counters.",
+        "de": "Überwache CPU, Arbeitsspeicher, Datenträger, Betriebszeit und Netzwerkzähler unter Linux."
+      },
+      "icon": "▥",
+      "category": "source",
+      "direction": "source",
+      "interface": "virtual",
+      "options": [
+        {
+          "name": "disk_path",
+          "label": {
+            "en": "Disk path",
+            "de": "Datenträgerpfad"
+          },
+          "type": "text",
+          "default": "/"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "cpu_percent",
+          "label": {
+            "en": "CPU usage",
+            "de": "CPU-Auslastung"
+          },
+          "type": "number",
+          "unit": "%"
+        },
+        {
+          "name": "memory_percent",
+          "label": {
+            "en": "Memory usage",
+            "de": "Arbeitsspeicherauslastung"
+          },
+          "type": "number",
+          "unit": "%"
+        },
+        {
+          "name": "memory_available_bytes",
+          "label": {
+            "en": "Available memory",
+            "de": "Verfügbarer Arbeitsspeicher"
+          },
+          "type": "integer",
+          "unit": "B"
+        },
+        {
+          "name": "disk_percent",
+          "label": {
+            "en": "Disk usage",
+            "de": "Datenträgerauslastung"
+          },
+          "type": "number",
+          "unit": "%"
+        },
+        {
+          "name": "disk_free_bytes",
+          "label": {
+            "en": "Free disk space",
+            "de": "Freier Speicherplatz"
+          },
+          "type": "integer",
+          "unit": "B"
+        },
+        {
+          "name": "uptime_seconds",
+          "label": {
+            "en": "Uptime",
+            "de": "Betriebszeit"
+          },
+          "type": "number",
+          "unit": "s"
+        },
+        {
+          "name": "rx_bytes",
+          "label": {
+            "en": "Network bytes received",
+            "de": "Empfangene Netzwerkbytes"
+          },
+          "type": "integer",
+          "unit": "B"
+        },
+        {
+          "name": "tx_bytes",
+          "label": {
+            "en": "Network bytes sent",
+            "de": "Gesendete Netzwerkbytes"
+          },
+          "type": "integer",
+          "unit": "B"
+        }
+      ],
+      "actions": [
+        {
+          "name": "read",
+          "label": {
+            "en": "Read system metrics",
+            "de": "Systemwerte lesen"
+          },
+          "parameters": [],
+          "result": [
+            {
+              "name": "cpu_percent",
+              "label": {
+                "en": "CPU usage",
+                "de": "CPU-Auslastung"
+              },
+              "type": "number",
+              "unit": "%"
+            },
+            {
+              "name": "memory_percent",
+              "label": {
+                "en": "Memory usage",
+                "de": "Arbeitsspeicherauslastung"
+              },
+              "type": "number",
+              "unit": "%"
+            },
+            {
+              "name": "memory_available_bytes",
+              "label": {
+                "en": "Available memory",
+                "de": "Verfügbarer Arbeitsspeicher"
+              },
+              "type": "integer",
+              "unit": "B"
+            },
+            {
+              "name": "disk_percent",
+              "label": {
+                "en": "Disk usage",
+                "de": "Datenträgerauslastung"
+              },
+              "type": "number",
+              "unit": "%"
+            },
+            {
+              "name": "disk_free_bytes",
+              "label": {
+                "en": "Free disk space",
+                "de": "Freier Speicherplatz"
+              },
+              "type": "integer",
+              "unit": "B"
+            },
+            {
+              "name": "uptime_seconds",
+              "label": {
+                "en": "Uptime",
+                "de": "Betriebszeit"
+              },
+              "type": "number",
+              "unit": "s"
+            },
+            {
+              "name": "rx_bytes",
+              "label": {
+                "en": "Network bytes received",
+                "de": "Empfangene Netzwerkbytes"
+              },
+              "type": "integer",
+              "unit": "B"
+            },
+            {
+              "name": "tx_bytes",
+              "label": {
+                "en": "Network bytes sent",
+                "de": "Gesendete Netzwerkbytes"
+              },
+              "type": "integer",
+              "unit": "B"
+            }
+          ],
+          "sample_interval_ms": 5000,
+          "always_sample": true
+        }
+      ],
+      "preview": true,
+      "panels": {
+        "source": "index.html"
+      }
+    }
+  ]
+}

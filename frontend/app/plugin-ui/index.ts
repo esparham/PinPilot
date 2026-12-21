@@ -64,7 +64,75 @@ function sendPanelMessage(type: string, payload: Record<string, unknown> = {}) {
   window.parent.postMessage({ ...payload, protocol: 2, type }, '*')
 }
 
-export { Vue, onPanelMessage, sendPanelMessage, usePluginI18n }
+/** Correlate source actions with host replies and keep the live snapshot separate. */
+function useSourcePanel(titleKey = 'title') {
+  const { locale, t } = usePluginI18n()
+  const panel = Vue.reactive({
+    locale, t, options: {} as Record<string, any>, ports: {} as Record<string, any>,
+    ready: false, available: true, busy: false, error: '', sourceError: '', completed: false,
+    get disabled() { return !this.ready || this.busy },
+    run, dismissError() { panel.error = ''; panel.sourceError = '' },
+  })
+  let sequence = 0
+  let pending: { id: number; timer: ReturnType<typeof setTimeout>; resolve: (value: any) => void; reject: (error: Error) => void } | undefined
+  const stop = onPanelMessage(message => {
+    if (message.type === 'init' || message.type === 'locale') {
+      document.title = t(titleKey)
+      if (message.type === 'init') {
+        panel.options = message.options || {}
+        panel.ready = true
+      }
+    } else if (message.type === 'state') {
+      panel.ports = message.state?.ports || {}
+      panel.available = message.state?.available !== false
+      panel.sourceError = message.state?.error || ''
+    } else if (pending && message.id === pending.id && ['actionResult', 'error'].includes(message.type)) {
+      const request = pending
+      pending = undefined
+      clearTimeout(request.timer)
+      if (message.type === 'error') request.reject(new Error(message.message || t('operationFailed')))
+      else request.resolve(message.result)
+    }
+  })
+  async function run(action: string, parameters: Record<string, unknown> = {}) {
+    if (panel.disabled) return
+    panel.busy = true
+    panel.error = ''
+    panel.completed = false
+    try {
+      const result = await new Promise<any>((resolve, reject) => {
+        const id = ++sequence
+        const timer = setTimeout(() => {
+          pending = undefined
+          reject(new Error(t('operationFailed')))
+        }, 75_000)
+        pending = { id, timer, resolve, reject }
+        sendPanelMessage('action', { id, action, parameters })
+      })
+      panel.completed = true
+      return result
+    } catch (failure) {
+      panel.error = failure instanceof Error ? failure.message : t('operationFailed')
+    } finally {
+      if (pending) {
+        clearTimeout(pending.timer)
+        pending = undefined
+      }
+      panel.busy = false
+    }
+  }
+  Vue.onBeforeUnmount(() => {
+    stop()
+    if (pending) {
+      clearTimeout(pending.timer)
+      pending.reject(new Error(t('operationFailed')))
+      pending = undefined
+    }
+  })
+  return panel
+}
+
+export { Vue, onPanelMessage, sendPanelMessage, usePluginI18n, useSourcePanel }
 
 export { default as AppAccordion } from '../components/ui/AppAccordion.vue'
 export { default as AppButton } from '../components/ui/AppButton.vue'

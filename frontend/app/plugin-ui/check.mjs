@@ -9,6 +9,7 @@ runInNewContext(readFileSync(sdk, 'utf8'), browser, {
 })
 
 assert.equal(typeof browser.PinPilotUI.Vue.createApp, 'function')
+assert.equal(typeof browser.PinPilotUI.useSourcePanel, 'function')
 const components = [
   'Accordion', 'Alert', 'AspectRatio', 'Avatar', 'Badge', 'Box', 'Breadcrumb', 'Button', 'Card',
   'Checkbox', 'CheckboxGroup', 'CodeEditor', 'DataGrid', 'Dialog', 'Divider', 'Drawer', 'Dropzone', 'EmptyState',
