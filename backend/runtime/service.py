@@ -20,6 +20,7 @@ from backend.runtime.activity import activity
 from backend.storage.db import connect, initialize_database
 from backend.runtime.diagnostics import DiagnosticHandler, flush_logs, persist_logs, record_log, scrub
 from backend.devices.hardware import HardwareManager
+from backend.plugins.core.translations import english_text
 from backend.plugins.core.interfaces import interface_order
 from backend.plugins import configured_outputs, get_device_definition
 from backend.plugins import v2
@@ -396,7 +397,7 @@ async def run_device_action(device_id, action, parameters, chain=None, path=(), 
     definition = manager.definition(device_id)
     action_spec = next((item for item in definition.actions if item.get("name") == action), None)
     if action_spec is None:
-        raise ValueError(f"Action '{action}' is not declared for {definition.name}")
+        raise ValueError(f"Action '{action}' is not declared for {english_text(definition.name)}")
     if not manual and any(item["name"] == action for item in (definition.setup_help or {}).get("actions", [])):
         raise ValueError(f"Action '{action}' must be run manually from hardware setup")
     if action_spec.get("publish_result"):

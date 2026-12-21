@@ -7,6 +7,7 @@ from pathlib import PurePosixPath
 import re
 from urllib.parse import urlsplit
 from backend.plugins.base import FieldSpec, FieldType, FieldValueSpec
+from backend.plugins.core.translations import english_text
 
 ID = re.compile(r"[a-z][a-z0-9_.-]{0,79}\Z")
 
@@ -38,10 +39,10 @@ def fields(spec: Sequence[FieldSpec], values, *, partial=False):
             continue
         if name not in candidate:
             if not partial and field.get("required", False):
-                raise ValueError(f"{field.get('label', name)} is required")
+                raise ValueError(f"{english_text(field.get('label', name))} is required")
             continue
         if field.get("required") and field["type"] in {"text", "string", "secret"} and candidate[name] == "":
-            raise ValueError(f"{field.get('label', name)} is required")
+            raise ValueError(f"{english_text(field.get('label', name))} is required")
         result[name] = field_value(field, candidate[name])
     return result
 
@@ -67,7 +68,7 @@ def field_value(field: FieldValueSpec, value):
         "json": lambda: True,
     }
     if not valid[kind]():
-        raise ValueError(f"{field.get('label', field.get('name', 'Value'))} must be {kind}")
+        raise ValueError(f"{english_text(field.get('label', field.get('name', 'Value')))} must be {kind}")
     if kind in {"number", "integer"} and not field.get("min", -math.inf) <= value <= field.get("max", math.inf):
         raise ValueError(f"{field.get('name')} is outside its allowed range")
     if field.get("options") and value not in [item["value"] for item in field["options"]]:

@@ -16,7 +16,7 @@ from backend.plugins.core.contracts import (
     _status_spec, configuration_options, fields, redact,
 )
 from backend.plugins.runtime.supervisor import Worker
-from backend.plugins.core.translations import load_translations, resolve_metadata, resolve_text
+from backend.plugins.core.translations import english_text, load_translations, resolve_metadata, resolve_text
 
 
 class Package:
@@ -148,8 +148,7 @@ class Package:
             add_host_event(VALUE_CHANGED, "Value changed", outputs)
         for action in actions:
             if "result" in action and action["name"] != READ_STATE and not action.get("inspection_only"):
-                action_label = action["label"]
-                english_label = action_label.get("en", action["name"]) if isinstance(action_label, dict) else action_label
+                english_label = english_text(action["label"]) or action["name"]
                 completion = self.texts.get(f"completed_{action['name']}", f"{english_label} completed")
                 add_host_event(f"completed_{action['name']}", completion,
                                [field for field in action["result"] if not field.get("workflow_only")])
@@ -229,7 +228,7 @@ class Package:
             from backend.plugins.core.options import coerce_options
 
             raw = coerce_options(schema, raw)
-        options = fields(schema, raw)
+        options = fields(resolve_metadata(schema, self.translations.get("en", {})), raw)
         try:
             call = worker.call if worker else self.call
             overrides: ResolveOverrides = call("resolve", kind=kind, options=options) or {}

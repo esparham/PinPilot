@@ -23,9 +23,9 @@
         "waiting": "off"
       },
       "icon": "⠿",
-      "name": "LEDBoard (5 LEDs)",
+      "name": "led_board.name",
       "category": "hardware",
-      "description": "GPIO Zero LEDBoard with PWM brightness support.",
+      "description": "led_board.description",
       "direction": "output",
       "interface": "gpio",
       "pin_roles": [
@@ -38,7 +38,7 @@
       "outputs": [
         {
           "name": "value",
-          "label": "Value",
+          "label": "label.value",
           "type": "array",
           "nullable": true
         }
@@ -46,7 +46,7 @@
       "options": [
         {
           "name": "pwm",
-          "label": "PWM brightness",
+          "label": "label.pwm_brightness",
           "type": "boolean",
           "default": true
         }
@@ -55,26 +55,26 @@
       "actions": [
         {
           "name": "on",
-          "label": "Turn on",
+          "label": "label.turn_on",
           "parameters": []
         },
         {
           "name": "off",
-          "label": "Turn off",
+          "label": "label.turn_off",
           "parameters": []
         },
         {
           "name": "toggle",
-          "label": "Toggle",
+          "label": "label.toggle",
           "parameters": []
         },
         {
           "name": "_power",
-          "label": "Set power",
+          "label": "label.set_power",
           "parameters": [
             {
               "name": "enabled",
-              "label": "Enabled",
+              "label": "label.enabled",
               "type": "boolean",
               "default": false
             }

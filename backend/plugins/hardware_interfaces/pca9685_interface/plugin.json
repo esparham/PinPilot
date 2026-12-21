@@ -7,19 +7,19 @@
   "devices": [
     {
       "kind": "pca9685_interface",
-      "name": "PCA9685 PWM interface",
+      "name": "pca9685_interface.name",
       "category": "hardware",
       "direction": "bus",
       "interface": "i2c",
-      "description": "Sixteen independently dimmable PWM channels. Connect via Pi I\u00b2C1 or a compatible interface.",
+      "description": "pca9685_interface.description",
       "actions": [
         {
           "name": "__read_state",
-          "label": "Read current state",
+          "label": "label.read_current_state",
           "inspection_only": true,
           "result": [
-            {"name": "configured_frequency_hz", "label": "Configured frequency (Hz)", "type": "integer", "required": true},
-            {"name": "last_written_duty_cycles", "label": "Last written duty cycles (0–1)", "type": "object", "required": true}
+            {"name": "configured_frequency_hz", "label": "label.configured_frequency_hz", "type": "integer", "required": true},
+            {"name": "last_written_duty_cycles", "label": "label.last_written_duty_cycles_0_1", "type": "object", "required": true}
           ]
         }
       ],
@@ -364,7 +364,7 @@
       "options": [
         {
           "name": "address",
-          "label": "I\u00b2C address (decimal)",
+          "label": "label.i_c_address_decimal",
           "type": "integer",
           "default": 64,
           "min": 64,
@@ -372,7 +372,7 @@
         },
         {
           "name": "frequency",
-          "label": "PWM frequency (Hz)",
+          "label": "label.pwm_frequency_hz",
           "type": "integer",
           "default": 200,
           "min": 24,

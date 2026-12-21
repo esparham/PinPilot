@@ -3,7 +3,7 @@
 import json
 
 
-TEXT_FIELDS = {"label", "description", "help", "title", "confirm", "entry_label", "hint", "placeholder",
+TEXT_FIELDS = {"label", "off_label", "description", "help", "title", "confirm", "entry_label", "hint", "placeholder",
                "message", "waiting", "error"}
 SCHEMA_FIELDS = {"options", "options_schema", "outputs", "actions", "events", "parameters", "result", "payload",
                  "fields", "items", "pin_ui", "controls", "status", "setup_help", "links", "terminals",
@@ -27,6 +27,10 @@ def load_translations(root):
 
 def resolve_text(value, translations):
     return translations.get(value, value) if isinstance(value, str) else value
+
+
+def english_text(value):
+    return value.get("en", "") if isinstance(value, dict) else value
 
 
 def resolve_metadata(value, translations):

@@ -1,5 +1,14 @@
 {
   "test": "Test",
   "pressed": "Pressed",
-  "released": "Released"
+  "released": "Released",
+  "button.name": "Push button",
+  "button.description": "Momentary switch with software pull-up or pull-down.",
+  "label.value": "Value",
+  "label.internal_pull_up": "Internal pull-up",
+  "label.debounce_seconds": "Debounce (seconds)",
+  "label.pressed": "Pressed",
+  "label.released": "Released",
+  "label.simulate_input": "Simulate input",
+  "label.poll_interface": "Poll interface"
 }

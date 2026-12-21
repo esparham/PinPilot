@@ -7,9 +7,9 @@
   "devices": [
     {
       "kind": "mpu6050",
-      "name": "MPU6050",
+      "name": "mpu6050.name",
       "category": "hardware",
-      "description": "Three-axis accelerometer, gyroscope, and die temperature sensor on I²C bus 1.",
+      "description": "mpu6050.description",
       "direction": "sensor",
       "interface": "i2c",
       "icon": "∿",
@@ -39,17 +39,17 @@
       "options": [
         {
           "name": "address",
-          "label": "7-bit address",
+          "label": "label.7_bit_address",
           "type": "integer",
           "default": 104,
           "options": [
             {
               "value": 104,
-              "label": "0x68 (AD0 low)"
+              "label": "label.0x68_ad0_low"
             },
             {
               "value": 105,
-              "label": "0x69 (AD0 high)"
+              "label": "label.0x69_ad0_high"
             }
           ]
         }
@@ -57,43 +57,43 @@
       "outputs": [
         {
           "name": "accel_x_g",
-          "label": "Acceleration X",
+          "label": "label.acceleration_x",
           "type": "number",
           "unit": "g"
         },
         {
           "name": "accel_y_g",
-          "label": "Acceleration Y",
+          "label": "label.acceleration_y",
           "type": "number",
           "unit": "g"
         },
         {
           "name": "accel_z_g",
-          "label": "Acceleration Z",
+          "label": "label.acceleration_z",
           "type": "number",
           "unit": "g"
         },
         {
           "name": "gyro_x_dps",
-          "label": "Angular velocity X",
+          "label": "label.angular_velocity_x",
           "type": "number",
           "unit": "°/s"
         },
         {
           "name": "gyro_y_dps",
-          "label": "Angular velocity Y",
+          "label": "label.angular_velocity_y",
           "type": "number",
           "unit": "°/s"
         },
         {
           "name": "gyro_z_dps",
-          "label": "Angular velocity Z",
+          "label": "label.angular_velocity_z",
           "type": "number",
           "unit": "°/s"
         },
         {
           "name": "temperature_c",
-          "label": "Die temperature",
+          "label": "label.die_temperature",
           "type": "number",
           "unit": "°C"
         }
@@ -101,48 +101,48 @@
       "actions": [
         {
           "name": "read",
-          "label": "Read sensor",
+          "label": "label.read_sensor",
           "sample_interval_ms": 1000,
           "result": [
             {
               "name": "accel_x_g",
-              "label": "Acceleration X",
+              "label": "label.acceleration_x",
               "type": "number",
               "unit": "g"
             },
             {
               "name": "accel_y_g",
-              "label": "Acceleration Y",
+              "label": "label.acceleration_y",
               "type": "number",
               "unit": "g"
             },
             {
               "name": "accel_z_g",
-              "label": "Acceleration Z",
+              "label": "label.acceleration_z",
               "type": "number",
               "unit": "g"
             },
             {
               "name": "gyro_x_dps",
-              "label": "Angular velocity X",
+              "label": "label.angular_velocity_x",
               "type": "number",
               "unit": "°/s"
             },
             {
               "name": "gyro_y_dps",
-              "label": "Angular velocity Y",
+              "label": "label.angular_velocity_y",
               "type": "number",
               "unit": "°/s"
             },
             {
               "name": "gyro_z_dps",
-              "label": "Angular velocity Z",
+              "label": "label.angular_velocity_z",
               "type": "number",
               "unit": "°/s"
             },
             {
               "name": "temperature_c",
-              "label": "Die temperature",
+              "label": "label.die_temperature",
               "type": "number",
               "unit": "°C"
             }

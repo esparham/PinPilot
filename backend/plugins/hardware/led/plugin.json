@@ -36,9 +36,9 @@
         "message": "brightnessValue"
       },
       "icon": "◈",
-      "name": "LED",
+      "name": "led.name",
       "category": "hardware",
-      "description": "LED with PWM on the Pi header or a compatible hardware interface. Use a current-limiting resistor.",
+      "description": "led.description",
       "direction": "output",
       "interface": "gpio",
       "pin_roles": [
@@ -47,7 +47,7 @@
       "terminals": [
         {
           "id": "SIGNAL",
-          "label": "Signal",
+          "label": "label.signal",
           "capability": "digital_write",
           "optional_capabilities": ["pwm_write"]
         }
@@ -55,7 +55,7 @@
       "outputs": [
         {
           "name": "value",
-          "label": "Value",
+          "label": "label.value",
           "type": "number",
           "nullable": true
         }
@@ -63,13 +63,13 @@
       "options": [
         {
           "name": "active_high",
-          "label": "Active high",
+          "label": "label.active_high",
           "type": "boolean",
           "default": true
         },
         {
           "name": "initial_value",
-          "label": "Initial brightness",
+          "label": "label.initial_brightness",
           "type": "number",
           "default": 0,
           "min": 0,
@@ -80,39 +80,39 @@
       "actions": [
         {
           "name": "on",
-          "label": "Turn on",
+          "label": "label.turn_on",
           "parameters": []
         },
         {
           "name": "off",
-          "label": "Turn off",
+          "label": "label.turn_off",
           "parameters": []
         },
         {
           "name": "toggle",
-          "label": "Toggle",
+          "label": "label.toggle",
           "parameters": []
         },
         {
           "name": "brightness_up",
           "interface_capability": "pwm_write",
-          "label": "Increase brightness",
+          "label": "label.increase_brightness",
           "parameters": []
         },
         {
           "name": "brightness_down",
           "interface_capability": "pwm_write",
-          "label": "Decrease brightness",
+          "label": "label.decrease_brightness",
           "parameters": []
         },
         {
           "name": "set_brightness",
           "interface_capability": "pwm_write",
-          "label": "Set brightness",
+          "label": "label.set_brightness",
           "parameters": [
             {
               "name": "brightness",
-              "label": "Brightness",
+              "label": "label.brightness",
               "type": "number",
               "default": 0.5,
               "min": 0,
@@ -123,11 +123,11 @@
         },
         {
           "name": "_power",
-          "label": "Set power",
+          "label": "label.set_power",
           "parameters": [
             {
               "name": "enabled",
-              "label": "Enabled",
+              "label": "label.enabled",
               "type": "boolean",
               "default": false
             }

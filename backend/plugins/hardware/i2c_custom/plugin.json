@@ -16,9 +16,9 @@
         }
       ],
       "icon": "⇄",
-      "name": "Custom I²C device",
+      "name": "i2c_custom.name",
       "category": "hardware",
-      "description": "Configure an I²C address and issue register reads/writes.",
+      "description": "i2c_custom.description",
       "direction": "bus",
       "interface": "i2c",
       "pin_roles": [
@@ -34,14 +34,14 @@
       "options": [
         {
           "name": "bus",
-          "label": "I²C bus",
+          "label": "label.i_c_bus",
           "type": "integer",
           "default": 1,
           "min": 0
         },
         {
           "name": "address",
-          "label": "7-bit address",
+          "label": "label.7_bit_address",
           "type": "integer",
           "default": 72,
           "min": 3,
@@ -52,11 +52,11 @@
       "actions": [
         {
           "name": "read_register",
-          "label": "Read register",
+          "label": "label.read_register",
           "parameters": [
             {
               "name": "register",
-              "label": "Register",
+              "label": "label.register",
               "type": "integer",
               "default": 0,
               "min": 0,
@@ -64,7 +64,7 @@
             },
             {
               "name": "length",
-              "label": "Length",
+              "label": "label.length",
               "type": "integer",
               "default": 1,
               "min": 1,
@@ -74,18 +74,18 @@
           "result": [
             {
               "name": "data",
-              "label": "Data",
+              "label": "label.data",
               "type": "array"
             }
           ]
         },
         {
           "name": "write_register",
-          "label": "Write register",
+          "label": "label.write_register",
           "parameters": [
             {
               "name": "register",
-              "label": "Register",
+              "label": "label.register",
               "type": "integer",
               "default": 0,
               "min": 0,
@@ -93,7 +93,7 @@
             },
             {
               "name": "value",
-              "label": "Value",
+              "label": "label.value",
               "type": "integer",
               "default": 0,
               "min": 0,
@@ -103,7 +103,7 @@
           "result": [
             {
               "name": "written",
-              "label": "Written",
+              "label": "label.written",
               "type": "integer"
             }
           ]

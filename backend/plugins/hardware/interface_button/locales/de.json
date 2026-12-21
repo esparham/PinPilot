@@ -1,4 +1,11 @@
 {
   "pressed": "Gedrückt",
-  "released": "Losgelassen"
+  "released": "Losgelassen",
+  "interface_button.name": "Schnittstellentaster",
+  "interface_button.description": "Taster mit Pull-up und lokaler Flankenerkennung. Schließe den Schalter zwischen dem gewählten Eingang und Masse an.",
+  "label.pressed": "Gedrückt",
+  "label.released": "Losgelassen",
+  "label.read_button": "Taster auslesen",
+  "completed_read": "Aktion „Taster auslesen“ abgeschlossen",
+  "label.switch": "Schalter"
 }

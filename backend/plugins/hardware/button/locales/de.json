@@ -1,5 +1,14 @@
 {
   "test": "Testen",
   "pressed": "Gedrückt",
-  "released": "Losgelassen"
+  "released": "Losgelassen",
+  "button.name": "Taster",
+  "button.description": "Taster mit softwaregesteuertem Pull-up oder Pull-down.",
+  "label.value": "Wert",
+  "label.internal_pull_up": "Interner Pull-up",
+  "label.debounce_seconds": "Entprellzeit (Sekunden)",
+  "label.pressed": "Gedrückt",
+  "label.released": "Losgelassen",
+  "label.simulate_input": "Eingabe simulieren",
+  "label.poll_interface": "Schnittstelle abfragen"
 }

@@ -20,9 +20,9 @@
         "message": "positionValue"
       },
       "icon": "∠",
-      "name": "Angular servo",
+      "name": "angular_servo.name",
       "category": "hardware",
-      "description": "Angular servo; configurable angle limits.",
+      "description": "angular_servo.description",
       "direction": "output",
       "interface": "pwm_gpio",
       "pin_roles": [
@@ -31,7 +31,7 @@
       "outputs": [
         {
           "name": "value",
-          "label": "Value",
+          "label": "label.value",
           "type": "number",
           "nullable": true
         }
@@ -39,13 +39,13 @@
       "options": [
         {
           "name": "min_angle",
-          "label": "Minimum angle",
+          "label": "label.minimum_angle",
           "type": "number",
           "default": -90
         },
         {
           "name": "max_angle",
-          "label": "Maximum angle",
+          "label": "label.maximum_angle",
           "type": "number",
           "default": 90
         }
@@ -54,36 +54,36 @@
       "actions": [
         {
           "name": "servo_up",
-          "label": "Step up",
+          "label": "label.step_up",
           "parameters": []
         },
         {
           "name": "servo_down",
-          "label": "Step down",
+          "label": "label.step_down",
           "parameters": []
         },
         {
           "name": "servo_min",
-          "label": "Move to minimum",
+          "label": "label.move_to_minimum",
           "parameters": []
         },
         {
           "name": "servo_mid",
-          "label": "Move to middle",
+          "label": "label.move_to_middle",
           "parameters": []
         },
         {
           "name": "servo_max",
-          "label": "Move to maximum",
+          "label": "label.move_to_maximum",
           "parameters": []
         },
         {
           "name": "set_position",
-          "label": "Set position",
+          "label": "label.set_position",
           "parameters": [
             {
               "name": "position",
-              "label": "Position (-1 to 1)",
+              "label": "label.position_1_to_1",
               "type": "number",
               "default": 0,
               "min": -1,

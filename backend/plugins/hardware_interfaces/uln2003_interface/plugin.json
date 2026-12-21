@@ -7,10 +7,10 @@
   "devices": [
     {
       "kind": "uln2003_interface",
-      "name": "ULN2003 stepper motor driver",
+      "name": "uln2003_interface.name",
       "category": "hardware",
       "direction": "bus",
-      "description": "Four low-side motor coil outputs for a unipolar stepper such as the 28BYJ-48. Connect motor common to its rated supply and share ground with the Pi.",
+      "description": "uln2003_interface.description",
       "pin_roles": [
         "digital",
         "digital",
@@ -90,7 +90,7 @@
           },
           {
             "id": "COM",
-            "label": "Motor common (+)",
+            "label": "label.motor_common",
             "position": 11,
             "role": "power"
           }
@@ -135,12 +135,12 @@
       "actions": [
         {
           "name": "__read_state",
-          "label": "Read current state",
+          "label": "label.read_current_state",
           "inspection_only": true,
           "result": [
             {
               "name": "outputs",
-              "label": "Last commanded outputs",
+              "label": "label.last_commanded_outputs",
               "type": "object",
               "required": true
             }
@@ -150,37 +150,37 @@
     },
     {
       "kind": "unipolar_stepper",
-      "name": "Unipolar stepper motor",
+      "name": "unipolar_stepper.name",
       "category": "hardware",
       "direction": "output",
       "icon": "\u26ed",
-      "description": "Four-phase half-step control through a compatible motor driver. Map coils in their physical sequence. Position is a commanded relative step count.",
+      "description": "unipolar_stepper.description",
       "terminals": [
         {
           "id": "COIL1",
-          "label": "Coil 1",
+          "label": "label.coil_1",
           "capability": "digital_write"
         },
         {
           "id": "COIL2",
-          "label": "Coil 2",
+          "label": "label.coil_2",
           "capability": "digital_write"
         },
         {
           "id": "COIL3",
-          "label": "Coil 3",
+          "label": "label.coil_3",
           "capability": "digital_write"
         },
         {
           "id": "COIL4",
-          "label": "Coil 4",
+          "label": "label.coil_4",
           "capability": "digital_write"
         }
       ],
       "options": [
         {
           "name": "step_delay_ms",
-          "label": "Half-step delay (ms)",
+          "label": "label.half_step_delay_ms",
           "type": "integer",
           "default": 5,
           "min": 2,
@@ -188,7 +188,7 @@
         },
         {
           "name": "hold",
-          "label": "Hold torque after movement",
+          "label": "label.hold_torque_after_movement",
           "type": "boolean",
           "default": false
         }
@@ -196,18 +196,18 @@
       "outputs": [
         {
           "name": "position",
-          "label": "Commanded position (half-steps)",
+          "label": "label.commanded_position_half_steps",
           "type": "integer"
         }
       ],
       "actions": [
         {
           "name": "move",
-          "label": "Move half-steps",
+          "label": "label.move_half_steps",
           "parameters": [
             {
               "name": "steps",
-              "label": "Steps (negative reverses direction)",
+              "label": "label.steps_negative_reverses_direction",
               "type": "integer",
               "default": 64,
               "min": -256,
@@ -218,7 +218,7 @@
         },
         {
           "name": "release",
-          "label": "Release coils",
+          "label": "label.release_coils",
           "parameters": []
         }
       ],

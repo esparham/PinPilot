@@ -9,6 +9,7 @@ import time
 from uuid import uuid4
 from backend.storage.db import connect
 from backend.runtime.javascript import run_js_function
+from backend.plugins.core.translations import english_text
 from backend.plugins.v2 import redact as redact_options
 from backend.automation.models import MAX_RUN_BYTES, MAX_LOOP_ITEMS, MAX_STEP_EXECUTIONS, COMPARISONS
 from backend.automation.values import dump, lookup, map_values, recorded, redact, resolve_action_input
@@ -97,7 +98,7 @@ async def execute_run(self, draft, trigger, steps, payload, *, mode, selected, p
                 scripted_condition = step.kind == "if" and step.condition_mode == "javascript"
                 if inspecting:
                     inspection_steps.add(step.id)
-                    status["name"] = step.name or action.get("label") or status["name"]
+                    status["name"] = step.name or english_text(action.get("label")) or status["name"]
 
                 def resolve(source, pieces):
                     if source not in allowed:
@@ -107,7 +108,7 @@ async def execute_run(self, draft, trigger, steps, payload, *, mode, selected, p
                         name = step_name(earlier)
                         if not earlier.name and earlier.kind in {"trigger", "action"}:
                             try:
-                                name = self.capability(earlier).get("label") or name
+                                name = english_text(self.capability(earlier).get("label")) or name
                             except ValueError:
                                 pass
                         raise ValueError(f"Run the earlier step '{name}' to supply this input")

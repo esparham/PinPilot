@@ -6,5 +6,22 @@
   "green": "Grün",
   "blue": "Blau",
   "selectRgbPinsInOrder": "Wählen Sie die GPIO-Pins für Rot, Grün und Blau in dieser Reihenfolge aus.",
-  "colorValue": "Farbe {0}"
+  "colorValue": "Farbe {0}",
+  "rgb_led.name": "RGB-LED",
+  "rgb_led.description": "RGB-LED mit gemeinsamer Anode oder Kathode.",
+  "label.value": "Wert",
+  "label.active_high": "Aktiv bei High",
+  "help.active_high": "Aktivieren für gemeinsame Kathode an Masse. Deaktivieren für gemeinsame Anode an 3,3 V.",
+  "label.initial_rgb_values": "RGB-Anfangswerte",
+  "help.rgb_values": "Gib drei Zahlen zwischen 0 und 1 in der Reihenfolge Rot, Grün, Blau ein.",
+  "label.turn_on": "Einschalten",
+  "label.turn_off": "Ausschalten",
+  "label.toggle": "Umschalten",
+  "label.shift_hue_forward": "Farbton vorwärts verschieben",
+  "label.shift_hue_backward": "Farbton rückwärts verschieben",
+  "label.set_color": "Farbe einstellen",
+  "label.color_hex": "Farbe (Hex)",
+  "label.set_power": "Ein-/Ausschalten",
+  "label.enabled": "Aktiviert",
+  "label.set_color_channels": "Farbkanäle einstellen"
 }

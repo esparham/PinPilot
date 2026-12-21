@@ -18,9 +18,9 @@
         "waiting": "off"
       },
       "icon": "▣",
-      "name": "Seven-segment character display",
+      "name": "led_char_display.name",
       "category": "hardware",
-      "description": "Seven segment pins plus decimal point.",
+      "description": "led_char_display.description",
       "direction": "output",
       "interface": "gpio",
       "pin_roles": [
@@ -36,7 +36,7 @@
       "outputs": [
         {
           "name": "value",
-          "label": "Value",
+          "label": "label.value",
           "type": "text",
           "nullable": true
         }
@@ -44,21 +44,21 @@
       "options": [
         {
           "name": "active_high",
-          "label": "Active high",
+          "label": "label.active_high",
           "type": "boolean",
           "default": true,
-          "help": "Enable for common cathode. Disable for common anode."
+          "help": "help.active_high"
         }
       ],
       "events": [],
       "actions": [
         {
           "name": "write_text",
-          "label": "Display character",
+          "label": "label.display_character",
           "parameters": [
             {
               "name": "text",
-              "label": "Character",
+              "label": "label.character",
               "type": "text",
               "default": "A"
             }

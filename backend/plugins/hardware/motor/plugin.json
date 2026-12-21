@@ -22,9 +22,9 @@
         }
       ],
       "icon": "⛭",
-      "name": "DC motor driver",
+      "name": "motor.name",
       "category": "hardware",
-      "description": "H-bridge inputs; never connect a motor directly to GPIO.",
+      "description": "motor.description",
       "direction": "output",
       "interface": "gpio",
       "pin_roles": [
@@ -34,7 +34,7 @@
       "outputs": [
         {
           "name": "value",
-          "label": "Value",
+          "label": "label.value",
           "type": "object",
           "nullable": true
         }
@@ -42,7 +42,7 @@
       "options": [
         {
           "name": "pwm",
-          "label": "PWM speed control",
+          "label": "label.pwm_speed_control",
           "type": "boolean",
           "default": true
         }
@@ -51,22 +51,22 @@
       "actions": [
         {
           "name": "forward",
-          "label": "Forward",
+          "label": "label.forward",
           "parameters": []
         },
         {
           "name": "backward",
-          "label": "Backward",
+          "label": "label.backward",
           "parameters": []
         },
         {
           "name": "reverse",
-          "label": "Reverse",
+          "label": "label.reverse",
           "parameters": []
         },
         {
           "name": "stop",
-          "label": "Stop",
+          "label": "label.stop",
           "parameters": []
         }
       ],

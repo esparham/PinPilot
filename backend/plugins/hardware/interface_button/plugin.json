@@ -7,43 +7,43 @@
   "devices": [
     {
       "kind": "interface_button",
-      "name": "Interface push button",
+      "name": "interface_button.name",
       "direction": "input",
       "category": "hardware",
-      "description": "Button with pull-up and local edge detection. Connect the switch between the selected input and ground.",
+      "description": "interface_button.description",
       "terminals": [
         {
           "id": "SW",
-          "label": "Switch",
+          "label": "label.switch",
           "capability": "digital_edges"
         }
       ],
       "outputs": [
         {
           "name": "value",
-          "label": "Pressed",
+          "label": "label.pressed",
           "type": "boolean"
         }
       ],
       "events": [
         {
           "name": "pressed",
-          "label": "Pressed",
+          "label": "label.pressed",
           "payload": [
             {
               "name": "value",
-              "label": "Pressed",
+              "label": "label.pressed",
               "type": "boolean"
             }
           ]
         },
         {
           "name": "released",
-          "label": "Released",
+          "label": "label.released",
           "payload": [
             {
               "name": "value",
-              "label": "Pressed",
+              "label": "label.pressed",
               "type": "boolean"
             }
           ]
@@ -52,11 +52,11 @@
       "actions": [
         {
           "name": "read",
-          "label": "Read button",
+          "label": "label.read_button",
           "result": [
             {
               "name": "value",
-              "label": "Pressed",
+              "label": "label.pressed",
               "type": "boolean"
             }
           ],

@@ -16,7 +16,8 @@ class PluginTextTests(unittest.TestCase):
             manifest = {"protocol": 2, "plugin_id": "translated", "entry": "plugin.py",
                         "name": "Translated", "version": "1.0.0", "devices": [{
                             "kind": "translated", "name": "Translated", "category": "hardware",
-                            "pin_roles": ["digital"], "outputs": [{"name": "on", "type": "boolean", "label": "on"}],
+                            "pin_roles": ["digital"], "terminals": [{"id": "OUT", "label": "on", "capability": "digital_read"}],
+                            "outputs": [{"name": "on", "type": "boolean", "label": "on"}],
                             "options": [{"name": "on", "type": "json", "label": "on", "help": "on",
                                          "default": {"label": "on", "en": "user data"}}],
                             "actions": [{"name": "on", "label": "on", "parameters": [{
@@ -24,7 +25,7 @@ class PluginTextTests(unittest.TestCase):
                                 "options": [{"value": "on", "label": "on"}],
                             }], "result": [{"name": "on", "label": "on", "type": "boolean"}]}],
                             "status": {"outputs": ["on"], "message": "on"},
-                            "controls": [{"action": "on", "label": "on"}],
+                            "controls": [{"action": "on", "label": "on", "off_label": "on"}],
                             "pin_ui": {"labels": ["on"], "hint": "on", "warnings": {"2": "on"}},
                         }]}
             (root / "plugin.py").write_text("")
@@ -36,8 +37,9 @@ class PluginTextTests(unittest.TestCase):
             definition = package.contract("translated").public_dict()
             text = {"en": "On {0}", "de": "An {0}"}
             self.assertEqual(definition["status"], {"outputs": ["on"], "message": text})
-            self.assertEqual(definition["controls"], [{"action": "on", "label": text}])
+            self.assertEqual(definition["controls"], [{"action": "on", "label": text, "off_label": text}])
             self.assertEqual(definition["pin_ui"], {"labels": [text], "hint": text, "warnings": {"2": text}})
+            self.assertEqual(definition["terminals"][0]["label"], text)
             self.assertEqual(definition["outputs"][0]["label"], text)
             self.assertEqual(definition["actions"][0]["label"], text)
             parameter = definition["actions"][0]["parameters"][0]
@@ -52,6 +54,16 @@ class PluginTextTests(unittest.TestCase):
                 (root / "locales/en.json").write_text(json.dumps(invalid))
                 with self.subTest(invalid=invalid), self.assertRaises(ValueError):
                     Package(root)
+
+    def test_bundled_hardware_packages_have_matching_locales(self):
+        root = Path(__file__).resolve().parents[2] / "plugins"
+        for group in ("hardware", "hardware_interfaces"):
+            for manifest in sorted((root / group).glob("*/plugin.json")):
+                with self.subTest(package=manifest.parent.name):
+                    package = Package(manifest.parent, builtin=True)
+                    self.assertEqual(package.translations["en"].keys(), package.translations["de"].keys())
+                    for kind in package.devices:
+                        self.assertEqual(set(package.contract(kind).name), {"en", "de"})
 
     def test_ui_text_accepts_locale_maps_and_rejects_missing_english(self):
         outputs = [{"name": "value", "type": "boolean"}]

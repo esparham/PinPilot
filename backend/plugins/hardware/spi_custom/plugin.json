@@ -13,9 +13,9 @@
         }
       ],
       "icon": "⇄",
-      "name": "Custom SPI device",
+      "name": "spi_custom.name",
       "category": "hardware",
-      "description": "Standard SPI0 MOSI/MISO/SCLK/CE0 route.",
+      "description": "spi_custom.description",
       "direction": "bus",
       "interface": "spi",
       "pin_roles": [
@@ -35,28 +35,28 @@
       "options": [
         {
           "name": "bus",
-          "label": "SPI bus",
+          "label": "label.spi_bus",
           "type": "integer",
           "default": 0,
           "min": 0
         },
         {
           "name": "device",
-          "label": "Chip select",
+          "label": "label.chip_select",
           "type": "integer",
           "default": 0,
           "min": 0
         },
         {
           "name": "max_speed_hz",
-          "label": "Maximum clock speed (Hz)",
+          "label": "label.maximum_clock_speed_hz",
           "type": "integer",
           "default": 500000,
           "min": 1
         },
         {
           "name": "mode",
-          "label": "SPI mode",
+          "label": "label.spi_mode",
           "type": "integer",
           "default": 0,
           "min": 0,
@@ -67,11 +67,11 @@
       "actions": [
         {
           "name": "transfer_register",
-          "label": "Transfer bytes",
+          "label": "label.transfer_bytes",
           "parameters": [
             {
               "name": "register",
-              "label": "Register",
+              "label": "label.register",
               "type": "integer",
               "default": 0,
               "min": 0,
@@ -79,19 +79,19 @@
             },
             {
               "name": "value",
-              "label": "Value",
+              "label": "label.value",
               "type": "integer",
               "default": null,
               "min": 0,
               "max": 255,
               "nullable": true,
-              "help": "Leave blank to send only the register byte."
+              "help": "help.register_data"
             }
           ],
           "result": [
             {
               "name": "data",
-              "label": "Data",
+              "label": "label.data",
               "type": "array"
             }
           ]

@@ -13,10 +13,10 @@
   "devices": [
     {
       "kind": "pico_interface",
-      "name": "Raspberry Pi Pico",
+      "name": "pico_interface.name",
       "category": "hardware",
       "direction": "bus",
-      "description": "Pair a Pico running PinPilot firmware over USB serial, UART, or MQTT.",
+      "description": "pico_interface.description",
       "setup_help": {
         "title": "setup.title",
         "description": "setup.description",
@@ -798,20 +798,20 @@
       "options": [
         {
           "name": "board_id",
-          "label": "Board ID",
+          "label": "label.board_id",
           "type": "text",
           "default": "bedroom",
           "required": true
         },
         {
           "name": "transport",
-          "label": "Transport",
+          "label": "label.transport",
           "type": "text",
           "default": "serial",
           "options": [
             {
               "value": "serial",
-              "label": "USB serial"
+              "label": "label.usb_serial"
             },
             {
               "value": "uart",
@@ -825,36 +825,36 @@
         },
         {
           "name": "serial_path",
-          "label": "Serial device path",
+          "label": "label.serial_device_path",
           "type": "text",
           "default": "/dev/ttyACM0",
           "required": true
         },
         {
           "name": "firmware_usb_path",
-          "label": "Firmware USB path (GPIO UART or MQTT)",
+          "label": "label.firmware_usb_path_gpio_uart_or_mqtt",
           "type": "text",
           "default": "",
-          "help": "Use the Pico's USB serial device path to install firmware when the normal connection uses GPIO UART or MQTT."
+          "help": "help.firmware_usb_path"
         },
         {
           "name": "wifi_ssid",
-          "label": "Pico Wi-Fi network",
+          "label": "label.pico_wi_fi_network",
           "type": "text",
           "default": "",
           "show_if": {"field": "transport", "equals": "mqtt"}
         },
         {
           "name": "wifi_password",
-          "label": "Pico Wi-Fi password",
+          "label": "label.pico_wi_fi_password",
           "type": "secret",
           "show_if": {"field": "transport", "equals": "mqtt"}
         },
         {
           "name": "broker",
-          "label": "Broker host",
+          "label": "label.broker_host",
           "type": "text",
-          "help": "For Pico firmware, use a hostname or IP address the Pico can reach.",
+          "help": "help.broker_host",
           "default": "localhost",
           "show_if": {
             "field": "transport",
@@ -864,7 +864,7 @@
         },
         {
           "name": "port",
-          "label": "Broker port",
+          "label": "label.broker_port",
           "type": "integer",
           "default": 1883,
           "show_if": {
@@ -876,7 +876,7 @@
         },
         {
           "name": "username",
-          "label": "Username",
+          "label": "label.username",
           "type": "text",
           "default": "",
           "show_if": {
@@ -886,7 +886,7 @@
         },
         {
           "name": "password",
-          "label": "Password",
+          "label": "label.password",
           "type": "secret",
           "show_if": {
             "field": "transport",
@@ -895,7 +895,7 @@
         },
         {
           "name": "tls",
-          "label": "TLS to broker from PinPilot",
+          "label": "label.tls_to_broker_from_pinpilot",
           "type": "boolean",
           "default": false,
           "show_if": {
@@ -907,32 +907,32 @@
       "actions": [
         {
           "name": "install_firmware",
-          "label": "Install firmware",
+          "label": "label.install_firmware",
           "hidden": true,
           "timeout_seconds": 45
         },
         {
           "name": "check_connection",
-          "label": "Check connection",
+          "label": "label.check_connection",
           "hidden": true,
           "sample_interval_ms": 5000
         },
         {
           "name": "__read_state",
-          "label": "Read current state",
+          "label": "label.read_current_state",
           "inspection_only": true,
           "result": [
-            {"name": "board_id", "label": "Board ID", "type": "string", "required": true},
-            {"name": "transport", "label": "Transport", "type": "string", "required": true},
-            {"name": "connected", "label": "Connected", "type": "boolean", "required": true},
+            {"name": "board_id", "label": "label.board_id", "type": "string", "required": true},
+            {"name": "transport", "label": "label.transport", "type": "string", "required": true},
+            {"name": "connected", "label": "label.connected", "type": "boolean", "required": true},
             {"name": "connection", "label": "state.connection", "type": "object"},
             {"name": "round_trip_ms", "label": "state.roundTripMs", "type": "number"},
             {"name": "diagnostics_supported", "label": "state.diagnosticsSupported", "type": "boolean"},
             {"name": "diagnostics", "label": "state.diagnostics", "type": "object"},
             {"name": "diagnostics_note", "label": "state.diagnosticsNote", "type": "string"},
-            {"name": "capabilities", "label": "Capabilities", "type": "array", "items": {"type": "string"}},
-            {"name": "error", "label": "Error", "type": "string"},
-            {"name": "simulated", "label": "Simulated", "type": "boolean"}
+            {"name": "capabilities", "label": "label.capabilities", "type": "array", "items": {"type": "string"}},
+            {"name": "error", "label": "label.error", "type": "string"},
+            {"name": "simulated", "label": "label.simulated", "type": "boolean"}
           ]
         }
       ]

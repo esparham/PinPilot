@@ -7,10 +7,10 @@
   "devices": [
     {
       "kind": "l293d_interface",
-      "name": "L293D motor driver",
+      "name": "l293d_interface.name",
       "category": "hardware",
       "direction": "bus",
-      "description": "Two H-bridges for DC motors. Connect each motor across OUT1/OUT2 or OUT3/OUT4. Use a separate rated motor supply, 5 V logic supply and common ground.",
+      "description": "l293d_interface.description",
       "pin_roles": [
         "software_pwm",
         "software_pwm",
@@ -76,7 +76,7 @@
           },
           {
             "id": "VCC2",
-            "label": "VCC2 (motor)",
+            "label": "label.vcc2_motor",
             "position": 8,
             "role": "power"
           },
@@ -124,7 +124,7 @@
           },
           {
             "id": "VCC1",
-            "label": "VCC1 (5 V logic)",
+            "label": "label.vcc1_5_v_logic",
             "position": 16,
             "role": "power"
           }
@@ -175,12 +175,12 @@
       "actions": [
         {
           "name": "__read_state",
-          "label": "Read current state",
+          "label": "label.read_current_state",
           "inspection_only": true,
           "result": [
             {
               "name": "outputs",
-              "label": "Last commanded outputs",
+              "label": "label.last_commanded_outputs",
               "type": "object",
               "required": true
             }
@@ -205,14 +205,14 @@
         }
       ],
       "icon": "\u26ed",
-      "name": "DC motor",
+      "name": "dc_motor.name",
       "category": "hardware",
-      "description": "A DC motor connected to a compatible hardware interface such as the L293D. Connect its leads across one H-bridge output pair.",
+      "description": "dc_motor.description",
       "direction": "output",
       "outputs": [
         {
           "name": "value",
-          "label": "Value",
+          "label": "label.value",
           "type": "object",
           "nullable": true
         }
@@ -220,7 +220,7 @@
       "options": [
         {
           "name": "pwm",
-          "label": "PWM speed control",
+          "label": "label.pwm_speed_control",
           "type": "boolean",
           "default": true
         }
@@ -229,22 +229,22 @@
       "actions": [
         {
           "name": "forward",
-          "label": "Forward",
+          "label": "label.forward",
           "parameters": []
         },
         {
           "name": "backward",
-          "label": "Backward",
+          "label": "label.backward",
           "parameters": []
         },
         {
           "name": "reverse",
-          "label": "Reverse",
+          "label": "label.reverse",
           "parameters": []
         },
         {
           "name": "stop",
-          "label": "Stop",
+          "label": "label.stop",
           "parameters": []
         }
       ],

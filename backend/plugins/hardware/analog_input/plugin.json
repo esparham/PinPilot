@@ -8,9 +8,9 @@
     {
       "kind": "analog_input",
       "category": "hardware",
-      "name": "Analog input",
+      "name": "analog_input.name",
       "direction": "sensor",
-      "description": "Read a compatible ADC channel.",
+      "description": "analog_input.description",
       "terminals": [
         {
           "id": "OUT",
@@ -21,7 +21,7 @@
       "outputs": [
         {
           "name": "level",
-          "label": "Analog level",
+          "label": "label.analog_level",
           "type": "number",
           "unit": "ratio"
         }
@@ -29,11 +29,11 @@
       "actions": [
         {
           "name": "read",
-          "label": "Read sensor",
+          "label": "label.read_sensor",
           "result": [
             {
               "name": "level",
-              "label": "Analog level",
+              "label": "label.analog_level",
               "type": "number",
               "unit": "ratio"
             }
@@ -44,11 +44,11 @@
       "events": [
         {
           "name": "above",
-          "label": "Value above threshold",
+          "label": "label.value_above_threshold",
           "payload": [
             {
               "name": "level",
-              "label": "Analog level",
+              "label": "label.analog_level",
               "type": "number",
               "unit": "ratio"
             }
@@ -56,11 +56,11 @@
         },
         {
           "name": "below",
-          "label": "Value below threshold",
+          "label": "label.value_below_threshold",
           "payload": [
             {
               "name": "level",
-              "label": "Analog level",
+              "label": "label.analog_level",
               "type": "number",
               "unit": "ratio"
             }
@@ -79,7 +79,7 @@
       "options": [
         {
           "name": "threshold",
-          "label": "Threshold",
+          "label": "label.threshold",
           "type": "number",
           "default": 0.5,
           "min": 0,

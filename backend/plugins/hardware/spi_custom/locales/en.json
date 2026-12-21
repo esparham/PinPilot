@@ -1,0 +1,14 @@
+{
+  "spi_custom.name": "Custom SPI device",
+  "spi_custom.description": "Standard SPI0 MOSI/MISO/SCLK/CE0 route.",
+  "label.spi_bus": "SPI bus",
+  "label.chip_select": "Chip select",
+  "label.maximum_clock_speed_hz": "Maximum clock speed (Hz)",
+  "label.spi_mode": "SPI mode",
+  "label.transfer_bytes": "Transfer bytes",
+  "label.register": "Register",
+  "label.value": "Value",
+  "help.register_data": "Leave blank to send only the register byte.",
+  "label.data": "Data",
+  "completed_transfer_register": "Transfer bytes completed"
+}

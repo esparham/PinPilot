@@ -13,9 +13,9 @@
         "message": "stepCount"
       },
       "icon": "⟳",
-      "name": "Rotary encoder (KY-040)",
+      "name": "rotary_encoder.name",
       "category": "hardware",
-      "description": "Quadrature encoder; connect CLK and DT to GPIO inputs.",
+      "description": "rotary_encoder.description",
       "direction": "input",
       "interface": "gpio",
       "pin_roles": [
@@ -25,7 +25,7 @@
       "outputs": [
         {
           "name": "value",
-          "label": "Value",
+          "label": "label.value",
           "type": "integer",
           "nullable": true
         }
@@ -33,43 +33,43 @@
       "options": [
         {
           "name": "wrap",
-          "label": "Wrap steps",
+          "label": "label.wrap_steps",
           "type": "boolean",
           "default": false
         },
         {
           "name": "max_steps",
-          "label": "Maximum steps",
+          "label": "label.maximum_steps",
           "type": "integer",
           "default": 0,
           "min": 0
         },
         {
           "name": "bounce_time",
-          "label": "Debounce (seconds)",
+          "label": "label.debounce_seconds",
           "type": "number",
           "default": 0.0,
           "min": 0
         },
         {
           "name": "threshold_steps",
-          "label": "Step thresholds",
+          "label": "label.step_thresholds",
           "type": "json",
           "default": [
             0,
             0
           ],
-          "help": "Enter [minimum, maximum], or one integer to use it for both thresholds."
+          "help": "help.step_thresholds"
         }
       ],
       "events": [
         {
           "name": "clockwise",
-          "label": "Turned clockwise",
+          "label": "label.turned_clockwise",
           "payload": [
             {
               "name": "value",
-              "label": "Value",
+              "label": "label.value",
               "type": "integer",
               "nullable": true
             }
@@ -77,11 +77,11 @@
         },
         {
           "name": "counterclockwise",
-          "label": "Turned counterclockwise",
+          "label": "label.turned_counterclockwise",
           "payload": [
             {
               "name": "value",
-              "label": "Value",
+              "label": "label.value",
               "type": "integer",
               "nullable": true
             }
@@ -89,11 +89,11 @@
         },
         {
           "name": "rotated",
-          "label": "Rotated",
+          "label": "label.rotated",
           "payload": [
             {
               "name": "value",
-              "label": "Value",
+              "label": "label.value",
               "type": "integer",
               "nullable": true
             }
@@ -103,7 +103,7 @@
       "actions": [
         {
           "name": "_poll_interface",
-          "label": "Poll interface",
+          "label": "label.poll_interface",
           "hidden": true,
           "interface_only": true,
           "sample_interval_ms": 200

@@ -16,6 +16,7 @@ from backend.devices.board import board_info, default_i2c_pins, validate_pin_use
 from backend.plugins import get_device_definition
 from backend.plugins.runtime import gpiozero_factory
 from backend.plugins.base import DeviceDirection
+from backend.plugins.core.translations import english_text
 from backend.plugins.core.interfaces import InterfaceBinding, connected_definition, interface_order, resolve_binding
 from backend.plugins.sdk import ResourceClaim
 from backend.plugins.v2 import Instance, KINDS
@@ -155,10 +156,10 @@ class HardwareManager:
         if not pins and definition.pins and config.get("pin") is not None:
             pins = [config["pin"]]
         if len(pins) != (0 if binding else definition.pins):
-            raise ValueError(f"{definition.name} requires exactly {definition.pins} GPIO pin(s)")
+            raise ValueError(f"{english_text(definition.name)} requires exactly {definition.pins} GPIO pin(s)")
         fixed = definition.pin_constraints.get("fixed_bcm")
         if fixed and not binding and pins != fixed:
-            raise ValueError(f"{definition.name} requires BCM pins {', '.join(map(str, fixed))} in the declared signal order")
+            raise ValueError(f"{english_text(definition.name)} requires BCM pins {', '.join(map(str, fixed))} in the declared signal order")
         with self._lock:
             interface_call = None
             capabilities = None

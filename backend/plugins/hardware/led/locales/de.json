@@ -3,5 +3,20 @@
   "off": "Aus",
   "valueBrightness": "Helligkeit von {0}",
   "ledFixedPullUp": "GPIO 2 und 3 gehen nach dem Entfernen bei beiden Einstellungen von „Active high“ auf High. Bei einer LED mit Masseanschluss legen Sie die Signalleitung auf GPIO 17 (Pin 11 am Stecker) und lassen „Active high“ aktiviert. Für GPIO 2 oder 3 schließen Sie die LED von 3,3 V über einen Widerstand an GPIO an und deaktivieren „Active high“.",
-  "brightnessValue": "Helligkeit {0} %"
+  "brightnessValue": "Helligkeit {0} %",
+  "led.name": "LED",
+  "led.description": "LED mit PWM am Pi-Header oder einer kompatiblen Hardwareschnittstelle. Verwende einen Vorwiderstand zur Strombegrenzung.",
+  "label.value": "Wert",
+  "label.active_high": "Aktiv bei High",
+  "label.initial_brightness": "Anfangshelligkeit",
+  "label.turn_on": "Einschalten",
+  "label.turn_off": "Ausschalten",
+  "label.toggle": "Umschalten",
+  "label.increase_brightness": "Helligkeit erhöhen",
+  "label.decrease_brightness": "Helligkeit verringern",
+  "label.set_brightness": "Helligkeit einstellen",
+  "label.brightness": "Helligkeit",
+  "label.set_power": "Ein-/Ausschalten",
+  "label.enabled": "Aktiviert",
+  "label.signal": "Signal"
 }
