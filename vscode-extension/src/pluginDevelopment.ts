@@ -51,19 +51,19 @@ export function pluginTemplate(hardware: boolean): PluginDraft {
   const kind = hardware ? 'gpio_output' : 'message_source'
   const name = hardware ? 'GPIO output' : 'Message source'
   const output = hardware
-    ? { name: 'enabled', label: 'Enabled', type: 'boolean', required: true }
-    : { name: 'message', label: 'Message', type: 'text', required: true }
+    ? { name: 'enabled', label: 'enabled', type: 'boolean', required: true }
+    : { name: 'message', label: 'message', type: 'text', required: true }
   const device = {
-    kind: `${kind}_${id}`, name, category: hardware ? 'hardware' : 'source',
+    kind: `${kind}_${id}`, name: 'deviceName', category: hardware ? 'hardware' : 'source',
     ...(hardware ? { direction: 'output', pin_roles: ['digital_out'] } : {}),
     options: hardware
-      ? [{ name: 'initial', label: 'Initial value', type: 'boolean', default: false }]
-      : [{ name: 'message', label: 'Message', type: 'text', default: 'Hello from PinPilot' }],
+      ? [{ name: 'initial', label: 'initialValue', type: 'boolean', default: false }]
+      : [{ name: 'message', label: 'message', type: 'text', default: 'Hello from PinPilot' }],
     outputs: [output],
-    ...(hardware ? { events: [{ name: 'output_set', label: 'Output set', payload: [output] }] } : {}),
+    ...(hardware ? { events: [{ name: 'output_set', label: 'outputSet', payload: [output] }] } : {}),
     actions: [hardware
-      ? { name: 'set', label: 'Set output', parameters: [{ ...output, default: true }], result: [output] }
-      : { name: 'read', label: 'Read message', result: [output] }],
+      ? { name: 'set', label: 'setOutput', parameters: [{ ...output, default: true }], result: [output] }
+      : { name: 'read', label: 'readMessage', result: [output] }],
   }
   const manifest = {
     protocol: 2, plugin_id: `${kind.replaceAll('_', '-')}-${id}`, name, version: '1.0.0',
@@ -73,6 +73,9 @@ export function pluginTemplate(hardware: boolean): PluginDraft {
     id,
     files: {
       'plugin.json': JSON.stringify(manifest, null, 2) + '\n',
+      'locales/en.json': JSON.stringify({ deviceName: name, ...(hardware
+        ? { enabled: 'Enabled', initialValue: 'Initial value', outputSet: 'Output set', setOutput: 'Set output' }
+        : { message: 'Message', readMessage: 'Read message' }) }, null, 2) + '\n',
       'plugin.py': (hardware ? templates.gpioEntry : templates.messageEntry).join('\n'),
       [pythonBindingsFile]: pythonBindings(manifest)!,
       ...(hardware ? { 'requirements.txt': 'gpiozero>=2.0,<3\n' } : {}),

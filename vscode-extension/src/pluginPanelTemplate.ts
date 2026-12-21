@@ -11,7 +11,8 @@ ${mode === 'setup' ? "    send('draft', { options: message.options })\n" : ''}  
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <link rel="stylesheet" href="/plugin-ui/v1/sdk.css">
-${vue ? '  <script defer src="/plugin-ui/v1/sdk.js"></script>\n' : ''}  <script defer src="${script}"></script>
+  <script defer src="/plugin-ui/v1/sdk.js"></script>
+  <script defer src="${script}"></script>
 </head>
 <body>
   <main id="panel" style="padding: 1rem"></main>

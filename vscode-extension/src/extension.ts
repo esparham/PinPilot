@@ -325,20 +325,24 @@ class PluginView implements vscode.WebviewViewProvider, vscode.Disposable {
       if (!metadata) return
       const draft = pluginTemplate(m.type !== 'source')
       const manifest = JSON.parse(draft.files['plugin.json'] as string)
+      let english = JSON.parse(draft.files['locales/en.json'] as string)
       if (m.type === 'interface') {
-        manifest.devices = [{ kind: `hardware_interface_${draft.id}`, name: 'Example hardware interface', category: 'hardware', direction: 'bus', hardware_interface: { layout: 'block', pins: [{ id: 'Q0', label: 'Q0', position: 1, role: 'digital_write' }], endpoints: [{ id: 'Q0', pin: 'Q0', capabilities: ['digital_write'] }] } }]
+        manifest.devices = [{ kind: `hardware_interface_${draft.id}`, name: 'deviceName', category: 'hardware', direction: 'bus', hardware_interface: { layout: 'block', pins: [{ id: 'Q0', label: 'endpointQ0', position: 1, role: 'digital_write' }], endpoints: [{ id: 'Q0', pin: 'Q0', capabilities: ['digital_write'] }] } }]
         draft.files['plugin.py'] = 'class Interface:\n    def __init__(self):\n        self.outputs = {}\n    def exchange(self, capability, values):\n        if capability != "digital_write":\n            raise ValueError("Unsupported capability")\n        self.outputs.update(values)\n        return self.outputs\n\ndef open_device(kind, options, context):\n    return Interface()\n'
         delete draft.files['requirements.txt']
+        english = { endpointQ0: 'Q0' }
       }
       Object.assign(manifest, metadata)
       manifest.devices[0].kind = metadata.plugin_id.replace(/[.-]/g, '_')
-      manifest.devices[0].name = metadata.name
+      manifest.devices[0].name = 'deviceName'
+      english.deviceName = metadata.name
       const repository = await this.pluginRoot()
       if (m.mode !== 'generated') {
         manifest.devices[0].panels = m.type === 'source' ? { source: 'source.html' } : { live: 'live.html' }
         for (const mode of (m.type === 'source' ? ['source'] : ['live']) as ('live' | 'source')[]) {
           const template = pluginPanelTemplate(mode, m.mode === 'vue', mode + '.js')
           const example = panelExample(mode, m.type, metadata.name)
+          Object.assign(english, example.translations)
           draft.files[`web/${mode}.html`] = template.html.replace('<main id="panel" style="padding: 1rem"></main>', '<main id="panel" style="padding: 1rem">' + example.html + '</main>')
           draft.files[`web/${mode}.js`] = example.js
           if (m.mode === 'vue') {
@@ -353,6 +357,7 @@ class PluginView implements vscode.WebviewViewProvider, vscode.Disposable {
           }
         }
       }
+      draft.files['locales/en.json'] = JSON.stringify(english, null, 2) + '\n'
       draft.files['plugin_generated.py'] = pythonBindings(manifest)!
       draft.files['plugin.json'] = JSON.stringify(manifest, null, 2) + '\n'
       await this.saveDraft(draft.files); return

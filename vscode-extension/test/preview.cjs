@@ -95,10 +95,15 @@ test('new plugins open beside the editor and survive preview and extension resta
     await new Promise(resolve => setTimeout(resolve, 400))
     assert.equal(panel.webview.messages.at(-1).files['web/source.vue'], changed)
     assert.equal(view.webview.messages.at(-1).files['web/source.vue'], changed)
+    const german = JSON.stringify({ deviceName: 'Test-Plugin', readMessage: 'Nachricht lesen' })
+    await fs.writeFile(path.join(selected, 'locales/de.json'), german)
+    await provider.handle({ command: 'ready' }, panel.webview)
+    assert.equal(panel.webview.messages.at(-1).files['locales/de.json'], german)
     const before = panel.webview.messages.length
-    await provider.handle({ command: 'settings', settings: { theme: 'ocean' } }, panel.webview)
+    await provider.handle({ command: 'settings', settings: { theme: 'ocean', locale: 'de' } }, panel.webview)
     assert.equal(panel.webview.messages.length, before, 'Settings must not echo into the originating preview')
     assert.equal(view.webview.messages.at(-1).settings.theme, 'ocean')
+    assert.equal(view.webview.messages.at(-1).settings.locale, 'de')
     panel.dispose()
     await commands.get('pinpilot.preview')()
     assert.notEqual(panels.at(-1), panel)
@@ -142,11 +147,14 @@ test('creation prompts for metadata and selects each repository plugin group', a
       assert.equal(manifest.author_url, 'https://example.com')
       assert.equal(manifest.repository_url, 'https://github.com/example/plugin')
       assert.equal(manifest.devices[0].kind, 'test_plugin')
-      assert.equal(manifest.devices[0].name, 'Test plugin')
+      const english = JSON.parse(await fs.readFile(path.join(target, 'locales/en.json'), 'utf8'))
+      assert.equal(english[manifest.devices[0].name], 'Test plugin')
+      assert.equal(english.heading, `Test plugin · ${type === 'source' ? 'Message board' : 'Live'}`)
+      assert.equal(english[manifest.devices[0].actions?.[0]?.label], type === 'source' ? 'Read message' : type === 'hardware' ? 'Set output' : undefined)
       const page = type === 'source' ? 'source' : 'live'
       assert.deepEqual(Object.keys(manifest.devices[0].panels), [page])
       assert.equal(await fs.access(path.join(target, `web/${type === 'source' ? 'live' : 'source'}.vue`)).then(() => true, () => false), false)
-      assert.match(await fs.readFile(path.join(target, `web/${page}.vue`), 'utf8'), /const heading = "Test plugin · (Live|Message board)"/)
+      assert.match(await fs.readFile(path.join(target, `web/${page}.vue`), 'utf8'), /t\('heading'\)/)
       for (const mode of Object.keys(manifest.devices[0].panels)) {
         const html = await fs.readFile(path.join(target, `web/${mode}.html`), 'utf8')
         assert(html.includes(`src="/plugin-ui/v1/panels/test-plugin/${mode}.panel.js"`))
@@ -200,7 +208,7 @@ test('Vue starters use native setup and separate source history from live status
         assert.deepEqual(errors, [])
         const template = compileTemplate({ source: descriptor.template.content, filename: 'panel.vue', id: 'test' })
         assert.deepEqual(template.errors, [])
-        assert.equal(descriptor.template.content.includes('Recent reads'), mode === 'source')
+        assert.equal(descriptor.template.content.includes("t('recentReads')"), mode === 'source')
         assert.equal(descriptor.template.content.includes('host form saves'), mode === 'setup')
         const compiled = compileScript(descriptor, { id: 'test' }).content
         const code = transformSync(compiled, { loader: 'ts', format: 'cjs' }).code
@@ -210,7 +218,7 @@ test('Vue starters use native setup and separate source history from live status
         runInNewContext(code, {
           exports: module.exports, module,
           require: () => ({ defineComponent: value => value, reactive: value => value, ref: value => ({ value }), onBeforeUnmount() {} }),
-          PinPilotUI: { onPanelMessage: handler => { receive = handler; return () => {} }, sendPanelMessage: (type, payload) => sent.push({ type, ...payload }) },
+          PinPilotUI: { usePluginI18n: () => ({ t: key => key }), onPanelMessage: handler => { receive = handler; return () => {} }, sendPanelMessage: (type, payload) => sent.push({ type, ...payload }) },
         })
         const panel = module.exports.default.setup({}, { expose() {} })
         receive({ type: 'init', options: { message: 'Configured message', initial: true, extra: 'preserved' } })
@@ -258,9 +266,11 @@ test('HTML starters use native setup, live state, actions, and bounded read hist
       const sent = []
       const parent = { postMessage: message => sent.push(message) }
       const code = await fs.readFile(path.join(target, `web/${mode}.js`), 'utf8')
-      runInNewContext(code, { document, window: { parent, addEventListener: (_, handler) => { receive = handler } } })
+      const english = JSON.parse(await fs.readFile(path.join(target, 'locales/en.json'), 'utf8'))
+      runInNewContext(code, { document, PinPilotUI: { usePluginI18n: () => ({ t: key => english[key] }) }, window: { parent, addEventListener: (_, handler) => { receive = handler } } })
       const reply = data => receive({ source: parent, data: { protocol: 2, ...data } })
       reply({ type: 'init', options: { message: 'Configured', extra: 'preserved' } })
+      assert.equal(elements.value.textContent, 'No message read yet')
       {
         reply({ type: 'state', state: { ports: { message: 'Published' } } })
         assert.equal(elements.value.textContent, 'Published')
