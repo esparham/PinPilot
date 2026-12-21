@@ -358,8 +358,11 @@ export function useWorkflowEditor() {
     skeleton,
     declaredOutput,
     outputLabel,
+    inputSourceLabel,
     bindingLabel,
     bindingChoices,
+    availableInputSteps,
+    inputSources,
     inspecting,
     inspectionResult,
     pickerOutput,
@@ -375,16 +378,15 @@ export function useWorkflowEditor() {
     visibleBinding,
     shownSource,
     conditionSource,
-    previousOutput,
-    canEditPreviousSample,
-    canCapturePreviousSample,
+    canEditTriggerSample,
+    canCaptureTriggerSample,
     boundSample,
     outputAt,
     pluginInputSample,
     shownSample,
     conditionValueType,
     showNeedsEarlierRun
-  } = useWorkflowOutputs({ draft, selected, stepMap, outputs, iterationPath, sampleText, store, scriptedStep, predecessors, runResult, results, stepOutput, showingLiveRun, liveRun, inspectionPreviewId, javascriptCondition, groupedCondition, caseCondition, sharedValueCondition, previousInputStep, trigger, specialTriggerSet, triggerReady, capability, latestTriggerReading, outputOrigin, ancestors, label, inspectsOutput })
+  } = useWorkflowOutputs({ draft, selected, stepMap, outputs, iterationPath, sampleText, store, scriptedStep, predecessors, runResult, results, stepOutput, showingLiveRun, liveRun, inspectionPreviewId, javascriptCondition, groupedCondition, caseCondition, sharedValueCondition, specialTriggerSet, triggerReady, capability, latestTriggerReading, outputOrigin, ancestors, label, inspectsOutput })
 
   const sourceTypes = computed(() => (store.board?.devices || []).filter(device =>
     usesDataSourcesPage(device) && sourceActions(device).length > 0))
@@ -863,7 +865,7 @@ export function useWorkflowEditor() {
     invalidate(node.id)
   }
   function pickOutput(binding: Binding) {
-    if (busy.value || binding.$ref.step !== previousInputStep.value?.id) return
+    if (busy.value || bindingLabel(binding) === undefined) return
     if (inspecting.value) setInput('value', binding)
     else if (choosingComparisonValue.value) {
       setInput('left', binding)
@@ -888,8 +890,8 @@ export function useWorkflowEditor() {
     event.preventDefault()
     try {
       const binding = readDraggedOutput(event)
-      const source = previousInputStep.value
-      if (!binding || !source || binding.$ref.step !== source.id || outputAt(pickerOutput(source) ?? declaredOutput(source), binding.$ref.path) === undefined) {
+      const source = availableInputSteps.value.find(step => step.id === binding?.$ref.step)
+      if (!binding || !source || bindingLabel(binding) === undefined || outputAt(pickerOutput(source) ?? declaredOutput(source), binding.$ref.path) === undefined) {
         announce(t('chooseAFieldFromPreviousStep'), true)
         return
       }
@@ -1410,8 +1412,8 @@ export function useWorkflowEditor() {
     sourceBuilder, pluginSettingsBlockRun, canTestStep, runSelectedStep, sampleReady, sampleOutput,
     togglePin, webhookReceipt, canUseWebhookSample, useWebhookSample, capture, sampleText,
     samplePlaceholder, invalidate, jumpToWorkflowPane, inspecting, choosingComparisonValue, scriptedStep,
-    buildingConditionData, mergePrimary, mergeChoices, toggleMergeSource, previousInputStep, canEditPreviousSample,
-    canCapturePreviousSample, capability, previousOutput, results, declaredOutput, visibleBinding,
+    buildingConditionData, mergePrimary, mergeChoices, toggleMergeSource, previousInputStep, inputSources, inputSourceLabel, canEditTriggerSample,
+    canCaptureTriggerSample, capability, results, declaredOutput, visibleBinding,
     bindingKey, pickOutput, picked, comparisonEditor, pathLabel, parentBranches,
     actionOptions, changeBranch, setCapability, usesPluginForm, copySourceToWorkflow, currentDefinition,
     stepOutput, inputFields, stepInputErrors, bindingChoices, bindingLabel, pluginInputSample,

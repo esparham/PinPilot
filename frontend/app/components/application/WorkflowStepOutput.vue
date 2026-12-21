@@ -3,7 +3,7 @@ const {
   draft, selected, allowShownOutputDrop, dropShownOutput, stepOutput, busy,
   togglePin, iterationPath, inspectsOutput, runResult, inspectionResult, failedConditionPrerequisite,
   label, results, transformStep, sharedValueCondition, caseCondition, branchLabel,
-  inspectionPreviewId, inspecting, shownBinding, shownSource, pathLabel, shownSample,
+  inspectionPreviewId, inspecting, shownBinding, shownSource, inputSourceLabel, pathLabel, shownSample,
   showNeedsEarlierRun
 } = useWorkflowEditorContext()
 </script>
@@ -44,7 +44,7 @@ const {
       </div>
       <section v-else-if="inspecting && shownBinding" class="space-y-2 rounded-lg border border-slate-700/60 p-3" :aria-label="$t('resultPreview')">
         <AppText variant="plain" as="h4" class="text-sm font-semibold text-slate-100">{{ $t('resultPreview') }}</AppText>
-        <AppText variant="plain" v-if="shownSource" class="break-words text-xs text-slate-400">{{ label(shownSource) }} · {{ pathLabel(shownBinding.$ref.path) || $t('wholeOutput') }}</AppText>
+        <AppText variant="plain" v-if="shownSource" class="break-words text-xs text-slate-400">{{ inputSourceLabel(shownSource) }} · {{ pathLabel(shownBinding.$ref.path) || $t('wholeOutput') }}</AppText>
         <WorkflowOutput v-if="shownSource && shownSample !== null && typeof shownSample === 'object'"
           :key="shownSource.id" :step="shownSource.id" :value="shownSample" />
         <ResultValue v-else-if="shownSource && shownSample !== undefined" :value="shownSample" />

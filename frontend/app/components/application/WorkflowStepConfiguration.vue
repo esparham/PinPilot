@@ -10,7 +10,7 @@ const {
   invalidate, removeCase, removeRule, comparisonOptions, groupedCondition, caseCondition,
   addRule, addCase, inspecting, expandedFields, needsValue, setInputExpanded,
   removeField, capability, scriptedStep, transformStep, conditionBinding, conditionSource,
-  pathLabel, conditionValueType, conditionMissingSources, fieldName, addField
+  inputSourceLabel, pathLabel, conditionValueType, conditionMissingSources, fieldName, addField
 } = useWorkflowEditorContext()
 </script>
 
@@ -127,7 +127,7 @@ const {
         <div v-if="scriptedStep" class="space-y-2">
           <AppText variant="plain" as="h4" class="text-sm font-semibold">{{ transformStep ? $t('javascriptTransform') : $t('javascriptCondition') }}</AppText>
           <AppText variant="plain" v-if="conditionBinding && conditionSource" class="break-words text-xs text-emerald-200">
-            {{ $t('passing') }} {{ label(conditionSource) }} · {{ pathLabel(conditionBinding.$ref.path) || $t('wholeOutput') }} {{ $t('as') }} <code>data</code><span v-if="conditionValueType"> ({{ conditionValueType }})</span>.
+            {{ $t('passing') }} {{ inputSourceLabel(conditionSource) }} · {{ pathLabel(conditionBinding.$ref.path) || $t('wholeOutput') }} {{ $t('as') }} <code>data</code><span v-if="conditionValueType"> ({{ conditionValueType }})</span>.
           </AppText>
           <JsCodeEditor :model-value="selected.condition_js || ''" :label="transformStep ? $t('javascriptTransform') : $t('javascriptCondition')" described-by="condition-help"
             :max-length="20000" :placeholder="transformStep ? 'function transform(data) {\n  return data;\n}' : 'function condition(data) {\n  return data?.items?.some(item => item.active) ?? false;\n}'"
@@ -135,7 +135,7 @@ const {
           <AppText variant="plain" v-if="transformStep" id="condition-help" class="text-xs text-slate-400"><i18n-t scope="global" keypath="transformCodeHint"><template #transform><code>transform(data)</code></template><template #result><code>result.value</code></template></i18n-t></AppText>
           <AppText variant="plain" v-else id="condition-help" class="text-xs text-slate-400"><i18n-t scope="global" keypath="conditionCodeHint"><template #condition><code>function condition(data)</code></template><template #true><code>true</code></template><template #false><code>false</code></template><template #object><strong>{{ $t('buildObject') }}</strong></template><template #data><code>data</code></template></i18n-t></AppText>
           <AppText variant="plain" v-if="conditionMissingSources.length" class="text-xs text-slate-400">
-            {{ $t('thisStepNeedsOutputFrom') }} {{ conditionMissingSources.map(label).join(', ') }}.
+            {{ $t('thisStepNeedsOutputFrom') }} {{ conditionMissingSources.map(inputSourceLabel).join(', ') }}.
           </AppText>
         </div>
         <div v-if="selected.kind === 'fields'" class="flex gap-2">

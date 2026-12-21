@@ -272,6 +272,56 @@ test('extracted editor modules initialize together and retain workflow selection
 })
 
 
+test('workflow inputs can bind the trigger and preceding action independently', async () => {
+  reset()
+  const { useWorkflowEditor } = await import('../app/composables/useWorkflowEditor.ts')
+  const { workflowOutputDragType } = await import('../app/utils/workflow.ts')
+  let editor
+  const { app } = mount(() => { editor = useWorkflowEditor(); return () => null })
+  try {
+    await settle()
+    state.value.devices.push({ id: 'telegram', kind: 'telegram_bot', name: 'Telegram', direction: 'source', pin: null,
+      definition: { kind: 'telegram_bot', outputs: [], events: [{ name: 'message_received', label: 'Message received',
+        payload: [{ name: 'chat_id', type: 'text' }] }], actions: [{ name: 'send_message', label: 'Send message', parameters: [
+          { name: 'chat_id', type: 'text' }, { name: 'text', type: 'text', required: true },
+        ] }] } })
+    state.value.devices.push({ id: 'cpu', kind: 'cpu_temperature', name: 'CPU temperature', direction: 'source', pin: null,
+      definition: { kind: 'cpu_temperature', outputs: [], actions: [{ name: 'read', label: 'Read temperature',
+        result: [{ name: 'temperature_c', type: 'number' }] }] } })
+    const start = editor.draft.value.steps[0]
+    Object.assign(start, { device_id: 'telegram', capability: 'message_received' })
+    editor.draft.value.steps.splice(1, 1,
+      { id: 'cpu', kind: 'action', after: 'trigger', route: 'next', device_id: 'cpu', capability: 'read', inputs: {} },
+      { id: 'send', kind: 'action', after: 'cpu', route: 'next', device_id: 'telegram', capability: 'send_message', inputs: {} },
+      { id: 'sibling', kind: 'fields', after: 'trigger', route: 'next', inputs: { value: 'unavailable' } },
+      { id: 'show', kind: 'show', after: 'send', route: 'next', inputs: {} },
+    )
+    editor.openStep('send')
+    assert.deepEqual(editor.inputSources.value.map(({ step }) => step.id), ['cpu', 'trigger'])
+    assert.equal(editor.canEditTriggerSample.value, true)
+    assert.equal(editor.canCaptureTriggerSample.value, true)
+    const chat = { $ref: { step: 'trigger', path: ['payload', 'chat_id'] } }
+    const temp = { $ref: { step: 'cpu', path: ['result', 'temperature_c'] } }
+    assert.equal(editor.inputSourceLabel(editor.inputSources.value[1].step), 'Telegram · Message received')
+    assert.equal(editor.bindingChoices.value.find(choice => choice.value === JSON.stringify(['trigger', 'payload', 'chat_id']))?.label,
+      'Telegram · Message received · payload.chat_id')
+    assert.equal(editor.bindingChoices.value.find(choice => choice.value === JSON.stringify(['cpu', 'result', 'temperature_c']))?.label,
+      'CPU temperature · Read temperature · result.temperature_c')
+    editor.pickOutput(chat)
+    assert.deepEqual(editor.picked.value, chat)
+    editor.setInput('chat_id', chat)
+    editor.setInput('text', temp)
+    assert.deepEqual(editor.invalidFields.value, [])
+    assert(!editor.bindingChoices.value.some(choice => ['sibling', 'send', 'show'].includes(choice.binding.$ref.step)))
+    editor.openStep('show')
+    editor.dropShownOutput({ preventDefault() {}, dataTransfer: { types: [workflowOutputDragType],
+      getData: () => JSON.stringify(chat) } })
+    assert.deepEqual(editor.selected.value.inputs.value, chat)
+    editor.pickOutput({ $ref: { step: 'sibling', path: ['result', 'value'] } })
+    assert.deepEqual(editor.selected.value.inputs.value, chat)
+  } finally { app.unmount() }
+})
+
 test('loop bindings use the current scope and block invalid saved selections before running', async () => {
   reset()
   const { useWorkflowEditor } = await import('../app/composables/useWorkflowEditor.ts')
@@ -292,7 +342,7 @@ test('loop bindings use the current scope and block invalid saved selections bef
     assert.equal(editor.canTestStep.value, false)
     assert.equal(editor.stepInputErrors.value.value, 'chooseAFieldFromPreviousStep')
     assert.equal(editor.bindingLabel(ref('loop', 'iterations')), undefined)
-    assert.deepEqual(editor.previousOutput.value, { result: { item: { id: 1 }, index: 0 } })
+    assert.deepEqual(editor.inputSources.value[0].output, { result: { item: { id: 1 }, index: 0 } })
     const count = requests.length
     await editor.runSelectedStep()
     assert.equal(requests.length, count)
@@ -317,7 +367,7 @@ test('loop bindings use the current scope and block invalid saved selections bef
     editor.openStep('show')
     assert.deepEqual(editor.bindingChoices.value.map(choice => choice.binding.$ref.path),
       [[], ['result'], ['result', 'item'], ['result', 'index'], ['result', 'item', 'id']])
-    assert.deepEqual(editor.previousOutput.value, { result: { item: { id: 2 }, index: 1 } })
+    assert.deepEqual(editor.inputSources.value[0].output, { result: { item: { id: 2 }, index: 1 } })
     assert.equal(editor.pluginInputSample(ref('loop', 'item', 'id')), 2)
     for (const field of ['item', 'index']) {
       editor.setInput('value', ref('loop', field))
@@ -334,7 +384,7 @@ test('loop bindings use the current scope and block invalid saved selections bef
     assert.equal(editor.canTestStep.value, false)
     editor.setInput('value', ref('wait', 'item'))
     assert.equal(editor.canTestStep.value, true)
-    assert.deepEqual(editor.previousOutput.value, { result: { item: { id: 2 }, index: 1 } })
+    assert.deepEqual(editor.inputSources.value[0].output, { result: { item: { id: 2 }, index: 1 } })
 
     editor.openStep('done')
     assert.equal(editor.canTestStep.value, true)
@@ -373,7 +423,7 @@ test('a draft loop run populates the input tree and nested item choices from its
       : fetch(url, options)
     editor.openStep('show')
     await editor.runSelectedStep()
-    assert.deepEqual(editor.previousOutput.value, iteration)
+    assert.deepEqual(editor.inputSources.value[0].output, iteration)
     assert.deepEqual(editor.inspectionResult.value, iteration)
     assert.equal(editor.pluginInputSample(ref('loop', 'item', 'title')), 'Last')
     const title = editor.bindingChoices.value.find(choice => choice.binding.$ref.path.join('.') === 'result.item.title')
