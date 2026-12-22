@@ -28,9 +28,9 @@
         ]
       },
       "icon": "☼",
-      "name": "Light sensor (LDR + RC)",
+      "name": "light_sensor.name",
       "category": "hardware",
-      "description": "GPIO Zero LightSensor; requires an LDR/capacitor RC circuit.",
+      "description": "light_sensor.description",
       "direction": "sensor",
       "interface": "gpio",
       "pin_roles": [
@@ -39,21 +39,21 @@
       "outputs": [
         {
           "name": "level",
-          "label": "Light level",
+          "label": "label.light_level",
           "type": "number",
           "unit": "ratio",
           "nullable": true
         },
         {
           "name": "light",
-          "label": "Light detected",
+          "label": "label.light_detected",
           "type": "boolean"
         }
       ],
       "options": [
         {
           "name": "threshold",
-          "label": "Light threshold",
+          "label": "label.light_threshold",
           "type": "number",
           "default": 0.1,
           "min": 0,
@@ -61,14 +61,14 @@
         },
         {
           "name": "charge_time_limit",
-          "label": "Charge time limit (seconds)",
+          "label": "label.charge_time_limit_seconds",
           "type": "number",
           "default": 0.1,
           "min": 0.001
         },
         {
           "name": "queue_len",
-          "label": "Samples to average",
+          "label": "label.samples_to_average",
           "type": "integer",
           "default": 5,
           "min": 1
@@ -77,11 +77,11 @@
       "events": [
         {
           "name": "dark",
-          "label": "Dark",
+          "label": "label.dark",
           "payload": [
             {
               "name": "level",
-              "label": "Light level",
+              "label": "label.light_level",
               "type": "number",
               "unit": "ratio",
               "nullable": true
@@ -90,11 +90,11 @@
         },
         {
           "name": "light",
-          "label": "Light",
+          "label": "label.light",
           "payload": [
             {
               "name": "level",
-              "label": "Light level",
+              "label": "label.light_level",
               "type": "number",
               "unit": "ratio",
               "nullable": true
@@ -105,18 +105,18 @@
       "actions": [
         {
           "name": "read",
-          "label": "Read sensor",
+          "label": "label.read_sensor",
           "result": [
             {
               "name": "level",
-              "label": "Light level",
+              "label": "label.light_level",
               "type": "number",
               "unit": "ratio",
               "nullable": true
             },
             {
               "name": "light",
-              "label": "Light detected",
+              "label": "label.light_detected",
               "type": "boolean"
             }
           ],

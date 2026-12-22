@@ -12,9 +12,9 @@
         "waiting": "waitingForTag"
       },
       "icon": "◉",
-      "name": "RC522 RFID reader",
+      "name": "rc522.name",
       "category": "hardware",
-      "description": "Scans ISO 14443-A tags and reads or writes MIFARE Classic data blocks over SPI0 CE0. Connect SDA to CE0 and RST to BCM 25.",
+      "description": "rc522.description",
       "direction": "sensor",
       "interface": "spi",
       "pin_roles": [
@@ -36,23 +36,23 @@
       "options": [
         {
           "name": "key",
-          "label": "MIFARE Classic key (12 hex digits)",
+          "label": "label.mifare_classic_key_12_hex_digits",
           "type": "secret",
-          "help": "Enter the key for the card sector you want to access. For a factory-default MIFARE Classic tag, use FFFFFFFFFFFF with Key A."
+          "help": "help.mifare_key"
         },
         {
           "name": "key_type",
-          "label": "MIFARE Classic key type",
+          "label": "label.mifare_classic_key_type",
           "type": "text",
           "default": "A",
           "options": [
             {
               "value": "A",
-              "label": "Key A"
+              "label": "label.key_a"
             },
             {
               "value": "B",
-              "label": "Key B"
+              "label": "label.key_b"
             }
           ]
         }
@@ -60,7 +60,7 @@
       "outputs": [
         {
           "name": "uid",
-          "label": "Tag UID",
+          "label": "label.tag_uid",
           "type": "text",
           "nullable": true
         }
@@ -68,11 +68,11 @@
       "events": [
         {
           "name": "tag_scanned",
-          "label": "Tag scanned",
+          "label": "label.tag_scanned",
           "payload": [
             {
               "name": "uid",
-              "label": "Tag UID",
+              "label": "label.tag_uid",
               "type": "text"
             }
           ]
@@ -81,12 +81,12 @@
       "actions": [
         {
           "name": "scan_tag",
-          "label": "Scan tag",
+          "label": "label.scan_tag",
           "sample_interval_ms": 200,
           "result": [
             {
               "name": "uid",
-              "label": "Tag UID",
+              "label": "label.tag_uid",
               "type": "text",
               "nullable": true
             }
@@ -94,16 +94,16 @@
         },
         {
           "name": "read_blocks",
-          "label": "Read data blocks",
+          "label": "label.read_data_blocks",
           "parameters": [
             {
               "name": "uid",
-              "label": "Tag UID",
+              "label": "label.tag_uid",
               "type": "text"
             },
             {
               "name": "block",
-              "label": "First data block",
+              "label": "label.first_data_block",
               "type": "integer",
               "default": 1,
               "min": 1,
@@ -111,7 +111,7 @@
             },
             {
               "name": "count",
-              "label": "Data block count",
+              "label": "label.data_block_count",
               "type": "integer",
               "default": 1,
               "min": 1,
@@ -121,12 +121,12 @@
           "result": [
             {
               "name": "uid",
-              "label": "Tag UID",
+              "label": "label.tag_uid",
               "type": "text"
             },
             {
               "name": "blocks",
-              "label": "Blocks read",
+              "label": "label.blocks_read",
               "type": "array",
               "items": {
                 "type": "integer"
@@ -134,24 +134,24 @@
             },
             {
               "name": "data_hex",
-              "label": "Data (hex)",
+              "label": "label.data_hex",
               "type": "text"
             },
-            { "name": "text", "label": "Text (UTF-8)", "type": "text", "nullable": true }
+            { "name": "text", "label": "label.text_utf_8", "type": "text", "nullable": true }
           ]
         },
         {
           "name": "write_blocks",
-          "label": "Write data blocks",
+          "label": "label.write_data_blocks",
           "parameters": [
             {
               "name": "uid",
-              "label": "Tag UID",
+              "label": "label.tag_uid",
               "type": "text"
             },
             {
               "name": "block",
-              "label": "First data block",
+              "label": "label.first_data_block",
               "type": "integer",
               "default": 1,
               "min": 1,
@@ -159,28 +159,28 @@
             },
             {
               "name": "text",
-              "label": "Text (UTF-8)",
+              "label": "label.text_utf_8",
               "type": "text",
               "required": false,
-              "help": "Text is padded to fill the final block. Fill either Text or Data (hex)."
+              "help": "help.block_text"
             },
             {
               "name": "data_hex",
-              "label": "Data (hex)",
+              "label": "label.data_hex",
               "type": "text",
               "required": false,
-              "help": "Use 16 bytes of hex per block."
+              "help": "help.block_hex"
             }
           ],
           "result": [
             {
               "name": "uid",
-              "label": "Tag UID",
+              "label": "label.tag_uid",
               "type": "text"
             },
             {
               "name": "blocks",
-              "label": "Blocks written",
+              "label": "label.blocks_written",
               "type": "array",
               "items": {
                 "type": "integer"
@@ -188,51 +188,51 @@
             },
             {
               "name": "data_hex",
-              "label": "Data (hex)",
+              "label": "label.data_hex",
               "type": "text"
             }
           ]
         },
         {
           "name": "read_presented_blocks",
-          "label": "Read from presented tag",
+          "label": "label.read_from_presented_tag",
           "parameters": [
-            { "name": "block", "label": "First data block", "type": "integer", "default": 1, "min": 1, "max": 254 },
-            { "name": "count", "label": "Data block count", "type": "integer", "default": 1, "min": 1, "max": 215 }
+            { "name": "block", "label": "label.first_data_block", "type": "integer", "default": 1, "min": 1, "max": 254 },
+            { "name": "count", "label": "label.data_block_count", "type": "integer", "default": 1, "min": 1, "max": 215 }
           ],
           "result": [
-            { "name": "uid", "label": "Tag UID", "type": "text" },
-            { "name": "blocks", "label": "Blocks read", "type": "array", "items": { "type": "integer" } },
-            { "name": "data_hex", "label": "Data (hex)", "type": "text" },
-            { "name": "text", "label": "Text (UTF-8)", "type": "text", "nullable": true }
+            { "name": "uid", "label": "label.tag_uid", "type": "text" },
+            { "name": "blocks", "label": "label.blocks_read", "type": "array", "items": { "type": "integer" } },
+            { "name": "data_hex", "label": "label.data_hex", "type": "text" },
+            { "name": "text", "label": "label.text_utf_8", "type": "text", "nullable": true }
           ]
         },
         {
           "name": "write_presented_blocks",
-          "label": "Write to presented tag",
+          "label": "label.write_to_presented_tag",
           "parameters": [
-            { "name": "block", "label": "First data block", "type": "integer", "default": 1, "min": 1, "max": 254 },
-            { "name": "text", "label": "Text (UTF-8)", "type": "text", "required": false, "help": "Text is padded to fill the final block. Fill either Text or Data (hex)." },
-            { "name": "data_hex", "label": "Data (hex)", "type": "text", "required": false, "help": "Use 16 bytes of hex per block." }
+            { "name": "block", "label": "label.first_data_block", "type": "integer", "default": 1, "min": 1, "max": 254 },
+            { "name": "text", "label": "label.text_utf_8", "type": "text", "required": false, "help": "help.block_text" },
+            { "name": "data_hex", "label": "label.data_hex", "type": "text", "required": false, "help": "help.block_hex" }
           ],
           "result": [
-            { "name": "uid", "label": "Tag UID", "type": "text" },
-            { "name": "blocks", "label": "Blocks written", "type": "array", "items": { "type": "integer" } },
-            { "name": "data_hex", "label": "Data (hex)", "type": "text" }
+            { "name": "uid", "label": "label.tag_uid", "type": "text" },
+            { "name": "blocks", "label": "label.blocks_written", "type": "array", "items": { "type": "integer" } },
+            { "name": "data_hex", "label": "label.data_hex", "type": "text" }
           ]
         },
         {
           "name": "clear_blocks",
-          "label": "Clear data blocks",
+          "label": "label.clear_data_blocks",
           "parameters": [
             {
               "name": "uid",
-              "label": "Tag UID",
+              "label": "label.tag_uid",
               "type": "text"
             },
             {
               "name": "block",
-              "label": "First data block",
+              "label": "label.first_data_block",
               "type": "integer",
               "default": 1,
               "min": 1,
@@ -240,7 +240,7 @@
             },
             {
               "name": "count",
-              "label": "Data block count",
+              "label": "label.data_block_count",
               "type": "integer",
               "default": 1,
               "min": 1,
@@ -250,12 +250,12 @@
           "result": [
             {
               "name": "uid",
-              "label": "Tag UID",
+              "label": "label.tag_uid",
               "type": "text"
             },
             {
               "name": "blocks",
-              "label": "Blocks cleared",
+              "label": "label.blocks_cleared",
               "type": "array",
               "items": {
                 "type": "integer"
@@ -263,43 +263,43 @@
             },
             {
               "name": "data_hex",
-              "label": "Data (hex)",
+              "label": "label.data_hex",
               "type": "text"
             }
           ]
         },
         {
           "name": "reset_reader",
-          "label": "Reset reader",
+          "label": "label.reset_reader",
           "result": [
             {
               "name": "antenna_enabled",
-              "label": "Antenna enabled",
+              "label": "label.antenna_enabled",
               "type": "boolean"
             }
           ]
         },
         {
           "name": "set_antenna",
-          "label": "Set antenna",
+          "label": "label.set_antenna",
           "parameters": [
             {
               "name": "enabled",
-              "label": "Antenna enabled",
+              "label": "label.antenna_enabled",
               "type": "boolean"
             }
           ],
           "result": [
             {
               "name": "antenna_enabled",
-              "label": "Antenna enabled",
+              "label": "label.antenna_enabled",
               "type": "boolean"
             }
           ]
         },
         {
           "name": "_simulate_tag",
-          "label": "Simulate a tag",
+          "label": "label.simulate_a_tag",
           "hidden": true,
           "parameters": [
             {

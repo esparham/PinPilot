@@ -1,0 +1,10 @@
+{
+  "motor.name": "DC motor driver",
+  "motor.description": "H-bridge inputs; never connect a motor directly to GPIO.",
+  "label.value": "Value",
+  "label.pwm_speed_control": "PWM speed control",
+  "label.forward": "Forward",
+  "label.backward": "Backward",
+  "label.reverse": "Reverse",
+  "label.stop": "Stop"
+}

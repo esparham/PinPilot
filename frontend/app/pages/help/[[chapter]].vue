@@ -72,13 +72,8 @@ useHead(() => ({ title: `${chapter.value?.title || t('helpGuide.title')} · PinP
             {{ results.length ? $t('helpGuide.matches', results.length) : $t('helpGuide.noMatches') }}
           </AppText>
           <ul v-if="results.length" lang="en" class="help-results mt-5">
-            <li v-for="result in results" :key="result.href" class="py-4">
-              <NuxtLink :to="result.href" class="help-link font-semibold" @click="query = ''">
-                {{ result.heading || result.title }}
-              </NuxtLink>
-              <AppText variant="plain" v-if="result.heading" class="help-muted mt-0.5 text-xs">{{ result.title }}</AppText>
-              <AppText variant="plain" v-if="result.snippet" class="help-muted mt-1 text-sm leading-relaxed">{{ result.snippet }}</AppText>
-            </li>
+            <HelpSearchResult v-for="result in results" :key="result.href" :href="result.href"
+              :heading="result.heading" :title="result.title" :snippet="result.snippet" @select="query = ''" />
           </ul>
         </section>
 

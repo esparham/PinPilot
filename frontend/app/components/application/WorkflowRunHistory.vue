@@ -24,13 +24,10 @@ const {
       </div>
       <div v-if="selectedRun" class="space-y-2">
         <AppText variant="plain" class="text-xs text-slate-400">{{ $t('revision') }} {{ selectedRun.revision }} · {{ selectedRun.duration_ms }} ms</AppText>
-        <details v-for="[id, item] in Object.entries(selectedRun.steps)" :key="id" class="workflow-detail">
-          <summary>{{ item.name || (stepMap.get(id) ? label(stepMap.get(id)!) : id) }} · {{ runStatusLabel(item.status) }}<span v-if="item.duration_ms !== undefined"> · {{ item.duration_ms }} ms</span></summary>
-          <AppText variant="plain" v-if="item.error" class="mt-2 text-xs text-rose-300">{{ item.error }}</AppText>
-          <pre v-if="item.script_output" class="mt-2 max-h-48 overflow-auto whitespace-pre-wrap text-xs" :aria-label="$t('scriptOutput')">{{ item.script_output }}</pre>
-          <pre v-if="item.inputs || item.output" class="mt-2 max-h-64 overflow-auto whitespace-pre-wrap break-all text-xs">{{ JSON.stringify({ inputs: item.inputs, output: item.output }, null, 2) }}</pre>
-          <AppButton variant="plain" v-if="item.status === 'failed' && stepMap.has(id)" type="button" class="workflow-secondary mt-2" :disabled="!!busy" @click="prepareReplay(id)">{{ $t('replayInDraft') }}</AppButton>
-        </details>
+        <WorkflowStepRunDetails v-for="[id, item] in Object.entries(selectedRun.steps)" :key="id" :item="item"
+          :name="item.name || (stepMap.get(id) ? label(stepMap.get(id)!) : id)"
+          :status="runStatusLabel(item.status)" :can-replay="stepMap.has(id)" :busy="!!busy"
+          @replay="prepareReplay(id)" />
       </div>
       <section v-if="replay" class="space-y-3 rounded-lg border border-white/10 p-3">
         <AppText variant="plain" as="h3" class="font-semibold">{{ $t('replayInDraft') }}</AppText>
@@ -44,11 +41,9 @@ const {
       <details v-if="revisions.length" class="workflow-detail">
         <summary>{{ $t('publishedRevisions') }}</summary>
         <ul class="mt-2 space-y-2">
-          <li v-for="item in revisions" :key="item.revision" class="flex flex-wrap items-center justify-between gap-2 text-sm">
-            <span>{{ $t('revision') }} {{ item.revision }}<template v-if="item.published_at"> · {{ new Date(item.published_at * 1000).toLocaleString(locale) }}</template></span>
-            <AppButton variant="plain" v-if="item.revision !== current.published_revision" type="button" class="workflow-secondary" :disabled="!!busy" @click="restoreRevision(item.revision)">{{ $t('restoreRevision') }}</AppButton>
-            <span v-else class="text-xs text-slate-400">{{ $t('published') }}</span>
-          </li>
+          <WorkflowRevisionRow v-for="item in revisions" :key="item.revision" :revision="item.revision"
+            :published-at="item.published_at" :current="item.revision === current.published_revision"
+            :locale="locale" :busy="!!busy" @restore="restoreRevision(item.revision)" />
         </ul>
       </details>
     </AppCard>

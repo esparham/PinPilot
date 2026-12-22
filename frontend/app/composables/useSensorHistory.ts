@@ -93,7 +93,7 @@ export function useSensorHistory() {
     : date(sample.at)
   const value = (reading: unknown) => {
     const status = store.board?.devices.find(definition => definition.kind === selected.value?.kind)?.status
-    const label = outputStateLabel(t, status, selectedPort.value, reading)
+    const label = outputStateLabel(t, status, selectedPort.value, reading, locale.value)
     if (label) return label
     if (typeof reading === 'number') return reading.toLocaleString(locale.value, { maximumSignificantDigits: 10 })
     return typeof reading === 'string' ? reading : JSON.stringify(reading)

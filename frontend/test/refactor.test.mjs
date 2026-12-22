@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url'
 import { test } from 'node:test'
 import { compileScript, parse } from '@vue/compiler-sfc'
 import * as Vue from 'vue'
+import { createI18n } from 'vue-i18n'
 
 // Run the actual Nuxt modules and Vue components without a browser or new test dependencies.
 const appRoot = new URL('../app/', import.meta.url)
@@ -28,6 +29,7 @@ let state
 let requests
 let socket
 let route
+const testLocale = Vue.ref('en')
 const fixtures = {
   devices: [{ id: 'sensor', name: 'Sensor', kind: 'sensor', direction: 'source', pin: null, value: 1, mock: true, state_at: 20 }],
   workflows: [{ id: 'workflow', revision: 1, published_revision: null, enabled: false, manual_trigger: true,
@@ -38,6 +40,7 @@ const fixtures = {
   board: { model: 'mock', name: 'Mock board', gpio_mode: 'mock', devices: [], pins: [], models: [] },
 }
 function reset() {
+  testLocale.value = 'en'
   state = undefined
   requests = []
   route = Vue.reactive({ path: '/automations', query: { workflow: 'workflow' }, hash: '' })
@@ -45,7 +48,7 @@ function reset() {
 class Document { activeElement = null }
 Object.assign(globalThis, Vue, {
   Document,
-  useI18n: () => ({ t: key => key, te: () => false, locale: Vue.ref('en') }),
+  useI18n: () => ({ t: key => key, te: () => false, locale: testLocale }),
   useState: (_key, initial) => state ??= Vue.ref(initial()),
   useRoute: () => route,
   useRouter: () => ({ push: async () => {}, replace: async () => {} }),
@@ -64,6 +67,7 @@ Object.assign(globalThis, Vue, {
     if (url === '/api/plugins') return { plugins: [], errors: [], retired_timers: [] }
     if (url === '/api/activity?limit=120' || url === '/api/sensors/recordings' || url.endsWith('/runs')) return []
     if (url === '/api/workflows') return structuredClone(fixtures.workflows)
+    if (url === '/api/state-machines') return []
     return {}
   },
 })
@@ -92,12 +96,75 @@ const renderer = Vue.createRenderer({
   },
 })
 const settle = async () => { for (let i = 0; i < 12; i++) await Vue.nextTick() }
+
+test('plugin status and UI text render package translations in both languages', async () => {
+  const { statusText, outputStateLabel } = await import('../app/utils/pinpilot/status.ts')
+  const { translatePluginText } = await import('../app/utils/pinpilot/pluginText.ts')
+  const texts = {
+    axes: { en: 'X {0} · Y {1} · Z {2}', de: 'X {0} · Y {1} · Z {2}' },
+    waiting: { en: 'Waiting for a tag', de: 'Warte auf einen Tag' },
+    count: { en: '{count} line logged | {count} lines logged', de: '{count} Zeile | {count} Zeilen' },
+    enabled: { en: 'Motion detected', de: 'Bewegung erkannt' },
+  }
+  for (const locale of ['en', 'de']) {
+    const messages = JSON.parse(readFileSync(new URL(`../i18n/locales/${locale}.json`, import.meta.url)))
+    const { t } = createI18n({ legacy: false, locale, messages: { [locale]: messages } }).global
+    const reading = (status, ports, extra = {}) => statusText(t, {
+      definition: { status }, ports, ...extra,
+    }, null, locale)
+    assert.equal(reading({ outputs: ['x', 'y', 'z'], message: texts.axes }, { x: 1, y: 2, z: 3 }), 'X 1 · Y 2 · Z 3')
+    assert.equal(reading({ output: 'uid', waiting: texts.waiting }, {}), texts.waiting[locale])
+    assert.equal(reading({ output: 'uid', error: texts.waiting }, {}, { error: 'Device error' }), 'Device error')
+    assert.equal(reading({ output: 'uid', error: texts.waiting }, {}, { available: false, sensor_error: 'GPIO busy' }), 'GPIO busy')
+    for (const count of [1, 3]) {
+      assert.equal(reading({ output: 'lines', format: 'count', message: texts.count }, { lines: count }),
+        locale === 'en' ? `${count} ${count === 1 ? 'line logged' : 'lines logged'}` : `${count} ${count === 1 ? 'Zeile' : 'Zeilen'}`)
+    }
+    assert.equal(outputStateLabel(t, { output: 'motion', labels: { true: texts.enabled } }, 'motion', true, locale), texts.enabled[locale])
+    assert.equal(translatePluginText(t, 'on', locale), messages.on)
+    assert.equal(translatePluginText(t, { en: 'Hello {0}', de: 'Hallo {0}' }, locale, ['Pi']), locale === 'en' ? 'Hello Pi' : 'Hallo Pi')
+    assert.equal(translatePluginText(t, { en: 'English', de: 'Deutsch' }, 'de-DE'), 'Deutsch')
+    assert.equal(translatePluginText(t, { en: 'English' }, 'fr'), 'English')
+    assert.equal(reading({ outputs: ['line_1', 'line_2'], message: '{0}\n{1}' }, { line_1: 'Hello', line_2: 'Pi' }), 'Hello\nPi')
+  }
+})
+
 function mount(setup) {
   const root = new Element()
   const app = renderer.createApp({ setup })
   app.mount(root)
   return { app, root }
 }
+
+test('plugin metadata changes language without translating identifiers, defaults, or live payloads', async () => {
+  const { localizePluginMetadata } = await import('../app/utils/pinpilot/pluginText.ts')
+  assert.deepEqual(localizePluginMetadata({ label: 'channel', name: 'channel', default: 'channel' }, 'fr', {
+    en: { channel: 'Channel' }, fr: { channel: 'Canal' },
+  }), { label: 'Canal', name: 'channel', default: 'channel' })
+  reset()
+  const store = usePinpilot()
+  await store.load()
+  const text = { en: 'Channel', de: 'Kanal' }
+  const definition = { kind: 'sensor', name: 'Sensor', options_schema: [{ name: 'label', label: text,
+    default: { label: 'keep', en: 'user data' }, options: [{ value: { label: 'keep' }, label: text }] }],
+    actions: [{ name: 'read', label: text, parameters: [{ name: 'port', label: text }] }],
+    translations: { en: { channel: 'Channel' }, de: { channel: 'Kanal' } } }
+  state.value.devices[0].definition = definition
+  state.value.devices[0].ports = { label: text }
+  state.value.board.devices = [definition]
+  assert.equal(store.devices[0].definition.options_schema[0].label, 'Channel')
+  testLocale.value = 'de-DE'
+  const field = store.devices[0].definition.options_schema[0]
+  assert.equal(field.label, 'Kanal')
+  assert.equal(field.name, 'label')
+  assert.deepEqual(field.default, { label: 'keep', en: 'user data' })
+  assert.deepEqual(field.options[0].value, { label: 'keep' })
+  assert.equal(store.board.devices[0].actions[0].parameters[0].label, 'Kanal')
+  assert.deepEqual(store.devices[0].ports.label, text)
+  assert.deepEqual(state.value.devices[0].definition.options_schema[0].label, text)
+  testLocale.value = 'fr'
+  assert.equal(store.devices[0].definition.options_schema[0].label, 'Channel')
+})
 
 test('UI wrappers preserve controlled values, modifiers, native events, focus, and checked state', async () => {
   const Input = (await import('../app/components/ui/AppInput.vue')).default
@@ -154,7 +221,7 @@ test('store keeps serializable state, live event names, and newer readings durin
   store.connectLive()
   assert.equal(socket.options.path, '/socket.io')
   assert.equal(socket.options.withCredentials, true)
-  assert.deepEqual(Object.keys(socket.handlers).sort(), ['activity', 'connect', 'device_removed', 'device_snapshot', 'device_state', 'disconnect', 'workflow_step_progress', 'workflow_webhook_received'].sort())
+  assert.deepEqual(Object.keys(socket.handlers).sort(), ['activity', 'connect', 'device_removed', 'device_snapshot', 'device_state', 'disconnect', 'state_machine', 'workflow_step_progress', 'workflow_webhook_received'].sort())
   socket.handlers.device_state({ device: { ...fixtures.devices[0], value: 3, state_at: 30 } })
   await store.load()
   assert.equal(store.devices[0].value, 3)
@@ -206,6 +273,264 @@ test('extracted editor modules initialize together and retain workflow selection
 })
 
 
+test('subworkflow editor exposes callable inputs, return fields, and output bindings', async () => {
+  reset()
+  const { useWorkflowEditor } = await import('../app/composables/useWorkflowEditor.ts')
+  let editor
+  const { app } = mount(() => { editor = useWorkflowEditor(); return () => null })
+  try {
+    await settle()
+    editor.workflows.value.push({ id: 'reusable', published_revision: 3, enabled: true,
+      draft: { name: 'Reusable', steps: [], pins: {} },
+      subworkflow: { name: 'Reusable', inputs: { message: 'default' }, outputs: ['reply'] },
+    })
+    editor.draft.value.steps.splice(1)
+    editor.openStep('trigger')
+    editor.selectTriggerDevice('__subworkflow')
+    editor.subworkflowDefaultsText.value = '{"text":"hello"}'
+    editor.applyTrigger()
+    assert.equal(editor.triggerReady.value, true)
+    assert.deepEqual(editor.trigger.value.inputs, { text: 'hello' })
+    editor.chooseAdd('trigger')
+    editor.openPickerCategory('subworkflows')
+    editor.insertStep(editor.pickerCategory.value.groups[0].options[0])
+    assert.equal(editor.selected.value.kind, 'call')
+    assert.deepEqual(editor.inputFields.value.map(field => [field.name, field.default]), [['message', 'default']])
+    const binding = editor.bindingChoices.value.find(choice => choice.binding.$ref.path.join('.') === 'payload.text').binding
+    editor.setInput('message', binding)
+    const call = editor.selected.value
+    editor.chooseAdd(call.id)
+    editor.openPickerCategory('logic')
+    editor.insertStep(editor.pickerCategory.value.groups[0].options.find(option => option.id === 'return'))
+    editor.fieldName.value = 'response'
+    editor.addField()
+    const output = editor.bindingChoices.value.find(choice => choice.binding.$ref.step === call.id && choice.binding.$ref.path.join('.') === 'result.reply').binding
+    editor.setInput('response', output)
+    assert.deepEqual(editor.selected.value.inputs, { response: output })
+    editor.removeField('response')
+    assert.deepEqual(editor.selected.value.inputs, {})
+    assert.equal(editor.invalidBindings.value.size, 0)
+  } finally { app.unmount() }
+})
+
+test('workflow inputs can bind the trigger and preceding action independently', async () => {
+  reset()
+  const { useWorkflowEditor } = await import('../app/composables/useWorkflowEditor.ts')
+  const { workflowOutputDragType } = await import('../app/utils/workflow.ts')
+  let editor
+  const { app } = mount(() => { editor = useWorkflowEditor(); return () => null })
+  try {
+    await settle()
+    state.value.devices.push({ id: 'telegram', kind: 'telegram_bot', name: 'Telegram', direction: 'source', pin: null,
+      definition: { kind: 'telegram_bot', outputs: [], events: [{ name: 'message_received', label: 'Message received',
+        payload: [{ name: 'chat_id', type: 'text' }] }], actions: [{ name: 'send_message', label: 'Send message', parameters: [
+          { name: 'chat_id', type: 'text' }, { name: 'text', type: 'text', required: true },
+        ] }] } })
+    state.value.devices.push({ id: 'cpu', kind: 'cpu_temperature', name: 'CPU temperature', direction: 'source', pin: null,
+      definition: { kind: 'cpu_temperature', outputs: [], actions: [{ name: 'read', label: 'Read temperature',
+        result: [{ name: 'temperature_c', type: 'number' }] }] } })
+    const start = editor.draft.value.steps[0]
+    Object.assign(start, { device_id: 'telegram', capability: 'message_received' })
+    editor.draft.value.steps.splice(1, 1,
+      { id: 'cpu', kind: 'action', after: 'trigger', route: 'next', device_id: 'cpu', capability: 'read', inputs: {} },
+      { id: 'send', kind: 'action', after: 'cpu', route: 'next', device_id: 'telegram', capability: 'send_message', inputs: {} },
+      { id: 'sibling', kind: 'fields', after: 'trigger', route: 'next', inputs: { value: 'unavailable' } },
+      { id: 'show', kind: 'show', after: 'send', route: 'next', inputs: {} },
+    )
+    editor.openStep('send')
+    assert.deepEqual(editor.inputSources.value.map(({ step }) => step.id), ['cpu', 'trigger'])
+    assert.equal(editor.canEditTriggerSample.value, true)
+    const chat = { $ref: { step: 'trigger', path: ['payload', 'chat_id'] } }
+    const temp = { $ref: { step: 'cpu', path: ['result', 'temperature_c'] } }
+    assert.equal(editor.inputSourceLabel(editor.inputSources.value[1].step), 'Telegram · Message received')
+    assert.equal(editor.bindingChoices.value.find(choice => choice.value === JSON.stringify(['trigger', 'payload', 'chat_id']))?.label,
+      'Telegram · Message received · payload.chat_id')
+    assert.equal(editor.bindingChoices.value.find(choice => choice.value === JSON.stringify(['cpu', 'result', 'temperature_c']))?.label,
+      'CPU temperature · Read temperature · result.temperature_c')
+    editor.pickOutput(chat)
+    assert.deepEqual(editor.picked.value, chat)
+    editor.setInput('chat_id', chat)
+    editor.setInput('text', temp)
+    assert.deepEqual(editor.invalidFields.value, [])
+    assert(!editor.bindingChoices.value.some(choice => ['sibling', 'send', 'show'].includes(choice.binding.$ref.step)))
+    editor.openStep('show')
+    editor.dropShownOutput({ preventDefault() {}, dataTransfer: { types: [workflowOutputDragType],
+      getData: () => JSON.stringify(chat) } })
+    assert.deepEqual(editor.selected.value.inputs.value, chat)
+    editor.pickOutput({ $ref: { step: 'sibling', path: ['result', 'value'] } })
+    assert.deepEqual(editor.selected.value.inputs.value, chat)
+  } finally { app.unmount() }
+})
+
+test('loop bindings use the current scope and block invalid saved selections before running', async () => {
+  reset()
+  const { useWorkflowEditor } = await import('../app/composables/useWorkflowEditor.ts')
+  const ref = (step, ...path) => ({ $ref: { step, path: ['result', ...path] } })
+  const fetch = globalThis.$fetch
+  let editor
+  const { app } = mount(() => { editor = useWorkflowEditor(); return () => null })
+  try {
+    await settle()
+    editor.draft.value.steps.splice(1, 1,
+      { id: 'loop', kind: 'foreach', after: 'trigger', route: 'next', inputs: { items: [{ id: 1 }, { id: 2 }] } },
+      { id: 'show', kind: 'show', after: 'loop', route: 'each', inputs: { value: ref('loop', 'iterations') } },
+      { id: 'later', kind: 'fields', after: 'show', route: 'next', inputs: { ok: true } },
+      { id: 'done', kind: 'show', after: 'loop', route: 'next', inputs: { value: ref('loop', 'iterations') } },
+    )
+    editor.openStep('show')
+    assert.deepEqual(editor.invalidFields.value, ['value'])
+    assert.equal(editor.canTestStep.value, false)
+    assert.equal(editor.stepInputErrors.value.value, 'chooseAFieldFromPreviousStep')
+    assert.equal(editor.bindingLabel(ref('loop', 'iterations')), undefined)
+    assert.deepEqual(editor.inputSources.value[0].output, { result: { item: { id: 1 }, index: 0 } })
+    const count = requests.length
+    await editor.runSelectedStep()
+    assert.equal(requests.length, count)
+    editor.openStep('loop')
+    assert.equal(editor.canTestStep.value, false)
+    editor.openStep('trigger')
+    assert.equal(editor.canTestStep.value, true)
+
+    // Recorded history must never replace the current item's fields in the picker.
+    globalThis.$fetch = async (url, options) => url.endsWith('/runs')
+      ? [{ id: 'live', status: 'succeeded', steps: { loop: { status: 'succeeded', output: {
+        result: { count: 2, iterations: [{ index: 0, steps: {} }, { index: 1, steps: {} }] },
+      } } } }]
+      : fetch(url, options)
+    editor.current.value.published_revision = 1
+    const store = usePinpilot()
+    store.activity.unshift({ id: 'completed', kind: 'workflow', detail: { workflow_id: 'workflow', run_id: 'live' } })
+    await settle()
+    assert.equal(editor.showingLiveRun.value, true)
+    editor.openStep('later')
+    assert.equal(editor.canTestStep.value, false)
+    editor.openStep('show')
+    assert.deepEqual(editor.bindingChoices.value.map(choice => choice.binding.$ref.path),
+      [[], ['result'], ['result', 'item'], ['result', 'index'], ['result', 'item', 'id']])
+    assert.deepEqual(editor.inputSources.value[0].output, { result: { item: { id: 2 }, index: 1 } })
+    assert.equal(editor.pluginInputSample(ref('loop', 'item', 'id')), 2)
+    for (const field of ['item', 'index']) {
+      editor.setInput('value', ref('loop', field))
+      assert.equal(editor.canTestStep.value, true)
+    }
+    editor.setInput('value', { nested: [ref('loop', 'count')] })
+    assert.deepEqual(editor.invalidFields.value, ['value'])
+
+    // Wait passes the loop output through and must preserve the same restrictions.
+    editor.draft.value.steps.push({ id: 'wait', kind: 'wait', after: 'loop', route: 'each', inputs: { seconds: 0 } })
+    editor.selected.value.after = 'wait'
+    editor.selected.value.route = 'next'
+    editor.setInput('value', ref('wait', 'iterations'))
+    assert.equal(editor.canTestStep.value, false)
+    editor.setInput('value', ref('wait', 'item'))
+    assert.equal(editor.canTestStep.value, true)
+    assert.deepEqual(editor.inputSources.value[0].output, { result: { item: { id: 2 }, index: 1 } })
+
+    editor.openStep('done')
+    assert.equal(editor.canTestStep.value, true)
+    editor.setInput('value', ref('loop', 'item'))
+    assert.equal(editor.canTestStep.value, false)
+    editor.setInput('value', ref('loop', 'iterations', 0, 'steps'))
+    assert.equal(editor.canTestStep.value, true)
+    editor.setInput('value', ref('loop'))
+    assert.equal(editor.canTestStep.value, true)
+  } finally { globalThis.$fetch = fetch; app.unmount() }
+})
+
+test('a draft loop run populates the input tree and nested item choices from its HTTP response', async () => {
+  reset()
+  const { useWorkflowEditor } = await import('../app/composables/useWorkflowEditor.ts')
+  const fetch = globalThis.$fetch
+  const ref = (step, ...path) => ({ $ref: { step, path: ['result', ...path] } })
+  const items = [{ id: 1, title: 'First' }, { id: 2, title: 'Last' }]
+  const iteration = { result: { item: items[1], index: 1 } }
+  let editor
+  const { app } = mount(() => { editor = useWorkflowEditor(); return () => null })
+  try {
+    await settle()
+    editor.draft.value.steps.splice(1, 1,
+      { id: 'http', kind: 'fields', after: 'trigger', route: 'next', inputs: { response_body: items } },
+      { id: 'loop', kind: 'foreach', after: 'http', route: 'next', inputs: { items: ref('http', 'response_body') } },
+      { id: 'show', kind: 'show', after: 'loop', route: 'each', inputs: { value: { $ref: { step: 'loop', path: [] } } } },
+    )
+    globalThis.$fetch = async (url, options) => url === '/api/workflows/test'
+      ? { status: 'succeeded', steps: {
+        trigger: { status: 'succeeded', output: { payload: {} } },
+        http: { status: 'succeeded', output: { result: { response_body: items } } },
+        loop: { status: 'succeeded', output: { result: { count: 2, iterations: [{ index: 0 }, { index: 1 }] } } },
+        show: { status: 'succeeded', output: { result: iteration } },
+      } }
+      : fetch(url, options)
+    editor.openStep('show')
+    await editor.runSelectedStep()
+    assert.deepEqual(editor.inputSources.value[0].output, iteration)
+    assert.deepEqual(editor.inspectionResult.value, iteration)
+    assert.equal(editor.pluginInputSample(ref('loop', 'item', 'title')), 'Last')
+    const title = editor.bindingChoices.value.find(choice => choice.binding.$ref.path.join('.') === 'result.item.title')
+    assert(title)
+    editor.setInput('value', title.binding)
+    assert.equal(editor.canTestStep.value, true)
+    assert.equal(editor.inspectionResult.value, 'Last')
+    assert(!editor.bindingChoices.value.some(choice => choice.binding.$ref.path.includes('iterations')))
+  } finally { globalThis.$fetch = fetch; app.unmount() }
+})
+
+test('an edited pinned sensor output updates downstream bindings and draft execution until unpinned', async () => {
+  reset()
+  const { useWorkflowEditor } = await import('../app/composables/useWorkflowEditor.ts')
+  const fetch = globalThis.$fetch
+  const binding = { $ref: { step: 'read', path: ['result', 'temperature_c'] } }
+  const original = { result: { temperature_c: 28 }, state: { ports: { temperature_c: 28 } } }
+  const override = { result: { temperature_c: 35 }, state: { ports: { temperature_c: 35 } } }
+  let editor
+  let request
+  const { app } = mount(() => { editor = useWorkflowEditor(); return () => null })
+  try {
+    await settle()
+    state.value.devices.push({ id: 'cpu', kind: 'cpu_temperature', name: 'CPU temperature', direction: 'source', pin: null,
+      definition: { kind: 'cpu_temperature', outputs: [{ name: 'temperature_c', type: 'number' }],
+        actions: [{ name: 'read', label: 'Read temperature', result: [{ name: 'temperature_c', type: 'number' }] }] } })
+    editor.draft.value.steps.splice(1, 1,
+      { id: 'read', kind: 'action', after: 'trigger', route: 'next', device_id: 'cpu', capability: 'read', inputs: {} },
+      { id: 'show', kind: 'show', after: 'read', route: 'next', inputs: { value: binding } },
+    )
+    globalThis.$fetch = async (url, options) => {
+      if (url !== '/api/workflows/test') return fetch(url, options)
+      request = options.body
+      const pin = request.draft.pins.read
+      const output = pin ?? original
+      return { status: 'succeeded', steps: {
+        trigger: { status: 'succeeded', output: { payload: {} } },
+        read: { status: pin ? 'pinned' : 'succeeded', output },
+        show: { status: 'succeeded', output: { result: output.result.temperature_c } },
+      } }
+    }
+    editor.openStep('show')
+    await editor.runSelectedStep()
+    assert.equal(editor.inspectionResult.value, 28)
+    editor.pinOutput('read', override, true)
+    assert.deepEqual(editor.draft.value.pins.read, override)
+    assert.equal(editor.results.value.show, undefined)
+    assert.equal(editor.pluginInputSample(binding), 35)
+    assert.equal(editor.inputSources.value.find(source => source.step.id === 'read').output.result.temperature_c, 35)
+    await editor.runSelectedStep()
+    assert.deepEqual(request.draft.pins.read, override)
+    assert.equal(editor.results.value.read.status, 'pinned')
+    assert.equal(editor.inspectionResult.value, 35)
+    editor.unpinOutput('read')
+    assert.equal(editor.draft.value.pins.read, undefined)
+    assert.equal(editor.results.value.show, undefined)
+    await editor.runSelectedStep()
+    assert.equal(editor.inspectionResult.value, 28)
+
+    editor.pinOutput('trigger', { payload: { temperature_c: 35 } }, true)
+    editor.sampleText.value = 'invalid old sample'
+    await editor.runSelectedStep()
+    assert.deepEqual(request.draft.pins.trigger, { payload: { temperature_c: 35 } })
+    assert.equal(request.sample, undefined)
+  } finally { globalThis.$fetch = fetch; app.unmount() }
+})
+
 test('source builder retains native form validation before saving', async () => {
   reset()
   const { useSourceBuilder } = await import('../app/composables/useSourceBuilder.ts')
@@ -227,4 +552,168 @@ test('source builder retains native form validation before saving', async () => 
     assert.equal(saved, false)
     assert.equal(builder.busy.value, false)
   } finally { view.app.unmount() }
+})
+
+test('edit output is visible before a configured device has produced a reading', async () => {
+  reset()
+  const { useWorkflowEditor, useWorkflowEditorContext } = await import('../app/composables/useWorkflowEditor.ts')
+  const { default: OutputPin } = await import('../app/components/application/WorkflowOutputPin.vue')
+  const { renderToString } = await import('vue/server-renderer')
+  globalThis.useWorkflowEditorContext = useWorkflowEditorContext
+  try {
+    const app = Vue.createSSRApp({
+      setup() {
+        const editor = useWorkflowEditor()
+        editor.draft.value = structuredClone(fixtures.workflows[0].draft)
+        editor.draft.value.steps.splice(1, 1, {
+          id: 'read', kind: 'action', after: 'trigger', device_id: 'sensor',
+          capability: 'read', route: 'next', inputs: {},
+        })
+        return () => Vue.h(OutputPin, { stepId: 'read' })
+      },
+    })
+    app.config.globalProperties.$t = key => key
+    app.config.warnHandler = message => { throw new Error(message) }
+    app.component('AppModalTransition', { render: () => null })
+    app.component('AppModal', { render: () => null })
+    app.component('JsCodeEditor', { render: () => null })
+    app.component('AppText', { template: '<span><slot /></span>' })
+    app.component('AppButton', { template: '<button><slot /></button>' })
+    const html = (await renderToString(app)).replace(/<!--.*?-->/g, '')
+    assert.match(html, /<button[^>]*>\s*editOutput\s*<\/button>/)
+    assert.doesNotMatch(html, /<button[^>]*disabled[^>]*>\s*editOutput/)
+    assert.doesNotMatch(html, />\s*pinOutput\s*</)
+  } finally { delete globalThis.useWorkflowEditorContext }
+})
+
+test('workflow configuration renders settings for the selected step', async () => {
+  reset()
+  const { useWorkflowEditor, useWorkflowEditorContext } = await import('../app/composables/useWorkflowEditor.ts')
+  const Configuration = (await import('../app/components/application/WorkflowStepConfiguration.vue')).default
+  const Settings = (await import('../app/components/application/WorkflowStepSettings.vue')).default
+  const { renderToString } = await import('vue/server-renderer')
+  globalThis.useWorkflowEditorContext = useWorkflowEditorContext
+  try {
+    const app = Vue.createSSRApp({
+      setup() {
+        const editor = useWorkflowEditor()
+        editor.draft.value = structuredClone(fixtures.workflows[0].draft)
+        editor.draft.value.steps[1].name = 'Selected step'
+        editor.selectedId.value = 'show'
+        return () => Vue.h(Configuration)
+      },
+    })
+    app.config.globalProperties.$t = key => key
+    app.config.warnHandler = message => { throw new Error(message) }
+    app.component('WorkflowStepSettings', Settings)
+    app.component('AppText', { template: '<span><slot /></span>' })
+    app.component('AppInput', { template: '<input />' })
+    app.component('AppSelect', { template: '<select />' })
+    app.component('AppButton', { template: '<button><slot /></button>' })
+    for (const name of ['SourceBuilder', 'WorkflowValue', 'WorkflowComparisonRow', 'WorkflowInputRow', 'JsCodeEditor', 'i18n-t']) {
+      app.component(name, { render: () => null })
+    }
+    const html = await renderToString(app)
+    assert.match(html, /stepSettings/)
+    assert.match(html, /<input[^>]*value="Selected step"/)
+  } finally {
+    delete globalThis.useWorkflowEditorContext
+  }
+})
+
+test('completed workflow branches render above shared skipped connections', async () => {
+  const Canvas = (await import('../app/components/application/WorkflowCanvas.vue')).default
+  const { renderToString } = await import('vue/server-renderer')
+  for (const route of ['true', 'false']) {
+    const steps = [
+      { id: 'trigger', kind: 'trigger', after: null, route: 'next' },
+      { id: 'condition', kind: 'if', after: 'trigger', route: 'next' },
+      { id: 'yes', kind: 'action', after: 'condition', route: 'true' },
+      { id: 'no', kind: 'action', after: 'condition', route: 'false' },
+    ]
+    const results = Object.fromEntries(steps.map(step => [step.id, {
+      status: step.kind !== 'action' || step.route === route ? 'succeeded' : 'skipped',
+    }]))
+    const stepProgress = new Map(steps.filter(step => results[step.id].status === 'succeeded').map(step => [step.id, 'finished']))
+    const app = Vue.createSSRApp(Canvas, { steps, results, selected: '', pins: {}, triggerReady: true,
+      invalidBindings: new Map(), stepProgress,
+      label: step => step.id, icon: () => '' })
+    app.config.globalProperties.$t = key => key
+    app.component('AppButton', { template: '<button><slot /></button>' })
+    const html = await renderToString(app)
+    const paths = [...html.matchAll(/<path[^>]+class="([^"]+)"[^>]+d="([^"]+)"/g)]
+    assert.equal(paths.length, 3)
+    assert(!paths[0][1].includes('workflow-edge-complete'))
+    assert(paths.slice(1).every(path => path[1].includes('workflow-edge-complete')))
+    // Both branches share their initial horizontal segment; only the chosen branch is on top.
+    const branchPaths = paths.filter(path => path[2].startsWith('M 512 '))
+    assert.equal(branchPaths.length, 2)
+    assert(branchPaths.at(-1)[1].includes('workflow-edge-complete'))
+    const falseLabel = html.match(/<span[^>]*workflow-edge-label-below[^>]*>/g)
+    assert.equal(falseLabel?.length, 1)
+    // Retaining the run results must not retain highlights after progress expires.
+    stepProgress.clear()
+    const cleared = await renderToString(app)
+    assert(!cleared.includes('workflow-edge-complete'))
+  }
+})
+
+
+test('failed mutations remain visible even without a local error handler', async () => {
+  reset()
+  const store = usePinpilot()
+  const fetch = globalThis.$fetch
+  try {
+    globalThis.$fetch = async () => { throw { data: { detail: 'GPIO busy' } } }
+    await assert.rejects(() => store.deleteDevice('sensor'))
+    assert.equal(store.actionError, 'GPIO busy')
+    // A routine refresh must not erase the action failure before it is read.
+    globalThis.$fetch = fetch
+    await store.load()
+    assert.equal(store.actionError, 'GPIO busy')
+  } finally { globalThis.$fetch = fetch }
+})
+
+test('troubleshooting renders the original error and setup guidance in English and German', async () => {
+  const { renderToString } = await import('@vue/server-renderer')
+  const Notice = (await import('../app/components/application/ErrorNotice.vue')).default
+  for (const locale of ['en', 'de']) {
+    const messages = JSON.parse(readFileSync(new URL(`../i18n/locales/${locale}.json`, import.meta.url)))
+    const i18n = createI18n({ legacy: false, locale, messages: { [locale]: messages } })
+    const app = Vue.createSSRApp({ render: () => Vue.h(Notice, { message: "No such file or directory: /dev/i2c-1" }) })
+    app.use(i18n)
+    app.component('NuxtLink', { props: ['to'], render() { return Vue.h('a', { href: this.to }, this.$slots.default?.()) } })
+    const html = await renderToString(app)
+    assert.match(html, /role="alert"/)
+    assert.match(html, /<details/)
+    assert.match(html, /No such file or directory: \/dev\/i2c-1/)
+    assert.match(html, /sudo raspi-config/)
+    assert.ok(html.includes(messages.errorHelp.title))
+    assert.match(html, /href="\/diagnostics"/)
+  }
+})
+
+test('state machine canvas shows workflow-style controls, current state, and selectable transitions', async () => {
+  const Canvas = (await import('../app/components/application/StateMachineCanvas.vue')).default
+  const { renderToString } = await import('vue/server-renderer')
+  const draft = {
+    name: 'Door', initial: 'closed',
+    states: [{ id: 'closed', name: 'Closed', position: { x: 60, y: 60 } },
+      { id: 'open', name: 'Open', position: { x: 300, y: 60 } }],
+    transitions: [{ id: 'opening', source: 'closed', target: 'open', kind: 'event', event: 'pressed' },
+      { id: 'closing', source: 'open', target: 'closed', kind: 'event', event: 'released' }],
+  }
+  const app = Vue.createSSRApp(Canvas, { draft, current: 'open', selected: 'opening' })
+  app.config.globalProperties.$t = key => key
+  app.component('AppButton', { template: '<button><slot /></button>' })
+  const html = await renderToString(app)
+  assert.match(html, /canvas-controls/)
+  assert.match(html, /expandWorkflowDesigner/)
+  assert.match(html, /100%/)
+  assert.match(html, /data-current="true"/)
+  assert.match(html, /smInitial/)
+  assert.match(html, /pressed/)
+  assert.match(html, /released/)
+  assert.match(html, /marker-end="url\(#sm-arrow-selected\)"/)
+  assert.match(html, /marker-end="url\(#sm-arrow\)"/)
 })

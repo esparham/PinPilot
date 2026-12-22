@@ -1,0 +1,15 @@
+{
+  "i2c_custom.name": "Benutzerdefiniertes I²C-Gerät",
+  "i2c_custom.description": "Konfiguriere eine I²C-Adresse und lies oder schreibe Register.",
+  "label.i_c_bus": "I²C-Bus",
+  "label.7_bit_address": "7-Bit-Adresse",
+  "label.read_register": "Register lesen",
+  "label.register": "Register",
+  "label.length": "Länge",
+  "label.data": "Daten",
+  "label.write_register": "Register schreiben",
+  "label.value": "Wert",
+  "label.written": "Geschrieben",
+  "completed_read_register": "Aktion „Register lesen“ abgeschlossen",
+  "completed_write_register": "Aktion „Register schreiben“ abgeschlossen"
+}

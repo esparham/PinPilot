@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { apiErrorMessage } from '~/utils/errorHelp'
 import { usePinpilot, type Device } from '~/composables/usePinpilot'
 
 const props = defineProps<{ device: Device; standalone?: boolean }>()
@@ -39,7 +40,7 @@ async function invoke() {
     const response = await store.executeAction(props.device, operation.value, inputs.value)
     result.value = response.execution_output
   } catch (error: any) {
-    message.value = typeof error?.data?.detail === 'string' ? error.data.detail : t('operationFailed')
+    message.value = apiErrorMessage(error, t('operationFailed'))
   } finally {
     busy.value = false
   }
@@ -87,7 +88,7 @@ defineExpose({ busy })
       aria-live="polite">
       <AppText variant="plain" as="h3" :class="standalone ? 'section-title' : 'text-sm font-semibold'">{{ $t('latestManualResult') }}</AppText>
       <AppText variant="plain" v-if="busy" class="text-sm text-slate-400">{{ $t('running2') }}</AppText>
-      <AppText variant="plain" v-else-if="message" role="alert" class="wrap-anywhere text-sm text-rose-300">{{ message }}</AppText>
+      <ErrorNotice v-else-if="message" :message="message" />
       <template v-else-if="result">
         <AppText variant="plain" v-if="operation === '__read_state' && result.result === null" class="text-sm">{{ $t('noPluginReading') }}</AppText>
         <ResultValue v-else-if="result.result != null" :value="result.result" />

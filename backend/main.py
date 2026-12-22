@@ -1,9 +1,12 @@
 """PinPilot ASGI application composition."""
 
+import logging
+from uuid import uuid4
 from pathlib import Path
 
 import socketio
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
+from fastapi.responses import JSONResponse
 from fastapi.middleware.cors import CORSMiddleware
 
 from backend.runtime import service
@@ -18,10 +21,23 @@ api = FastAPI(
     version=version_file.read_text(encoding="utf-8").strip() if version_file.is_file() else "0.2.0",
     lifespan=service.lifespan,
 )
+
+
+@api.exception_handler(Exception)
+async def unexpected_error(request: Request, exc: Exception):
+    reference = uuid4().hex[:12]
+    logging.getLogger(__name__).error("Request failed [%s]: %s %s", reference, request.method,
+                                    request.url.path, exc_info=(type(exc), exc, exc.__traceback__))
+    return JSONResponse(status_code=500, content={
+        "detail": f"The server could not complete this request. Open Diagnostics and search for reference {reference}.",
+        "error_reference": reference,
+    })
+
+
 for router in (
     diagnostics_router, credentials_router, service.sensor_history.router,
     system.router, auth.router, gpio.router, plugins.router, sources.router,
-    devices.router, webhooks.router, service.workflows.router,
+    devices.router, webhooks.router, service.workflows.router, service.state_machines.router,
 ):
     api.include_router(router)
 

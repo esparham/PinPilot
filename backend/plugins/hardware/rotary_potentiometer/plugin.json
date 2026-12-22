@@ -8,30 +8,24 @@
     {
       "kind": "rotary_potentiometer",
       "category": "hardware",
-      "name": "Rotary potentiometer",
+      "name": "rotary_potentiometer.name",
       "direction": "sensor",
-      "description": "Read the wiper position through a Pico or MCP3008 ADC channel.",
+      "description": "rotary_potentiometer.description",
       "setup_help": {
-        "title": {
-          "en": "Wire the potentiometer",
-          "de": "Potentiometer anschließen"
-        },
-        "description": {
-          "en": "Connect the center wiper to a Pico ADC pin or an MCP3008 channel. Connect the outer terminals to ground and the ADC reference voltage. For a Pico, use 3.3 V.",
-          "de": "Verbinde den mittleren Schleifer mit einem Pico-ADC-Pin oder einem MCP3008-Kanal. Verbinde die äußeren Anschlüsse mit Masse und der ADC-Referenzspannung. Verwende beim Pico 3,3 V."
-        }
+        "title": "setup.title",
+        "description": "setup.description"
       },
       "terminals": [
         {
           "id": "OUT",
-          "label": "Wiper (OUT)",
+          "label": "label.wiper_out",
           "capability": "analog_read"
         }
       ],
       "outputs": [
         {
           "name": "level",
-          "label": "Position",
+          "label": "label.position",
           "type": "number",
           "unit": "ratio"
         }
@@ -39,11 +33,11 @@
       "actions": [
         {
           "name": "read",
-          "label": "Read sensor",
+          "label": "label.read_sensor",
           "result": [
             {
               "name": "level",
-              "label": "Position",
+              "label": "label.position",
               "type": "number",
               "unit": "ratio"
             }
@@ -54,11 +48,11 @@
       "events": [
         {
           "name": "above",
-          "label": "Value above threshold",
+          "label": "label.value_above_threshold",
           "payload": [
             {
               "name": "level",
-              "label": "Analog level",
+              "label": "label.analog_level",
               "type": "number",
               "unit": "ratio"
             }
@@ -66,11 +60,11 @@
         },
         {
           "name": "below",
-          "label": "Value below threshold",
+          "label": "label.value_below_threshold",
           "payload": [
             {
               "name": "level",
-              "label": "Analog level",
+              "label": "label.analog_level",
               "type": "number",
               "unit": "ratio"
             }
@@ -89,7 +83,7 @@
       "options": [
         {
           "name": "threshold",
-          "label": "Threshold",
+          "label": "label.threshold",
           "type": "number",
           "default": 0.5,
           "min": 0,
@@ -97,8 +91,8 @@
         },
         {
           "name": "deadband",
-          "label": "Minimum position change",
-          "help": "A change of 0.01 is one percentage point of travel. Set this to 0 to publish every change.",
+          "label": "label.minimum_position_change",
+          "help": "help.deadband",
           "type": "number",
           "default": 0.01,
           "min": 0,

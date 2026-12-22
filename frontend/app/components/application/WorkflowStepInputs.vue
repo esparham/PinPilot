@@ -1,10 +1,10 @@
 <script setup lang="ts">
 const {
   draft, selected, inspecting, choosingComparisonValue, scriptedStep, buildingConditionData,
-  mergePrimary, label, busy, mergeChoices, toggleMergeSource, previousInputStep,
-  canEditPreviousSample, sampleText, samplePlaceholder, trigger, invalidate, canCapturePreviousSample,
-  capture, capability, previousOutput, results, declaredOutput, visibleBinding,
-  bindingKey, pickOutput, picked, comparisonEditor, pathLabel
+  mergePrimary, label, busy, mergeChoices, toggleMergeSource, previousInputStep, inputSources, inputSourceLabel,
+  canEditTriggerSample, sampleText, samplePlaceholder, trigger, invalidate,
+  results, declaredOutput, visibleBinding,
+  bindingKey, bindingLabel, pickOutput, picked, comparisonEditor, pathLabel
 } = useWorkflowEditorContext()
 </script>
 
@@ -24,29 +24,18 @@ const {
           <AppText variant="plain" v-if="!mergeChoices.length" class="text-sm text-slate-400">{{ $t('noMergeBranches') }}</AppText>
         </fieldset>
       </template>
-      <template v-else-if="previousInputStep">
-        <AppText variant="plain" class="text-xs text-slate-400">{{ $t('from') }} {{ label(previousInputStep) }}</AppText>
-        <details v-if="canEditPreviousSample" class="workflow-detail">
-          <summary>{{ $t('enterSampleJson') }}</summary>
-          <AppText variant="plain" as="label" class="field-label mt-2">{{ $t('eventPayload') }}
-            <AppTextarea variant="plain" v-model="sampleText" :placeholder="samplePlaceholder" rows="5" class="field-control font-mono text-xs" spellcheck="false"
-              :disabled="!!busy" @input="trigger && invalidate(trigger.id)" />
-          </AppText>
-        </details>
-        <AppButton variant="plain" v-if="canCapturePreviousSample" type="button" class="device-action text-xs" :disabled="!!busy" @click="capture">
-          {{ $t('captureNextEvent') }}
-        </AppButton>
-        <AppText variant="plain" v-if="canCapturePreviousSample && capability(previousInputStep)?.sample_from_outputs
-          && !previousOutput && !sampleText.trim()" class="text-xs text-slate-400">{{ $t('captureOrEnterTriggerSample') }}</AppText>
-        <AppText variant="plain" v-if="results[previousInputStep.id]?.status === 'skipped'" class="text-xs text-slate-400">{{ $t('thisSampleTookADifferentBranchThe') }}</AppText>
-        <div>
-          <WorkflowOutput :key="previousInputStep.id" :step="previousInputStep.id"
-            :value="previousOutput ?? declaredOutput(previousInputStep)" :fields-only="!previousOutput"
-            :selected-binding="visibleBinding ? bindingKey(visibleBinding) : undefined"
-            map @pick="pickOutput" />
-        </div>
+      <template v-else-if="inputSources.length">
+        <WorkflowInputSource v-for="{ step, output } in inputSources" :key="`${selected.id}-${step.id}`"
+          :step-id="step.id" :trigger-step="step.kind === 'trigger'" :output="output"
+          :open="step.id === previousInputStep?.id || visibleBinding?.$ref.step === step.id"
+          :name="inputSourceLabel(step)" :can-edit-trigger-sample="canEditTriggerSample" :sample-text="sampleText"
+          :sample-placeholder="samplePlaceholder" :busy="!!busy"
+          :skipped="results[step.id]?.status === 'skipped'"
+          :declared-output="output == null ? declaredOutput(step) : undefined"
+          :selected-binding="visibleBinding ? bindingKey(visibleBinding) : undefined" @sample="sampleText = $event"
+          @invalidate="trigger && invalidate(trigger.id)" @pick="pickOutput" />
         <AppText variant="plain" v-if="picked" class="break-words text-xs text-emerald-200">
-          {{ $t(comparisonEditor ? 'selectedComparisonOutputHint' : 'selectedOutputHint', [pathLabel(picked.$ref.path) || $t('wholeOutput')]) }}
+          {{ $t(comparisonEditor ? 'selectedComparisonOutputHint' : 'selectedOutputHint', [bindingLabel(picked) || pathLabel(picked.$ref.path) || $t('wholeOutput')]) }}
         </AppText>
       </template>
       <AppText variant="plain" v-else class="text-sm text-slate-400">{{ $t('noPreviousStepOutputs') }}</AppText>

@@ -13,8 +13,14 @@ class SetupPayload(BaseModel):
 
 
 class LoginPayload(BaseModel):
-    username: str
-    password: str
+    username: str = Field(max_length=64)
+    password: str = Field(max_length=MAX_PASSWORD_LENGTH)
+    code: str = Field(default="", max_length=64)
+
+
+class TwoFactorPayload(BaseModel):
+    password: str = Field(max_length=MAX_PASSWORD_LENGTH)
+    code: str = Field(default="", max_length=64)
 
 
 class DeviceConfig(BaseModel):

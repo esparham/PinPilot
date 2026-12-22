@@ -1,4 +1,4 @@
-import { bindingFor, isManualTrigger, bindingValue, useWorkflowLabels, type WorkflowDraft, type WorkflowStep, type StepRun, type Route } from '~/utils/workflow'
+import { bindingFor, isManualTrigger, bindingValue, loopOutputPathAvailable, useWorkflowLabels, type WorkflowDraft, type WorkflowStep, type StepRun, type Route } from '~/utils/workflow'
 
 import type { Ref } from 'vue'
 
@@ -101,10 +101,15 @@ export function useWorkflowGraph({ draft, selected, selectedId, stepMap, runResu
     step.merge_from = checked ? [...sources, id] : sources.filter(source => source !== id)
     invalidate(step.id)
   }
-  function containsInvalidBinding(value: unknown, allowed: Set<string>): boolean {
-    if (bindingValue(value)) return !allowed.has(value.$ref.step)
+  function containsInvalidBinding(value: unknown, allowed: Set<string>, step: WorkflowStep): boolean {
+    if (bindingValue(value)) {
+      if (!allowed.has(value.$ref.step)) return true
+      const source = outputOrigin(stepMap.value.get(value.$ref.step)!)
+      return source.kind === 'foreach'
+        && !loopOutputPathAvailable(value.$ref.path, loopScope(step).includes(source.id))
+    }
     return !!value && typeof value === 'object'
-      && Object.values(value).some(entry => containsInvalidBinding(entry, allowed))
+      && Object.values(value).some(entry => containsInvalidBinding(entry, allowed, step))
   }
   function activeStepInputs(step: WorkflowStep) {
     if (step.kind !== 'if') return Object.entries(step.inputs)
@@ -122,7 +127,7 @@ export function useWorkflowGraph({ draft, selected, selectedId, stepMap, runResu
     for (const step of draft.value?.steps ?? []) {
       if (step.kind === 'trigger' || step.kind === 'gap') continue
       const allowed = new Set(ancestors(step, true).filter(parent => parent.kind !== 'gap').map(parent => parent.id))
-      const fields = activeStepInputs(step).filter(([, value]) => containsInvalidBinding(value, allowed)).map(([key]) => key)
+      const fields = activeStepInputs(step).filter(([, value]) => containsInvalidBinding(value, allowed, step)).map(([key]) => key)
       if (fields.length) invalid.set(step.id, fields)
     }
     return invalid

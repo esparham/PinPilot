@@ -1,9 +1,10 @@
 <script setup lang="ts">
+import { translatePluginText } from '~/utils/pinpilot/pluginText'
 import { definitionFor, hardwarePinCapability, type Board, type Device, type HardwareInterface, type HardwarePinConnection } from '~/composables/usePinpilot'
 
 const props = defineProps<{ board: Board; devices: Device[] }>()
 const emit = defineEmits<{ pin: [bcm: number]; interfacePin: [device: Device, pin: string] }>()
-const { t } = useI18n()
+const { t, locale } = useI18n()
 const traceColors = ['#2dd4bf', '#60a5fa', '#f59e0b', '#a78bfa', '#fb7185', '#84cc16']
 function traceColor(index: number) { return traceColors[index % traceColors.length] }
 
@@ -89,7 +90,7 @@ function wiresFor(device: Device) {
     const signal = role && role !== 'digital' ? role.replace(/^(i2c|spi|uart)_/, '').toUpperCase()
       : i2c
     return {
-      from: `GPIO ${gpio}`, to: pin?.label ?? (label ? t(label, [], { missingWarn: false, fallbackWarn: false })
+      from: `GPIO ${gpio}`, to: pin?.label ?? (label ? translatePluginText(t, label, locale.value)
         : definition?.terminals?.[index]?.label ?? signal ?? `GPIO ${gpio}`),
       fromPin: String(gpio), toPin: pin?.id, capability: hardwarePinCapability(device, definition, gpio, !!pin),
     }
@@ -146,17 +147,9 @@ function interfacePinControls(device: Device, hardware: HardwareInterface) {
         </span>
       </AppButton>
       <ul class="topology-list">
-        <li v-for="{ device, rails, last } in tree" :key="device.id" class="topology-row">
-          <span v-for="(show, index) in rails" :key="index" class="tree-rail" :class="{ 'tree-rail-on': show }" />
-          <span class="tree-branch" :class="{ 'tree-branch-last': last }" />
-          <AppButton variant="plain" type="button" class="wiring-node" :aria-pressed="selected?.id === device.id" @click="selection = device.id">
-            <span class="node-symbol" :class="chip(device) ? 'node-interface' : 'node-device'" aria-hidden="true">{{ chip(device) ? '▤' : '◇' }}</span>
-            <span class="min-w-0">
-              <span class="block break-words text-sm font-semibold">{{ device.name }}</span>
-              <span class="block text-xs text-slate-400">{{ transport(device) }}</span>
-            </span>
-          </AppButton>
-        </li>
+        <HardwareTopologyRow v-for="{ device, rails, last } in tree" :key="device.id" :name="device.name"
+          :rails="rails" :last="last" :selected="selected?.id === device.id" :interface-device="!!chip(device)"
+          :transport="transport(device)" @select="selection = device.id" />
       </ul>
     </nav>
 
@@ -206,7 +199,7 @@ function interfacePinControls(device: Device, hardware: HardwareInterface) {
 @media (min-width: 1050px) {
   .wiring-layout { grid-template-columns: minmax(12rem, 1fr) minmax(0, 2.5fr); }
 }
-.wiring-node {
+:deep(.wiring-node) {
   display: flex;
   align-items: center;
   gap: .55rem;
@@ -219,24 +212,24 @@ function interfacePinControls(device: Device, hardware: HardwareInterface) {
   padding: .45rem .55rem;
   text-align: start;
 }
-.wiring-node:is(:hover, :focus-visible, [aria-pressed="true"]) {
+:deep(.wiring-node:is(:hover, :focus-visible, [aria-pressed="true"])) {
   border-color: rgb(var(--brand-rgb) / .5);
   background: color-mix(in srgb, var(--brand) 9%, var(--color-panel));
 }
-.node-symbol { display: grid; place-items: center; flex: none; width: 1.55rem; height: 1.55rem; border-radius: .35rem; background: rgb(var(--overlay-rgb) / .06); }
+:deep(.node-symbol) { display: grid; place-items: center; flex: none; width: 1.55rem; height: 1.55rem; border-radius: .35rem; background: rgb(var(--overlay-rgb) / .06); }
 .node-board { color: var(--color-emerald-300); }
-.node-interface { color: var(--color-sky-300); }
-.node-device { color: var(--color-amber-300); }
+:deep(.node-interface) { color: var(--color-sky-300); }
+:deep(.node-device) { color: var(--color-amber-300); }
 .topology-list { overflow: auto; max-height: 26rem; padding: 0 2px 2px; }
 .topology-row { display: flex; align-items: stretch; min-width: min-content; padding-left: .72rem; }
-.topology-row .wiring-node { margin-top: .4rem; }
-.tree-rail, .tree-branch { flex: 0 0 .7rem; }
-.tree-rail-on { border-left: 1px solid rgb(var(--brand-rgb) / .33); }
-.tree-branch { position: relative; }
-.tree-branch::before, .tree-branch::after { position: absolute; inset: 0; content: ''; }
-.tree-branch::before { border-left: 1px solid rgb(var(--brand-rgb) / .33); }
-.tree-branch-last::before { bottom: calc(50% - .2rem); }
-.tree-branch::after { top: calc(50% + .2rem); border-top: 1px solid rgb(var(--brand-rgb) / .33); }
+:deep(.topology-row .wiring-node) { margin-top: .4rem; }
+:deep(.tree-rail), :deep(.tree-branch) { flex: 0 0 .7rem; }
+:deep(.tree-rail-on) { border-left: 1px solid rgb(var(--brand-rgb) / .33); }
+:deep(.tree-branch) { position: relative; }
+:deep(.tree-branch::before), :deep(.tree-branch::after) { position: absolute; inset: 0; content: ''; }
+:deep(.tree-branch::before) { border-left: 1px solid rgb(var(--brand-rgb) / .33); }
+:deep(.tree-branch-last::before) { bottom: calc(50% - .2rem); }
+:deep(.tree-branch::after) { top: calc(50% + .2rem); border-top: 1px solid rgb(var(--brand-rgb) / .33); }
 .wiring-detail {
   display: grid;
   container-type: inline-size;

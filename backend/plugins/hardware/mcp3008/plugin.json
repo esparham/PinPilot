@@ -23,9 +23,9 @@
         "message": "channelValueValue"
       },
       "icon": "∿",
-      "name": "Analog input (MCP3008)",
+      "name": "mcp3008.name",
       "category": "hardware",
-      "description": "SPI ADC; fixed SPI0 route and channel 0–7.",
+      "description": "mcp3008.description",
       "direction": "sensor",
       "interface": "spi",
       "pin_roles": [
@@ -45,14 +45,14 @@
       "outputs": [
         {
           "name": "level",
-          "label": "Analog level",
+          "label": "label.analog_level",
           "type": "number",
           "unit": "ratio",
           "nullable": true
         },
         {
           "name": "channel",
-          "label": "Channel",
+          "label": "label.channel",
           "type": "integer",
           "nullable": true
         }
@@ -60,7 +60,7 @@
       "options": [
         {
           "name": "channel",
-          "label": "ADC channel",
+          "label": "label.adc_channel",
           "type": "integer",
           "default": 0,
           "min": 0,
@@ -68,7 +68,7 @@
         },
         {
           "name": "threshold",
-          "label": "Automation threshold",
+          "label": "label.automation_threshold",
           "type": "number",
           "default": 0.5,
           "min": 0,
@@ -78,18 +78,18 @@
       "events": [
         {
           "name": "above",
-          "label": "Value above threshold",
+          "label": "label.value_above_threshold",
           "payload": [
             {
               "name": "level",
-              "label": "Analog level",
+              "label": "label.analog_level",
               "type": "number",
               "unit": "ratio",
               "nullable": true
             },
             {
               "name": "channel",
-              "label": "Channel",
+              "label": "label.channel",
               "type": "integer",
               "nullable": true
             }
@@ -97,18 +97,18 @@
         },
         {
           "name": "below",
-          "label": "Value below threshold",
+          "label": "label.value_below_threshold",
           "payload": [
             {
               "name": "level",
-              "label": "Analog level",
+              "label": "label.analog_level",
               "type": "number",
               "unit": "ratio",
               "nullable": true
             },
             {
               "name": "channel",
-              "label": "Channel",
+              "label": "label.channel",
               "type": "integer",
               "nullable": true
             }
@@ -118,18 +118,18 @@
       "actions": [
         {
           "name": "read",
-          "label": "Read sensor",
+          "label": "label.read_sensor",
           "result": [
             {
               "name": "level",
-              "label": "Analog level",
+              "label": "label.analog_level",
               "type": "number",
               "unit": "ratio",
               "nullable": true
             },
             {
               "name": "channel",
-              "label": "Channel",
+              "label": "label.channel",
               "type": "integer",
               "nullable": true
             }

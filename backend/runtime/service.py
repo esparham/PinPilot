@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from backend.runtime.errors import error_message
 from backend.sql import statement
 import asyncio
 import json
@@ -19,6 +20,7 @@ from backend.runtime.activity import activity
 from backend.storage.db import connect, initialize_database
 from backend.runtime.diagnostics import DiagnosticHandler, flush_logs, persist_logs, record_log, scrub
 from backend.devices.hardware import HardwareManager
+from backend.plugins.core.translations import english_text
 from backend.plugins.core.interfaces import interface_order
 from backend.plugins import configured_outputs, get_device_definition
 from backend.plugins import v2
@@ -27,6 +29,8 @@ from backend.plugins.sdk import PUBLISHED_READING, script_output
 from backend.automation.workflows import WEBHOOK_SEND, Workflows, redact as redact_workflow_data
 from backend.plugins.data_sources.http_json.request import request_sample
 from backend.automation.timed_triggers import TimedTriggers
+from backend.automation.state_machines import StateMachines
+from backend.automation.models import STATE_MACHINE_EVENT
 from backend.storage.sensor_history import RECORD, SensorHistory
 from backend.runtime.mqtt_bridge import MQTT_PUBLISH, MqttBridge
 
@@ -228,6 +232,7 @@ async def dispatch_event(device_id, event, payload=None, chain=None, path=()):
         published = workflows.triggered(db, device_id, event)
 
     potentiometer_reading = state["kind"] == "rotary_potentiometer" and event == VALUE_CHANGED
+    state_machines.device_event(device_id, event, payload, chain, path)
     await workflows.dispatch(published, payload, chain, path, sampled=potentiometer_reading)
 
 
@@ -258,6 +263,7 @@ async def telemetry_loop(stopping: asyncio.Event) -> None:
             now = time.monotonic()
             next_tick = now + 0.2
             watched, sampled = triggers.measurement_devices()
+            sampled.update(state_machines.sampled_devices())
             sampled.update(source for source, event, future in workflows.captures.values()
                            if event == SAMPLED_READING and not future.done())
             recording = sensor_history.polling_devices()
@@ -265,11 +271,12 @@ async def telemetry_loop(stopping: asyncio.Event) -> None:
             for device in devices:
                 ident = device["id"]
                 definition = device["definition"]
-                if definition["direction"] == "source" and ident not in watched and ident not in sampled and ident not in recording:
-                    continue
                 measurement = next((action for action in definition["actions"]
                                     if action.get("sample_interval_ms")), None)
                 if measurement is None:
+                    continue
+                if (definition["direction"] == "source" and not measurement.get("always_sample")
+                        and ident not in watched and ident not in sampled and ident not in recording):
                     continue
                 sampling.add(ident)
                 cadence = max(measurement["sample_interval_ms"] / 1000, 0.2)
@@ -310,7 +317,9 @@ async def telemetry_loop(stopping: asyncio.Event) -> None:
 async def schedule_loop(stopping: asyncio.Event) -> None:
     triggers = TimedTriggers()
     while not stopping.is_set():
+        await disconnect_revoked_sessions()
         mqtt.refresh()
+        state_machines.deadlines()
         for row, payload in triggers.scheduled(time.time()):
             asyncio.create_task(workflows.dispatch([row], payload, str(uuid4()), ()))
         await asyncio.sleep(0.5)
@@ -319,6 +328,7 @@ async def schedule_loop(stopping: asyncio.Event) -> None:
 @asynccontextmanager
 async def lifespan(_: FastAPI):
     initialize_database()
+    state_machines.recover()
     await workflows.cleanup_devices()
     board_model = get_setting("board_model")
     if board_model:
@@ -336,7 +346,7 @@ async def lifespan(_: FastAPI):
             cb = lambda event, ident=row["id"]: button_callback(ident, event)
             await asyncio.to_thread(manager.add_device, row["id"], kind, config, cb)
         except Exception as exc:
-            restore_errors[row["id"]] = str(exc)
+            restore_errors[row["id"]] = error_message(exc)
             logger.exception("Could not restore device %s (%s)", row["name"], row["id"])
     stopping = asyncio.Event()
     mqtt.start(workflows.dispatch)
@@ -358,6 +368,7 @@ async def lifespan(_: FastAPI):
                     gpio_sessions.pop(ident, None)
             await log_writer
             await asyncio.gather(poller, scheduler)
+            await state_machines.stop()
         finally:
             try:
                 await asyncio.to_thread(mqtt.close)
@@ -394,7 +405,7 @@ async def run_device_action(device_id, action, parameters, chain=None, path=(), 
     definition = manager.definition(device_id)
     action_spec = next((item for item in definition.actions if item.get("name") == action), None)
     if action_spec is None:
-        raise ValueError(f"Action '{action}' is not declared for {definition.name}")
+        raise ValueError(f"Action '{action}' is not declared for {english_text(definition.name)}")
     if not manual and any(item["name"] == action for item in (definition.setup_help or {}).get("actions", [])):
         raise ValueError(f"Action '{action}' must be run manually from hardware setup")
     if action_spec.get("publish_result"):
@@ -415,6 +426,9 @@ async def run_device_action(device_id, action, parameters, chain=None, path=(), 
 
 
 async def invoke_workflow_action(device_id, action, parameters, chain, path, draft):
+    if action == STATE_MACHINE_EVENT:
+        accepted = state_machines.send_named(parameters["machine_id"], parameters["event"], parameters.get("payload", {}), chain, path, draft=draft)
+        return {"result": {"accepted": accepted}}
     if action == WEBHOOK_SEND:
         url = parameters["url"]
         options = {"url": url, "method": "POST"}
@@ -460,6 +474,13 @@ async def socket_connect(sid: str, environ: dict[str, Any], auth: Any = None) ->
     return True
 
 
+async def disconnect_revoked_sessions():
+    for sid, _ in list(sio.manager.get_participants("/", None)):
+        environ = sio.get_environ(sid)
+        if not environ or not await asyncio.to_thread(socket_is_authenticated, environ):
+            await sio.disconnect(sid)
+
+
 @sio.event
 async def disconnect(sid: str) -> None:
     logger.info("Socket.IO client disconnected: %s", sid)
@@ -475,3 +496,13 @@ async def emit_workflow_step_progress(event):
 workflows = Workflows(lambda device_id: manager.definition(device_id), invoke_workflow_action,
                       log_activity, detach_device=detach_device, device_lock=package_lock,
                       on_device_renamed=emit_device_rename, on_step_progress=emit_workflow_step_progress)
+
+
+async def emit_state_machine(ident):
+    try:
+        await sio.emit("state_machine", {"id": ident})
+    except Exception:
+        logger.exception("Could not send state machine update")
+
+
+state_machines = StateMachines(workflows, emit_state_machine)

@@ -24,9 +24,9 @@ if command -v apt-get >/dev/null 2>&1; then
   chmod a+r /etc/apt/keyrings/nodesource.gpg
   echo "deb [signed-by=/etc/apt/keyrings/nodesource.gpg] https://deb.nodesource.com/node_22.x nodistro main" > /etc/apt/sources.list.d/nodesource.list
   apt-get update
-  DEBIAN_FRONTEND=noninteractive apt-get install -y python3 python3-venv python3-pip python3-dev nodejs build-essential swig
+  DEBIAN_FRONTEND=noninteractive apt-get install -y python3 python3-venv python3-pip python3-dev nodejs build-essential swig iputils-ping openssh-client bluez
 elif command -v dnf >/dev/null 2>&1; then
-  dnf install -y python3 python3-pip python3-devel nodejs npm gcc gcc-c++ make swig
+  dnf install -y python3 python3-pip python3-devel nodejs npm gcc gcc-c++ make swig iputils openssh-clients bluez
 else
   echo "Install Python 3, pip/venv, Node.js, npm, and a C build toolchain first." >&2
   exit 1
@@ -63,7 +63,7 @@ python3 -m venv "${INSTALL_DIR}/.venv"
 case "$(uname -m)" in
   aarch64|armv*l) PYPI=1 "${INSTALL_DIR}/.venv/bin/pip" install 'lgpio>=0.2.2.0,<0.3' ;;
 esac
-"${INSTALL_DIR}/.venv/bin/pip" install -r "${INSTALL_DIR}/backend/requirements.txt"
+"${INSTALL_DIR}/.venv/bin/python" "${INSTALL_DIR}/backend/install_requirements.py"
 
 chown -R root:root "${INSTALL_DIR}"
 chmod -R a+rX "${INSTALL_DIR}"

@@ -59,3 +59,24 @@ body { margin: 0; }
     scroll-behavior: auto !important;
   }
 }
+
+/* Layout primitives for built-in source workspaces. */
+.source-workspace { display: grid; align-content: start; gap: 1rem; padding: 1rem; max-width: 90rem; margin-inline: auto; }
+.source-workspace h1, .source-workspace h2, .source-workspace p { margin: 0; }
+.source-workspace :is(.app-card, .app-stat, fieldset, form, section, article, .app-tabs) { min-width: 0; }
+.source-header, .source-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .75rem; }
+.source-header > div, .source-stack, .source-field { display: grid; gap: .65rem; min-width: 0; }
+.source-header > div { gap: .25rem; }
+.source-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr)); gap: .8rem; }
+.source-split { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr)); gap: 1rem; align-items: start; }
+.source-workspace fieldset { display: grid; gap: .85rem; margin: 0; padding: 0; border: 0; }
+.source-workspace textarea { resize: vertical; max-width: 100%; }
+.source-workspace :is(p, dd, dt, td, code, .app-item-description) { overflow-wrap: anywhere; }
+.source-output { margin: 0; padding: .8rem; overflow: auto; max-height: 28rem; white-space: pre-wrap; overflow-wrap: anywhere; background: var(--pp-input); border: 1px solid var(--pp-line); border-radius: .55rem; font: .9rem/1.6 ui-monospace, monospace; }
+.source-list { list-style: none; padding: 0; margin: 0; display: grid; gap: .6rem; }
+.source-list strong { overflow-wrap: anywhere; }
+.source-list > li { padding: .7rem; border: 1px solid var(--pp-line); border-radius: .5rem; min-width: 0; }
+.source-number { font-variant-numeric: tabular-nums; }
+.source-workspace .app-progress { width: 100%; }
+.source-workspace .app-stat dd { overflow-wrap: anywhere; }
+@media (max-width: 30rem) { .source-workspace { padding: .65rem; } }

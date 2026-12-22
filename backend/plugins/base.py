@@ -74,9 +74,12 @@ class FieldType(str, Enum):
     __str__ = str.__str__
 
 
+PluginText = str | dict[str, str]
+
+
 class FieldChoice(TypedDict):
     value: Any
-    label: str
+    label: PluginText
 
 
 class FieldCondition(TypedDict):
@@ -85,7 +88,7 @@ class FieldCondition(TypedDict):
 
 
 class FieldOptions(TypedDict, total=False):
-    help: str
+    help: PluginText
     placeholder: str
     language: str
     pattern: str
@@ -101,7 +104,7 @@ class FieldOptions(TypedDict, total=False):
     items: "FieldValueSpec"
     raw_text: bool
     bind_entries: bool
-    entry_label: str
+    entry_label: PluginText
     workflow_only: bool
     multiline: bool
     saved_credential: bool
@@ -110,7 +113,7 @@ class FieldOptions(TypedDict, total=False):
 
 class _FieldMetadata(FieldOptions, total=False):
     default: Any
-    label: str
+    label: PluginText
 
 
 class FieldValueSpec(_FieldMetadata):
@@ -123,7 +126,7 @@ class FieldSpec(FieldValueSpec):
 
 class _Capability(TypedDict):
     name: str
-    label: str
+    label: PluginText
 
 
 class ActionSpec(_Capability, total=False):
@@ -137,6 +140,7 @@ class ActionSpec(_Capability, total=False):
     interface_only: bool
     interface_capability: str
     sample_interval_ms: int
+    always_sample: bool
     timeout_seconds: int
 
 
@@ -148,11 +152,11 @@ class EventSpec(_Capability, total=False):
 @dataclass(frozen=True)
 class DeviceDefinition:
     kind: str
-    name: str
+    name: PluginText
     direction: DeviceDirection | Literal["input", "output", "sensor", "bus", "source", "bidirectional"]
     interface: DeviceInterface | str
     pins: int
-    description: str
+    description: PluginText
     pin_roles: tuple[PinRole | str, ...] = ()
     options_schema: tuple[FieldSpec, ...] = ()
     pin_constraints: dict[str, Any] = field(default_factory=dict)
@@ -175,6 +179,7 @@ class DeviceDefinition:
     hardware_interface: dict[str, Any] | None = None
     terminals: tuple[dict[str, Any], ...] = ()
     setup_help: dict[str, Any] | None = None
+    translations: dict[str, dict[str, str]] = field(default_factory=dict)
 
     def __post_init__(self) -> None:
         # Treat a bare string as one pin role, rather than a tuple of characters.
@@ -203,7 +208,8 @@ class DeviceDefinition:
                 **({"pin_ui": self.pin_ui} if self.pin_ui else {}),
                 **({"hardware_interface": self.hardware_interface} if self.hardware_interface else {}),
                 **({"terminals": list(self.terminals)} if self.terminals else {}),
-                **({"setup_help": self.setup_help} if self.setup_help else {})}
+                **({"setup_help": self.setup_help} if self.setup_help else {}),
+                **({"translations": self.translations} if self.translations else {})}
 
 
 @dataclass(frozen=True)

@@ -17,6 +17,9 @@ from backend.plugins.base import PinRole
 from backend.plugins.core.interfaces import InterfaceBinding, interface_order, resolve_binding
 from backend.plugins.v2 import KINDS, configuration_options, public_options
 from backend.automation.workflows import Draft, SENSITIVE_KEYS, dump, graph
+from backend.automation.graph import check_reference_cycles
+from backend.automation.models import STATE_MACHINE_EVENT
+from backend.automation.state_machines import Machine, StateMachines, calls, sql as machine_sql, validate_definition
 
 
 class ProjectDevice(BaseModel):
@@ -31,8 +34,15 @@ class ProjectDevice(BaseModel):
 
 
 class ProjectWorkflow(BaseModel):
+    id: str | None = None
     draft: Draft
     published: Draft | None = None
+
+
+class ProjectMachine(BaseModel):
+    id: str
+    draft: Machine
+    published: Machine | None = None
 
 
 class Project(BaseModel):
@@ -40,6 +50,7 @@ class Project(BaseModel):
     devices: list[ProjectDevice]
     workflows: list[ProjectWorkflow]
     plugins: list[str] = Field(default_factory=list)
+    state_machines: list[ProjectMachine] = Field(default_factory=list)
 
 
 class ImportRequest(BaseModel):
@@ -70,8 +81,15 @@ def export_draft(raw):
     return draft
 
 
+def export_machine(raw):
+    machine = Machine.model_validate_json(raw)
+    for call in calls(machine):
+        call.inputs = clean_configuration(call.inputs)
+    return machine
+
+
 def export_project():
-    devices, workflows = [], []
+    devices, workflows, machines = [], [], []
     with closing(connect()) as db, db:
         for row in db.execute(statement("projects.export_project_select")):
             config = json.loads(row["config_json"])
@@ -88,12 +106,15 @@ def export_project():
                                                                                if value not in (None, "", [], {}, "{}")
                                                                                and value != options.get(key))))
         for row in db.execute(statement("projects.export_project_select_2")):
-            workflows.append(ProjectWorkflow(draft=export_draft(row["draft_json"]),
+            workflows.append(ProjectWorkflow(id=row["id"], draft=export_draft(row["draft_json"]),
                                              published=export_draft(row["published_json"]) if row["published_json"] else None))
+        for row in db.execute(machine_sql('list')):
+            machines.append(ProjectMachine(id=row['id'], draft=export_machine(row['draft_json']),
+                                           published=export_machine(row['published_json']) if row['published_json'] else None))
     kinds = {item.kind for item in devices}
     dependencies = [f"{plugin['plugin_id']}@{plugin['version']}" for plugin in plugin_summaries()
                     if any(device["kind"] in kinds for device in plugin["devices"])]
-    return Project(version=1, devices=devices, workflows=workflows, plugins=sorted(set(dependencies)))
+    return Project(version=1, devices=devices, workflows=workflows, plugins=sorted(set(dependencies)), state_machines=machines)
 
 
 def preview_project(request, manager):
@@ -113,7 +134,36 @@ def preview_project(request, manager):
         errors.append("Project device IDs must be unique")
     if request.mapping.keys() - exported_ids:
         errors.append("Mappings must refer to devices in this project")
+    workflow_ids = [item.id for item in request.project.workflows if item.id]
+    if len(set(workflow_ids)) != len(workflow_ids):
+        errors.append("Project workflow IDs must be unique")
+    machine_ids = {item.id for item in request.project.state_machines}
+    if len(machine_ids) != len(request.project.state_machines):
+        errors.append("Project state machine IDs must be unique")
+    for item in request.project.state_machines:
+        for machine in (item.draft, item.published):
+            if machine:
+                try:
+                    validate_definition(machine)
+                    if any(call.workflow_id not in workflow_ids for call in calls(machine)):
+                        raise ValueError("References a subworkflow missing from this project")
+                    if any(edge.kind == "device" and edge.device_id not in exported_ids for edge in machine.transitions):
+                        raise ValueError("References a device missing from this project")
+                except ValueError as exc:
+                    errors.append(f"{machine.name}: {exc}")
+    for snapshots in ({item.id: item.draft for item in request.project.workflows if item.id},
+                      {item.id: item.published for item in request.project.workflows if item.id and item.published}):
+        try:
+            check_reference_cycles(snapshots, snapshots)
+        except ValueError as exc:
+            errors.append(str(exc))
     for item in request.project.workflows:
+        for draft in (item.draft, item.published):
+            if draft and any(step.capability == STATE_MACHINE_EVENT and (not isinstance(step.inputs.get("machine_id"), str) or step.inputs["machine_id"] not in machine_ids)
+                             for step in draft.steps):
+                errors.append(f"{draft.name}: References a state machine missing from this project")
+            if draft and any(step.kind == "call" and step.capability not in workflow_ids for step in draft.steps):
+                errors.append(f"{draft.name}: References a subworkflow missing from this project")
         if item.published:
             try:
                 graph(item.published)
@@ -238,9 +288,25 @@ def import_project(request, manager, workflows, callback):
             allocated[-1] = (ident, item, config, state)
             mapping[item.id] = ident
 
+        workflow_mapping = {item.id: uuid4().hex for item in request.project.workflows if item.id}
+        machine_mapping = {item.id: uuid4().hex for item in request.project.state_machines}
+
+        def remap_machine(machine):
+            machine = machine.model_copy(deep=True)
+            for edge in machine.transitions:
+                if edge.kind == "device":
+                    edge.device_id = mapping.get(edge.device_id)
+            for call in calls(machine):
+                call.workflow_id = workflow_mapping[call.workflow_id]
+            return machine
+
         def remap(draft, strict):
             draft = draft.model_copy(deep=True)
             for step in draft.steps:
+                if step.kind == "call":
+                    step.capability = workflow_mapping[step.capability]
+                if step.capability == STATE_MACHINE_EVENT:
+                    step.inputs["machine_id"] = machine_mapping[step.inputs["machine_id"]]
                 if step.device_id:
                     mapped = mapping.get(step.device_id)
                     if mapped is None and strict:
@@ -252,21 +318,38 @@ def import_project(request, manager, workflows, callback):
         for item in request.project.workflows:
             draft = remap(item.draft, False)
             published = remap(item.published, True) if item.published else None
-            trigger = workflows.validate(published)[0] if published else None
-            prepared.append((draft, published, trigger))
+            ident = workflow_mapping[item.id] if item.id else str(uuid4())
+            prepared.append((ident, draft, published))
+        snapshots = {ident: published for ident, _, published in prepared if published}
+        validated = [(ident, draft, published, workflows.validate(published, ident, snapshots)[0] if published else None)
+                     for ident, draft, published in prepared]
         with closing(connect()) as db, db:
             for ident, item, config, state in allocated:
                 db.execute(statement("projects.import_project_insert"),
                            (ident, item.name.strip(), item.kind, json.dumps(config), json.dumps(state)))
-            for draft, published, trigger in prepared:
-                ident = str(uuid4())
+            for ident, draft, published, trigger in validated:
                 db.execute(statement("projects.import_project_insert_2"),
                            (ident, dump(draft.model_dump()), 2 if published and draft != published else 1))
                 if published:
                     workflows.store_published(db, ident, published, trigger, 1, False)
+            machine_runtime = StateMachines(workflows, None)
+            for item in request.project.state_machines:
+                ident = machine_mapping[item.id]
+                draft = remap_machine(item.draft)
+                published = remap_machine(item.published) if item.published else None
+                machine_runtime.validate(draft, db)
+                db.execute(machine_sql("create"), (ident, dump(draft.model_dump())))
+                if published:
+                    machine_runtime.validate(published, db, live=True)
+                    snapshot = dump(published.model_dump())
+                    db.execute(machine_sql("publish"), (snapshot, 1, "paused", ident))
+                    db.execute(machine_sql("revision"), (ident, 1, 0, snapshot))
         committed = True
     finally:
         if not committed:
             for ident, *_ in reversed(allocated):
                 manager.remove(ident)
-    return {"devices": len(allocated), "workflows": len(prepared)}
+    result = {"devices": len(allocated), "workflows": len(prepared)}
+    if request.project.state_machines:
+        result["state_machines"] = len(request.project.state_machines)
+    return result

@@ -14,7 +14,7 @@ from httpx import ASGITransport, AsyncClient
 
 from backend import cli, main as application
 from backend.runtime import diagnostics, service as main
-from backend.security.auth import COOKIE_NAME, create_session, secret_key
+from backend.security.auth import COOKIE_NAME, create_session, require_user, secret_key
 from backend.automation.models import WEBHOOK_TRIGGER
 from backend.storage.db import connect, get_db_path, initialize_database
 
@@ -26,6 +26,23 @@ class HealthTests(unittest.TestCase):
         self.assertEqual(response.json(), {
             "status": "ok", "gpio_mode": "mock", "version": application.api.version,
         })
+
+
+    def test_system_overview_requires_authentication_and_reports_resources(self):
+        client = TestClient(application.api)
+        self.assertEqual(client.get("/api/system/overview").status_code, 401)
+        with patch.dict(application.api.dependency_overrides, {require_user: lambda: {"id": "test"}}):
+            response = client.get("/api/system/overview")
+        self.assertEqual(response.status_code, 200)
+        reading = response.json()
+        self.assertEqual(reading["version"], application.api.version)
+        self.assertIn("mqtt_status", reading)
+        for name in ("cpu_percent", "memory_percent", "disk_percent"):
+            if reading[name] is not None:
+                self.assertGreaterEqual(reading[name], 0)
+                self.assertLessEqual(reading[name], 100)
+        for name in ("temperature_c", "uptime_seconds"):
+            self.assertIn(name, reading)
 
 
 class DefaultStatePathTests(unittest.TestCase):

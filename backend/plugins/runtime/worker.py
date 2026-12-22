@@ -11,6 +11,7 @@ import traceback
 from concurrent.futures import ThreadPoolExecutor
 from uuid import uuid4
 
+from backend.runtime.errors import error_message
 from backend.plugins.sdk import Context, draft_action, script_output
 
 
@@ -133,7 +134,7 @@ def main():
                     raise
                 if draft:
                     traceback.print_exc()
-                return {"error": str(exc)[:4096], "notifications": readings}
+                return {"error": error_message(exc)[:4096], "notifications": readings}
             finally:
                 del local.notifications
         else:
@@ -151,7 +152,7 @@ def main():
         except Exception as exc:
             if draft:
                 traceback.print_exc()
-            send(id=request["id"], error=str(exc)[:4096], diagnostics=diagnostics)
+            send(id=request["id"], error=error_message(exc)[:4096], diagnostics=diagnostics)
         finally:
             draft_action.reset(draft_token)
             script_output.reset(token)

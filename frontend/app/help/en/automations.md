@@ -8,6 +8,8 @@ An automation starts with a trigger and runs the steps that follow it. The edito
 
 Use **Search workflows** on the Automations page to find a workflow by name. Open it to edit and test its draft or view **Run history** above the canvas.
 
+For automations that depend on a persistent current state, see [State machines](state-machines.md).
+
 ## Build a first workflow
 
 1. Open **Automations → New workflow** and name the draft. Select the trigger card and choose **Manual**.
@@ -20,6 +22,7 @@ Use **Search workflows** on the Automations page to find a workflow by name. Ope
 Select **Edit trigger** above the canvas to rename the first step or update its settings. To replace it, select **Change trigger**, choose a new trigger, and select **Replace trigger**. Save the draft to keep the change and publish it when you want it to take effect on live runs.
 
 - **Manual** runs on demand. A device trigger runs when a selected event, such as **Pressed**, occurs.
+- **Subworkflow inputs** starts when another workflow calls it and supplies named input values. See [Reuse a workflow](#reuse-a-workflow).
 - **Schedule** supports fixed intervals or local calendar times with an IANA timezone. Add an HTTP, file, or sensor read action after **Schedule** to run it periodically. A monthly date absent from the month is skipped. Missed times during downtime and nonexistent spring clock times are skipped. A repeated autumn time runs once.
 - **Sensor threshold** watches a numeric output. Choose a condition and tune the minimum duration and reset threshold to avoid rapid retriggering near the limit. An active threshold trigger requests measurements from read-based sensors according to its sampling interval.
 - **MQTT message received** uses an exact topic and exposes text and parsed JSON when available. Choose whether to receive retained messages. Configure the broker in [Diagnostics](diagnostics.md#check-mqtt).
@@ -34,6 +37,34 @@ Open the step modal and expand an input in the center. Use a fixed value, select
 ![HTTP step with the Request, Response, and Review tabs in the middle column, alongside earlier-step data and the action output](../../../public/help-images/automation-step.png)
 
 A webhook send or MQTT publish action can also consume prior outputs. Use **Send webhook** for HTTP POST and **Publish MQTT message** for an exact topic. A webhook response outside the 2xx range fails the step. Testing sends the request or publishes the message.
+
+## Reuse a workflow
+
+A subworkflow packages a sequence of steps into one callable step. Each calling workflow can provide its own inputs and use the returned outputs in later steps.
+
+### Create and publish a subworkflow
+
+1. Open **Automations → New workflow**, name the workflow, and select **Subworkflows → Subworkflow inputs** as its trigger.
+2. In **Input defaults (JSON object)**, enter the names and default values of the inputs you want to expose. For example, `{"message": "Hello"}` defines an input called `message`. Apply the trigger settings.
+3. Add the steps that perform the reusable work. Choose **From earlier step** to bind an input to a trigger field such as `payload.message`.
+4. Add **Logic & data → Return outputs**. Enter a field name such as `text`, select **Add field**, and bind its value to an earlier step's output. Add a field for each value the caller needs.
+5. Select **Test whole workflow** to check the draft using its default inputs. To try other values, open the trigger and select **Edit trigger sample**. Inspect the returned fields, then select **Publish**.
+
+A subworkflow has one **Return outputs** step outside any **For each** loop. Successful execution must reach that step. Leave its field list empty if the caller needs no output values.
+
+### Call a subworkflow
+
+1. Open another workflow and use **+** where you want the reusable work to run.
+2. Choose **Subworkflows** and select the published workflow by name.
+3. Expand its input fields. Enter fixed values or bind outputs from earlier steps. An input you leave at its default uses the value defined in the subworkflow.
+4. Test the call step and inspect its output. Later steps can bind to the named returned fields, for example `result.text`.
+5. Publish the calling workflow. Repeat these steps in other workflows to reuse the same subworkflow with different inputs.
+
+Calls use the latest published revision of the subworkflow. Saving its draft leaves existing callers on the published revision until you publish the changes. For live calls, keep the target subworkflow started. It can call other published subworkflows, and PinPilot rejects circular references.
+
+Draft tests of a calling workflow execute the published subworkflow and can perform its actions. Use mock hardware and disposable destinations when testing. If a nested step fails or execution never reaches **Return outputs**, the call fails as well.
+
+For a published run, open the caller's **Run history**, expand the call step, and select **View subworkflow run** to inspect the nested steps and their results. The call records the subworkflow revision used for that execution. Each subworkflow also has its own run history.
 
 ## Add branches and transforms
 

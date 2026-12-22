@@ -34,9 +34,10 @@ cd "$HOME/pinpilot-dev"
 if [ ! -x .venv/bin/python ]; then
   python3 -m venv .venv
 fi
-if ! cmp -s backend/requirements.txt .venv/pinpilot-requirements.txt; then
-  .venv/bin/python -m pip install -r backend/requirements.txt
-  cp backend/requirements.txt .venv/pinpilot-requirements.txt
+requirements_hash=$(.venv/bin/python backend/install_requirements.py --fingerprint)
+if [ "$requirements_hash" != "$(cat .venv/pinpilot-requirements.sha256 2>/dev/null || true)" ]; then
+  .venv/bin/python backend/install_requirements.py
+  printf "%s\n" "$requirements_hash" > .venv/pinpilot-requirements.sha256
 fi
 '
 

@@ -17,7 +17,7 @@
       "icon": "↯",
       "category": "hardware",
       "direction": "input",
-      "name": "Button (v2)",
+      "name": "button_v2.name",
       "pin_roles": [
         "digital_in"
       ],
@@ -25,7 +25,7 @@
         {
           "name": "pull_up",
           "type": "boolean",
-          "label": "Pull up",
+          "label": "label.pull_up",
           "default": true
         }
       ],
@@ -33,28 +33,28 @@
         {
           "name": "pressed",
           "type": "boolean",
-          "label": "Pressed"
+          "label": "label.pressed"
         }
       ],
       "events": [
         {
           "name": "pressed",
-          "label": "Pressed"
+          "label": "label.pressed"
         },
         {
           "name": "released",
-          "label": "Released"
+          "label": "label.released"
         }
       ],
       "actions": [
         {
           "name": "simulate",
-          "label": "Simulate (mock GPIO)",
+          "label": "label.simulate_mock_gpio",
           "parameters": [
             {
               "name": "enabled",
               "type": "boolean",
-              "label": "Enabled",
+              "label": "label.enabled",
               "required": true,
               "default": false
             }
@@ -63,7 +63,7 @@
         },
         {
           "name": "_poll_interface",
-          "label": "Poll interface",
+          "label": "label.poll_interface",
           "hidden": true,
           "interface_only": true,
           "sample_interval_ms": 200
@@ -89,7 +89,7 @@
       "icon": "↯",
       "category": "hardware",
       "direction": "output",
-      "name": "LED (v2)",
+      "name": "led_v2.name",
       "pin_roles": [
         "digital_out"
       ],
@@ -97,7 +97,7 @@
         {
           "name": "initial",
           "type": "boolean",
-          "label": "Initial",
+          "label": "label.initial",
           "default": false
         }
       ],
@@ -105,19 +105,19 @@
         {
           "name": "enabled",
           "type": "boolean",
-          "label": "Enabled",
+          "label": "label.enabled",
           "required": true
         }
       ],
       "actions": [
         {
           "name": "set_enabled",
-          "label": "Set LED",
+          "label": "label.set_led",
           "parameters": [
             {
               "name": "enabled",
               "type": "boolean",
-              "label": "Enabled",
+              "label": "label.enabled",
               "required": true,
               "default": false
             }

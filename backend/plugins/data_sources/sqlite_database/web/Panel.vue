@@ -1,8 +1,7 @@
 <script setup>
 import { computed, nextTick, onBeforeUnmount, reactive, ref } from 'vue'
-import messages from './messages.json'
 
-const { AppAlert, AppToast, AppButton, AppDialog, AppEmptyState, AppForm, AppInput, AppSelect, onPanelMessage, sendPanelMessage } = window.PinPilotUI
+const { AppAlert, AppToast, AppButton, AppDialog, AppEmptyState, AppForm, AppInput, AppSelect, onPanelMessage, sendPanelMessage, usePluginI18n } = window.PinPilotUI
 
 const filterModes = {
   text: ['equals', 'text'],
@@ -16,7 +15,8 @@ const filterModes = {
   json: ['equals', 'json'],
 }
 
-const controls = reactive({ locale: 'en', collection: '', collections: [], search: '', comparison: 'text' })
+const { locale, t: label } = usePluginI18n()
+const controls = reactive({ locale, collection: '', collections: [], search: '', comparison: 'text' })
 const storageKey = ref('')
 const ready = ref(false)
 const available = ref(true)
@@ -45,12 +45,6 @@ const confirmOpen = ref(false)
 const confirmation = ref(null)
 let sequence = 0
 const pending = new Map()
-
-function label(key, ...values) {
-  const bundle = messages[controls.locale] || messages.en
-  return (key.startsWith('filters.') ? bundle.filters[key.slice(8)] : bundle[key])
-    .replace(/\{(\d+)\}/g, (_, index) => String(values[index] ?? ''))
-}
 
 function request(type, payload) {
   const id = ++sequence
@@ -201,7 +195,7 @@ function editRecord(name, record) {
 }
 
 async function deleteRecord(record) {
-  if (!await confirm(label('deleteRecord'), label('deletePrompt', record.id), label('delete'))) return
+  if (!await confirm(label('deleteRecord'), label('deletePrompt', [record.id]), label('delete'))) return
   return run(async () => {
     await action('delete', { collection: record.collection, id: record.id, version: record.version })
     notice.value = ['deleted']
@@ -219,7 +213,7 @@ async function loadBackups() {
 }
 
 async function restoreBackup(name) {
-  if (!await confirm(label('restoreBackup'), label('restorePrompt', name), label('restore'))) return
+  if (!await confirm(label('restoreBackup'), label('restorePrompt', [name]), label('restore'))) return
   return run(async () => {
     const result = await action('restore', { name })
     notice.value = ['restored', result.backup]
@@ -230,7 +224,7 @@ async function restoreBackup(name) {
 }
 
 async function removeBackup(name) {
-  if (!await confirm(label('removeBackup'), label('removeBackupPrompt', name), label('remove'))) return
+  if (!await confirm(label('removeBackup'), label('removeBackupPrompt', [name]), label('remove'))) return
   return run(async () => {
     await action('remove_backup', { name })
     notice.value = ['backupRemoved', name]
@@ -278,13 +272,11 @@ function onEnter(event, handler) {
 
 function receive(reply) {
   if (reply.type === 'init') {
-    controls.locale = reply.locale?.split('-')[0] || 'en'
     document.title = label('records')
     storageKey.value = reply.options.storage_key
     ready.value = true
     run(async () => { await refresh(); await loadBackups() })
   } else if (reply.type === 'locale') {
-    controls.locale = reply.locale?.split('-')[0] || 'en'
     document.title = label('records')
   } else if (reply.type === 'state') {
     const wasUnavailable = !available.value
@@ -318,7 +310,7 @@ function submitPanelForm(event, task) {
   <fieldset id="workspace" :disabled="disabled" :aria-busy="busy">
     <section>
       <header>
-        <div><h1>{{ label('records') }}</h1><p class="muted">{{ label('storageKey', storageKey) }}</p></div>
+        <div><h1>{{ label('records') }}</h1><p class="muted">{{ label('storageKey', [storageKey]) }}</p></div>
         <div class="actions">
           <AppButton @click="newCollection">{{ label('newCollection') }}</AppButton>
           <AppButton variant="primary" @click="controls.collection ? editRecord(controls.collection) : newCollection()">{{ label('addRecord') }}</AppButton>
@@ -384,7 +376,7 @@ function submitPanelForm(event, task) {
         </table>
       </div>
       <footer v-if="applied">
-        <span class="muted">{{ label('page', applied.collection, cursors.length) }}</span>
+        <span class="muted">{{ label('page', [applied.collection, cursors.length]) }}</span>
         <div class="actions">
           <AppButton :disabled="cursors.length < 2" @click="run(() => loadPage(applied, cursors.slice(0, -1)))">{{ label('previous') }}</AppButton>
           <AppButton :disabled="nextCursor === null" @click="run(() => loadPage(applied, [...cursors, nextCursor]))">{{ label('next') }}</AppButton>

@@ -1,9 +1,9 @@
 <script setup lang="ts">
 const {
-  draft, selected, allowShownOutputDrop, dropShownOutput, stepOutput, busy,
-  togglePin, iterationPath, inspectsOutput, runResult, inspectionResult, failedConditionPrerequisite,
+  draft, selected, allowShownOutputDrop, dropShownOutput, stepOutput,
+  iterationPath, inspectsOutput, runResult, inspectionResult, failedConditionPrerequisite,
   label, results, transformStep, sharedValueCondition, caseCondition, branchLabel,
-  inspectionPreviewId, inspecting, shownBinding, shownSource, pathLabel, shownSample,
+  inspectionPreviewId, inspecting, shownBinding, shownSource, inputSourceLabel, pathLabel, shownSample,
   showNeedsEarlierRun
 } = useWorkflowEditorContext()
 </script>
@@ -14,7 +14,7 @@ const {
       @dragover="allowShownOutputDrop" @drop="dropShownOutput">
       <div class="flex flex-wrap items-center justify-between gap-2">
         <AppText variant="plain" as="h3" class="workflow-step-pane-title">{{ $t('output') }}</AppText>
-        <AppButton variant="plain" v-if="stepOutput && selected.kind !== 'foreach'" type="button" class="workflow-secondary" :disabled="!!busy" @click="togglePin">{{ draft.pins[selected.id] ? $t('unpinOutput') : $t('pinOutput') }}</AppButton>
+        <WorkflowOutputPin :step-id="selected.id" :output="stepOutput" />
       </div>
       <AppText variant="plain" v-if="selected.kind === 'foreach'" class="text-xs text-slate-400">{{ $t('testingThisLoopRunsItsPerItem') }}</AppText>
       <AppText variant="plain" v-else-if="iterationPath.length" class="text-xs text-slate-400">{{ $t('testingThisStepAlsoRunsEarlierSteps') }}</AppText>
@@ -26,6 +26,12 @@ const {
           {{ label(failedConditionPrerequisite) }} {{ $t('failed') }} {{ results[failedConditionPrerequisite.id]?.error }}
         </AppText>
         <AppText variant="plain" v-else-if="runResult?.status === 'skipped'" class="text-sm text-slate-400">{{ $t('skippedOnThisRun') }}</AppText>
+        <details v-if="runResult?.subworkflow_run" class="workflow-detail">
+          <summary>{{ $t('subworkflowRevision', [runResult.subworkflow_run.revision]) }}</summary>
+          <AppText v-for="(item, id) in runResult.subworkflow_run.steps" :key="id" variant="plain" class="mt-1 text-xs">
+            {{ item.name || id }} · {{ $t('runStatus.' + item.status) }}
+          </AppText>
+        </details>
         <pre v-if="runResult?.script_output" class="max-h-48 overflow-auto whitespace-pre-wrap text-xs" :aria-label="$t('scriptOutput')">{{ runResult.script_output }}</pre>
         <WorkflowOutput v-if="inspectionResult !== null && typeof inspectionResult === 'object'"
           :key="selected.id" :step="selected.id" :value="inspectionResult" />
@@ -44,7 +50,7 @@ const {
       </div>
       <section v-else-if="inspecting && shownBinding" class="space-y-2 rounded-lg border border-slate-700/60 p-3" :aria-label="$t('resultPreview')">
         <AppText variant="plain" as="h4" class="text-sm font-semibold text-slate-100">{{ $t('resultPreview') }}</AppText>
-        <AppText variant="plain" v-if="shownSource" class="break-words text-xs text-slate-400">{{ label(shownSource) }} · {{ pathLabel(shownBinding.$ref.path) || $t('wholeOutput') }}</AppText>
+        <AppText variant="plain" v-if="shownSource" class="break-words text-xs text-slate-400">{{ inputSourceLabel(shownSource) }} · {{ pathLabel(shownBinding.$ref.path) || $t('wholeOutput') }}</AppText>
         <WorkflowOutput v-if="shownSource && shownSample !== null && typeof shownSample === 'object'"
           :key="shownSource.id" :step="shownSource.id" :value="shownSample" />
         <ResultValue v-else-if="shownSource && shownSample !== undefined" :value="shownSample" />

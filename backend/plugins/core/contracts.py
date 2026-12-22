@@ -7,6 +7,7 @@ from pathlib import PurePosixPath
 import re
 from urllib.parse import urlsplit
 from backend.plugins.base import FieldSpec, FieldType, FieldValueSpec
+from backend.plugins.core.translations import english_text
 
 ID = re.compile(r"[a-z][a-z0-9_.-]{0,79}\Z")
 
@@ -38,10 +39,10 @@ def fields(spec: Sequence[FieldSpec], values, *, partial=False):
             continue
         if name not in candidate:
             if not partial and field.get("required", False):
-                raise ValueError(f"{field.get('label', name)} is required")
+                raise ValueError(f"{english_text(field.get('label', name))} is required")
             continue
         if field.get("required") and field["type"] in {"text", "string", "secret"} and candidate[name] == "":
-            raise ValueError(f"{field.get('label', name)} is required")
+            raise ValueError(f"{english_text(field.get('label', name))} is required")
         result[name] = field_value(field, candidate[name])
     return result
 
@@ -67,7 +68,7 @@ def field_value(field: FieldValueSpec, value):
         "json": lambda: True,
     }
     if not valid[kind]():
-        raise ValueError(f"{field.get('label', field.get('name', 'Value'))} must be {kind}")
+        raise ValueError(f"{english_text(field.get('label', field.get('name', 'Value')))} must be {kind}")
     if kind in {"number", "integer"} and not field.get("min", -math.inf) <= value <= field.get("max", math.inf):
         raise ValueError(f"{field.get('name')} is outside its allowed range")
     if field.get("options") and value not in [item["value"] for item in field["options"]]:
@@ -165,8 +166,8 @@ def _status_output(spec, outputs, location, *, plural=False):
         raise ValueError(f"{location}: output must name a visible output")
     labels = spec.get("labels", {})
     if (not isinstance(labels, dict) or labels.keys() - {"true", "false"}
-            or any(not isinstance(value, str) or not value.strip() for value in labels.values())):
-        raise ValueError(f"{location}: labels must map true and false to non-empty text")
+            or any(not _localized_text(value) for value in labels.values())):
+        raise ValueError(f"{location}: labels must map true and false to non-empty localized text")
     if "labels" in spec and output["type"] != "boolean":
         raise ValueError(f"{location}: labels require a boolean output")
     format_name = spec.get("format", "text")
@@ -184,8 +185,8 @@ def _status_spec(status, outputs, location):
         raise ValueError(f"{location}: invalid status declaration")
     text_keys = {"message", "waiting", "error"}
     texts = [status[key] for key in status.keys() & text_keys]
-    if any(not isinstance(text, str) or not text.strip() for text in texts):
-        raise ValueError(f"{location}: status text must be a non-empty string")
+    if any(not _localized_text(text) for text in texts):
+        raise ValueError(f"{location}: status text must be non-empty localized text")
     if "outputs" in status:
         entries = status["outputs"]
         if status.keys() - text_keys - {"outputs"} or not isinstance(entries, list) or not entries:
@@ -217,6 +218,8 @@ def _control_specs(controls, actions, outputs, location):
             output = next((item for item in outputs if item["name"] == control.get("output")), None)
             if output is None or output["type"] == "secret" or output.get("hidden") or output.get("workflow_only"):
                 raise ValueError(f"{location}: control must reference a visible output")
+        if any(not _localized_text(control[key]) for key in ("label", "off_label") if key in control):
+            raise ValueError(f"{location}: control labels must be non-empty localized text")
         if kind == "action":
             continue
         parameter = control.get("parameter")
@@ -241,12 +244,12 @@ def _pin_ui(spec, count, location):
     if not isinstance(spec, dict):
         raise ValueError(f"{location}: expected an object")
     labels = spec.get("labels", [])
-    if not isinstance(labels, list) or len(labels) > count or any(not isinstance(label, str) for label in labels):
+    if not isinstance(labels, list) or len(labels) > count or any(not _localized_text(label) for label in labels):
         raise ValueError(f"{location}: expected a label list in pin order")
-    if "hint" in spec and not isinstance(spec["hint"], str):
+    if "hint" in spec and not _localized_text(spec["hint"]):
         raise ValueError(f"{location}: hint must be text")
     warnings = spec.get("warnings", {})
-    if not isinstance(warnings, dict) or any(not pin.isdecimal() or not isinstance(label, str)
+    if not isinstance(warnings, dict) or any(not pin.isdecimal() or not _localized_text(label)
                                             for pin, label in warnings.items()):
         raise ValueError(f"{location}: warnings must map BCM pin numbers to text")
     return spec

@@ -28,9 +28,13 @@ does. Install the app dependencies from the repository root.
 
 ```sh
 python3 -m venv .venv
-.venv/bin/python -m pip install -r backend/requirements.txt
+.venv/bin/python backend/install_requirements.py
 npm --prefix frontend ci
 ```
+
+The setup script discovers bundled plugin dependencies from their own
+`requirements.txt` files. Plugins installed through PinPilot have their
+requirements installed into a separate package environment automatically.
 
 Run each launcher from the repository root in its own terminal.
 
@@ -152,10 +156,10 @@ bash deploy/pi-dev.sh test pi.local
 
 The command syncs changed backend files, including uncommitted changes, into
 `~/pinpilot-dev/backend`. It reuses a Pi-side Python environment and installs
-dependencies on the first run and when `backend/requirements.txt` changes. The
-suite runs on the Pi with simulated GPIO and disposable state. The Pi needs
-`rsync`, Python 3.11 or newer with `venv`, and the build tools used by the
-Linux installer.
+dependencies on the first run and when the backend or bundled plugin
+requirements change. The suite runs on the Pi with simulated GPIO and disposable
+state. The Pi needs `rsync`, Python 3.11 or newer with `venv`, and the build
+tools used by the Linux installer.
 
 For physical GPIO and browser workflow tests, run these in two terminals on the
 Mac:
@@ -504,6 +508,50 @@ sudo systemctl restart pinpilot
 
 Service installs use terminal-only first-time setup. Development runs retain
 browser setup by default.
+
+### Two-factor authentication
+
+Enable optional 2FA in **Settings → Account → Set up authenticator**. Scan the QR
+code with Google Authenticator, Microsoft Authenticator, Apple Passwords, or another
+TOTP app; manual setup keys also work. PinPilot uses the standard six-digit,
+30-second SHA-1 TOTP format. Confirm a working code before enabling and save the
+single-use recovery codes shown afterward. Keep the Pi and phone clocks synchronized.
+
+Browser and CLI sign-ins require a code when 2FA is enabled. CLI scripts can pass
+`--password-stdin --code-stdin` and supply the password and code on separate lines.
+Password reset keeps 2FA enabled. If the authenticator and recovery codes are lost,
+run `sudo pinpilot admin reset-2fa --yes` locally, then sign in and enroll again.
+Security changes revoke older sessions. See the [2FA guide](frontend/app/help/en/settings.md#two-factor-authentication)
+for enrollment, recovery, and backup details.
+
+### Command-line tools
+
+The installed `pinpilot` command also connects to the running service without
+`sudo`. From a checkout, use `.venv/bin/python -m backend.cli` instead.
+
+```sh
+pinpilot status
+pinpilot --username admin doctor
+pinpilot --username admin workflow list
+pinpilot --username admin workflow run WORKFLOW_ID
+pinpilot --username admin project export project.json
+pinpilot --username admin project import project.json --dry-run
+pinpilot --username admin project import project.json --yes
+```
+
+Except for public `status`, service commands prompt for the administrator password
+and revoke their temporary login session afterward. Put global options before the
+command: `--url` (or `PINPILOT_URL`) selects the service, `--timeout` sets the
+per-request timeout, and `--password-stdin` reads a password from a protected input
+stream for scripting. Remote sign-in should use HTTPS. Results are JSON, with a
+nonzero exit code for failures. The default URL is `http://127.0.0.1:8000`.
+
+Project export refuses to overwrite a file and uses the UI's credential-excluding
+configuration format, rather than a full database backup. Import adds to the
+workspace and requires `--yes`; use `--dry-run` first. Imported workflows remain paused until started in the UI. Workflow run executes an enabled, published manual
+workflow. If a request times out, check the workspace before retrying.
+See the [command-line guide](frontend/app/help/en/cli.md) for mappings,
+diagnostic limits, scripting, and administrator recovery.
 
 ### Serve the app over HTTPS
 

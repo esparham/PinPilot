@@ -40,8 +40,25 @@ const reduceOptions = computed(() => [
   { value: 'join', label: t('joinAsText') },
 ])
 
+// A mapping name is editable and may temporarily be duplicated.
+const rowKeys = new WeakMap<FieldMapping, symbol>()
+function rowKey(field: FieldMapping) {
+  const raw = toRaw(field)
+  let key = rowKeys.get(raw)
+  if (!key) {
+    key = Symbol()
+    rowKeys.set(raw, key)
+  }
+  return key
+}
+
 function update(index: number, patch: Partial<FieldMapping>) {
-  const next = props.modelValue.map((field, position) => position === index ? { ...field, ...patch } : field)
+  const next = props.modelValue.map((field, position) => {
+    if (position !== index) return field
+    const updated = { ...field, ...patch }
+    rowKeys.set(updated, rowKey(field))
+    return updated
+  })
   emit('update:modelValue', next)
 }
 
@@ -95,73 +112,11 @@ const duplicateNames = computed(() => {
 <template>
   <div class="@container min-w-0 space-y-3">
     <div v-if="modelValue.length" class="space-y-2">
-      <div
-        v-for="(field, index) in modelValue" :key="index"
-        class="min-w-0 rounded-xl border p-3"
-        :class="errors[field.name] || duplicateNames.includes(field.name) ? 'border-rose-400/30 bg-rose-400/[.04]' : 'border-white/[.07] bg-white/[.02]'"
-      >
-        <div class="grid items-start gap-3 @min-[19rem]:grid-cols-2">
-          <AppText variant="plain" as="label" class="field-label min-w-0">
-            {{ $t('portName') }}
-            <AppInput variant="plain"
-              :value="field.name"
-              class="field-control font-mono text-xs"
-              placeholder="temperature"
-              @input="update(index, { name: ($event.target as HTMLInputElement).value })"
-             />
-          </AppText>
-          <div class="min-w-0">
-            <AppText variant="plain" as="label" class="field-label">
-              {{ $t('responsePath') }}
-              <AppInput variant="plain"
-                :value="field.path"
-                class="field-control font-mono text-xs"
-                placeholder="data.readings[*].temp"
-                @input="update(index, { path: ($event.target as HTMLInputElement).value })"
-               />
-            </AppText>
-              <AppButton variant="plain" type="button"
-                v-if="!field.name || field.name.startsWith('field_')"
-                class="mt-1 text-[10px] text-emerald-300 hover:text-emerald-200"
-                @click="update(index, { name: suggestName(field.path) })"
-              >{{ $t('useSuggestedName', [suggestName(field.path) || 'value']) }}</AppButton>
-          </div>
-          <div class="min-w-0">
-            <span class="field-label">{{ $t('type') }}</span>
-            <AppSelect
-              :label="$t('type')"
-              :model-value="field.type"
-              :options="typeOptions"
-              @change="update(index, { type: $event })"
-            />
-          </div>
-          <div class="min-w-0">
-            <span class="field-label">{{ $t('arrayHandling') }}</span>
-            <AppSelect
-              :label="$t('arrayHandling')"
-              :model-value="field.reduce"
-              :options="reduceOptions"
-              @change="update(index, { reduce: $event })"
-            />
-          </div>
-        </div>
-
-        <div class="mt-3 min-w-0 space-y-2">
-          <AppText variant="plain" v-if="duplicateNames.includes(field.name)" class="text-[11px] text-rose-300">{{ $t('duplicateFieldName', [field.name]) }}</AppText>
-          <AppText variant="plain" v-else-if="errors[field.name]" class="text-[11px] text-rose-300">{{ errors[field.name] }}</AppText>
-          <details v-else-if="samples[field.name] && typeof samples[field.name] === 'object'" class="min-w-0 rounded-lg bg-emerald-300/[.08] p-2">
-            <summary class="cursor-pointer wrap-anywhere font-mono text-[11px] text-emerald-200">{{ sampleText(field.name) }}</summary>
-            <ResultValue class="mt-2 wrap-anywhere" :value="samples[field.name]" />
-          </details>
-          <AppText variant="plain" v-else-if="Object.hasOwn(samples, field.name)" class="scrollable-preview max-h-36 overflow-auto whitespace-pre-wrap wrap-anywhere rounded-lg bg-emerald-300/[.08] p-2 font-mono text-[11px] text-emerald-200">{{ sampleText(field.name) }}</AppText>
-          <AppText variant="plain" v-if="field.path.includes('[*]') && !field.reduce && field.type !== 'array'" class="text-[11px] text-amber-200/80">
-            {{ $t('thisPathFansOutToAnArray') }}
-          </AppText>
-        </div>
-        <div class="mt-2 flex justify-end">
-          <AppButton variant="plain" type="button" class="rounded-lg px-2 py-1 text-xs text-slate-400 hover:text-rose-300" :aria-label="$t('removeFieldValue', [field.name || index + 1])" @click="remove(index)">{{ $t('removeField') }}</AppButton>
-        </div>
-      </div>
+      <FieldMappingRow v-for="(field, index) in modelValue" :key="rowKey(field)" :field="field" :index="index"
+        :error="errors[field.name]" :duplicate="duplicateNames.includes(field.name)" :sample="samples[field.name]"
+        :has-sample="Object.hasOwn(samples, field.name)" :sample-text="sampleText(field.name)"
+        :suggested-name="suggestName(field.path)" :type-options="typeOptions" :reduce-options="reduceOptions"
+        @update="update(index, $event)" @remove="remove(index)" />
     </div>
 
     <AppButton variant="plain" type="submit" class="w-full rounded-xl border border-dashed border-white/15 px-4 py-3 text-xs font-semibold text-slate-300 hover:border-emerald-300/40 hover:text-emerald-200" @click="add">

@@ -31,20 +31,20 @@ useHead({ title: () => `${device.value?.name || t('dataSources')} · PinPilot` }
             <AppText variant="plain" class="text-sm text-slate-400">{{ definition?.name || device.kind }}</AppText>
             <AppText variant="plain" v-if="device.available === false" class="text-sm text-rose-300">{{ $t('offline') }}</AppText>
             <AppText variant="plain" v-else-if="!device.error" class="wrap-anywhere text-sm text-slate-300">
-              {{ definition?.setup_editor === 'http' && device.status_code ? `HTTP ${device.status_code}` : statusText($t, device, store.board) }}
+              {{ definition?.setup_editor === 'http' && device.status_code ? `HTTP ${device.status_code}` : statusText($t, device, store.board, $i18n.locale) }}
             </AppText>
           </div>
         </div>
         <div class="flex flex-wrap gap-2">
+          <DeviceFavoriteButton :device-id="device.id" />
           <NuxtLink v-if="exportedDevicePorts(store.board, device).length"
             :to="{ path: '/history', query: { device: device.id } }" class="device-action">
             {{ $t('outputHistory') }}
           </NuxtLink>
           <AppButton variant="plain" type="button" class="device-action" aria-haspopup="dialog" @click="editing = true">{{ $t('edit') }}</AppButton>
         </div>
-        <AppText variant="plain" v-if="device.error" class="w-full wrap-anywhere rounded-lg border border-rose-400/20 bg-rose-400/5 px-3 py-2 text-sm text-rose-200">
-          {{ device.error }}
-        </AppText>
+        <ErrorNotice v-if="device.error || device.sensor_error" :message="device.error || device.sensor_error || ''"
+          class="w-full rounded-lg border border-rose-400/20 bg-rose-400/5 px-3 py-2" />
       </header>
 
       <PluginPanel v-if="sourcePanel" :key="device.id + JSON.stringify(device.options ?? {})"
@@ -58,7 +58,6 @@ useHead({ title: () => `${device.value?.name || t('dataSources')} · PinPilot` }
             {{ $t('latestReadingAt', [new Date(device.last_read_at * 1000).toLocaleString($i18n.locale)]) }}
           </AppText>
         </div>
-        <AppText variant="plain" v-if="device.sensor_error" class="wrap-anywhere text-sm text-rose-300">{{ device.sensor_error }}</AppText>
         <dl v-if="outputs.length" class="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
           <div v-for="[name, value] in outputs" :key="name" class="min-w-0 space-y-2 rounded-lg bg-inset/20 p-3">
             <dt class="wrap-anywhere font-mono text-xs font-semibold text-emerald-200">{{ name }}</dt>

@@ -6,7 +6,7 @@ export type TableSort = { key: string; descending: boolean }
 
 <script setup lang="ts">
 import { computed } from 'vue'
-import AppButton from './AppButton.vue'
+import AppTableHeaderCell from './AppTableHeaderCell.vue'
 
 const props = defineProps<{
   caption?: string
@@ -28,16 +28,12 @@ const emit = defineEmits<{ sort: [column: TableColumn] }>()
     <template v-if="columns">
       <thead>
         <tr>
-          <th v-for="column in resolvedColumns" :key="column.key" scope="col"
-            :aria-sort="sortable && column.sortable && sort?.key === column.key ? (sort.descending ? 'descending' : 'ascending') : undefined">
-            <slot :name="'header-' + column.key" :column="column" :sort="sort">
-              <AppButton v-if="sortable && column.sortable" variant="ghost" @click="emit('sort', column)">
-                {{ column.label }}
-                <span v-if="sort?.key === column.key" aria-hidden="true">{{ sort.descending ? '↓' : '↑' }}</span>
-              </AppButton>
-              <template v-else>{{ column.label }}</template>
-            </slot>
-          </th>
+          <AppTableHeaderCell v-for="column in resolvedColumns" :key="column.key" :column="column"
+            :sortable="sortable" :sort="sort" @sort="emit('sort', column)">
+            <template v-if="$slots['header-' + column.key]" #default>
+              <slot :name="'header-' + column.key" :column="column" :sort="sort" />
+            </template>
+          </AppTableHeaderCell>
         </tr>
       </thead>
       <tbody>

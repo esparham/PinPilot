@@ -10,7 +10,7 @@ const {
   invalidate, removeCase, removeRule, comparisonOptions, groupedCondition, caseCondition,
   addRule, addCase, inspecting, expandedFields, needsValue, setInputExpanded,
   removeField, capability, scriptedStep, transformStep, conditionBinding, conditionSource,
-  pathLabel, conditionValueType, conditionMissingSources, fieldName, addField
+  inputSourceLabel, pathLabel, conditionValueType, conditionMissingSources, fieldName, addField
 } = useWorkflowEditorContext()
 </script>
 
@@ -57,6 +57,7 @@ const {
             <AppSelect :label="$t('outputToShow')" :model-value="shownBinding ? bindingKey(shownBinding) : ''"
               :options="bindingChoices" :disabled="!bindingChoices.length" :placeholder="(shownBinding && bindingLabel(shownBinding)) || $t('choosePreviousStepOutput')"
               @update:model-value="setInput('value', bindingChoices.find(choice => choice.value === $event)?.binding)" />
+            <AppText v-if="stepInputErrors.value" variant="plain" role="alert" class="text-xs text-rose-300">{{ stepInputErrors.value }}</AppText>
           </div>
         </template>
         <section v-if="comparisonEditor && !javascriptCondition" class="workflow-comparison-fields space-y-3" :aria-label="$t('inputs')">
@@ -64,38 +65,14 @@ const {
             :field="inputFields[0]" :model-value="selected.inputs.value" :choices="bindingChoices"
             :picked="picked" :binding-label="bindingLabel" :error="stepInputErrors.value"
             @update:model-value="setInput('value', $event)" />
-          <div v-for="row in comparisonRows" :key="`${selected.id}-${row.right.name}`"
-            :class="(row.case || row.rule) && 'space-y-2 rounded-lg border border-slate-700/60 p-2.5'">
-            <div v-if="row.case || row.rule" class="workflow-comparison-case-header">
-              <AppInput variant="plain" v-if="row.case" v-model="row.case.name" class="field-control"
-                maxlength="60" :aria-label="$t('caseName', [row.number])"
-                :placeholder="$t('caseValue', [row.number])" @input="invalidate(selected.id)" />
-              <span v-else class="text-sm font-medium">{{ $t('rule') }} {{ row.number }}</span>
-              <AppButton variant="plain" v-if="row.case" type="button" class="workflow-button workflow-button-danger workflow-comparison-remove"
-                :disabled="(selected.cases?.length || 0) <= 1 || draft.steps.some(step => step.after === selected?.id && step.route === row.case.id)"
-                :aria-label="$t('removeCaseValue', [row.number])" :title="$t('removeCaseValue', [row.number])"
-                @click="removeCase(row.case.id)"><span aria-hidden="true">×</span></AppButton>
-              <AppButton variant="plain" v-else-if="(selected.rules?.length || 0) > 1" type="button" class="workflow-button workflow-button-danger workflow-comparison-remove"
-                :aria-label="$t('removeRuleValue', [row.number])" :title="$t('removeRuleValue', [row.number])"
-                @click="removeRule(row.rule.id)"><span aria-hidden="true">×</span></AppButton>
-            </div>
-            <div class="workflow-comparison-row" :class="{ 'comparison-row-with-left': row.left }">
-              <WorkflowValue v-if="row.left" embedded compact :field="row.left"
-                :model-value="selected.inputs[row.left.name]" :choices="bindingChoices" :picked="picked"
-                :binding-label="bindingLabel" :error="stepInputErrors[row.left.name]"
-                @update:model-value="setInput(row.left.name, $event)" />
-              <div class="space-y-1">
-                <span class="flex min-h-8 items-center text-xs font-medium text-slate-200">{{ $t('comparison') }}</span>
-                <AppSelect class="workflow-comparison-select" :model-value="row.comparison.comparison || 'eq'"
-                  :label="row.case ? $t('caseComparison', [row.number]) : row.rule ? $t('ruleValueComparison', [row.number]) : $t('comparison')"
-                  :options="comparisonOptions" @update:model-value="row.comparison.comparison = $event; invalidate(selected.id)" />
-              </div>
-              <WorkflowValue embedded compact :field="row.right"
-                :model-value="selected.inputs[row.right.name]" :choices="bindingChoices" :picked="picked"
-                :binding-label="bindingLabel" :error="stepInputErrors[row.right.name]"
-                @update:model-value="setInput(row.right.name, $event)" />
-            </div>
-          </div>
+          <WorkflowComparisonRow v-for="row in comparisonRows" :key="`${selected.id}-${row.right.name}`" :row="row"
+            :inputs="selected.inputs" :rule-removable="(selected.rules?.length || 0) > 1" :choices="bindingChoices"
+            :picked="picked" :binding-label="bindingLabel" :errors="stepInputErrors"
+            :comparison-options="comparisonOptions"
+            :case-removable="!!(row.case && (selected.cases?.length || 0) > 1 && !draft.steps.some(step => step.after === selected?.id && step.route === row.case.id))"
+            @case-name="row.case.name = $event" @invalidate="invalidate(selected.id)" @remove-case="removeCase"
+            @remove-rule="removeRule" @input="setInput"
+            @comparison="row.comparison.comparison = $event; invalidate(selected.id)" />
           <div v-if="groupedCondition || sharedValueCondition || caseCondition" class="flex flex-wrap items-center gap-x-3 gap-y-1">
             <AppButton variant="plain" v-if="groupedCondition" type="button" class="workflow-button workflow-button-accent workflow-comparison-add"
               :disabled="(selected.rules?.length || 0) >= 20" @click="addRule">
@@ -116,17 +93,17 @@ const {
             <WorkflowInputRow :field="field" :model-value="selected.inputs[field.name]" :choices="field.literalOnly ? [] : bindingChoices"
               :picked="field.literalOnly ? null : picked" :binding-label="bindingLabel"
               :open="expandedFields.has(field.name)" :error="stepInputErrors[field.name]"
-              :clear-label="selected.kind === 'action' && field.required === false ? $t('resetInput') : undefined"
-              :required="needsValue(field)" :removable="selected.kind === 'fields'"
+              :clear-label="['action', 'call'].includes(selected.kind) && field.required === false ? $t('resetInput') : undefined"
+              :inherited="selected.kind === 'call' ? JSON.stringify(field.default) : undefined" :required="needsValue(field)" :removable="['fields', 'return'].includes(selected.kind)"
               @toggle="setInputExpanded(field.name, $event)" @update:model-value="setInput(field.name, $event)" @remove="removeField(field.name)" />
           </template>
           <AppText variant="plain" v-if="selected.kind === 'foreach'" class="text-xs text-slate-400"><i18n-t scope="global" keypath="loopBranchHint"><template #each><strong>{{ $t('forEveryItem') }}</strong></template><template #next><strong>{{ $t('afterTheLoop') }}</strong></template></i18n-t></AppText>
         </section>
-        <AppText variant="plain" v-else-if="selected.kind === 'action' && !currentDefinition && capability(selected)" class="text-sm text-slate-400">{{ $t('thisActionHasNoInputs') }}</AppText>
+        <AppText variant="plain" v-else-if="['action', 'call'].includes(selected.kind) && !currentDefinition && capability(selected)" class="text-sm text-slate-400">{{ $t('thisActionHasNoInputs') }}</AppText>
         <div v-if="scriptedStep" class="space-y-2">
           <AppText variant="plain" as="h4" class="text-sm font-semibold">{{ transformStep ? $t('javascriptTransform') : $t('javascriptCondition') }}</AppText>
           <AppText variant="plain" v-if="conditionBinding && conditionSource" class="break-words text-xs text-emerald-200">
-            {{ $t('passing') }} {{ label(conditionSource) }} · {{ pathLabel(conditionBinding.$ref.path) || $t('wholeOutput') }} {{ $t('as') }} <code>data</code><span v-if="conditionValueType"> ({{ conditionValueType }})</span>.
+            {{ $t('passing') }} {{ inputSourceLabel(conditionSource) }} · {{ pathLabel(conditionBinding.$ref.path) || $t('wholeOutput') }} {{ $t('as') }} <code>data</code><span v-if="conditionValueType"> ({{ conditionValueType }})</span>.
           </AppText>
           <JsCodeEditor :model-value="selected.condition_js || ''" :label="transformStep ? $t('javascriptTransform') : $t('javascriptCondition')" described-by="condition-help"
             :max-length="20000" :placeholder="transformStep ? 'function transform(data) {\n  return data;\n}' : 'function condition(data) {\n  return data?.items?.some(item => item.active) ?? false;\n}'"
@@ -134,10 +111,10 @@ const {
           <AppText variant="plain" v-if="transformStep" id="condition-help" class="text-xs text-slate-400"><i18n-t scope="global" keypath="transformCodeHint"><template #transform><code>transform(data)</code></template><template #result><code>result.value</code></template></i18n-t></AppText>
           <AppText variant="plain" v-else id="condition-help" class="text-xs text-slate-400"><i18n-t scope="global" keypath="conditionCodeHint"><template #condition><code>function condition(data)</code></template><template #true><code>true</code></template><template #false><code>false</code></template><template #object><strong>{{ $t('buildObject') }}</strong></template><template #data><code>data</code></template></i18n-t></AppText>
           <AppText variant="plain" v-if="conditionMissingSources.length" class="text-xs text-slate-400">
-            {{ $t('thisStepNeedsOutputFrom') }} {{ conditionMissingSources.map(label).join(', ') }}.
+            {{ $t('thisStepNeedsOutputFrom') }} {{ conditionMissingSources.map(inputSourceLabel).join(', ') }}.
           </AppText>
         </div>
-        <div v-if="selected.kind === 'fields'" class="flex gap-2">
+        <div v-if="['fields', 'return'].includes(selected.kind)" class="flex gap-2">
           <AppInput variant="plain" v-model="fieldName" :aria-label="$t('newOutputFieldName')" class="field-control" :placeholder="$t('fieldName')" @keydown.enter.prevent="addField" />
           <AppButton variant="plain" type="button" class="device-action whitespace-nowrap" @click="addField">{{ $t('addField') }}</AppButton>
         </div>

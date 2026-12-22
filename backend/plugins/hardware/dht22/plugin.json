@@ -26,9 +26,9 @@
         "message": "valueCValueRh"
       },
       "icon": "℃",
-      "name": "DHT11 / DHT22 temperature/humidity",
+      "name": "dht22.name",
       "category": "hardware",
-      "description": "Single-wire timing based digital sensor.",
+      "description": "dht22.description",
       "direction": "sensor",
       "interface": "gpio",
       "pin_roles": [
@@ -37,14 +37,14 @@
       "outputs": [
         {
           "name": "temperature_c",
-          "label": "Temperature",
+          "label": "label.temperature",
           "type": "number",
           "unit": "°C",
           "nullable": true
         },
         {
           "name": "humidity_percent",
-          "label": "Humidity",
+          "label": "label.humidity",
           "type": "number",
           "unit": "%",
           "nullable": true
@@ -53,7 +53,7 @@
       "options": [
         {
           "name": "model",
-          "label": "Sensor model",
+          "label": "label.sensor_model",
           "type": "text",
           "default": "DHT22",
           "options": [
@@ -72,18 +72,18 @@
       "actions": [
         {
           "name": "read",
-          "label": "Read sensor",
+          "label": "label.read_sensor",
           "result": [
             {
               "name": "temperature_c",
-              "label": "Temperature",
+              "label": "label.temperature",
               "type": "number",
               "unit": "°C",
               "nullable": true
             },
             {
               "name": "humidity_percent",
-              "label": "Humidity",
+              "label": "label.humidity",
               "type": "number",
               "unit": "%",
               "nullable": true
@@ -95,7 +95,7 @@
       "terminals": [
         {
           "id": "DATA",
-          "label": "Data",
+          "label": "label.data",
           "capability": "dht_read"
         }
       ]

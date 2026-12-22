@@ -1,11 +1,11 @@
-export type StepKind = 'trigger' | 'action' | 'fields' | 'if' | 'show' | 'switch' | 'transform' | 'foreach' | 'wait' | 'merge' | 'gap'
+export type StepKind = 'trigger' | 'action' | 'fields' | 'if' | 'show' | 'switch' | 'transform' | 'foreach' | 'wait' | 'merge' | 'gap' | 'call' | 'return'
 
 const stepIcons: Record<StepKind, string> = {
-  trigger: '↯', action: '↗', fields: '≡', if: '⑂', show: '▤', switch: '⑃', transform: '{ }', foreach: '↻', wait: '◷', merge: '⋈', gap: '+',
+  trigger: '↯', action: '↗', fields: '≡', if: '⑂', show: '▤', switch: '⑃', transform: '{ }', foreach: '↻', wait: '◷', merge: '⋈', gap: '+', call: '↳', return: '↩',
 }
 const capabilityIcons = new Map([
-  ['manual', '▶'], ['__schedule', '◷'], ['__threshold', '≥'], ['__mqtt_message', '⇄'], ['__mqtt_publish', '⇄'],
-  ['__webhook_received', '↙'], ['__webhook_send', '↗'], ['__record_reading', '▥'],
+  ['__subworkflow', '↳'], ['manual', '▶'], ['__schedule', '◷'], ['__threshold', '≥'], ['__mqtt_message', '⇄'], ['__mqtt_publish', '⇄'],
+  ['__state_machine_event', '⇢'], ['__webhook_received', '↙'], ['__webhook_send', '↗'], ['__record_reading', '▥'],
 ])
 
 export function workflowIcon(kind: StepKind, capability?: string | null, pluginIcon?: string) {
@@ -31,6 +31,7 @@ export interface WorkflowDraft { name: string; steps: WorkflowStep[]; pins: Reco
 export interface Workflow {
   id: string; draft: WorkflowDraft; revision: number; published_revision: number | null
   published_device_ids?: string[]
+  subworkflow?: { name: string; inputs: Record<string, any>; outputs: string[] } | null
   enabled: boolean; manual_trigger: boolean; webhook_trigger: boolean
   next_run?: number | null; schedule_timezone?: string | null; schedule_interval_seconds?: number | null
 }
@@ -45,6 +46,7 @@ export interface StepRun {
   status: 'succeeded' | 'failed' | 'pinned' | 'skipped'
   inputs?: Record<string, any>; output?: Record<string, any>; error?: string; duration_ms?: number
   name?: string; input_errors?: Record<string, string>
+  subworkflow_run?: { id: string; workflow_id: string; revision: number; status: string; steps?: Record<string, StepRun> }
   script_output?: string
 }
 export interface WorkflowRun {
@@ -59,7 +61,7 @@ export function useWorkflowLabels() {
   function stepLabel(kind: StepKind) {
     const keys: Record<StepKind, string> = {
       trigger: 'deviceEvent', action: 'deviceAction', fields: 'editFields', if: 'if', show: 'showResult',
-      switch: 'switch', transform: 'transform', foreach: 'forEach', wait: 'workflowWait', merge: 'mergeBranches', gap: 'emptyWorkflowStep',
+      switch: 'switch', transform: 'transform', foreach: 'forEach', wait: 'workflowWait', merge: 'mergeBranches', gap: 'emptyWorkflowStep', call: 'callSubworkflow', return: 'returnOutputs',
     }
     return t(keys[kind])
   }
@@ -87,6 +89,11 @@ export function useWorkflowLabels() {
 }
 
 export function bindingFor(step: string, path: OutputPath): Binding { return { $ref: { step, path } } }
+
+export function loopOutputPathAvailable(path: OutputPath, inside: boolean): boolean {
+  return !path.length || (path[0] === 'result' && (path.length === 1
+    || (inside ? ['item', 'index'] : ['count', 'iterations']).includes(String(path[1]))))
+}
 
 export const workflowOutputDragType = 'application/x-pinpilot-output'
 

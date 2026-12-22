@@ -1,7 +1,7 @@
 """Workflow graph connections and logic validation."""
 
 from __future__ import annotations
-from backend.automation.models import Step
+from backend.automation.models import Step, SUBWORKFLOW_TRIGGER
 from backend.automation.values import map_values, reference
 
 
@@ -27,6 +27,25 @@ def ancestors(step, steps, *, bindings=False):
     return walk(step)
 
 
+
+def check_reference_cycles(drafts, roots):
+    visiting, checked = set(), set()
+
+    def walk(ident):
+        if ident in visiting:
+            raise ValueError("Subworkflow references contain a cycle")
+        if ident in checked or ident not in drafts:
+            return
+        visiting.add(ident)
+        for step in drafts[ident].steps:
+            if step.kind == "call":
+                walk(step.capability)
+        visiting.remove(ident)
+        checked.add(ident)
+
+    for ident in roots:
+        walk(ident)
+
 def iteration_owners(step, steps):
     while step.after is not None:
         if step.route == "each":
@@ -44,8 +63,16 @@ def graph(draft, *, check_bindings=True):
     trigger = triggers[0]
     if trigger.after is not None:
         raise ValueError("The trigger must be the first step")
+    returns = [step for step in draft.steps if step.kind == "return"]
+    if check_bindings and trigger.capability == SUBWORKFLOW_TRIGGER:
+        if len(returns) != 1 or trigger.device_id is not None:
+            raise ValueError("A subworkflow needs one Return outputs step and a subworkflow trigger")
+    elif check_bindings and returns:
+        raise ValueError("Return outputs requires a subworkflow trigger")
     for step in draft.steps:
         chain = ancestors(step, steps)
+        if step.kind == "return" and tuple(iteration_owners(step, steps)):
+            raise ValueError("Return outputs must be outside loops")
         if step.merge_from and step.kind != "merge":
             raise ValueError("Only Merge branches can connect to additional steps")
         if step.id == trigger.id:

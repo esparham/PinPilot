@@ -289,7 +289,7 @@ class RotaryEncoderTests(unittest.TestCase):
 class MotionSensorTests(unittest.TestCase):
     def test_bundled_pir_reports_motion_and_clear(self) -> None:
         definition = next(device for device in device_catalog() if device["kind"] == "pir")
-        self.assertEqual(definition["name"], "Motion sensor (PIR)")
+        self.assertEqual(definition["name"], {"en": "Motion sensor (PIR)", "de": "Bewegungsmelder (PIR)"})
         events = Queue()
 
         def on_event(name):

@@ -25,9 +25,9 @@
         }
       },
       "icon": "♫",
-      "name": "Buzzer",
+      "name": "buzzer.name",
       "category": "hardware",
-      "description": "Active buzzer module.",
+      "description": "buzzer.description",
       "direction": "output",
       "interface": "gpio",
       "pin_roles": [
@@ -36,7 +36,7 @@
       "outputs": [
         {
           "name": "value",
-          "label": "Value",
+          "label": "label.value",
           "type": "boolean",
           "nullable": true
         }
@@ -44,7 +44,7 @@
       "options": [
         {
           "name": "active_high",
-          "label": "Active high",
+          "label": "label.active_high",
           "type": "boolean",
           "default": true
         }
@@ -53,26 +53,26 @@
       "actions": [
         {
           "name": "on",
-          "label": "Turn on",
+          "label": "label.turn_on",
           "parameters": []
         },
         {
           "name": "off",
-          "label": "Turn off",
+          "label": "label.turn_off",
           "parameters": []
         },
         {
           "name": "toggle",
-          "label": "Toggle",
+          "label": "label.toggle",
           "parameters": []
         },
         {
           "name": "_power",
-          "label": "Set power",
+          "label": "label.set_power",
           "parameters": [
             {
               "name": "enabled",
-              "label": "Enabled",
+              "label": "label.enabled",
               "type": "boolean",
               "default": false
             }

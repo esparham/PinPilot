@@ -1,3 +1,4 @@
+import type { Machine } from '~/utils/stateMachine'
 import type { Workflow, WorkflowDraft } from '~/utils/workflow'
 
 export interface Device {
@@ -30,13 +31,13 @@ export interface PortDefinition {
 }
 export interface StatusOutput {
   output: string
-  labels?: Partial<Record<'true' | 'false', string>>
+  labels?: Partial<Record<'true' | 'false', PluginText>>
   format?: 'percent' | 'rgb' | 'text' | 'count'
 }
 export type DeviceStatus = (StatusOutput | { outputs: Array<string | StatusOutput> }) & {
-  message?: string
-  waiting?: string
-  error?: string
+  message?: PluginText
+  waiting?: PluginText
+  error?: PluginText
 }
 export interface DeviceControl {
   type?: 'action' | 'toggle' | 'hold' | 'range' | 'color'
@@ -44,8 +45,8 @@ export interface DeviceControl {
   parameter?: string
   output?: string
   off_action?: string
-  label?: string
-  off_label?: string
+  label?: PluginText
+  off_label?: PluginText
   mock_only?: boolean
 }
 export interface HardwareInterface {
@@ -64,7 +65,9 @@ export interface PluginSetupAction {
   label: PluginText
   confirm: PluginText
 }
+export type PluginTranslations = Record<string, Record<string, string>>
 export interface DeviceDefinition {
+  translations?: PluginTranslations
   setup_help?: {
     title: PluginText
     description: PluginText
@@ -77,11 +80,11 @@ export interface DeviceDefinition {
   virtual?: boolean; description: string; icon?: string
   protocol?: number; bundled?: boolean; setup_editor?: string; panels?: { setup?: string; live?: string; source?: string }; preview?: boolean
   events?: Array<{ name: string; label: string; payload?: PortDefinition[]; sample_from_outputs?: boolean }>
-  actions?: Array<{ name: string; label: string; parameters?: any[]; result?: PortDefinition[]; publish_result?: boolean; dynamic_result?: boolean; hidden?: boolean; sample_interval_ms?: number }>
+  actions?: Array<{ name: string; label: string; parameters?: any[]; result?: PortDefinition[]; publish_result?: boolean; dynamic_result?: boolean; hidden?: boolean; sample_interval_ms?: number; always_sample?: boolean }>
   outputs?: PortDefinition[]
   status?: DeviceStatus
   controls?: DeviceControl[]
-  pin_ui?: { labels?: string[]; hint?: string; warnings?: Record<string, string> }
+  pin_ui?: { labels?: PluginText[]; hint?: PluginText; warnings?: Record<string, PluginText> }
   options_schema?: any[]
   pin_roles?: string[]; pin_constraints?: Record<string, any>
 }
@@ -136,9 +139,9 @@ export type WorkflowStepProgress = {
 }
 
 export type PinpilotState = {
-  devices: Device[]; workflows: Workflow[]; board: Board | null
+  devices: Device[]; workflows: Workflow[]; stateMachines?: Machine[]; board: Board | null
   plugins: PluginSummary[]; pluginErrors: PluginCatalog['errors']; retiredTimers: PluginCatalog['retired_timers']; activity: ActivityEntry[]; webhookReceipts: WorkflowWebhookReceipt[]
-  connected: boolean; gpioMode: string; error: string
+  actionError: string; connected: boolean; gpioMode: string; error: string
   workflowStepProgress: Record<string, WorkflowStepProgress>
   authenticated: boolean; setupRequired: boolean
   recordings: Recording[] | null; recordingsError: boolean

@@ -15,14 +15,15 @@ from uuid import uuid4
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query
 
 from backend.automation.models import (
-    Step, Draft, SaveDraft, Publish, TestRun, WEBHOOK_TRIGGER, WEBHOOK_SEND, WEBHOOK_ACTION,
+    Step, Draft, SaveDraft, Publish, TestRun, SUBWORKFLOW_TRIGGER, WEBHOOK_TRIGGER, WEBHOOK_SEND, WEBHOOK_ACTION,
     MAX_BYTES as MAX_BYTES, MAX_TRIGGER_SAMPLES, SENSITIVE_KEYS as SENSITIVE_KEYS,
+    STATE_MACHINE_EVENT, STATE_MACHINE_ACTION,
 )
 from backend.automation.values import (
     coerce_binding as coerce_binding, dump, is_manual_trigger, lookup as lookup, map_values, recorded,
     redact, reference, resolve_action_input as resolve_action_input,
 )
-from backend.automation.graph import ancestors, graph, iteration_owners, step_name, validate_logic
+from backend.automation.graph import ancestors, check_reference_cycles, graph, iteration_owners, step_name, validate_logic
 from backend.automation.execution import execute_run
 from backend.security.auth import require_user
 from backend.storage.db import connect, device_name_keys
@@ -56,6 +57,15 @@ def device_ids(snapshot):
     return {step["device_id"] for step in steps if step.get("device_id")}
 
 
+def subworkflow_signature(draft):
+    trigger = next((step for step in draft.steps if step.kind == "trigger"), None)
+    if trigger and trigger.capability == SUBWORKFLOW_TRIGGER:
+        returns = next((step for step in draft.steps if step.kind == "return"), None)
+        return {"inputs": redact(trigger.inputs), "outputs": list(returns.inputs) if returns else [],
+                "name": draft.name}
+    return None
+
+
 def _public(row):
     schedule = trigger_config(row) if row["trigger_event"] == SCHEDULE else None
     next_run = next_occurrence(schedule, time.time()) if schedule and row["enabled"] else None
@@ -64,6 +74,7 @@ def _public(row):
             "schedule_timezone": schedule["timezone"] if schedule and schedule["mode"] != "interval" else None,
             "published_revision": row["published_revision"], "enabled": bool(row["enabled"]),
             "published_device_ids": sorted(device_ids(row["published_json"])),
+            "subworkflow": subworkflow_signature(Draft.model_validate_json(row["published_json"])) if row["published_json"] else None,
             "webhook_trigger": row["trigger_event"] == WEBHOOK_TRIGGER,
             "manual_trigger": is_manual_trigger(row["trigger_device_id"], row["trigger_event"])}
 
@@ -136,6 +147,10 @@ class Workflows:
     def capability(self, step):
         if step.kind == "trigger" and step.capability == WEBHOOK_TRIGGER and step.device_id is None:
             return {"name": WEBHOOK_TRIGGER}
+        if step.kind == "action" and step.capability == STATE_MACHINE_EVENT and step.device_id is None:
+            if not isinstance(step.inputs.get("machine_id"), str):
+                raise ValueError("Select a fixed state machine")
+            return STATE_MACHINE_ACTION
         if step.kind == "action" and step.capability == WEBHOOK_SEND and step.device_id is None:
             url = step.inputs.get("url")
             if not isinstance(url, str) or not valid_webhook_url(url):
@@ -181,11 +196,62 @@ class Workflows:
             raise ValueError(f"'{step.name or step.id}' references an unavailable device capability")
         return spec
 
-    def validate(self, draft):
+    def validate_references(self, draft, workflow_id=None, snapshots=None, *, check_callers=True):
+        if workflow_id is None and not any(step.kind == "call" for step in draft.steps):
+            return
+        if snapshots is None:
+            with closing(connect()) as db:
+                snapshots = {row["id"]: Draft.model_validate_json(row["published_json"])
+                             for row in db.execute(statement("workflows.list_select")) if row["published_json"]}
+        if workflow_id:
+            previous = subworkflow_signature(snapshots[workflow_id]) if workflow_id in snapshots else None
+            if check_callers and previous:
+                from backend.automation.state_machines import referenced_workflow
+                with closing(connect()) as db:
+                    if referenced_workflow(db, workflow_id, subworkflow_signature(draft)):
+                        raise ValueError("A state machine depends on this subworkflow")
+            if check_callers and previous and any(step.kind == "call" and step.capability == workflow_id
+                                for ident, current in snapshots.items() if ident != workflow_id
+                                for step in current.steps):
+                updated = subworkflow_signature(draft)
+                if not updated or set(previous["outputs"]) - set(updated["outputs"]):
+                    raise ValueError("Published callers depend on this subworkflow's outputs")
+            snapshots = {**snapshots, workflow_id: draft}
+        visited = set()
+
+        def walk(current, path):
+            for step in current.steps:
+                if step.kind != "call":
+                    continue
+                target = step.capability
+                if target in path:
+                    raise ValueError("Subworkflow references contain a cycle")
+                signature = subworkflow_signature(snapshots[target]) if target in snapshots else None
+                if signature is None:
+                    raise ValueError("Select an available published subworkflow")
+                if set(step.inputs) - signature["inputs"].keys():
+                    raise ValueError(f"'{step_name(step)}' has unknown subworkflow inputs")
+                if target not in visited:
+                    walk(snapshots[target], (*path, target))
+                    visited.add(target)
+
+        walk(draft, (workflow_id,) if workflow_id else ())
+        if workflow_id and check_callers:
+            # Republishing a callee must preserve its published callers' contracts.
+            for ident, current in snapshots.items():
+                if ident != workflow_id:
+                    walk(current, (ident,))
+
+    def validate(self, draft, workflow_id=None, snapshots=None, *, check_callers=True):
         trigger, steps = graph(draft)
         manual = is_manual_trigger(trigger.device_id, trigger.capability)
-        if not manual:
+        if trigger.capability == SUBWORKFLOW_TRIGGER:
+            def reject_binding(source, path):
+                raise ValueError("Subworkflow input defaults must be literal JSON values")
+            map_values(trigger.inputs, reject_binding)
+        elif not manual:
             self.capability(trigger)
+        self.validate_references(draft, workflow_id, snapshots, check_callers=check_callers)
         for step in draft.steps:
             if manual and step.id != trigger.id:
                 def check_manual_binding(source, path):
@@ -271,6 +337,8 @@ class Workflows:
                     unused.difference_update(device_ids(snapshot))
                     if not unused:
                         break
+                from backend.automation.state_machines import machine_device_ids
+                unused.difference_update(machine_device_ids(db))
                 archived = set()
                 if unused:
                     for (snapshot,) in db.execute(statement("workflows.archived_snapshots")):
@@ -321,6 +389,13 @@ class Workflows:
         with connect() as db:
             db.execute(statement("workflows.save_begin"))
             previous = _row(workflow_id, db)
+            drafts = {row["id"]: Draft.model_validate_json(row["draft_json"])
+                      for row in db.execute(statement("workflows.list_select"))}
+            drafts[workflow_id] = draft
+            try:
+                check_reference_cycles(drafts, (workflow_id,))
+            except ValueError as exc:
+                raise HTTPException(status_code=422, detail=str(exc)) from exc
             changed = db.execute(statement("workflows.save_draft"),
                                  (payload, workflow_id, draft.revision))
             if not changed.rowcount:
@@ -338,7 +413,7 @@ class Workflows:
                 raise HTTPException(status_code=409, detail="Save or reload the latest draft before publishing")
             draft = Draft.model_validate_json(row["draft_json"])
             try:
-                trigger, _ = self.validate(draft)
+                trigger, _ = self.validate(draft, workflow_id)
             except ValueError as exc:
                 raise HTTPException(status_code=422, detail=str(exc)) from exc
             expired = self.store_published(db, workflow_id, draft, trigger, row["revision"], True)
@@ -373,7 +448,7 @@ class Workflows:
                 raise HTTPException(status_code=404, detail="Published revision not found")
             draft = Draft.model_validate_json(archived["draft_json"])
             try:
-                trigger, _ = self.validate(draft)
+                trigger, _ = self.validate(draft, workflow_id)
             except ValueError as exc:
                 raise HTTPException(status_code=422, detail=str(exc)) from exc
             new_revision = max(row["revision"], row["published_revision"] or 0) + 1
@@ -400,7 +475,7 @@ class Workflows:
                 raise HTTPException(status_code=409, detail="Publish this workflow before starting it.")
             draft = Draft.model_validate_json(row["published_json"])
             try:
-                self.validate(draft)
+                self.validate(draft, workflow_id)
             except ValueError as exc:
                 raise HTTPException(status_code=422, detail=str(exc)) from exc
             db.execute(statement("workflows.resume_update"), (time.time(), workflow_id))
@@ -410,10 +485,20 @@ class Workflows:
         with connect() as db:
             db.execute(statement("workflows.delete_begin"))
             row = _row(workflow_id, db)
+            from backend.automation.state_machines import referenced_workflow
+            if referenced_workflow(db, workflow_id):
+                raise HTTPException(status_code=409, detail="This subworkflow is used by a state machine")
             archived = db.execute(statement("workflows.revision_snapshots"), (workflow_id,))
             candidates = device_ids(row["draft_json"]) | device_ids(row["published_json"])
             candidates.update(ident for (snapshot,) in archived for ident in device_ids(snapshot))
             candidates.update(device_ids_to_discard or ())
+            for other in db.execute(statement("workflows.list_select")):
+                if other["id"] == workflow_id:
+                    continue
+                for snapshot in (other["draft_json"], other["published_json"]):
+                    if snapshot and any(step.kind == "call" and step.capability == workflow_id
+                                        for step in Draft.model_validate_json(snapshot).steps):
+                        raise HTTPException(status_code=409, detail="This subworkflow is used by another workflow")
             db.execute(statement("workflows.delete_delete"), (workflow_id,))
             if candidates:
                 background_tasks.add_task(self.cleanup_devices, candidates)
@@ -441,7 +526,7 @@ class Workflows:
             if request.mode == "step" and steps[request.step_id].kind == "merge":
                 raise ValueError("Run to here to test Merge branches")
             if request.mode == "workflow":
-                self.validate(request.draft)
+                self.validate(request.draft, request.workflow_id, check_callers=False)
             sample = request.sample
             if sample is None and not request.replay and trigger.device_id and trigger.capability:
                 previous_sample = self.trigger_samples.get((trigger.device_id, trigger.capability))
@@ -449,9 +534,12 @@ class Workflows:
                     sample = json.loads(previous_sample)
             if sample is None and not request.replay:
                 sample = request.fallback_sample
+            if trigger.capability == SUBWORKFLOW_TRIGGER:
+                sample = {**trigger.inputs, **(sample or {})}
             return await self.execute(request.draft, trigger, steps, sample or {}, mode=request.mode,
                                       selected=request.step_id, previous=request.previous, replay=request.replay,
-                                      progress_id=request.progress_id)
+                                      progress_id=request.progress_id,
+                                      path=(request.workflow_id,) if request.workflow_id else ())
         except ValueError as exc:
             raise HTTPException(status_code=422, detail=str(exc)) from exc
 
@@ -524,6 +612,49 @@ class Workflows:
                     ).fetchone()
         finally:
             del self.sampled_runs[ident]
+
+    def machine_action_snapshot(self, target):
+        with closing(connect()) as db:
+            row = db.execute(statement("workflows.row_select"), (target,)).fetchone()
+        if not row or not row["published_json"] or not row["enabled"]:
+            raise ValueError("Subworkflow must be published and enabled")
+        return row
+
+    async def call_machine_action(self, row, inputs, chain, path, budget):
+        if self.running >= 16:
+            raise ValueError("Workflow run queue is full")
+        self.running += 1
+        try:
+            return await self.execute_subworkflow(row, inputs, live=True, chain=chain, path=path, budget=budget)
+        finally:
+            self.running -= 1
+            if self.pending_cleanup and not self.running:
+                await self.cleanup_devices(())
+
+    async def call_subworkflow(self, target, inputs, *, live, chain, path, budget, parent_run, output):
+        if target in path or len(path) >= 16:
+            raise ValueError("Subworkflow references contain a cycle or exceed the nesting limit")
+        with closing(connect()) as db:
+            row = db.execute(statement("workflows.row_select"), (target,)).fetchone()
+        if not row or not row["published_json"] or (live and not row["enabled"]):
+            raise ValueError("Subworkflow must be published and enabled")
+        return await self.execute_subworkflow(row, inputs, live=live, chain=chain, path=path, budget=budget,
+                                              parent_run=parent_run, output=output)
+
+    async def execute_subworkflow(self, row, inputs, *, live, chain, path, budget, parent_run=None, output=None):
+        target = row["id"]
+        if target in path or len(path) >= 16:
+            raise ValueError("Subworkflow references contain a cycle or exceed the nesting limit")
+        draft = Draft.model_validate_json(row["published_json"])
+        signature = subworkflow_signature(draft)
+        if not signature or set(inputs) - signature["inputs"].keys():
+            raise ValueError("Subworkflow inputs no longer match its published definition")
+        trigger, steps = graph(draft)
+        return await execute_run(self, draft, trigger, steps, {**trigger.inputs, **inputs},
+                                 mode="live" if live else "workflow", selected=None, previous=None,
+                                 workflow_id=target if live else None, revision=row["published_revision"],
+                                 chain=chain, path=(*path, target), replay=False, progress_id=None,
+                                 budget=budget, parent_run=parent_run, returned=output)
 
     async def execute(self, draft, trigger, steps, payload, *, mode, selected=None, previous=None,
                       workflow_id=None, revision=None, chain=None, path=(), replay=False, progress_id=None):

@@ -1,6 +1,9 @@
 import type { ActivityEntry, Board, Device, PinpilotState, PluginCatalog, PreviewResult, Recording } from '~/types/pinpilot'
+import type { Machine } from '~/utils/stateMachine'
 import type { Workflow } from '~/utils/workflow'
 import { connectPinpilotLive, disconnectPinpilotLive } from '~/services/pinpilotLive'
+import { localizePluginMetadata } from '~/utils/pinpilot/pluginText'
+import { apiErrorMessage } from '~/utils/errorHelp'
 import { isOlderState } from '~/utils/pinpilot/deviceState'
 
 // Keep existing imports working while the state, transport, and presentation helpers
@@ -12,18 +15,30 @@ export { controlActive, definitionFor, deviceNameTaken, excludeUnusedWorkflowDev
 export { outputStateLabel, statusText } from '~/utils/pinpilot/status'
 
 export function usePinpilot() {
-  const { t } = useI18n()
+  const { t, locale } = useI18n()
   const state = useState<PinpilotState>('pinpilot-state', () => ({
-    devices: [], workflows: [], board: null, plugins: [], pluginErrors: [], retiredTimers: [],
-    activity: [], webhookReceipts: [], workflowStepProgress: {}, connected: false, gpioMode: 'unknown', error: '',
+    devices: [], workflows: [], stateMachines: [], board: null, plugins: [], pluginErrors: [], retiredTimers: [],
+    activity: [], webhookReceipts: [], workflowStepProgress: {}, connected: false, gpioMode: 'unknown', error: '', actionError: '',
     authenticated: false, setupRequired: false, user: null, recordings: null, recordingsError: false,
   }))
   const data = state.value
+  // Raw contracts remain serializable and retain every locale. Presentation updates
+  // when the language changes; live state and action results always update raw data.
+  const localized = {
+    board: computed(() => data.board && { ...data.board,
+      devices: data.board.devices.map(definition => localizePluginMetadata(definition, locale.value)) }),
+    plugins: computed(() => data.plugins.map(plugin => ({ ...plugin,
+      devices: plugin.devices.map(definition => localizePluginMetadata(definition, locale.value)) }))),
+    devices: computed(() => data.devices.map(device => ({ ...device,
+      definition: device.definition && localizePluginMetadata(device.definition, locale.value),
+      configured_outputs: device.configured_outputs && localizePluginMetadata(device.configured_outputs, locale.value),
+    }))),
+  }
   let store: PinpilotState & Record<string, any>
 
   function replaceDevices(devices: Device[]) {
-    const current = new Map(store.devices.map(device => [device.id, device]))
-    store.devices = devices.map(device => {
+    const current = new Map(data.devices.map(device => [device.id, device]))
+    data.devices = devices.map(device => {
       const previous = current.get(device.id)
       return isOlderState(device, previous) ? { ...device, ...previous } : device
     })
@@ -35,6 +50,7 @@ export function usePinpilot() {
         '/api/auth/session', { credentials: 'include', cache: 'no-store' },
       )
       if (!session.authenticated) {
+        store.actionError = ''
         store.webhookReceipts = []
         store.recordings = null
         store.recordingsError = false
@@ -44,10 +60,12 @@ export function usePinpilot() {
       store.user = session.user
       return session
     },
-    async login(username: string, password: string) {
-      store.user = await $fetch<{ id: string; username: string }>('/api/auth/login', { method: 'POST', body: { username, password }, credentials: 'include' })
+    async login(username: string, password: string, code = '') {
+      const result = await $fetch<{ two_factor_required?: boolean }>('/api/auth/login', { method: 'POST', body: { username, password, code }, credentials: 'include' })
+      if (result.two_factor_required) return false
       const session = await store.checkSession()
       if (!session.authenticated) throw new Error(t('signedInButTheSessionCookieWas'))
+      return true
     },
     async setup(username: string, password: string) {
       store.user = await $fetch<{ id: string; username: string }>('/api/auth/setup', { method: 'POST', body: { username, password }, credentials: 'include' })
@@ -57,6 +75,7 @@ export function usePinpilot() {
     async logout() {
       await $fetch('/api/auth/logout', { method: 'POST', credentials: 'include' })
       store.authenticated = false; store.user = null
+      store.actionError = ''
       store.webhookReceipts = []
       store.recordings = null; store.recordingsError = false
       disconnectPinpilotLive(); store.connected = false
@@ -89,18 +108,20 @@ export function usePinpilot() {
         if (board) { store.board = board; store.gpioMode = board.gpio_mode }
         if (pluginData) { store.plugins = pluginData.plugins; store.pluginErrors = pluginData.errors; store.retiredTimers = pluginData.retired_timers || [] }
         if (activity) store.activity = activity
+        store.stateMachines = await $fetch<Machine[]>('/api/state-machines', { credentials: 'include' }).catch(() => store.stateMachines ?? [])
         const failure = results.find(result => result.status === 'rejected')
         if (failure?.status === 'rejected') {
           const error: any = failure.reason
-          store.error = error?.data?.detail || error?.message || t('somePinpilotDataCouldNotBeLoaded')
+          store.error = apiErrorMessage(error, t('somePinpilotDataCouldNotBeLoaded'))
           if (error?.status === 401 || error?.statusCode === 401) await navigateTo('/login')
         } else store.error = ''
       } catch (error: any) {
-        store.error = error?.data?.detail || t('couldNotReachPinpilotApi')
+        store.error = apiErrorMessage(error, t('couldNotReachPinpilotApi'))
         if (error?.status === 401 || error?.statusCode === 401) await navigateTo('/login')
       }
     },
-    connectLive() { connectPinpilotLive(store, replaceDevices, () => store.load()) },
+    connectLive() { connectPinpilotLive(data, replaceDevices, () => store.load()) },
+    reconnectLive() { disconnectPinpilotLive(); store.connected = false; store.connectLive() },
     async selectBoard(model: string) { await $fetch('/api/board', { method: 'PUT', body: { model }, credentials: 'include' }); await store.load() },
     async createDevice(payload: object) {
       const device = await $fetch<Device>('/api/devices', { method: 'POST', body: payload, credentials: 'include' })
@@ -114,14 +135,14 @@ export function usePinpilot() {
     },
     async deleteDevice(id: string) { await $fetch(`/api/devices/${id}`, { method: 'DELETE', credentials: 'include' }); await store.load() },
     async executeAction(device: Device, action: string, parameters: Record<string, any> = {}) {
-      const previous = store.devices.find(item => item.id === device.id)
+      const previous = data.devices.find(item => item.id === device.id)
       const response = await $fetch<Device & { action_result?: unknown; execution_output?: { result: unknown; state: Record<string, unknown> } }>(`/api/devices/${device.id}/actions`, { method: 'POST', body: { action, parameters }, credentials: 'include' })
-      const index = store.devices.findIndex(item => item.id === device.id)
-      const current = store.devices[index]
+      const index = data.devices.findIndex(item => item.id === device.id)
+      const current = data.devices[index]
       // Live updates may already have delivered this result or a newer one.
       if (current && !isOlderState(response, current) && (response.state_at != null || current === previous)) {
         const { action_result, execution_output, ...state } = response
-        store.devices[index] = { ...current, ...state }
+        data.devices[index] = { ...current, ...state }
       }
       return response
     },
@@ -158,7 +179,18 @@ export function usePinpilot() {
   // while the underlying state remains plain, serializable data.
   store = new Proxy(data, {
     get(target, key, receiver) {
-      if (typeof key === 'string' && key in actions) return actions[key as keyof typeof actions]
+      if (typeof key === 'string' && key in actions) {
+        const action = actions[key as keyof typeof actions]
+        if (!['selectBoard', 'createDevice', 'updateDevice', 'deleteDevice', 'executeAction', 'installPackage', 'removePlugin'].includes(key)) return action
+        return async (...args: any[]) => {
+          try { return await (action as Function)(...args) }
+          catch (error) {
+            data.actionError = apiErrorMessage(error, t('operationFailed'))
+            throw error
+          }
+        }
+      }
+      if (typeof key === 'string' && key in localized) return localized[key as keyof typeof localized].value
       return Reflect.get(target, key, receiver)
     },
     set(target, key, value, receiver) {

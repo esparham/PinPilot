@@ -1,0 +1,10 @@
+{
+  "analog_input.name": "Analogeingang",
+  "analog_input.description": "Lies einen kompatiblen ADC-Kanal aus.",
+  "label.analog_level": "Analogwert",
+  "label.read_sensor": "Sensor auslesen",
+  "label.value_above_threshold": "Wert über Schwellenwert",
+  "label.value_below_threshold": "Wert unter Schwellenwert",
+  "label.threshold": "Schwellenwert",
+  "completed_read": "Aktion „Sensor auslesen“ abgeschlossen"
+}

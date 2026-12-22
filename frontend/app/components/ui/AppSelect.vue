@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { computed, getCurrentInstance, nextTick, onBeforeUnmount, onMounted, ref, useId, watch } from 'vue'
 
+import AppSelectOption from './AppSelectOption.vue'
+
 export interface SelectOption { value: string; label: string; disabled?: boolean }
 
 const props = withDefaults(defineProps<{
@@ -137,12 +139,9 @@ onBeforeUnmount(() => document.removeEventListener('pointerdown', onOutside))
         <p v-if="searchable && !visibleOptions.length" role="option" aria-disabled="true" class="app-select-option app-select-option-disabled">
           {{ emptySearchLabel ?? translate?.('noMatchingPlugins') ?? 'No matches' }}
         </p>
-        <button v-for="option in visibleOptions" :id="optionId(option)" :key="option.value" type="button" role="option" tabindex="-1"
-          :aria-selected="option.value === model" :disabled="option.disabled" class="app-select-option"
-          :class="[option.value === model && 'app-select-option-selected', optionId(option) === active && 'app-select-option-active', option.disabled && 'app-select-option-disabled']"
-          @mousedown="searchable && $event.preventDefault()" @click="choose(option)">
-          <span>{{ option.label }}</span><span v-if="option.value === model" aria-hidden="true" class="app-select-check">✓</span>
-        </button>
+        <AppSelectOption v-for="option in visibleOptions" :key="option.value" :id="optionId(option)"
+          :label="option.label" :selected="option.value === model" :active="optionId(option) === active"
+          :disabled="option.disabled" :searchable="searchable" @choose="choose(option)" />
       </div>
     </Transition>
   </div>

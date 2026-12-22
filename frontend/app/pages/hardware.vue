@@ -25,6 +25,7 @@ const { openCreate, store, devices, openPin, openInterfacePin, openEdit, removeD
       <HardwareWiring v-if="store.board" :board="store.board" :devices="devices" @pin="openPin" @interface-pin="openInterfacePin">
         <template #actions="{ device }">
           <div class="flex shrink-0 gap-2">
+            <DeviceFavoriteButton :device-id="device.id" />
             <AppButton variant="plain" type="button" class="device-action" @click="openEdit(device)">{{ $t('edit') }}</AppButton>
             <AppButton variant="plain" type="button" class="device-action" @click="removeDevice(device)">{{ $t('remove') }}</AppButton>
           </div>
@@ -45,21 +46,8 @@ const { openCreate, store, devices, openPin, openInterfacePin, openEdit, removeD
         </div>
       </div>
       <div v-if="attachedDevices.length" class="grid gap-3 md:grid-cols-2 2xl:grid-cols-3">
-        <AppCard variant="plain" as="article" v-for="device in attachedDevices" :key="device.id" class="device-card">
-          <div class="flex items-start justify-between gap-2">
-            <div class="min-w-0">
-              <AppText variant="plain" class="break-words text-sm font-semibold">{{ device.name }}</AppText>
-              <AppText variant="plain" class="mt-1 text-xs text-slate-400">{{ definitionFor(device)?.name || $t('hardware') }}</AppText>
-            </div>
-            <div class="flex shrink-0 gap-2">
-              <AppButton variant="plain" type="button" class="device-action" @click="openEdit(device)">{{ $t('edit') }}</AppButton>
-              <AppButton variant="plain" type="button" class="device-action" @click="removeDevice(device)">{{ $t('remove') }}</AppButton>
-            </div>
-          </div>
-          <SharedI2cPins v-if="!device.connection && definitionFor(device)?.interface === 'i2c' && !device.pins?.length"
-            :device="device" class="mt-3" />
-          <HardwareDeviceControls :board="store.board" :device="device" />
-        </AppCard>
+        <HardwareDeviceCard v-for="device in attachedDevices" :key="device.id" :device="device" :board="store.board"
+          :definition="definitionFor(device)" @edit="openEdit(device)" @remove="removeDevice(device)" />
       </div>
       <div v-else class="empty-state py-8">
         <AppText variant="plain" class="font-medium">{{ $t('noDevicesConfigured') }}</AppText>

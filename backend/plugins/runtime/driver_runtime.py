@@ -23,7 +23,13 @@ class DriverRuntime:
             elif self.kind == "file_logger":
                 self.publish(self.driver.pinpilot_state())
         except Exception:
-            self.close()
+            # Preserve the construction error even if releasing a partially opened
+            # GPIO driver fails (for example with "GPIO busy").
+            try:
+                self.close()
+            except Exception:
+                import logging
+                logging.getLogger(__name__).exception("Could not clean up failed driver")
             raise
 
     def callback(self, name):

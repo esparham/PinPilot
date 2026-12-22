@@ -8,7 +8,7 @@
     {
       "kind": "shift_register_74hc595",
       "category": "hardware",
-      "name": "74HC595",
+      "name": "shift_register_74hc595.name",
       "direction": "bus",
       "hardware_interface": {
         "layout": "dual_inline",
@@ -194,14 +194,14 @@
       "actions": [
         {
           "name": "__read_state",
-          "label": "Read current state",
+          "label": "label.read_current_state",
           "inspection_only": true,
           "result": [
-            {"name": "latched_outputs", "label": "Last latched outputs", "type": "object", "required": true}
+            {"name": "latched_outputs", "label": "label.last_latched_outputs", "type": "object", "required": true}
           ]
         }
       ],
-      "description": "Eight latched digital outputs. Tie SRCLR high and OE low for always-enabled operation."
+      "description": "shift_register_74hc595.description"
     }
   ]
 }

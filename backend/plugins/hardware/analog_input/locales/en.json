@@ -1,0 +1,10 @@
+{
+  "analog_input.name": "Analog input",
+  "analog_input.description": "Read a compatible ADC channel.",
+  "label.analog_level": "Analog level",
+  "label.read_sensor": "Read sensor",
+  "label.value_above_threshold": "Value above threshold",
+  "label.value_below_threshold": "Value below threshold",
+  "label.threshold": "Threshold",
+  "completed_read": "Read sensor completed"
+}

@@ -8,7 +8,7 @@ const {
   scheduleAmount, scheduleUnits, scheduleUnit, weekdays, thresholdSourceTypes, thresholdDevice,
   numericDevices, sourceScopeLabel, thresholdPorts, webhookTrigger, webhookDetailsOpen, chosenTriggerSource,
   isSharedSource, copyTriggerSource, triggerSourceChanged, triggerChoiceReady, triggerConsumers, triggerReady,
-  manualTrigger, triggerChanged, showSampleEditor, specialTriggerSet, applyTrigger, pickerCategoryId,
+  manualTrigger, subworkflowDefaultsText, triggerChanged, showSampleEditor, specialTriggerSet, applyTrigger, pickerCategoryId,
   addBranches, newRoute, insertStep, visiblePickerSections, openPickerCategory, pickerHeading,
   pickerInput
 } = useWorkflowEditorContext()
@@ -37,17 +37,8 @@ const {
               <fieldset v-if="choosingTrigger" class="min-w-0 space-y-4" :disabled="!!busy">
                 <AppInput variant="plain" ref="pickerInput" v-model="pickerSearch" type="search" class="field-control"
                   :aria-label="$t('searchTriggers')" :placeholder="$t('searchTriggers')" />
-                <section v-for="group in triggerGroups" :key="group.title">
-                  <AppText variant="plain" as="h3" class="mb-1 text-xs font-semibold text-slate-400">{{ group.title }}</AppText>
-                  <div class="workflow-picker-options">
-                    <AppButton variant="plain" v-for="option in group.options" :key="option.value"
-                      type="button" class="workflow-picker-row" :aria-pressed="triggerChoice === option.value" @click="selectTriggerDevice(option.value)">
-                      <span class="workflow-picker-icon" aria-hidden="true">{{ option.icon }}</span>
-                      <span class="min-w-0 flex-1 break-words">{{ option.label }}<small v-if="option.detail" class="block text-slate-400">{{ option.detail }}</small></span>
-                      <span v-if="triggerChoice === option.value" aria-hidden="true">✓</span>
-                    </AppButton>
-                  </div>
-                </section>
+                <WorkflowTriggerGroup v-for="group in triggerGroups" :key="group.title" :group="group"
+                  :choice="triggerChoice" @select="selectTriggerDevice" />
                 <section v-if="matchingReadingSourceTypes.length">
                   <AppText variant="plain" as="h3" class="mb-1 text-xs font-semibold text-slate-400">{{ $t('createSourceForWorkflow') }}</AppText>
                   <div class="workflow-picker-options">
@@ -73,7 +64,13 @@ const {
                 <AppText variant="plain" v-if="selectedEvent?.payload?.length" class="text-xs text-slate-400">
                   {{ $t('eventFields', [selectedEvent.payload.map(field => field.label || field.name).join(', ')]) }}
                 </AppText>
-                <template v-if="triggerChoice === '__schedule'">
+                <template v-if="triggerChoice === '__subworkflow'">
+                  <AppText variant="plain" as="label" class="field-label">{{ $t('subworkflowInputs') }}
+                    <AppTextarea variant="plain" v-model="subworkflowDefaultsText" rows="6" class="field-control font-mono" />
+                  </AppText>
+                  <AppText variant="plain" class="text-xs text-slate-400">{{ $t('subworkflowInputsHint') }}</AppText>
+                </template>
+                <template v-else-if="triggerChoice === '__schedule'">
                   <div class="field-label">{{ $t('scheduleFrequency') }}
                     <AppSelect :model-value="triggerSettings.mode" :label="$t('scheduleFrequency')"
                       :options="[{ value: 'interval', label: $t('repeatAtInterval') }, { value: 'daily', label: $t('dailyAt') }, { value: 'weekly', label: $t('weeklyAt') }, { value: 'monthly', label: $t('monthlyAt') }]"
@@ -168,22 +165,8 @@ const {
             </div>
             <template v-if="pickerCategory">
               <div v-if="pickerCategory.groups.length" class="space-y-2">
-                <component :is="'name' in group ? 'details' : 'div'" v-for="group in pickerCategory.groups" :key="group.id"
-                  class="workflow-picker-options" :open="'name' in group ? !!pickerSearch.trim() : undefined">
-                  <summary v-if="'name' in group" class="workflow-picker-row workflow-picker-group">
-                    <span class="min-w-0 break-words">{{ group.name }}</span>
-                    <span class="workflow-picker-chevron" aria-hidden="true"></span>
-                  </summary>
-                  <AppButton variant="plain" v-for="option in group.options" :key="option.id" type="button" class="workflow-picker-row"
-                    :disabled="!!busy" @click="insertStep(option)">
-                    <span class="workflow-picker-icon" aria-hidden="true">{{ option.icon }}</span>
-                    <span class="min-w-0 flex-1">
-                      <span class="block break-words">{{ option.title }}</span>
-                      <span v-if="'detail' in option" class="mt-0.5 block break-words text-xs font-normal text-slate-400">{{ option.detail }}</span>
-                    </span>
-                    <span aria-hidden="true">+</span>
-                  </AppButton>
-                </component>
+                <WorkflowStepPickerGroup v-for="group in pickerCategory.groups" :key="group.id" :group="group"
+                  :search="pickerSearch" :busy="!!busy" @select="insertStep" />
               </div>
               <AppText variant="plain" v-else class="text-sm text-slate-400">{{ $t(pickerSearch.trim() ? 'noMatchingSteps' : 'noStepsInCategory') }}</AppText>
             </template>

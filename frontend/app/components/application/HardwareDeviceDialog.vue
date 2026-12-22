@@ -57,7 +57,7 @@ const {
               <summary class="cursor-pointer text-sm font-medium text-slate-200">{{ pluginText(chosenDevice.setup_help.title) }}</summary>
               <AppText variant="plain" class="mt-2 text-sm leading-relaxed text-slate-400">{{ pluginText(chosenDevice.setup_help.description) }}</AppText>
               <div v-if="chosenDevice.setup_help.links.length" class="mt-2 flex flex-wrap gap-x-4 gap-y-2 text-sm text-emerald-200">
-                <AppLink variant="plain" v-for="link in chosenDevice.setup_help.links" :key="link.url" :href="link.url" :download="link.download"
+                <AppLink variant="plain" v-for="link in chosenDevice.setup_help.links" :key="link.url" :href="link.url" :download="link.download" external
                   :target="link.download ? undefined : '_blank'" rel="noopener noreferrer" class="hover:underline">{{ pluginText(link.label) }}</AppLink>
               </div>
             </details>
@@ -107,7 +107,7 @@ const {
           </div>
         </div>
         <footer class="shrink-0 space-y-3 border-t border-white/10 px-5 py-4 sm:px-7">
-          <AppText variant="plain" v-if="saveError" role="alert" class="wrap-anywhere rounded-xl border border-rose-400/25 bg-rose-400/[.07] px-4 py-3 text-sm text-rose-200">{{ saveError }}</AppText>
+          <ErrorNotice v-if="saveError" :message="saveError" class="rounded-xl border border-rose-400/25 bg-rose-400/[.07] px-4 py-3" />
           <AppText variant="plain" v-if="setupComplete" role="status" class="text-sm text-emerald-200">{{ $t('hardwareSetupCompleted') }}</AppText>
           <div class="flex flex-wrap justify-end gap-3">
             <AppButton variant="plain" type="button" class="rounded-xl border border-white/10 px-4 py-3 text-sm text-slate-300" :disabled="busy" @click="closeDeviceModal">{{ $t('cancel') }}</AppButton>

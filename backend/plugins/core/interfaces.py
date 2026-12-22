@@ -5,6 +5,8 @@ import re
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from backend.plugins.core.contracts import _localized_text
+
 
 class InterfaceBinding(BaseModel):
     model_config = ConfigDict(extra="forbid")
@@ -13,13 +15,18 @@ class InterfaceBinding(BaseModel):
 
 
 def declarations(spec, location):
+    def valid_record_text(key, value):
+        if key == "label" and isinstance(value, dict):
+            return _localized_text(value) and all(len(text) <= 120 for text in value.values())
+        return isinstance(value, str) and bool(value.strip()) and len(value) <= 120
+
     def records(value, path, required):
         if not isinstance(value, list) or not 1 <= len(value) <= 64:
             raise ValueError(f"{path}: expected 1–64 entries")
         seen = set()
         for item in value:
             if not isinstance(item, dict) or any(
-                not isinstance(item.get(key), str) or not item[key].strip() or len(item[key]) > 120
+                not valid_record_text(key, item.get(key))
                 for key in required
             ):
                 raise ValueError(f"{path}: each entry needs {', '.join(required)}")

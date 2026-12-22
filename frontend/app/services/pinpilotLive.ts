@@ -1,3 +1,4 @@
+import type { Machine } from '~/utils/stateMachine'
 import { io, type Socket } from 'socket.io-client'
 import type { ActivityEntry, Device, PinpilotState, WorkflowStepProgress, WorkflowWebhookReceipt } from '~/types/pinpilot'
 import { isOlderState } from '~/utils/pinpilot/deviceState'
@@ -20,7 +21,9 @@ export function connectPinpilotLive(store: PinpilotState, replaceDevices: (devic
     withCredentials: true,
     ...(import.meta.dev ? { transports: ['polling'] } : {}),
   })
-  liveSocket.on('connect', () => { store.connected = true })
+  const refreshMachines = () => { void $fetch<Machine[]>('/api/state-machines').then(items => { store.stateMachines = items }).catch(() => {}) }
+  liveSocket.on('connect', () => { store.connected = true; refreshMachines() })
+  liveSocket.on('state_machine', refreshMachines)
   liveSocket.on('disconnect', () => {
     store.connected = false
     store.workflowStepProgress = {}

@@ -13,6 +13,7 @@ from fastapi import Depends, HTTPException
 from backend.security.auth import require_user
 from backend.storage.db import connect, device_name_keys
 from backend.runtime.diagnostics import scrub
+from backend.runtime.errors import error_message
 from backend.plugins import device_catalog
 from backend.plugins import v2
 from fastapi import APIRouter
@@ -71,7 +72,7 @@ async def create_device(payload: DeviceCreate) -> dict[str, Any]:
         with connect() as db:
             db.execute(statement("api_devices.create_device_insert"), (device_id, name, payload.kind, json.dumps(config), json.dumps(state)))
     except (ValueError, OSError, ImportError, RuntimeError, TypeError, KeyError) as exc:
-        detail = v2.redact(package.public_schema(payload.kind), options, str(exc)) if package else str(exc)
+        detail = v2.redact(package.public_schema(payload.kind), options, error_message(exc)) if package else error_message(exc)
         logger.warning("Could not add device %r (%s): %s", name, payload.kind, scrub(detail))
         await asyncio.to_thread(service.manager.remove, device_id)
         raise HTTPException(status_code=409, detail=detail) from exc
@@ -117,7 +118,7 @@ async def update_device(device_id: str, payload: DeviceConfig) -> dict[str, Any]
         if package:
             await asyncio.to_thread(package.resolve, payload.kind, config["options"])
     except (ValueError, RuntimeError, TypeError, KeyError) as exc:
-        detail = v2.redact(package.public_schema(payload.kind), config["options"], str(exc)) if package else str(exc)
+        detail = v2.redact(package.public_schema(payload.kind), config["options"], error_message(exc)) if package else error_message(exc)
         logger.warning("Could not configure device %r (%s): %s", name, payload.kind, scrub(detail))
         raise HTTPException(status_code=422, detail=detail) from exc
     callback = lambda event: service.button_callback(device_id, event)
@@ -128,7 +129,7 @@ async def update_device(device_id: str, payload: DeviceConfig) -> dict[str, Any]
     try:
         state = await asyncio.to_thread(service.manager.add_device, device_id, payload.kind, config, callback)
     except (ValueError, OSError, ImportError, RuntimeError, TypeError, KeyError) as exc:
-        logger.warning("Could not update device %r (%s): %s", name, payload.kind, scrub(str(exc)))
+        logger.warning("Could not update device %r (%s): %s", name, payload.kind, scrub(error_message(exc)))
         try:
             try:
                 unchanged = previous_definition is not None and service.manager.definition(device_id) is previous_definition
@@ -138,9 +139,9 @@ async def update_device(device_id: str, payload: DeviceConfig) -> dict[str, Any]
                 await asyncio.to_thread(service.manager.add_device, device_id, row["kind"], old_config, callback)
             service.restore_errors.pop(device_id, None)
         except Exception as restore_exc:
-            service.restore_errors[device_id] = str(restore_exc)
+            service.restore_errors[device_id] = error_message(restore_exc)
             logger.exception("Could not restore device %s after failed edit", device_id)
-        raise HTTPException(status_code=409, detail=str(exc)) from exc
+        raise HTTPException(status_code=409, detail=error_message(exc)) from exc
 
     with connect() as db:
         db.execute(statement("api_devices.update_device_update"), (name, payload.kind, json.dumps(config), json.dumps(state), device_id))
@@ -154,6 +155,9 @@ async def update_device(device_id: str, payload: DeviceConfig) -> dict[str, Any]
 async def delete_device(device_id: str) -> None:
     service.require_disconnected(device_id)
     with connect() as db:
+        from backend.automation.state_machines import machine_device_ids
+        if device_id in machine_device_ids(db):
+            raise HTTPException(409, "Device is used by a state machine")
         cursor = db.execute(statement("api_devices.delete_device_delete"), (device_id,))
     if cursor.rowcount == 0: raise HTTPException(status_code=404, detail="Device not found")
     await service.detach_device(device_id)
@@ -179,7 +183,7 @@ async def control_output(device_id: str, command: DeviceCommand) -> dict[str, An
         state, _, _ = await service.run_device_action(device_id, action, inputs)
         return state
     except (KeyError, StopIteration, TypeError, ValueError, RuntimeError) as exc:
-        raise HTTPException(status_code=404, detail=str(exc)) from exc
+        raise HTTPException(status_code=404, detail=error_message(exc)) from exc
 
 
 @router.post("/api/devices/{device_id}/actions", dependencies=[Depends(require_user)])
@@ -187,10 +191,10 @@ async def execute_device_action(device_id: str, command: DeviceAction) -> dict[s
     try:
         state, result, spec = await service.run_device_action(device_id, command.action, command.parameters, manual=True)
     except (KeyError, StopIteration) as exc:
-        raise HTTPException(status_code=404, detail=str(exc)) from exc
+        raise HTTPException(status_code=404, detail=error_message(exc)) from exc
     except (ValueError, TypeError, OSError, RuntimeError) as exc:
         service.log_activity("action", f"{command.action} failed: {exc}", level="error", device_id=device_id)
-        raise HTTPException(status_code=422, detail=str(exc)) from exc
+        raise HTTPException(status_code=422, detail=error_message(exc)) from exc
     return {**state, "action_result": result, "execution_output": service.action_output(state, result, spec)}
 
 
@@ -199,8 +203,8 @@ async def simulate_button(device_id: str, command: DeviceCommand) -> dict[str, A
     try:
         state, _, _ = await service.run_device_action(device_id, "_simulate", {"pressed": bool(command.value)})
         return state
-    except (RuntimeError, ValueError) as exc: raise HTTPException(status_code=400, detail=str(exc)) from exc
-    except KeyError as exc: raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except (RuntimeError, ValueError) as exc: raise HTTPException(status_code=400, detail=error_message(exc)) from exc
+    except KeyError as exc: raise HTTPException(status_code=404, detail=error_message(exc)) from exc
 
 
 @router.post("/api/devices/{device_id}/transaction", dependencies=[Depends(require_user)])
@@ -221,4 +225,4 @@ async def bus_transaction(device_id: str, command: BusTransaction) -> dict[str, 
             return {"result": result.get("data", result)}
         result = await asyncio.to_thread(service.manager.bus_transaction, device_id, command.operation, command.register_address, command.value, command.length)
         return {"result": result}
-    except (ValueError, KeyError, OSError, ImportError) as exc: raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except (ValueError, KeyError, OSError, ImportError) as exc: raise HTTPException(status_code=400, detail=error_message(exc)) from exc

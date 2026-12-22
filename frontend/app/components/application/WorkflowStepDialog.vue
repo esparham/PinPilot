@@ -3,8 +3,8 @@ const {
   draft, current, workflowDialogOpen, stage, dismissWorkflowDialog, selected,
   label, currentDevice, selectedSource, currentSource, sharedSourceSettings, busy,
   sourceBuilder, pluginSettingsBlockRun, canTestStep, runSelectedStep, message, stepProgress,
-  selectedId, error, sampleReady, trigger, sampleOutput, togglePin,
-  webhookReceipt, canUseWebhookSample, useWebhookSample, specialTriggerSet, triggerReady, capture,
+  selectedId, error, sampleReady, trigger, sampleOutput,
+  webhookReceipt, canUseWebhookSample, useWebhookSample,
   showSampleEditor, sampleText, samplePlaceholder, invalidate, run, review,
   jumpToWorkflowPane, instanceSettingsPending, removeStep, openDefaultInputs, appendAfterSelected, nextSteps,
   openStep, nextStepOptions, dirty, needsSourceSave, save, usesPluginForm,
@@ -49,13 +49,12 @@ const {
               <details v-if="trigger" class="workflow-detail">
                 <summary>{{ $t('viewSample') }}</summary>
                 <WorkflowOutput class="mt-2" :key="trigger.id" :step="trigger.id" :value="sampleOutput(trigger)" />
-                <AppButton variant="plain" type="button" class="workflow-secondary mt-2" :disabled="!!busy" @click="togglePin">{{ draft.pins[trigger.id] ? $t('unpinSample') : $t('pinSample') }}</AppButton>
               </details>
             </div>
             <div class="flex flex-wrap items-center gap-3">
+              <WorkflowOutputPin v-if="trigger" :step-id="trigger.id" :output="sampleOutput(trigger)" sample />
               <AppButton variant="plain" v-if="webhookReceipt && canUseWebhookSample" type="button" class="device-action" :disabled="!!busy"
                 @click="useWebhookSample(webhookReceipt.payload)">{{ $t('useLatestWebhookRequest') }}</AppButton>
-              <AppButton variant="plain" v-if="!specialTriggerSet" type="button" class="device-action" :disabled="!!busy || !triggerReady" @click="capture">{{ $t('captureNextEvent') }}</AppButton>
               <AppButton variant="plain" type="button" class="workflow-secondary" :disabled="!!busy" @click="showSampleEditor = !showSampleEditor">{{ showSampleEditor ? $t('hideJsonEditor') : $t('enterSampleJson') }}</AppButton>
             </div>
             <div v-if="showSampleEditor" class="space-y-2">

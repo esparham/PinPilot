@@ -1,0 +1,59 @@
+from gpiozero import DigitalOutputDevice, PWMOutputDevice
+
+from backend.plugins.runtime.interface_drivers import InterfaceOutput
+
+OUTPUTS = tuple(f"OUT{i}" for i in range(1, 5))
+PAIRS = (OUTPUTS[:2], OUTPUTS[2:])
+
+
+class L293D:
+    def __init__(self, pins):
+        self.enables = []
+        self.outputs = {}
+        try:
+            for pin in pins[4:]:
+                self.enables.append(DigitalOutputDevice(pin, initial_value=False))
+            for name, pin in zip(OUTPUTS, pins[:4]):
+                self.outputs[name] = PWMOutputDevice(pin, initial_value=0)
+        except Exception:
+            self.close()
+            raise
+
+    def exchange(self, capability, values):
+        if capability == "digital_write":
+            valid = all(type(value) is bool for value in values.values())
+        elif capability == "pwm_write":
+            valid = all(type(value) in (bool, int, float) and 0 <= value <= 1 for value in values.values())
+        else:
+            valid = False
+        if not valid or not values.keys() <= self.outputs.keys():
+            raise ValueError("Expected digital or PWM output values")
+        for pair, enable in zip(PAIRS, self.enables):
+            if not any(name in values for name in pair):
+                continue
+            # Disable the bridge during direction changes and coast when stopped.
+            enable.off()
+            for name in pair:
+                if name in values:
+                    self.outputs[name].value = float(values[name])
+            if any(self.outputs[name].value for name in pair):
+                enable.on()
+
+    def run(self, operation, inputs):
+        return {"outputs": {name: float(line.value) for name, line in self.outputs.items()}}
+
+    def close(self):
+        for line in self.enables:
+            line.off()
+            line.close()
+        for line in self.outputs.values():
+            line.off()
+            line.close()
+
+
+def open_device(kind, options, context):
+    if kind == "dc_motor":
+        if not context.access:
+            raise ValueError("Connect this motor through a compatible H-bridge hardware interface")
+        return InterfaceOutput("motor", options, context)
+    return L293D(context.pins)

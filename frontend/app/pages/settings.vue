@@ -85,14 +85,10 @@ function selectLanguage(value: string) {
         <AppText variant="plain" class="field-label">{{ $t('accentColor') }}</AppText>
         <AppSelect v-model="accent" :label="$t('accentColor')" :options="accents" />
       </div>
-      <div v-for="field in appearanceFields" :key="field.key">
-        <AppText variant="plain" class="field-label">{{ $t(field.label) }}</AppText>
-        <AppSelect
-          v-model="appearance[field.key]"
-          :label="$t(field.label)"
-          :options="appearanceOptions[field.key].map(value => ({ value, label: $t(`appearanceChoice.${value}`) }))"
-        />
-      </div>
+      <AppearanceSettingField v-for="field in appearanceFields" :key="field.key" :label="$t(field.label)"
+        :model-value="appearance[field.key]"
+        :options="appearanceOptions[field.key].map(value => ({ value, label: $t(`appearanceChoice.${value}`) }))"
+        @update:model-value="appearance[field.key] = $event" />
       <div>
         <AppText variant="plain" class="field-label">{{ $t('language') }}</AppText>
         <AppSelect :model-value="locale" :label="$t('language')" :options="languages" @change="selectLanguage" />
@@ -108,6 +104,7 @@ function selectLanguage(value: string) {
       </div>
       <AppButton variant="danger" @click="store.logout().then(() => navigateTo('/login'))">{{ $t('signOut') }}</AppButton>
     </div>
+    <TwoFactorSettings v-if="activeTab === 'account'" class="mt-6 border-t border-white/10 pt-6" />
   </AppCard>
   <AppCard variant="plain" as="section" v-show="activeTab === 'credentials'" id="settings-panel-credentials" role="tabpanel" aria-labelledby="settings-tab-credentials" tabindex="0" class="panel">
     <CredentialSettings v-if="activeTab === 'credentials'" />

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { Device } from '~/composables/usePinpilot'
+import { usePinpilot, type Device } from '~/composables/usePinpilot'
 import { getAppearanceFont } from '~/composables/useAppearancePreferences'
 
 const props = defineProps<{
@@ -9,6 +9,7 @@ const props = defineProps<{
 const emit = defineEmits<{ draft: [options: Record<string, any>]; valid: [valid: boolean] }>()
 const frame = ref<HTMLIFrameElement>()
 const { locale } = useI18n()
+const store = usePinpilot()
 const editor = ref<{ id: number | string; title: string }>()
 const editorValue = ref('')
 const editorError = ref(false)
@@ -71,7 +72,9 @@ function initialize() {
   loaded = true
   ready = true
   // Setup frames start from saved public options. Draft credentials stay in the editing frame.
-  send('init', { kind: props.kind, options: props.device?.options ?? {}, theme: readHostTheme(), locale: locale.value })
+  send('init', { kind: props.kind, options: props.device?.options ?? {}, theme: readHostTheme(), locale: locale.value,
+    translations: (props.device?.definition ?? store.board?.devices.find(device => device.kind === props.kind))?.translations ?? {},
+  })
   // Read the applied CSS after the host updates its root attributes and accent style.
   themeObserver = new MutationObserver(() => send('theme', { theme: readHostTheme() }))
   themeObserver.observe(document.documentElement, {

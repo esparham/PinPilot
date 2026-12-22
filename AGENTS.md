@@ -11,7 +11,7 @@ PinPilot is a self-hosted Raspberry Pi and Linux automation app. FastAPI and Soc
 
 ## Stack and map
 
-- `backend/` contains the Python 3.10+ service entry points (`main.py` and `cli.py`), REST API (`api/`), workflow engine (`automation/`), board and device management (`devices/`), service runtime (`runtime/`), authentication and credentials (`security/`), and SQLite persistence and project transfer (`storage/`). SQL lives in `backend/sql/` and tests in `backend/tests/`. Dependencies are in `backend/requirements.txt`.
+- `backend/` contains the Python 3.10+ service entry points (`main.py` and `cli.py`), REST API (`api/`), workflow engine (`automation/`), board and device management (`devices/`), service runtime (`runtime/`), authentication and credentials (`security/`), and SQLite persistence and project transfer (`storage/`). SQL lives in `backend/sql/` and tests in `backend/tests/`. Core dependencies are in `backend/requirements.txt`. Keep plugin-specific dependencies in each plugin's `requirements.txt`; `backend/install_requirements.py` discovers bundled plugin requirements automatically.
 - `backend/plugins/` contains built-in hardware and data sources, v2 package discovery in `core/`, and drivers and worker code in `runtime/`. The backend uses FastAPI/Pydantic, Uvicorn, python-socketio, GPIO Zero, smbus2, Linux spidev and Adafruit DHT, HTTPX, QuickJS, Cryptography, and Paho MQTT.
 - `frontend/` contains Nuxt 4, Vue 3, TypeScript, Tailwind CSS 4, Nuxt i18n, Socket.IO Client, and Babel helpers for the JavaScript editor. Use Node.js 22.22+ and npm. See `frontend/AGENTS.md` for UI paths and conventions.
 - `deploy/` contains the source installer, Debian package builder, systemd unit, admin CLI wrapper, and Pi SSH development helper. `.github/workflows/debian-package.yml` builds and publishes release packages. Use `docs/ARCHITECTURE.md` for system contracts and `docs/` for plugin guides and examples.
@@ -22,7 +22,7 @@ Run from the repository root.
 
 ```sh
 python3 -m venv .venv
-.venv/bin/python -m pip install -r backend/requirements.txt
+.venv/bin/python backend/install_requirements.py
 npm --prefix frontend ci
 ```
 

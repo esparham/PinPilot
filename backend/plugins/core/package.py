@@ -16,6 +16,7 @@ from backend.plugins.core.contracts import (
     _status_spec, configuration_options, fields, redact,
 )
 from backend.plugins.runtime.supervisor import Worker
+from backend.plugins.core.translations import english_text, load_translations, resolve_metadata, resolve_text
 
 
 class Package:
@@ -29,6 +30,12 @@ class Package:
             raise ValueError("Expected protocol 2 and a valid plugin ID")
         if not _path(root, meta["entry"]).is_file() or not meta["entry"].endswith(".py"):
             raise ValueError("Python entry point does not exist")
+        self.translations = load_translations(root)
+        self.texts = {}
+        for locale, messages in self.translations.items():
+            for key, text in messages.items():
+                self.texts.setdefault(key, {})[locale] = text
+
         self.downloads = meta.get("downloads", {})
         if not isinstance(self.downloads, dict):
             raise ValueError("downloads must map filenames to package files")
@@ -104,7 +111,8 @@ class Package:
 
     def contract(self, kind, *, spec=None, overrides=None):
         spec = spec if spec is not None else self.devices[kind]
-        resolved = {**spec, **(overrides or {})}
+        spec = resolve_metadata(spec, self.texts)
+        resolved = resolve_metadata({**spec, **(overrides or {})}, self.texts)
         if "poll_interval_ms" in resolved:
             raise ValueError("Replace poll_interval_ms with a Schedule workflow and a read action")
         if any(field.get("name") == "poll_interval_ms" for field in spec.get("options", [])):
@@ -129,6 +137,10 @@ class Package:
             if type(timeout) is not int or not 1 <= timeout <= 60:
                 raise ValueError("An action timeout must be an integer between 1 and 60 seconds")
             interval = action.get("sample_interval_ms")
+            if "always_sample" in action and type(action["always_sample"]) is not bool:
+                raise ValueError("always_sample must be a boolean")
+            if action.get("always_sample") and interval is None:
+                raise ValueError("An always-sampled action needs a measurement interval")
             if interval is not None and (type(interval) is not int or not 100 <= interval <= 3_600_000
                                          or any(f.get("required", "default" not in f) for f in action.get("parameters", []))):
                 raise ValueError("A measurement action needs an interval between 100 and 3600000 ms and no required inputs")
@@ -140,7 +152,9 @@ class Package:
             add_host_event(VALUE_CHANGED, "Value changed", outputs)
         for action in actions:
             if "result" in action and action["name"] != READ_STATE and not action.get("inspection_only"):
-                add_host_event(f"completed_{action['name']}", f"{action['label']} completed",
+                english_label = english_text(action["label"]) or action["name"]
+                completion = self.texts.get(f"completed_{action['name']}", f"{english_label} completed")
+                add_host_event(f"completed_{action['name']}", completion,
                                [field for field in action["result"] if not field.get("workflow_only")])
         pins = spec.get("pin_roles", [])
         raw_direction = spec.get("direction", DeviceDirection.BIDIRECTIONAL)
@@ -179,13 +193,13 @@ class Package:
         return DeviceDefinition(
             hardware_interface=hardware_interface, terminals=terminals,
             setup_help=self.setup_help(spec, actions),
-            kind=kind, name=spec["name"], direction=direction,
+            kind=kind, name=resolve_text(spec["name"], self.texts), direction=direction,
             interface=spec.get("interface", DeviceInterface.GPIO if pins else DeviceInterface.VIRTUAL),
             pins=len(pins), pin_roles=tuple(pins),
             description=spec.get("description", ""), options_schema=tuple(spec.get("options", [])),
             events=tuple(events), actions=tuple(actions), outputs=tuple(outputs),
             pin_constraints=spec.get("pin_constraints", {}), icon=spec.get("icon", ""),
-            bundled=self.builtin,
+            bundled=self.builtin, translations=self.translations,
             dynamic_outputs=bool(spec.get("dynamic_outputs")),
             setup_editor=spec.get("setup_editor", ""),
             status=status,
@@ -218,7 +232,7 @@ class Package:
             from backend.plugins.core.options import coerce_options
 
             raw = coerce_options(schema, raw)
-        options = fields(schema, raw)
+        options = fields(resolve_metadata(schema, self.translations.get("en", {})), raw)
         try:
             call = worker.call if worker else self.call
             overrides: ResolveOverrides = call("resolve", kind=kind, options=options) or {}

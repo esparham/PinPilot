@@ -11,10 +11,12 @@ from gpiozero import Device
 from gpiozero.pins.mock import MockFactory, MockPWMPin
 from gpiozero.pins.native import NativeFactory
 
+from backend.runtime.errors import error_message
 from backend.devices.board import board_info, default_i2c_pins, validate_pin_use
 from backend.plugins import get_device_definition
 from backend.plugins.runtime import gpiozero_factory
 from backend.plugins.base import DeviceDirection
+from backend.plugins.core.translations import english_text
 from backend.plugins.core.interfaces import InterfaceBinding, connected_definition, interface_order, resolve_binding
 from backend.plugins.sdk import ResourceClaim
 from backend.plugins.v2 import Instance, KINDS
@@ -154,10 +156,10 @@ class HardwareManager:
         if not pins and definition.pins and config.get("pin") is not None:
             pins = [config["pin"]]
         if len(pins) != (0 if binding else definition.pins):
-            raise ValueError(f"{definition.name} requires exactly {definition.pins} GPIO pin(s)")
+            raise ValueError(f"{english_text(definition.name)} requires exactly {definition.pins} GPIO pin(s)")
         fixed = definition.pin_constraints.get("fixed_bcm")
         if fixed and not binding and pins != fixed:
-            raise ValueError(f"{definition.name} requires BCM pins {', '.join(map(str, fixed))} in the declared signal order")
+            raise ValueError(f"{english_text(definition.name)} requires BCM pins {', '.join(map(str, fixed))} in the declared signal order")
         with self._lock:
             interface_call = None
             capabilities = None
@@ -325,7 +327,17 @@ class HardwareManager:
             if not item:
                 raise KeyError(f"Device '{device_id}' is not active")
             obj = item["object"]
-        result = obj.pinpilot_action(action, parameters)
+        sampled = any(spec["name"] == action and spec.get("sample_interval_ms") for spec in item["definition"].actions)
+        try:
+            result = obj.pinpilot_action(action, parameters)
+        except (ValueError, RuntimeError, OSError) as exc:
+            if sampled:
+                with self._lock:
+                    item["read_error"] = error_message(exc)
+            raise
+        with self._lock:
+            if sampled:
+                item.pop("read_error", None)
         return {**self.describe(device_id), "action_result": result}
 
     def bus_transaction(self, device_id: str, operation: str, register: int, value: int | None = None, length: int = 1) -> Any:
@@ -382,7 +394,7 @@ class HardwareManager:
             parent_id = parent.get("connection", {}).get("interface_id")
         result.update(ports=ports, value=next(iter(ports.values())) if len(ports) == 1 else ports,
                       configured_outputs=list(definition.outputs), definition=definition.public_dict(),
-                      available=not error, sensor_error=error, reading_at=state_at,
+                      available=not error, sensor_error=item.get("read_error") or error, reading_at=state_at,
                       last_read_at=obj.observed_at, state_at=state_at)
         result.update(obj.status)
         if item["kind"] == "rgb_led" and state_at is not None:

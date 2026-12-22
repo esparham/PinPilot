@@ -145,7 +145,8 @@ class PluginV2Tests(unittest.TestCase):
     def test_device_status_uses_a_declared_output_and_is_exposed_to_the_ui(self):
         device = self.request("POST", "devices", json={"name": "Motion", "kind": "pir", "pin": 17})
         self.assertEqual(device["definition"]["status"], {
-            "output": "value", "labels": {"true": "motionDetected", "false": "noMotion"},
+            "output": "value", "labels": {"true": {"en": "Motion detected", "de": "Bewegung erkannt"},
+                       "false": {"en": "No motion", "de": "Keine Bewegung"}},
         })
         package = main.manager.definition(device["id"])
         self.assertEqual(package.public_dict()["status"], device["definition"]["status"])

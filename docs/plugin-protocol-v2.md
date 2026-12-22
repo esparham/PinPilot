@@ -79,7 +79,17 @@ Use `status.outputs` in place of `status.output` to display several readings tog
 
 PinPilot joins the readings with ` · ` by default. A `message` can lay them out using placeholders such as `{0}` and `{1}` in display order. A missing reading shows a dash when another reading is available. If every selected reading is missing, PinPilot shows the waiting label, which you can override with `waiting`.
 
-Optional formats include `percent` for a 0–1 reading, `rgb` for three 0–1 color channels, and `text` for a plain string without the declared unit. A single-output status also supports `count` for pluralizing a message. A percent message receives the rounded number and supplies its own percent sign. PinPilot displays device errors and unavailability before readings. Use `error` to supply a short error label for a device that reports an error while available. Status labels and messages can reference a PinPilot translation key.
+Optional formats include `percent` for a 0–1 reading, `rgb` for three 0–1 color channels, and `text` for a plain string without the declared unit. A single-output status also supports `count` for pluralizing a message. A percent message receives the rounded number and supplies its own percent sign. PinPilot displays device errors and unavailability before readings. Use `error` to supply a short error label for a device that reports an error while available. Keep plugin translations in `locales/en.json`, `locales/de.json`, and other locale files inside the package. Each file is a flat JSON object mapping keys to text. Every translated key needs an English fallback. The same files supply generated controls and Vue or plain JavaScript panels for hardware, data sources, and hardware interfaces. The loader resolves display keys throughout device descriptions, setup help, nested option schemas, choices, action parameters and results, events, outputs, status, controls, and pin UI. It preserves identifiers, choice values, defaults, resource declarations, and runtime payloads. PinPilot selects the current UI language, then its base language, then English. Literal text and available PinPilot translation keys remain supported.
+
+For example, keep `"message": "accelerationAxes"` in `plugin.json` and put this in `locales/en.json` (with the same key in `locales/de.json`):
+
+```json
+{
+  "accelerationAxes": "X {0} · Y {1} · Z {2}"
+}
+```
+
+A `count` message can use `{count}` and pipe-separated plural forms, such as `"linesLogged": "{count} line logged | {count} lines logged"`. Plugin translations stay scoped to their package and do not require changes to the frontend catalogs. Additional languages require only another locale file; a partial locale falls back to English per key. Flat keys may contain dots, such as `filters.equals`. You can translate a generated action-completion event with a key matching its identifier, such as `completed_read`; otherwise its label uses the English action label.
 
 Set `pin_ui.labels` in the same order as `pin_roles` to name signals in the pin picker. Use `pin_ui.hint` for wiring instructions and `pin_ui.warnings` to map selected BCM numbers to warnings, such as `{"2": "This signal requires an external pull-down."}`.
 
@@ -93,7 +103,7 @@ Declare `controls` in the order they should appear on the device card. Every ent
 | `range` | Sets a numeric `parameter` using its declared `min`, `max`, and `step`, and reads the current value from `output`. |
 | `color` | Sends a hex color to a text `parameter`. Its `output` can publish a hex string or three 0–1 color channels. |
 
-Use `mock_only: true` to show a control in mock mode. The action still enforces its own runtime restrictions. Labels default to the action label. Set `label` to override it and `off_label` to label the action shown when a toggle is active. Pin hints, pin labels, warnings, and control labels can use literal text or PinPilot translation keys.
+Use `mock_only: true` to show a control in mock mode. The action still enforces its own runtime restrictions. Labels default to the action label. Set `label` to override it and `off_label` to label the action shown when a toggle is active. Pin hints, pin labels, warnings, and control labels can reference keys from the package locale files. Control labels can interpolate `{0}` for the device name.
 
 ## Python hooks
 
@@ -101,7 +111,7 @@ Use `mock_only: true` to show a control in mock mode. The action still enforces 
 - `open_device(kind, options, context)` opens the runtime. `Context` is available from `backend.plugins.sdk` and supplies `instance_id`, `pins`, `resources`, `mock`, `publish(values)`, and `emit(name, payload)`.
 - `run(name, parameters)` handles an action. Return a mapping for a declared result. PinPilot emits `completed_<action>` after a successful explicit action call with a declared result, even if two results are identical. A result field marked `workflow_only` stays available in the action output and is omitted from the completion event.
 - An action with `"dynamic_result": true` accepts extra keys in its result object alongside the declared `result` fields. With `"publish_result": true`, a live run also publishes those keys as ports.
-- Use `context.publish(values)` to update live state. PinPilot emits `value_changed` when the snapshot changes after the initial publication. Declare `sample_interval_ms` (100 to 3,600,000) on a measurement action that publishes fresh readings and accepts no required inputs. PinPilot samples hardware in the background at this interval or slower. A published threshold workflow can also request sampling from a data source. Background reads can emit plugin events and update live state. Action-completion events are generated by explicit action calls. The host supplies **Read current state** to devices without a user action.
+- Use `context.publish(values)` to update live state. PinPilot emits `value_changed` when the snapshot changes after the initial publication. Declare `sample_interval_ms` (100 to 3,600,000) on a measurement action that publishes fresh readings and accepts no required inputs. PinPilot samples hardware in the background at this interval or slower. A published threshold workflow can also request sampling from a data source. Set `always_sample: true` on the measurement action when the source needs continuous background polling to detect events or publish fresh state. Background reads can emit plugin events and update live state. Action-completion events are generated by explicit action calls. The host supplies **Read current state** to devices without a user action.
 - To provide a device-specific **Read current state** result, declare `__read_state` with `inspection_only: true` and a result schema, and handle it in `run(operation, inputs)`. PinPilot calls the plugin instead of returning the cached reading.
 - Each device kind can declare one measurement action. Publish multiple outputs from that action when they share a cadence. Use separate Schedule workflows to run other actions at their own intervals.
 - `context.publish_reading(values)` sends new readings for opted-in published outputs to Output history after the device opens. Send only the outputs that produced a reading, even if the value matches the previous reading. Omitted outputs produce no samples. Use `publish()` for live state and `emit()` for workflow events. Calls made within a draft action are discarded. Independent background publications are recorded while recording is enabled.
@@ -123,7 +133,7 @@ A data source can declare `"panels": {"source": "index.html"}` to place its pack
 
 | Direction | Message |
 | --- | --- |
-| Host → panel | `init` with `kind`, public `options`, current `theme`, and current `locale` |
+| Host → panel | `init` with `kind`, public `options`, current `theme`, current `locale`, and package `translations` |
 | Host → panel | `theme` with a fresh `theme` snapshot when the host appearance changes |
 | Host → panel | `locale` with the active language code after a language change |
 | Setup panel → host | `draft` with replacement `options`, or `invalidDraft` to disable save |
@@ -177,6 +187,20 @@ Load bundled font bytes through `FontFace` so they work inside the sandbox. Styl
 
 The host form saves configuration. A preview performs the plugin's sample operation, which can include a real HTTP request, without installing the draft or triggering its connections.
 
+## Panel translations
+
+The host includes the package locale dictionaries as `translations` in `init`. The SDK's `usePluginI18n()` consumes that message and later `locale` messages. Vue panels can use the reactive locale and translator directly:
+
+```js
+const { usePluginI18n } = window.PinPilotUI
+const { locale, t } = usePluginI18n()
+// In a Vue template: {{ t('greeting', ['Pi']) }}
+// Named values: t('greetingNamed', { name: 'Pi' })
+// Plural forms: t('linesLogged', 3)
+```
+
+Use the same helper in plain JavaScript, redraw on `init` and `locale`, and call its returned `stop()` function when disposing the panel. Vue components clean it up automatically. Keep the full locale (for example `de-DE`) for date and number formatting; text lookup falls back through the base language and English. The app and VS Code preview both send locale files to panels, so panels need no translation imports, build-time locale list, or network requests. Vue I18n message syntax applies to interpolation and plural forms.
+
 ## Vue panels and shared controls
 
 New VS Code projects leave `panels.setup` unset so PinPilot builds the Setup form from the device's `options` in `plugin.json`, including defaults, choices, conditional fields, and validation. This is the same pattern used by Email Client and SQLite Database. The Vue and HTML starters provide a `source` workspace with session read history for data sources, or a compact `live` panel for hardware. The extension previews Setup and Source for data sources, and Setup and Live for hardware. Actions and outputs stay declared in the manifest. Choose **App generated** to use native forms without custom panel assets.
@@ -204,6 +228,7 @@ The script exposes `window.PinPilotUI`.
 | `AppDrawer` | Modal panel at the end of the viewport. Pass an accessible `label` and bind `v-model:open`. The default slot receives `close`. It supports Escape, focus trapping and restoration, and optional `dismiss-on-backdrop`. Override `--app-drawer-width` on the component to change its width. |
 | `onPanelMessage(handler)` | Receives protocol 2 messages from the parent and applies theme and language updates to the panel document. Register during startup. The return value removes the listener. Omit the handler when you only need appearance updates. |
 | `sendPanelMessage(type, payload)` | Sends a protocol 2 message to PinPilot. Use ordinary JSON-compatible data, including an explicit request ID when awaiting a reply. |
+| `useSourcePanel(titleKey)` | Vue source workspace helper with reactive options, ports, locale, availability, error and busy state. Call `run(action, parameters)` to await a correlated action result. The helper manages the listeners and pending requests during the component lifecycle. |
 
 Use the exported Vue components with your own layouts, reactive state, components, and CSS. Standard attributes such as `class`, `style`, `aria-describedby`, and `disabled` can be passed to the components where their underlying element supports them. The components and styles run inside the panel, and the panel communicates with PinPilot through the protocol above.
 

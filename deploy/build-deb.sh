@@ -43,7 +43,7 @@ printf '%s\n' "$version" > "$app_dir/backend/VERSION"
 # Use the target's Python and bundle architecture-specific libraries with the app.
 venv="$app_dir/.venv"
 /usr/bin/python3.13 -m venv --without-pip "$venv"
-requirements=(-r "$source_dir/backend/requirements.txt")
+requirements=()
 pip_options=()
 case "$arch" in
   arm64|armhf)
@@ -57,7 +57,7 @@ if [[ "$arch" == armhf ]]; then
   export LDFLAGS="${LDFLAGS:+$LDFLAGS }-Wl,--no-as-needed -latomic"
   pip_options+=(--extra-index-url https://www.piwheels.org/simple --prefer-binary --no-binary quickjs)
 fi
-PYPI=1 /usr/bin/python3.13 -m pip --python "$venv/bin/python" install --no-compile "${pip_options[@]}" "${requirements[@]}"
+PYPI=1 /usr/bin/python3.13 "$source_dir/backend/install_requirements.py" --python "$venv/bin/python" --no-compile "${pip_options[@]}" "${requirements[@]}"
 # Entry points and activation scripts contain build paths. Use Python modules at runtime.
 find "$venv/bin" -maxdepth 1 -type f -delete
 sed -i '/^command = /d' "$venv/pyvenv.cfg"
@@ -83,7 +83,8 @@ Architecture: $arch
 Maintainer: Mojtaba Esparham
 Section: electronics
 Priority: optional
-Depends: python3.13, python3.13-venv, libc6 (>= 2.41), libgcc-s1, libstdc++6, libatomic1, libffi8, libssl3t64, libyaml-0-2, ca-certificates, util-linux, systemd (>= 257), init-system-helpers
+Depends: python3.13, python3.13-venv, libc6 (>= 2.41), libgcc-s1, libstdc++6, libatomic1, libffi8, libssl3t64, libyaml-0-2, ca-certificates, util-linux, iputils-ping, openssh-client, systemd (>= 257), init-system-helpers
+Recommends: bluez
 Suggests: nodejs, npm
 Homepage: https://github.com/esparham/PinPilot
 Installed-Size: $(du -sk "$package_dir/usr" | cut -f1)

@@ -13,38 +13,23 @@
   "devices": [
     {
       "kind": "pico_interface",
-      "name": "Raspberry Pi Pico",
+      "name": "pico_interface.name",
       "category": "hardware",
       "direction": "bus",
-      "description": "Pair a Pico running PinPilot firmware over USB serial, UART, or MQTT.",
+      "description": "pico_interface.description",
       "setup_help": {
-        "title": {
-          "en": "Set up Pico firmware",
-          "de": "Pico-Firmware einrichten"
-        },
-        "description": {
-          "en": "Install MicroPython for your Pico model and connect the board to the Pi with a USB data cable. Enter the connection settings below. Install firmware saves those settings, generates settings.py, and uploads it with main.py over USB.",
-          "de": "Installiere MicroPython für dein Pico-Modell und verbinde das Board per USB-Datenkabel mit dem Pi. Gib unten die Verbindungseinstellungen ein. Firmware installieren speichert diese Einstellungen, erzeugt settings.py und überträgt die Datei zusammen mit main.py per USB."
-        },
+        "title": "setup.title",
+        "description": "setup.description",
         "actions": [
           {
             "name": "install_firmware",
-            "label": {
-              "en": "Install firmware",
-              "de": "Firmware installieren"
-            },
-            "confirm": {
-              "en": "Save this interface and replace main.py and settings.py on the selected USB device. The device will restart.",
-              "de": "Diese Schnittstelle speichern und main.py und settings.py auf dem ausgewählten USB-Gerät ersetzen. Das Gerät startet neu."
-            }
+            "label": "setup.installFirmware",
+            "confirm": "setup.installFirmwareConfirm"
           }
         ],
         "links": [
           {
-            "label": {
-              "en": "Install MicroPython",
-              "de": "MicroPython installieren"
-            },
+            "label": "setup.installMicroPython",
             "url": "https://www.raspberrypi.com/documentation/microcontrollers/micropython.html"
           },
           {
@@ -56,10 +41,7 @@
             "download": "settings.example.py"
           },
           {
-            "label": {
-              "en": "Download setup guide",
-              "de": "Einrichtungsanleitung herunterladen"
-            },
+            "label": "setup.downloadGuide",
             "download": "README.md"
           }
         ]
@@ -816,20 +798,20 @@
       "options": [
         {
           "name": "board_id",
-          "label": "Board ID",
+          "label": "label.board_id",
           "type": "text",
           "default": "bedroom",
           "required": true
         },
         {
           "name": "transport",
-          "label": "Transport",
+          "label": "label.transport",
           "type": "text",
           "default": "serial",
           "options": [
             {
               "value": "serial",
-              "label": "USB serial"
+              "label": "label.usb_serial"
             },
             {
               "value": "uart",
@@ -843,36 +825,36 @@
         },
         {
           "name": "serial_path",
-          "label": "Serial device path",
+          "label": "label.serial_device_path",
           "type": "text",
           "default": "/dev/ttyACM0",
           "required": true
         },
         {
           "name": "firmware_usb_path",
-          "label": "Firmware USB path (GPIO UART or MQTT)",
+          "label": "label.firmware_usb_path_gpio_uart_or_mqtt",
           "type": "text",
           "default": "",
-          "help": "Use the Pico's USB serial device path to install firmware when the normal connection uses GPIO UART or MQTT."
+          "help": "help.firmware_usb_path"
         },
         {
           "name": "wifi_ssid",
-          "label": "Pico Wi-Fi network",
+          "label": "label.pico_wi_fi_network",
           "type": "text",
           "default": "",
           "show_if": {"field": "transport", "equals": "mqtt"}
         },
         {
           "name": "wifi_password",
-          "label": "Pico Wi-Fi password",
+          "label": "label.pico_wi_fi_password",
           "type": "secret",
           "show_if": {"field": "transport", "equals": "mqtt"}
         },
         {
           "name": "broker",
-          "label": "Broker host",
+          "label": "label.broker_host",
           "type": "text",
-          "help": "For Pico firmware, use a hostname or IP address the Pico can reach.",
+          "help": "help.broker_host",
           "default": "localhost",
           "show_if": {
             "field": "transport",
@@ -882,7 +864,7 @@
         },
         {
           "name": "port",
-          "label": "Broker port",
+          "label": "label.broker_port",
           "type": "integer",
           "default": 1883,
           "show_if": {
@@ -894,7 +876,7 @@
         },
         {
           "name": "username",
-          "label": "Username",
+          "label": "label.username",
           "type": "text",
           "default": "",
           "show_if": {
@@ -904,7 +886,7 @@
         },
         {
           "name": "password",
-          "label": "Password",
+          "label": "label.password",
           "type": "secret",
           "show_if": {
             "field": "transport",
@@ -913,7 +895,7 @@
         },
         {
           "name": "tls",
-          "label": "TLS to broker from PinPilot",
+          "label": "label.tls_to_broker_from_pinpilot",
           "type": "boolean",
           "default": false,
           "show_if": {
@@ -925,32 +907,32 @@
       "actions": [
         {
           "name": "install_firmware",
-          "label": "Install firmware",
+          "label": "label.install_firmware",
           "hidden": true,
           "timeout_seconds": 45
         },
         {
           "name": "check_connection",
-          "label": "Check connection",
+          "label": "label.check_connection",
           "hidden": true,
           "sample_interval_ms": 5000
         },
         {
           "name": "__read_state",
-          "label": "Read current state",
+          "label": "label.read_current_state",
           "inspection_only": true,
           "result": [
-            {"name": "board_id", "label": "Board ID", "type": "string", "required": true},
-            {"name": "transport", "label": "Transport", "type": "string", "required": true},
-            {"name": "connected", "label": "Connected", "type": "boolean", "required": true},
-            {"name": "connection", "label": {"en": "Connection details", "de": "Verbindungsdetails"}, "type": "object"},
-            {"name": "round_trip_ms", "label": {"en": "Response time (ms)", "de": "Antwortzeit (ms)"}, "type": "number"},
-            {"name": "diagnostics_supported", "label": {"en": "Firmware diagnostics supported", "de": "Firmware-Diagnose unterstützt"}, "type": "boolean"},
-            {"name": "diagnostics", "label": {"en": "Board diagnostics and pin status", "de": "Board-Diagnose und Pin-Status"}, "type": "object"},
-            {"name": "diagnostics_note", "label": {"en": "Diagnostics information", "de": "Diagnosehinweis"}, "type": "string"},
-            {"name": "capabilities", "label": "Capabilities", "type": "array", "items": {"type": "string"}},
-            {"name": "error", "label": "Error", "type": "string"},
-            {"name": "simulated", "label": "Simulated", "type": "boolean"}
+            {"name": "board_id", "label": "label.board_id", "type": "string", "required": true},
+            {"name": "transport", "label": "label.transport", "type": "string", "required": true},
+            {"name": "connected", "label": "label.connected", "type": "boolean", "required": true},
+            {"name": "connection", "label": "state.connection", "type": "object"},
+            {"name": "round_trip_ms", "label": "state.roundTripMs", "type": "number"},
+            {"name": "diagnostics_supported", "label": "state.diagnosticsSupported", "type": "boolean"},
+            {"name": "diagnostics", "label": "state.diagnostics", "type": "object"},
+            {"name": "diagnostics_note", "label": "state.diagnosticsNote", "type": "string"},
+            {"name": "capabilities", "label": "label.capabilities", "type": "array", "items": {"type": "string"}},
+            {"name": "error", "label": "label.error", "type": "string"},
+            {"name": "simulated", "label": "label.simulated", "type": "boolean"}
           ]
         }
       ]

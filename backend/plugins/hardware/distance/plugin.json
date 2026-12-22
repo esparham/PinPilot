@@ -16,9 +16,9 @@
         "output": "distance_m"
       },
       "icon": "↔",
-      "name": "HC-SR04 distance sensor",
+      "name": "distance.name",
       "category": "hardware",
-      "description": "Ultrasonic trigger and echo; use a voltage divider on 5V echo.",
+      "description": "distance.description",
       "direction": "sensor",
       "interface": "gpio",
       "pin_roles": [
@@ -28,7 +28,7 @@
       "outputs": [
         {
           "name": "distance_m",
-          "label": "Distance",
+          "label": "label.distance",
           "type": "number",
           "unit": "m",
           "nullable": true
@@ -37,7 +37,7 @@
       "options": [
         {
           "name": "max_distance",
-          "label": "Maximum distance (m)",
+          "label": "label.maximum_distance_m",
           "type": "number",
           "default": 4,
           "min": 0.1,
@@ -48,11 +48,11 @@
       "actions": [
         {
           "name": "read",
-          "label": "Read sensor",
+          "label": "label.read_sensor",
           "result": [
             {
               "name": "distance_m",
-              "label": "Distance",
+              "label": "label.distance",
               "type": "number",
               "unit": "m",
               "nullable": true

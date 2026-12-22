@@ -11,6 +11,7 @@ import tempfile
 import threading
 from concurrent.futures import ThreadPoolExecutor, TimeoutError as FutureTimeout
 from uuid import uuid4
+from backend.runtime.errors import error_message
 from backend.plugins.sdk import script_output
 from backend.plugins.core.state import LIMIT, PROJECT
 
@@ -79,7 +80,7 @@ class Worker:
                 raise ValueError("Hardware interface response exceeds 2 MB")
         except Exception as exc:
             reply.pop("result", None)
-            reply["error"] = str(exc)[:4096]
+            reply["error"] = error_message(exc)[:4096]
             frame = json.dumps(reply).encode()
         with self.lock:
             if not self.closed:

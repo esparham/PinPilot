@@ -33,7 +33,10 @@ async function open(name, { options = {}, ports = {}, replies = {}, autoReply = 
   page.setDefaultTimeout(5000)
   page.on('pageerror', error => errors.push(`${name}: ${error.message}`))
   await page.goto(base)
-  await page.evaluate(({ name, options, ports, replies, autoReply }) => {
+  const translations = Object.fromEntries(await Promise.all(['en', 'de'].map(async locale => [locale,
+    JSON.parse(await readFile(new URL(`${name}/locales/${locale}.json`, plugins))),
+  ])))
+  await page.evaluate(({ name, options, ports, replies, autoReply, translations }) => {
     window.requests = []
     window.autoReply = autoReply
     const frame = document.querySelector('iframe')
@@ -47,11 +50,11 @@ async function open(name, { options = {}, ports = {}, replies = {}, autoReply = 
       }
     })
     frame.onload = () => {
-      send({ type: 'init', locale: 'en', options, theme: { colorScheme: 'dark' } })
+      send({ type: 'init', locale: 'en', translations, options, theme: { colorScheme: 'dark' } })
       send({ type: 'state', state: { available: true, ports } })
     }
     frame.src = '/panels/' + name
-  }, { name, options, ports, replies, autoReply })
+  }, { name, options, ports, replies, autoReply, translations })
   const frame = page.frameLocator('iframe')
   await frame.getByRole('heading', { level: 1 }).waitFor()
   return { page, frame }
@@ -68,8 +71,10 @@ try {
       try { manifest = JSON.parse(await readFile(new URL(name + '/plugin.json', plugins))) } catch { continue }
       if (name === 'script_source') { assert.equal(manifest.devices[0].panels, undefined); continue }
       assert.equal(manifest.devices[0].panels.source, 'index.html', name)
-      const labels = JSON.parse(await readFile(new URL(name + '/web/messages.json', plugins)))
-      assert.deepEqual(Object.keys(labels.en), Object.keys(labels.de), name)
+      const labels = Object.fromEntries(await Promise.all(['en', 'de'].map(async locale => [locale,
+        JSON.parse(await readFile(new URL(`${name}/locales/${locale}.json`, plugins))),
+      ])))
+      assert.deepEqual(Object.keys(labels.en).sort(), Object.keys(labels.de).sort(), name)
       const { page, frame } = await open(name, {
         options: { storage_key: 'test-records', email_address: 'test@example.com' },
         replies: { collections: { collections: [] }, list_backups: { backups: [] }, list_folders: { folders: [] }, list_messages: { messages: [] } },
@@ -88,7 +93,106 @@ try {
       await page.close()
       count++
     }
-    assert.equal(count, 9)
+    assert.equal(count, 15)
+  })
+
+  await test('monitor workspaces display live metrics and dispatch manual reads', async () => {
+    const system = await open('system_monitor', {
+      options: { disk_path: '/' },
+      ports: { cpu_percent: 24, memory_percent: 62, disk_percent: 38, uptime_seconds: 90000 },
+      replies: { read: { cpu_percent: 55, memory_percent: 64, disk_percent: 40 } },
+    })
+    await system.frame.getByRole('progressbar', { name: 'CPU usage' }).waitFor()
+    assert.equal(await system.frame.getByRole('progressbar', { name: 'CPU usage' }).getAttribute('value'), '24')
+    await system.frame.getByRole('button', { name: 'Refresh metrics' }).click()
+    await system.frame.getByText('Action completed.', { exact: true }).waitFor()
+    assert.equal((await lastRequest(system.page)).action, 'read')
+    assert.equal(await system.frame.getByRole('progressbar', { name: 'CPU usage' }).getAttribute('value'), '55')
+    await system.page.close()
+
+    const network = await open('network_monitor', {
+      options: { host: 'test.local', method: 'tcp', port: 443 },
+      ports: { online: true, latency_ms: 12.5 },
+      replies: { check: { online: false, latency_ms: null } },
+    })
+    await network.frame.getByText('test.local:443', { exact: true }).waitFor()
+    await network.frame.getByText('12.5 ms', { exact: true }).waitFor()
+    await network.frame.getByRole('button', { name: 'Check now' }).click()
+    await network.frame.getByText('Offline', { exact: true }).waitFor()
+    assert.equal((await lastRequest(network.page)).action, 'check')
+    await network.page.close()
+  })
+
+  await test('serial console sends typed input and Bluetooth selects a GATT characteristic', async () => {
+    const serial = await open('serial_usb', {
+      options: { port: '/dev/ttyUSB0', baud_rate: 115200 },
+      replies: { exchange: { text: 'OK', hex: '4f4b', bytes_read: 2 } },
+    })
+    await serial.frame.getByLabel('Data to send').fill('status')
+    await serial.frame.getByRole('button', { name: 'Write and read', exact: true }).click()
+    await serial.frame.getByText('OK', { exact: true }).waitFor()
+    assert.deepEqual((await lastRequest(serial.page)).parameters, {
+      data: 'status', encoding: 'text', line_ending: 'none', max_bytes: 256,
+    })
+    await serial.page.close()
+
+    const ble = await open('bluetooth_le', {
+      options: { address: 'AA:BB:CC:DD:EE:FF' },
+      replies: { services: { services: [{ uuid: 'service-1', characteristics: [{ uuid: 'char-1', properties: ['read'] }] }] },
+        read: { hex: '42', text: 'B', bytes_read: 1 }, write: { written: 1 } },
+    })
+    await ble.frame.getByRole('button', { name: 'List services' }).click()
+    await ble.frame.getByRole('button', { name: 'char-1', exact: true }).click()
+    await ble.frame.getByRole('button', { name: 'Read characteristic' }).click()
+    await ble.frame.getByText('42', { exact: true }).waitFor()
+    assert.deepEqual((await lastRequest(ble.page)).parameters, { characteristic: 'char-1' })
+    const response = ble.frame.getByRole('checkbox', { name: 'Write with response' })
+    assert.equal(await response.isChecked(), true)
+    await response.uncheck()
+    await ble.frame.getByLabel('Hexadecimal data').fill('42')
+    await ble.frame.getByRole('button', { name: 'Write characteristic' }).click()
+    await ble.frame.getByText('Action completed.', { exact: true }).waitFor()
+    assert.deepEqual((await lastRequest(ble.page)).parameters, { characteristic: 'char-1', hex: '42', response: false })
+    await ble.page.close()
+  })
+
+  await test('SSH renders command results and Telegram composes messages and loads inbox', async () => {
+    const ssh = await open('ssh', {
+      options: { host: 'test.local', username: 'pi' },
+      replies: { execute: { ok: false, exit_code: 1, stdout: '', stderr: 'Command failed' } },
+    })
+    await ssh.frame.getByLabel('Command', { exact: true }).fill('echo test')
+    await ssh.frame.getByRole('button', { name: 'Execute command' }).click()
+    await ssh.frame.getByText('Command failed', { exact: true }).waitFor()
+    assert.deepEqual((await lastRequest(ssh.page)).parameters, { command: 'echo test' })
+    assert.equal(await ssh.frame.getByRole('tab', { name: 'Standard error' }).getAttribute('aria-selected'), 'true')
+    await ssh.page.close()
+
+    const telegram = await open('telegram_bot', {
+      options: { default_chat_id: '100', poll_enabled: true },
+      replies: { send_message: { sent: true, message_id: 42, chat_id: '100' },
+        poll_updates: { count: 1, messages: [{ update_id: 1, message_id: 42, chat_id: '100', from_user: 'Alice', text: 'Hello Pi', date: 1 }] } },
+    })
+    const compose = telegram.frame.getByRole('tabpanel', { name: 'Compose' })
+    await compose.getByLabel('Message text').fill('Hello')
+    await compose.getByRole('button', { name: 'Message options' }).click()
+    await compose.getByLabel('Inline keyboard (JSON)').fill('not json')
+    await compose.getByRole('button', { name: 'Send message', exact: true }).click()
+    await telegram.frame.getByRole('alert').getByText('Enter a valid JSON array.').waitFor()
+    assert.equal(await telegram.page.evaluate(() => requests.length), 0)
+    await compose.getByLabel('Inline keyboard (JSON)').fill('[[{"text":"Toggle","callback_data":"on"}]]')
+    await compose.getByRole('button', { name: 'Send message', exact: true }).click()
+    await telegram.frame.getByText('Action completed.', { exact: true }).waitFor()
+    assert.deepEqual((await lastRequest(telegram.page)).parameters.inline_keyboard, [[{ text: 'Toggle', callback_data: 'on' }]])
+    await telegram.frame.getByRole('tab', { name: 'Inbox' }).click()
+    await telegram.frame.getByRole('button', { name: 'Poll updates' }).click()
+    await telegram.frame.getByRole('button', { name: 'Manage messages', exact: true }).click()
+    const manage = telegram.frame.getByRole('tabpanel', { name: 'Manage messages' })
+    assert.equal(await manage.getByLabel('Message ID').inputValue(), '42')
+    await manage.getByRole('button', { name: 'Delete message' }).click()
+    await telegram.frame.getByRole('dialog').getByRole('button', { name: 'Cancel' }).click()
+    assert.equal(await telegram.page.evaluate(() => requests.some(request => request.action === 'delete_message')), false)
+    await telegram.page.close()
   })
 
   await test('read actions, correlated replies, error recovery, and live readings', async () => {

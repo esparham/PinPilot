@@ -8,7 +8,7 @@
     {
       "kind": "mcp3008_interface",
       "category": "hardware",
-      "name": "MCP3008 hardware interface",
+      "name": "mcp3008_interface.name",
       "direction": "bus",
       "hardware_interface": {
         "layout": "dual_inline",
@@ -177,21 +177,21 @@
         "upstream_resource": 0
       },
       "interface": "spi",
-      "description": "Eight analog inputs on SPI0. GPIO10 → DIN, GPIO9 → DOUT, GPIO11 → CLK, and GPIO8 or GPIO7 → CS.",
+      "description": "mcp3008_interface.description",
       "actions": [
         {
           "name": "__read_state",
-          "label": "Read current state",
+          "label": "label.read_current_state",
           "inspection_only": true,
           "result": [
-            {"name": "channels", "label": "Analog input levels (0–1)", "type": "object", "required": true}
+            {"name": "channels", "label": "label.analog_input_levels_0_1", "type": "object", "required": true}
           ]
         }
       ],
       "options": [
         {
           "name": "chip_select",
-          "label": "Chip select",
+          "label": "label.chip_select",
           "type": "integer",
           "default": 0,
           "min": 0,

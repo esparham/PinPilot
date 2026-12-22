@@ -1,4 +1,4 @@
-import { bindingFor, bindingKey, bindingValue, pathLabel, usesSharedValue, type Binding, type FieldChoice, type OutputPath, type StepRun, type WorkflowDraft, type WorkflowRun, type WorkflowStep } from '~/utils/workflow'
+import { bindingFor, bindingKey, bindingValue, isManualTrigger, loopOutputPathAvailable, pathLabel, usesSharedValue, type Binding, type FieldChoice, type OutputPath, type StepRun, type WorkflowDraft, type WorkflowRun, type WorkflowStep } from '~/utils/workflow'
 import { publishedSourcePorts } from '~/utils/pinpilot/devices'
 import type { Device, PortDefinition } from '~/types/pinpilot'
 
@@ -26,10 +26,6 @@ interface Options {
   groupedCondition: Ref<boolean>
   caseCondition: Ref<boolean>
   sharedValueCondition: Ref<boolean>
-  previousInputStep: Ref<WorkflowStep | undefined>
-  trigger: Ref<WorkflowStep | undefined>
-  specialTriggerSet: Ref<boolean>
-  triggerReady: Ref<boolean>
   capability: (step: WorkflowStep | undefined) => Capability | undefined
   latestTriggerReading: () => Record<string, unknown>
   outputOrigin: (step: WorkflowStep) => WorkflowStep
@@ -38,11 +34,12 @@ interface Options {
   inspectsOutput: (step: WorkflowStep | undefined) => boolean
 }
 
-export function useWorkflowOutputs({ draft, selected, stepMap, outputs, iterationPath, sampleText, store, scriptedStep, predecessors, runResult, results, stepOutput, showingLiveRun, liveRun, inspectionPreviewId, javascriptCondition, groupedCondition, caseCondition, sharedValueCondition, previousInputStep, trigger, specialTriggerSet, triggerReady, capability, latestTriggerReading, outputOrigin, ancestors, label, inspectsOutput }: Options) {
+export function useWorkflowOutputs({ draft, selected, stepMap, outputs, iterationPath, sampleText, store, scriptedStep, predecessors, runResult, results, stepOutput, showingLiveRun, liveRun, inspectionPreviewId, javascriptCondition, groupedCondition, caseCondition, sharedValueCondition, capability, latestTriggerReading, outputOrigin, ancestors, label, inspectsOutput }: Options) {
   const { t } = useI18n()
 
   function sampleOutput(step: WorkflowStep) {
-    if (iterationPath.value.includes(step.id)) return
+    const origin = outputOrigin(step)
+    if (origin.kind === 'foreach' && iterationPath.value.includes(origin.id)) return iterationSample(origin)
     const pinned = draft.value?.pins[step.id]
     if (pinned !== undefined) return pinned
     const sample = outputs.value[step.id]
@@ -52,6 +49,16 @@ export function useWorkflowOutputs({ draft, selected, stepMap, outputs, iteratio
       if (Object.keys(payload).length) return { payload }
     }
     return sample
+  }
+  function iterationSample(loop: WorkflowStep) {
+    const binding = loop.inputs.items
+    const source = bindingValue(binding) ? ancestors(loop, true).find(step => step.id === binding.$ref.step) : undefined
+    const items = source ? outputAt(pickerOutput(source), binding.$ref.path) : binding
+    if (!Array.isArray(items) || !items.length) return
+    const entry = showingLiveRun.value ? liveRun.value?.steps[loop.id] : results.value[loop.id]
+    const lastIndex = entry?.output?.result?.iterations?.at(-1)?.index
+    const index = Number.isInteger(lastIndex) && lastIndex >= 0 && lastIndex < items.length ? lastIndex : 0
+    return { result: { item: items[index], index } }
   }
   const conditionMissingSources = computed(() => {
     if (!scriptedStep.value) return []
@@ -78,6 +85,7 @@ export function useWorkflowOutputs({ draft, selected, stepMap, outputs, iteratio
       const device = store.devices.find(item => item.id === step.device_id)
       return { payload: skeleton(spec?.payload ?? device?.configured_outputs ?? []) }
     }
+    if (step.kind === 'call') return { result: skeleton(spec?.result || []) }
     if (step.kind === 'action') {
       const device = store.devices.find(item => item.id === step.device_id)
       if (spec?.dynamic_result && spec.publish_result && device) {
@@ -96,21 +104,32 @@ export function useWorkflowOutputs({ draft, selected, stepMap, outputs, iteratio
     if (step.kind === 'show') return { result: null }
     return { result: skeleton(Object.keys(step.inputs).map(name => ({ name }))) }
   }
+  const availableInputSteps = computed(() => selected.value?.kind === 'merge' ? [] :
+    [...predecessors.value].reverse().filter(step => step.kind !== 'gap' && !isManualTrigger(step)))
+  const inputSources = computed(() => availableInputSteps.value.map(step => ({ step, output: pickerOutput(step) })))
+  function inputSourceLabel(step: WorkflowStep) {
+    const sourceName = store.devices.find(device => device.id === step.device_id)?.name
+    const stepLabel = label(step)
+    return sourceName && sourceName !== stepLabel ? `${sourceName} · ${stepLabel}` : stepLabel
+  }
   function outputLabel(step: WorkflowStep, path: OutputPath) {
-    return `${label(step)} · ${pathLabel(path) || t('wholeOutput')}`
+    return `${inputSourceLabel(step)} · ${pathLabel(path) || t('wholeOutput')}`
   }
   function bindingLabel(binding: Binding) {
-    const source = predecessors.value.find(step => step.id === binding.$ref.step && step.kind !== 'gap')
-    if (source) return outputLabel(source, binding.$ref.path)
+    const source = availableInputSteps.value.find(step => step.id === binding.$ref.step)
+    if (!source) return
+    const origin = outputOrigin(source)
+    if (origin.kind === 'foreach' && !loopOutputPathAvailable(binding.$ref.path, iterationPath.value.includes(origin.id))) return
+    return outputLabel(source, binding.$ref.path)
   }
-  const bindingChoices = computed<FieldChoice[]>(() => {
-    const step = previousInputStep.value
-    if (!step) return []
-    const output = pickerOutput(step) ?? declaredOutput(step)
+  const bindingChoices = computed<FieldChoice[]>(() => inputSources.value.flatMap(({ step, output: sample }) => {
+    const output = sample ?? declaredOutput(step)
     const choices: FieldChoice[] = []
     const addChoice = (path: OutputPath) => {
       const binding = bindingFor(step.id, path)
-      choices.push({ binding, value: bindingKey(binding), label: outputLabel(step, path) })
+      const label = bindingLabel(binding)
+      if (label === undefined) return
+      choices.push({ binding, value: bindingKey(binding), label })
     }
     const queue: { value: unknown; path: OutputPath }[] = [{ value: output, path: [] }]
     // List fields near the root first so a large response body cannot hide sibling outputs.
@@ -129,11 +148,13 @@ export function useWorkflowOutputs({ draft, selected, stepMap, outputs, iteratio
         && outputAt(output, bound.$ref.path) !== undefined) addChoice(bound.$ref.path)
     }
     return choices
-  })
+  }))
   const inspecting = computed(() => inspectsOutput(selected.value))
   const inspectionResult = computed(() => inspectionValue(selected.value, stepOutput.value))
 
   function pickerOutput(step: WorkflowStep) {
+    const origin = outputOrigin(step)
+    if (origin.kind === 'foreach' && iterationPath.value.includes(origin.id)) return sampleOutput(step) ?? declaredOutput(step)
     if (inspecting.value && showingLiveRun.value) return liveRun.value?.steps[step.id]?.output
     return sampleOutput(step)
   }
@@ -143,7 +164,7 @@ export function useWorkflowOutputs({ draft, selected, stepMap, outputs, iteratio
     const binding = step.inputs.value
     if (bindingValue(binding)) {
       const source = stepMap.value.get(binding.$ref.step)
-      const sourceOutput = source ? (showingLiveRun.value ? liveRun.value?.steps[source.id]?.output : sampleOutput(source)) : undefined
+      const sourceOutput = source ? pickerOutput(source) : undefined
       if (sourceOutput !== undefined) return outputAt(sourceOutput, binding.$ref.path)
     }
     if (inspectionPreviewId.value !== step.id) {
@@ -156,7 +177,7 @@ export function useWorkflowOutputs({ draft, selected, stepMap, outputs, iteratio
   })
   const choosingComparisonValue = computed(() => selected.value?.kind === 'if'
     && !javascriptCondition.value && !groupedCondition.value && !caseCondition.value
-    && !sharedValueCondition.value && !!previousInputStep.value)
+    && !sharedValueCondition.value && !!availableInputSteps.value.length)
   const comparisonBinding = computed(() => {
     const input = selected.value?.inputs.left
     return bindingValue(input) ? input : undefined
@@ -181,11 +202,8 @@ export function useWorkflowOutputs({ draft, selected, stepMap, outputs, iteratio
   const shownSource = computed(() => predecessors.value.find(step => step.id === shownBinding.value?.$ref.step && step.kind !== 'gap'))
   const conditionSource = computed(() => predecessors.value.find(step => step.id === conditionBinding.value?.$ref.step && step.kind !== 'gap'))
 
-  const previousOutput = computed(() => previousInputStep.value ? pickerOutput(previousInputStep.value) : undefined)
-  const canEditPreviousSample = computed(() => previousInputStep.value?.kind === 'trigger'
-    && !draft.value?.pins[previousInputStep.value.id])
-  const canCapturePreviousSample = computed(() => previousInputStep.value?.kind === 'trigger'
-    && !!trigger.value?.device_id && !specialTriggerSet && triggerReady.value)
+  const triggerInput = computed(() => availableInputSteps.value.find(step => step.kind === 'trigger'))
+  const canEditTriggerSample = computed(() => !!triggerInput.value && !draft.value?.pins[triggerInput.value.id])
 
   function boundSample(binding: Binding | undefined, source: WorkflowStep | undefined) {
     if (!binding || !source) return
@@ -212,11 +230,11 @@ export function useWorkflowOutputs({ draft, selected, stepMap, outputs, iteratio
   const showNeedsEarlierRun = computed(() => inspecting.value && !!shownSource.value && !pickerOutput(shownSource.value))
 
   return {
-    sampleOutput, conditionMissingSources, failedConditionPrerequisite, skeleton, declaredOutput, outputLabel,
-    bindingLabel, bindingChoices, inspecting, inspectionResult, pickerOutput, inspectionValue,
+    sampleOutput, conditionMissingSources, failedConditionPrerequisite, skeleton, declaredOutput, inputSourceLabel, outputLabel,
+    availableInputSteps, inputSources, bindingLabel, bindingChoices, inspecting, inspectionResult, pickerOutput, inspectionValue,
     shownBinding, choosingComparisonValue, comparisonBinding, conditionData, conditionBinding, logicInput,
-    logicBinding, buildingConditionData, visibleBinding, shownSource, conditionSource, previousOutput,
-    canEditPreviousSample, canCapturePreviousSample, boundSample, outputAt, pluginInputSample, shownSample,
+    logicBinding, buildingConditionData, visibleBinding, shownSource, conditionSource,
+    canEditTriggerSample, boundSample, outputAt, pluginInputSample, shownSample,
     conditionValueType, showNeedsEarlierRun
   }
 }
