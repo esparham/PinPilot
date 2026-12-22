@@ -435,6 +435,62 @@ test('a draft loop run populates the input tree and nested item choices from its
   } finally { globalThis.$fetch = fetch; app.unmount() }
 })
 
+test('an edited pinned sensor output updates downstream bindings and draft execution until unpinned', async () => {
+  reset()
+  const { useWorkflowEditor } = await import('../app/composables/useWorkflowEditor.ts')
+  const fetch = globalThis.$fetch
+  const binding = { $ref: { step: 'read', path: ['result', 'temperature_c'] } }
+  const original = { result: { temperature_c: 28 }, state: { ports: { temperature_c: 28 } } }
+  const override = { result: { temperature_c: 35 }, state: { ports: { temperature_c: 35 } } }
+  let editor
+  let request
+  const { app } = mount(() => { editor = useWorkflowEditor(); return () => null })
+  try {
+    await settle()
+    state.value.devices.push({ id: 'cpu', kind: 'cpu_temperature', name: 'CPU temperature', direction: 'source', pin: null,
+      definition: { kind: 'cpu_temperature', outputs: [{ name: 'temperature_c', type: 'number' }],
+        actions: [{ name: 'read', label: 'Read temperature', result: [{ name: 'temperature_c', type: 'number' }] }] } })
+    editor.draft.value.steps.splice(1, 1,
+      { id: 'read', kind: 'action', after: 'trigger', route: 'next', device_id: 'cpu', capability: 'read', inputs: {} },
+      { id: 'show', kind: 'show', after: 'read', route: 'next', inputs: { value: binding } },
+    )
+    globalThis.$fetch = async (url, options) => {
+      if (url !== '/api/workflows/test') return fetch(url, options)
+      request = options.body
+      const pin = request.draft.pins.read
+      const output = pin ?? original
+      return { status: 'succeeded', steps: {
+        trigger: { status: 'succeeded', output: { payload: {} } },
+        read: { status: pin ? 'pinned' : 'succeeded', output },
+        show: { status: 'succeeded', output: { result: output.result.temperature_c } },
+      } }
+    }
+    editor.openStep('show')
+    await editor.runSelectedStep()
+    assert.equal(editor.inspectionResult.value, 28)
+    editor.pinOutput('read', override, true)
+    assert.deepEqual(editor.draft.value.pins.read, override)
+    assert.equal(editor.results.value.show, undefined)
+    assert.equal(editor.pluginInputSample(binding), 35)
+    assert.equal(editor.inputSources.value.find(source => source.step.id === 'read').output.result.temperature_c, 35)
+    await editor.runSelectedStep()
+    assert.deepEqual(request.draft.pins.read, override)
+    assert.equal(editor.results.value.read.status, 'pinned')
+    assert.equal(editor.inspectionResult.value, 35)
+    editor.unpinOutput('read')
+    assert.equal(editor.draft.value.pins.read, undefined)
+    assert.equal(editor.results.value.show, undefined)
+    await editor.runSelectedStep()
+    assert.equal(editor.inspectionResult.value, 28)
+
+    editor.pinOutput('trigger', { payload: { temperature_c: 35 } }, true)
+    editor.sampleText.value = 'invalid old sample'
+    await editor.runSelectedStep()
+    assert.deepEqual(request.draft.pins.trigger, { payload: { temperature_c: 35 } })
+    assert.equal(request.sample, undefined)
+  } finally { globalThis.$fetch = fetch; app.unmount() }
+})
+
 test('source builder retains native form validation before saving', async () => {
   reset()
   const { useSourceBuilder } = await import('../app/composables/useSourceBuilder.ts')
@@ -456,6 +512,38 @@ test('source builder retains native form validation before saving', async () => 
     assert.equal(saved, false)
     assert.equal(builder.busy.value, false)
   } finally { view.app.unmount() }
+})
+
+test('edit output is visible before a configured device has produced a reading', async () => {
+  reset()
+  const { useWorkflowEditor, useWorkflowEditorContext } = await import('../app/composables/useWorkflowEditor.ts')
+  const { default: OutputPin } = await import('../app/components/application/WorkflowOutputPin.vue')
+  const { renderToString } = await import('vue/server-renderer')
+  globalThis.useWorkflowEditorContext = useWorkflowEditorContext
+  try {
+    const app = Vue.createSSRApp({
+      setup() {
+        const editor = useWorkflowEditor()
+        editor.draft.value = structuredClone(fixtures.workflows[0].draft)
+        editor.draft.value.steps.splice(1, 1, {
+          id: 'read', kind: 'action', after: 'trigger', device_id: 'sensor',
+          capability: 'read', route: 'next', inputs: {},
+        })
+        return () => Vue.h(OutputPin, { stepId: 'read' })
+      },
+    })
+    app.config.globalProperties.$t = key => key
+    app.config.warnHandler = message => { throw new Error(message) }
+    app.component('AppModalTransition', { render: () => null })
+    app.component('AppModal', { render: () => null })
+    app.component('JsCodeEditor', { render: () => null })
+    app.component('AppText', { template: '<span><slot /></span>' })
+    app.component('AppButton', { template: '<button><slot /></button>' })
+    const html = (await renderToString(app)).replace(/<!--.*?-->/g, '')
+    assert.match(html, /<button[^>]*>\s*editOutput\s*<\/button>/)
+    assert.doesNotMatch(html, /<button[^>]*disabled[^>]*>\s*editOutput/)
+    assert.doesNotMatch(html, />\s*pinOutput\s*</)
+  } finally { delete globalThis.useWorkflowEditorContext }
 })
 
 test('workflow configuration renders settings for the selected step', async () => {

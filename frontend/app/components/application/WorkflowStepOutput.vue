@@ -1,7 +1,7 @@
 <script setup lang="ts">
 const {
-  draft, selected, allowShownOutputDrop, dropShownOutput, stepOutput, busy,
-  togglePin, iterationPath, inspectsOutput, runResult, inspectionResult, failedConditionPrerequisite,
+  draft, selected, allowShownOutputDrop, dropShownOutput, stepOutput,
+  iterationPath, inspectsOutput, runResult, inspectionResult, failedConditionPrerequisite,
   label, results, transformStep, sharedValueCondition, caseCondition, branchLabel,
   inspectionPreviewId, inspecting, shownBinding, shownSource, inputSourceLabel, pathLabel, shownSample,
   showNeedsEarlierRun
@@ -14,7 +14,7 @@ const {
       @dragover="allowShownOutputDrop" @drop="dropShownOutput">
       <div class="flex flex-wrap items-center justify-between gap-2">
         <AppText variant="plain" as="h3" class="workflow-step-pane-title">{{ $t('output') }}</AppText>
-        <AppButton variant="plain" v-if="stepOutput && selected.kind !== 'foreach'" type="button" class="workflow-secondary" :disabled="!!busy" @click="togglePin">{{ draft.pins[selected.id] ? $t('unpinOutput') : $t('pinOutput') }}</AppButton>
+        <WorkflowOutputPin :step-id="selected.id" :output="stepOutput" />
       </div>
       <AppText variant="plain" v-if="selected.kind === 'foreach'" class="text-xs text-slate-400">{{ $t('testingThisLoopRunsItsPerItem') }}</AppText>
       <AppText variant="plain" v-else-if="iterationPath.length" class="text-xs text-slate-400">{{ $t('testingThisStepAlsoRunsEarlierSteps') }}</AppText>

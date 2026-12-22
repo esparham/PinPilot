@@ -1008,13 +1008,21 @@ export function useWorkflowEditor() {
     invalidate(node.id)
     openDefaultInputs()
   }
-  function togglePin() {
-    const id = selectedId.value
-    if (!draft.value || selected.value?.kind === 'foreach') return
-    if (draft.value.pins[id]) {
-      delete draft.value.pins[id]
+  function pinOutput(id: string, value: Record<string, unknown>, override = false) {
+    const item = stepMap.value.get(id)
+    if (!draft.value || !item || item.kind === 'foreach' || busy.value) return
+    draft.value.pins[id] = JSON.parse(JSON.stringify(value))
+    if (override || showingLiveRun.value) {
+      showingLiveRun.value = false
       invalidate(id)
-    } else if (stepOutput.value) draft.value.pins[id] = JSON.parse(JSON.stringify(stepOutput.value))
+      if (inspectionPreviewId.value === id) inspectionPreviewId.value = ''
+    }
+  }
+  function unpinOutput(id: string) {
+    if (!draft.value || busy.value || !Object.hasOwn(draft.value.pins, id)) return
+    delete draft.value.pins[id]
+    showingLiveRun.value = false
+    invalidate(id)
   }
   function chooseAdd(parent: string, before?: string, fromDialog = false, gap?: string) {
     if (!triggerReady.value && trigger.value) {
@@ -1251,8 +1259,9 @@ export function useWorkflowEditor() {
     const testDraft = draft.value
     const workflowId = current.value.id
     await requestWork(t('running'), async () => {
-      const sample = parseSample()
-      const fallback_sample = sample === undefined ? latestTriggerReading() : undefined
+      const triggerPinned = !!trigger.value && Object.hasOwn(testDraft.pins, trigger.value.id)
+      const sample = triggerPinned ? undefined : parseSample()
+      const fallback_sample = sample === undefined && !triggerPinned ? latestTriggerReading() : undefined
       const progressId = Array.from(crypto.getRandomValues(new Uint8Array(16)), value => value.toString(16).padStart(2, '0')).join('')
       testProgress.value = { workflowId, id: progressId }
       const result = await $fetch<WorkflowRun>('/api/workflows/test', {
@@ -1410,7 +1419,7 @@ export function useWorkflowEditor() {
     newSourceName, triggerSourceCopy, triggerSourceSaved, closeTriggerSourceBuilder, webhookUrl, webhookConnection,
     toggleWebhookToken, selected, currentDevice, selectedSource, currentSource, sharedSourceSettings,
     sourceBuilder, pluginSettingsBlockRun, canTestStep, runSelectedStep, sampleReady, sampleOutput,
-    togglePin, webhookReceipt, canUseWebhookSample, useWebhookSample, capture, sampleText,
+    pinOutput, unpinOutput, webhookReceipt, canUseWebhookSample, useWebhookSample, capture, sampleText,
     samplePlaceholder, invalidate, jumpToWorkflowPane, inspecting, choosingComparisonValue, scriptedStep,
     buildingConditionData, mergePrimary, mergeChoices, toggleMergeSource, previousInputStep, inputSources, inputSourceLabel, canEditTriggerSample,
     canCaptureTriggerSample, capability, results, declaredOutput, visibleBinding,

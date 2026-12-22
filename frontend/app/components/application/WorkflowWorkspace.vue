@@ -46,7 +46,10 @@ const {
                 :status="logStatus(item)" :selected="loggedStep.id === item.id" @select="selectCanvasStep(item.id)" />
             </div>
             <section class="workflow-log-data" :aria-label="$t('stepResult')">
-              <AppText variant="plain" as="h3" class="mb-1 break-words text-sm font-semibold">{{ label(loggedStep) }}</AppText>
+              <div class="mb-2 flex flex-wrap items-center justify-between gap-2">
+                <AppText variant="plain" as="h3" class="break-words text-sm font-semibold">{{ label(loggedStep) }}</AppText>
+                <WorkflowOutputPin :step-id="loggedStep.id" :output="loggedOutput" :sample="loggedStep.kind === 'trigger'" />
+              </div>
               <AppText variant="plain" v-if="loggedPreview || loggedResult || loggedOutput" class="mb-2 text-xs text-slate-400">
                 {{ logStatus(loggedStep) }}<template v-if="!loggedPreview && loggedResult?.duration_ms !== undefined"> · {{ loggedResult.duration_ms }} ms</template>
               </AppText>

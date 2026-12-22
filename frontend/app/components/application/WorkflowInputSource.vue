@@ -40,6 +40,7 @@ const emit = defineEmits<{ sample: [value: string]; capture: []; pick: [value: B
           && !output && !sampleText.trim()" class="text-xs text-slate-400">{{ $t('captureOrEnterTriggerSample') }}</AppText>
       </template>
       <AppText variant="plain" v-if="skipped" class="text-xs text-slate-400">{{ $t('thisSampleTookADifferentBranchThe') }}</AppText>
+      <WorkflowOutputPin :step-id="stepId" :output="output" :sample="triggerStep" />
       <WorkflowOutput :step="stepId" :value="output ?? declaredOutput" :fields-only="!output"
         :selected-binding="selectedBinding"
         map @pick="emit('pick', $event)" />
