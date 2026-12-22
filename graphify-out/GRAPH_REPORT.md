@@ -1,7 +1,7 @@
 # Graph Report - PinPilot  (2026-12-22)
 
 ## Corpus Check
-- 613 files · ~279,183 words
+- 613 files · ~279,189 words
 - Verdict: corpus is large enough that graph structure adds value.
 - Unclassified: 14 file(s) not represented in the graph (top: (none) 6, .woff2 2, .example 1)
 
@@ -11,7 +11,7 @@
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `8550ce89`
+- Built from commit: `68c6d2ec`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
@@ -1095,16 +1095,16 @@ Nodes (3): Editor, emit, PickerGroup
 _Questions this graph is uniquely positioned to answer:_
 
 - **Why does `vue` connect `vue` to `serial_usb/web/Panel.vue`, `AppCodeEditor.vue`, `Panel.vue`, `AppSelect.vue`, `useWorkflowGraph`, `file_logger/web/Panel.vue`, `http_json/web/Panel.vue`, `result_viewer/web/Panel.vue`, `AppTextarea.vue`, `useWorkflowHistory`, `index.ts`, `dependencies`, `file_reader/web/Panel.vue`, `frontend/package.json`, `refactor.test.mjs`, `email_client/web/Panel.vue`, `cpu_temperature/web/Panel.vue`, `system_monitor/web/Panel.vue`, `useHardwareEditor`, `ai/web/Panel.vue`, `telegram_bot/web/Panel.vue`, `AppDataGrid.vue`, `PluginFields.vue`, `useWorkflowOutputs`, `pluginPanelBuild.ts`, `AppCheckbox.vue`, `AppDialog.vue`, `system_clock/web/Panel.vue`, `ssh/web/Panel.vue`, `bluetooth_le/web/Panel.vue`, `AppButton.vue`, `AppMenu.vue`, `AppModal.vue`, `AppDropzone.vue`?**
-  _High betweenness centrality (0.105) - this node is a cross-community bridge._
+  _High betweenness centrality (0.110) - this node is a cross-community bridge._
 - **Are the 61 inferred relationships involving `useWorkflowEditor()` (e.g. with `addCase()` and `addField()`) actually correct?**
   _`useWorkflowEditor()` has 61 INFERRED edges - model-reasoned connections that need verification._
 - **What connects `NUXT_DEV_BACKEND_URL`, `PATH`, `PINPILOT_ENABLE_NODE_SCRIPTS` to the rest of the system?**
   _7 weakly-connected nodes found - possible missing edges._
 - **Should `useWorkflowEditor` be split into smaller, more focused modules?**
   _Cohesion score 0.08858858858858859 - nodes in this community are weakly interconnected._
-- **Why does `useWorkflowEditor()` connect `useWorkflowEditor` to `removeStep`, `refactor.test.mjs`, `WorkflowOutputPin.vue`, `announce`, `insertStep`, `openStep`?**
-  _High betweenness centrality (0.033) - this node is a cross-community bridge._
+- **Why does `HardwareManager` connect `HardwareManager` to `test_hardware.py`, `validate_pin_use`, `DriverRuntime`, `test_hardware.py`, `.add_device`, `projects.py`, `HardwareInterfaceTests`, `PluginV2Tests`, `RoadmapTests`, `EmailClientApiTests`, `validate`, `service.py`, `board.py`, `pathlib`?**
+  _High betweenness centrality (0.025) - this node is a cross-community bridge._
 - **Should `gpiozero` be split into smaller, more focused modules?**
   _Cohesion score 0.1168091168091168 - nodes in this community are weakly interconnected._
 - **Why does `connect()` connect `connect` to `Dashboard`, `projects.py`, `Workflows`, `PluginV2Tests`, `plugins.py`, `json`, `RoadmapTests`, `StateMachines`, `.enroll`, `sources.py`, `system.py`, `workflows.py`, `state_machines.py`, `devices.py`, `service.py`, `pathlib`?**
-  _High betweenness centrality (0.015) - this node is a cross-community bridge._
+  _High betweenness centrality (0.024) - this node is a cross-community bridge._
