@@ -67,6 +67,7 @@ Object.assign(globalThis, Vue, {
     if (url === '/api/plugins') return { plugins: [], errors: [], retired_timers: [] }
     if (url === '/api/activity?limit=120' || url === '/api/sensors/recordings' || url.endsWith('/runs')) return []
     if (url === '/api/workflows') return structuredClone(fixtures.workflows)
+    if (url === '/api/state-machines') return []
     return {}
   },
 })
@@ -220,7 +221,7 @@ test('store keeps serializable state, live event names, and newer readings durin
   store.connectLive()
   assert.equal(socket.options.path, '/socket.io')
   assert.equal(socket.options.withCredentials, true)
-  assert.deepEqual(Object.keys(socket.handlers).sort(), ['activity', 'connect', 'device_removed', 'device_snapshot', 'device_state', 'disconnect', 'workflow_step_progress', 'workflow_webhook_received'].sort())
+  assert.deepEqual(Object.keys(socket.handlers).sort(), ['activity', 'connect', 'device_removed', 'device_snapshot', 'device_state', 'disconnect', 'state_machine', 'workflow_step_progress', 'workflow_webhook_received'].sort())
   socket.handlers.device_state({ device: { ...fixtures.devices[0], value: 3, state_at: 30 } })
   await store.load()
   assert.equal(store.devices[0].value, 3)
@@ -690,4 +691,29 @@ test('troubleshooting renders the original error and setup guidance in English a
     assert.ok(html.includes(messages.errorHelp.title))
     assert.match(html, /href="\/diagnostics"/)
   }
+})
+
+test('state machine canvas shows workflow-style controls, current state, and selectable transitions', async () => {
+  const Canvas = (await import('../app/components/application/StateMachineCanvas.vue')).default
+  const { renderToString } = await import('vue/server-renderer')
+  const draft = {
+    name: 'Door', initial: 'closed',
+    states: [{ id: 'closed', name: 'Closed', position: { x: 60, y: 60 } },
+      { id: 'open', name: 'Open', position: { x: 300, y: 60 } }],
+    transitions: [{ id: 'opening', source: 'closed', target: 'open', kind: 'event', event: 'pressed' },
+      { id: 'closing', source: 'open', target: 'closed', kind: 'event', event: 'released' }],
+  }
+  const app = Vue.createSSRApp(Canvas, { draft, current: 'open', selected: 'opening' })
+  app.config.globalProperties.$t = key => key
+  app.component('AppButton', { template: '<button><slot /></button>' })
+  const html = await renderToString(app)
+  assert.match(html, /canvas-controls/)
+  assert.match(html, /expandWorkflowDesigner/)
+  assert.match(html, /100%/)
+  assert.match(html, /data-current="true"/)
+  assert.match(html, /smInitial/)
+  assert.match(html, /pressed/)
+  assert.match(html, /released/)
+  assert.match(html, /marker-end="url\(#sm-arrow-selected\)"/)
+  assert.match(html, /marker-end="url\(#sm-arrow\)"/)
 })

@@ -1,3 +1,4 @@
+import type { Machine } from '~/utils/stateMachine'
 import type { Workflow, WorkflowDraft } from '~/utils/workflow'
 
 export interface Device {
@@ -138,7 +139,7 @@ export type WorkflowStepProgress = {
 }
 
 export type PinpilotState = {
-  devices: Device[]; workflows: Workflow[]; board: Board | null
+  devices: Device[]; workflows: Workflow[]; stateMachines?: Machine[]; board: Board | null
   plugins: PluginSummary[]; pluginErrors: PluginCatalog['errors']; retiredTimers: PluginCatalog['retired_timers']; activity: ActivityEntry[]; webhookReceipts: WorkflowWebhookReceipt[]
   actionError: string; connected: boolean; gpioMode: string; error: string
   workflowStepProgress: Record<string, WorkflowStepProgress>

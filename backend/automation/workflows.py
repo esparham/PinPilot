@@ -17,6 +17,7 @@ from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query
 from backend.automation.models import (
     Step, Draft, SaveDraft, Publish, TestRun, SUBWORKFLOW_TRIGGER, WEBHOOK_TRIGGER, WEBHOOK_SEND, WEBHOOK_ACTION,
     MAX_BYTES as MAX_BYTES, MAX_TRIGGER_SAMPLES, SENSITIVE_KEYS as SENSITIVE_KEYS,
+    STATE_MACHINE_EVENT, STATE_MACHINE_ACTION,
 )
 from backend.automation.values import (
     coerce_binding as coerce_binding, dump, is_manual_trigger, lookup as lookup, map_values, recorded,
@@ -146,6 +147,10 @@ class Workflows:
     def capability(self, step):
         if step.kind == "trigger" and step.capability == WEBHOOK_TRIGGER and step.device_id is None:
             return {"name": WEBHOOK_TRIGGER}
+        if step.kind == "action" and step.capability == STATE_MACHINE_EVENT and step.device_id is None:
+            if not isinstance(step.inputs.get("machine_id"), str):
+                raise ValueError("Select a fixed state machine")
+            return STATE_MACHINE_ACTION
         if step.kind == "action" and step.capability == WEBHOOK_SEND and step.device_id is None:
             url = step.inputs.get("url")
             if not isinstance(url, str) or not valid_webhook_url(url):
@@ -200,6 +205,11 @@ class Workflows:
                              for row in db.execute(statement("workflows.list_select")) if row["published_json"]}
         if workflow_id:
             previous = subworkflow_signature(snapshots[workflow_id]) if workflow_id in snapshots else None
+            if check_callers and previous:
+                from backend.automation.state_machines import referenced_workflow
+                with closing(connect()) as db:
+                    if referenced_workflow(db, workflow_id, subworkflow_signature(draft)):
+                        raise ValueError("A state machine depends on this subworkflow")
             if check_callers and previous and any(step.kind == "call" and step.capability == workflow_id
                                 for ident, current in snapshots.items() if ident != workflow_id
                                 for step in current.steps):
@@ -327,6 +337,8 @@ class Workflows:
                     unused.difference_update(device_ids(snapshot))
                     if not unused:
                         break
+                from backend.automation.state_machines import machine_device_ids
+                unused.difference_update(machine_device_ids(db))
                 archived = set()
                 if unused:
                     for (snapshot,) in db.execute(statement("workflows.archived_snapshots")):
@@ -473,6 +485,9 @@ class Workflows:
         with connect() as db:
             db.execute(statement("workflows.delete_begin"))
             row = _row(workflow_id, db)
+            from backend.automation.state_machines import referenced_workflow
+            if referenced_workflow(db, workflow_id):
+                raise HTTPException(status_code=409, detail="This subworkflow is used by a state machine")
             archived = db.execute(statement("workflows.revision_snapshots"), (workflow_id,))
             candidates = device_ids(row["draft_json"]) | device_ids(row["published_json"])
             candidates.update(ident for (snapshot,) in archived for ident in device_ids(snapshot))
@@ -598,6 +613,24 @@ class Workflows:
         finally:
             del self.sampled_runs[ident]
 
+    def machine_action_snapshot(self, target):
+        with closing(connect()) as db:
+            row = db.execute(statement("workflows.row_select"), (target,)).fetchone()
+        if not row or not row["published_json"] or not row["enabled"]:
+            raise ValueError("Subworkflow must be published and enabled")
+        return row
+
+    async def call_machine_action(self, row, inputs, chain, path, budget):
+        if self.running >= 16:
+            raise ValueError("Workflow run queue is full")
+        self.running += 1
+        try:
+            return await self.execute_subworkflow(row, inputs, live=True, chain=chain, path=path, budget=budget)
+        finally:
+            self.running -= 1
+            if self.pending_cleanup and not self.running:
+                await self.cleanup_devices(())
+
     async def call_subworkflow(self, target, inputs, *, live, chain, path, budget, parent_run, output):
         if target in path or len(path) >= 16:
             raise ValueError("Subworkflow references contain a cycle or exceed the nesting limit")
@@ -605,6 +638,13 @@ class Workflows:
             row = db.execute(statement("workflows.row_select"), (target,)).fetchone()
         if not row or not row["published_json"] or (live and not row["enabled"]):
             raise ValueError("Subworkflow must be published and enabled")
+        return await self.execute_subworkflow(row, inputs, live=live, chain=chain, path=path, budget=budget,
+                                              parent_run=parent_run, output=output)
+
+    async def execute_subworkflow(self, row, inputs, *, live, chain, path, budget, parent_run=None, output=None):
+        target = row["id"]
+        if target in path or len(path) >= 16:
+            raise ValueError("Subworkflow references contain a cycle or exceed the nesting limit")
         draft = Draft.model_validate_json(row["published_json"])
         signature = subworkflow_signature(draft)
         if not signature or set(inputs) - signature["inputs"].keys():

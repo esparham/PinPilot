@@ -8,6 +8,8 @@ An automation starts with a trigger and runs the steps that follow it. The edito
 
 Use **Search workflows** on the Automations page to find a workflow by name. Open it to edit and test its draft or view **Run history** above the canvas.
 
+For automations that depend on a persistent current state, see [State machines](state-machines.md).
+
 ## Build a first workflow
 
 1. Open **Automations → New workflow** and name the draft. Select the trigger card and choose **Manual**.

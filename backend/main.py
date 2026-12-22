@@ -37,7 +37,7 @@ async def unexpected_error(request: Request, exc: Exception):
 for router in (
     diagnostics_router, credentials_router, service.sensor_history.router,
     system.router, auth.router, gpio.router, plugins.router, sources.router,
-    devices.router, webhooks.router, service.workflows.router,
+    devices.router, webhooks.router, service.workflows.router, service.state_machines.router,
 ):
     api.include_router(router)
 

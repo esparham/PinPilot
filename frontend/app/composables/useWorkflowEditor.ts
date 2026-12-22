@@ -1,3 +1,4 @@
+import { automationQuery } from '~/utils/automationLocation'
 import { definitionFor, deviceNameTaken, usesDataSourcesPage, numericDevicePorts, publishedSourcePorts, usePinpilot, type Device, type DeviceDefinition } from '~/composables/usePinpilot'
 import { bindingFor, bindingKey, bindingValue, isManualTrigger, pathLabel, readDraggedOutput, usesSharedValue, useWorkflowLabels, workflowIcon, workflowOutputDragType, type Binding, type ConditionMode, type FieldChoice, type OutputPath,
   type Route, type StepKind, type StepRun, type Workflow, type WorkflowDraft, type WorkflowRun, type WorkflowStep } from '~/utils/workflow'
@@ -209,6 +210,7 @@ export function useWorkflowEditor() {
     }
     if (step.kind !== 'trigger') {
       if (pendingSource.value?.stepId === step.id) return sourceActions(pendingSource.value.definition)
+      if (step.capability === '__state_machine_event') return [machineEventAction.value]
       if (step.capability === '__mqtt_publish') return [mqttAction.value]
       if (step.capability === webhookSend) return [webhookAction.value]
       return deviceActions(device)
@@ -296,6 +298,15 @@ export function useWorkflowEditor() {
         options: ports.map(port => ({ value: port.name, label: port.label || port.name })) }],
     }] : actions
   }
+  const machineEventAction = computed(() => ({
+    name: '__state_machine_event', label: t('smSend'), result: [{ name: 'accepted', type: 'boolean' }],
+    parameters: [
+      { name: 'machine_id', label: t('smMachines'), type: 'text', required: true, literalOnly: true,
+        options: (store.stateMachines ?? []).map((item: { id: string; draft: { name: string } }) => ({ value: item.id, label: item.draft.name })) },
+      { name: 'event', label: t('smEvent'), type: 'text', required: true },
+      { name: 'payload', label: t('smPayload'), type: 'object', bind_entries: true, required: false },
+    ],
+  }))
   const mqttAction = computed(() => ({
     name: '__mqtt_publish', label: t('mqttPublish'), result: [{ name: 'topic', type: 'text' }],
     parameters: [{ name: 'topic', label: t('mqttTopic'), type: 'text', required: true },
@@ -415,6 +426,7 @@ export function useWorkflowEditor() {
       builtins.push({ id: 'return', kind: 'return' as const, title: t('returnOutputs'), detail: t('returnOutputsHint') })
     }
     const integrations = [
+      { id: '__state_machine_event', kind: 'action' as const, title: machineEventAction.value.label, detail: t('smMachines'), device: '__integration', action: '__state_machine_event' },
       { id: webhookSend, kind: 'action' as const, title: webhookAction.value.label, detail: 'HTTP POST', device: '__integration', action: webhookSend },
       { id: '__mqtt_publish', kind: 'action' as const, title: mqttAction.value.label, detail: 'MQTT', device: '__integration', action: '__mqtt_publish' },
     ]
@@ -621,10 +633,7 @@ export function useWorkflowEditor() {
     return true
   }
   function workflowLocation(id?: string) {
-    const query = { ...route.query }
-    if (id) query.workflow = id
-    else delete query.workflow
-    return { path: route.path, query, hash: route.hash }
+    return { path: route.path, query: automationQuery(route.query, 'workflows', id), hash: route.hash }
   }
   function clearWorkflow() {
     createdDeviceIds.clear()

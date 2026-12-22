@@ -1,28 +1,28 @@
 # Graph Report - PinPilot  (2026-12-22)
 
 ## Corpus Check
-- 596 files · ~263,338 words
+- 605 files · ~276,709 words
 - Verdict: corpus is large enough that graph structure adds value.
 - Unclassified: 14 file(s) not represented in the graph (top: (none) 6, .woff2 2, .example 1)
 
 ## Summary
-- 3936 nodes · 7800 edges · 279 communities (183 shown, 96 thin omitted)
-- Extraction: 95% EXTRACTED · 5% INFERRED · 0% AMBIGUOUS · INFERRED: 424 edges (avg confidence: 0.86)
+- 4125 nodes · 8319 edges · 288 communities (186 shown, 102 thin omitted)
+- Extraction: 94% EXTRACTED · 6% INFERRED · 0% AMBIGUOUS · INFERRED: 477 edges (avg confidence: 0.86)
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `a037b2ae`
+- Built from commit: `4618d01f`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
 ## Community Hubs (Navigation)
 - useWorkflowEditor
 - sourceBuilder.ts
-- interface_drivers.py
+- EdgeStream
 - supervisor.py
 - with
 - driver_runtime.py
-- system.py
+- StateMachineWorkspace.vue
 - history.vue
 - LCD1602
 - hardware.vue
@@ -32,7 +32,7 @@
 - Panel.vue
 - json
 - AppSelect.vue
-- service.py
+- StateMachines
 - TelegramBot
 - response_map.py
 - v2.py
@@ -47,19 +47,19 @@
 - WorkflowValue.vue
 - WorkflowInputRow.vue
 - request.py
-- connect
+- json
 - index.ts
 - JsCodeEditor.vue
 - test_email_client.py
 - WorkflowOutput.vue
-- PluginQuickControl.vue
+- projects.py
 - HardwareManager
 - PluginPanel.vue
 - preview.cjs
 - plugins.vue
-- http_json/plugin.py
+- script_source/plugin.py
 - HardwarePinout.vue
-- system_clock/web/Panel.vue
+- file_reader/web/Panel.vue
 - HardwareWiring.vue
 - WorkflowCanvas.vue
 - refactor.test.mjs
@@ -73,10 +73,10 @@
 - announce
 - source-panels.test.mjs
 - workflows.py
-- validate_pin_use
+- test_hardware.py
 - PluginDetailsDialog.vue
 - useHardwareEditor
-- json
+- statement
 - downloads/main.py
 - starter-projects.vue
 - JsTransformEditor.vue
@@ -87,8 +87,8 @@
 - guide.ts
 - compilerOptions
 - PluginView
-- CredentialSettings.vue
-- automation/models.py
+- PluginControls.vue
+- error_message
 - t
 - setup.vue
 - MailActions
@@ -104,13 +104,13 @@
 - gpiozero_factory.py
 - JsonNode.vue
 - dev-backend.sh
-- timed_triggers.py
+- connect
 - panels.mjs
 - AiModelPicker.vue
 - useWorkflowOutputs
 - cpu_temperature/plugin.py
 - InterfaceLED
-- hardware.py
+- system.py
 - system_clock/plugin.py
 - plugins.py
 - RC522
@@ -126,7 +126,7 @@
 - Workflows
 - HardwareInterfaceTests
 - FieldMapper.vue
-- frontend/package.json
+- package.py
 - file_reader/web/Panel.vue
 - JsonTree.vue
 - AnalogInput
@@ -138,7 +138,7 @@
 - FakeSMTP
 - useAppAccent.ts
 - main.ts
-- PluginPanel.vue
+- AppCheckbox.vue
 - EditorFileTabs.vue
 - AppDropzone.vue
 - devices.py
@@ -150,11 +150,11 @@
 - useAppTheme.ts
 - useGpioModeLabel
 - refreshMail
-- file_reader/web/Panel.vue
+- state_machines.py
 - build-deb.sh
 - install.sh
 - pi-dev.sh
-- next_occurrence
+- package.py
 - redact
 - CredentialPicker.vue
 - HttpRequestLayout.vue
@@ -164,10 +164,10 @@
 - uln2003_interface/plugin.py
 - ref_node_assert
 - email_client/plugin.py
-- automation/models.py
+- StateMachineCanvas.vue
 - removeStep
 - SharedI2cPins.vue
-- sdk.py
+- work
 - validate
 - workflowEditor.ts
 - ProjectTransfer.vue
@@ -177,17 +177,17 @@
 - re
 - utils/formatCode.ts
 - devices.ts
-- SerialUSB
-- contracts.py
+- contributes
+- .enroll
 - PluginPackageUpload.vue
-- package.py
+- StateMachineAction.vue
 - TwoFactorSettings.vue
 - Element
 - history.ts
-- mpu6050/plugin.py
+- stateMachine.ts
 - useHomeFavorites
 - detail.vue
-- definitionFor
+- PluginQuickControl.vue
 - WorkflowWebhookRequest.vue
 - L293D
 - openStep
@@ -200,7 +200,7 @@
 - WorkflowEditorHeader.vue
 - WorkflowList.vue
 - WorkflowRunHistory.vue
-- .validate
+- build.mjs
 - WorkflowStepDialog.vue
 - WorkflowStepInputs.vue
 - saveCurrentNote
@@ -208,40 +208,40 @@
 - WorkflowStepPicker.vue
 - WorkflowWebhookDialog.vue
 - WorkflowWorkspace.vue
-- save_credential
-- BoardPinout.vue
+- http_json/plugin.py
+- openEdit
 - formatDate
-- unexpected_error
+- CredentialSettings.vue
 - run
 - insertStep
-- coerce_options
-- test_telegram_bot.py
+- ShiftRegister
+- AppInput.vue
 - MqttBridge
 - service.py
-- AppCheckbox.vue
+- pinpilotLive.ts
 - pluginPanelBuild.ts
-- apiErrorMessage
-- BluetoothLE
-- test_plugin_text.py
+- PluginPanel.vue
+- PWMController
+- automations.vue
 - LifespanTests
 - HealthTests
 - AppConfirmation.vue
 - useSourcesWorkspace
 - system_monitor/plugin.py
-- MonitorSourcesTests
+- sdk.py
 - usePluginCatalog.ts
 - run.mjs
-- test_hardware.py
+- system_clock/web/Panel.vue
 - SourceTypePicker.vue
-- FavoriteDeviceCard.vue
-- HistoryChart.vue
+- Pico
+- SerialUSB
 - PluginField.vue
-- test_monitor_sources.py
+- test_telegram_bot.py
 - EditorFileTab.vue
-- PWMController
+- BluetoothLE
 - WorkflowStepRunDetails.vue
 - pluginCapability.ts
-- PluginControls.vue
+- HistoryChart.vue
 - AppMenu.vue
 - AppModal.vue
 - AppearanceSettingField.vue
@@ -259,27 +259,36 @@
 - WorkflowStepPickerOption.vue
 - WorkflowTriggerGroup.vue
 - PluginCatalogItem.vue
-- LEDDevice
-- openEdit
+- gpio_reference/plugin.py
+- MonitorSourcesTests
 - Worker
 - led_char_display/plugin.py
-- AppTextarea.vue
-- contributes
-- build.mjs
-- .validate_references
+- system_monitor/web/Panel.vue
+- test_monitor_sources.py
+- coerce_options
+- useAppearancePreferences.ts
+- RotaryPotentiometer
+- result_viewer/plugin.py
+- ServiceCliTests
+- EmailClientApiTests
+- definitionFor
+- unexpected_error
+- ErrorNotice.vue
+- WorkflowStepSettings.vue
 - useHardwareEditor.ts
+- useWorkflowEditor.ts
 
 ## God Nodes (most connected - your core abstractions)
-1. `connect()` - 100 edges
-2. `statement()` - 95 edges
+1. `connect()` - 123 edges
+2. `statement()` - 100 edges
 3. `useWorkflowEditor()` - 89 edges
 4. `vue` - 65 edges
-5. `HardwareManager` - 50 edges
-6. `Workflows` - 48 edges
+5. `Workflows` - 54 edges
+6. `HardwareManager` - 50 edges
 7. `PluginV2Tests` - 46 edges
-8. `LCD1602` - 35 edges
-9. `initialize_database()` - 34 edges
-10. `useSourceBuilder()` - 30 edges
+8. `StateMachines` - 40 edges
+9. `initialize_database()` - 36 edges
+10. `LCD1602` - 35 edges
 
 ## Surprising Connections (you probably didn't know these)
 - `run()` --calls--> `operation`  [INFERRED]
@@ -296,7 +305,7 @@
 ## Import Cycles
 - None detected.
 
-## Communities (279 total, 96 thin omitted)
+## Communities (288 total, 102 thin omitted)
 
 ### Community 0 - "useWorkflowEditor"
 Cohesion: 0.09
@@ -318,57 +327,53 @@ Nodes (11): emit, props, {
   previousStep, isLastStep, nextStep, nextLabel, configurationForm, save
 }, Device, DeviceDefinition, SourceBuilderEvents, SourceBuilderProps, Binding (+3 more)
 
-### Community 2 - "interface_drivers.py"
-Cohesion: 0.09
-Nodes (7): ButtonDevice, open_device(), read_driver(), EdgeStream, InterfaceEncoder, InterfaceMeasurement, InterfaceSwitch
-
 ### Community 3 - "supervisor.py"
-Cohesion: 0.17
-Nodes (11): InfraredReceiver, open_device(), release_gpio_pins(), main(), access(), invoke(), notify(), respond() (+3 more)
+Cohesion: 0.22
+Nodes (5): InfraredReceiver, open_device(), release_gpio_pins(), Context, InfraredReceiverTests
 
 ### Community 4 - "with"
 Cohesion: 0.05
 Nodes (47): if, needs, permissions, runs-on, steps, strategy, runs-on, steps (+39 more)
 
 ### Community 5 - "driver_runtime.py"
-Cohesion: 0.06
-Nodes (8): ResultViewer, gpio_hooks(), open_device(), resolve(), manifest_spec(), source_hooks(), open_device(), open_gpio_interface()
+Cohesion: 0.07
+Nodes (7): gpio_hooks(), open_device(), resolve(), manifest_spec(), source_hooks(), open_device(), open_gpio_interface()
 
-### Community 6 - "system.py"
-Cohesion: 0.13
-Nodes (9): _cpu_times(), get_board(), health(), list_activity(), mqtt_status(), select_board(), system_overview(), device_catalog() (+1 more)
+### Community 6 - "StateMachineWorkspace.vue"
+Cohesion: 0.04
+Nodes (42): addState(), addTransition(), { ask }, busy, current, details, devices, dirty (+34 more)
 
 ### Community 8 - "LCD1602"
 Cohesion: 0.09
 Nodes (5): _cells(), LCD1602, _normalize(), open_device(), InterfaceI2C
 
 ### Community 11 - "dependencies"
-Cohesion: 0.11
-Nodes (18): dependencies, @codemirror/commands@^6.11.2, @codemirror/lang-css@^6.3.1, @codemirror/lang-json@^6.0.2, @codemirror/lang-vue@^0.1.3, @codemirror/state@^6.7.6, nuxt@^4.0.0, @nuxtjs/i18n@^10.7.0 (+10 more)
+Cohesion: 0.09
+Nodes (29): dependencies, @babel/generator@^7.29.8, codemirror@^6.0.2, @codemirror/autocomplete@^6.20.4, @codemirror/commands@^6.11.2, @codemirror/lang-css@^6.3.1, @codemirror/lang-html@^6.4.12, @codemirror/lang-json@^6.0.2 (+21 more)
 
 ### Community 13 - "Panel.vue"
 Cohesion: 0.07
 Nodes (53): action(), applied, available, backup(), backups, busy, chooseCollection(), clear() (+45 more)
 
 ### Community 14 - "json"
-Cohesion: 0.10
+Cohesion: 0.09
 Nodes (30): auth_session(), login(), logout(), manage_two_factor(), set_session_cookie(), setup(), two_factor_status(), receive_webhook() (+22 more)
 
 ### Community 15 - "AppSelect.vue"
 Cohesion: 0.10
 Nodes (27): model, name, active, choose(), closeMenu(), emit, enabledOptions, floating (+19 more)
 
-### Community 16 - "service.py"
-Cohesion: 0.07
-Nodes (36): delete_device(), activate(), TimedTriggers, trigger_config(), DiagnosticHandler, flush_logs(), persist_logs(), record_log() (+28 more)
+### Community 16 - "StateMachines"
+Cohesion: 0.18
+Nodes (8): history_payload(), public(), row_for(), sql(), StateMachines, deliver(), dump(), connect()
 
 ### Community 18 - "response_map.py"
-Cohesion: 0.11
-Nodes (18): ai_models(), evaluate_http_transform(), preview_http_source(), resolve_http_fields(), _as_text(), build_ports(), _coerce(), _is_valid_port_name() (+10 more)
+Cohesion: 0.18
+Nodes (11): _as_text(), _coerce(), _is_valid_port_name(), legacy_fields(), normalise_field(), port_definitions(), _reduce_values(), resolve_field() (+3 more)
 
 ### Community 19 - "v2.py"
-Cohesion: 0.19
-Nodes (9): merge_options(), _path(), public_options(), _public_value(), extract_archive(), install(), prepare(), register() (+1 more)
+Cohesion: 0.25
+Nodes (8): _path(), public_options(), _public_value(), extract_archive(), install(), prepare(), register(), stage()
 
 ### Community 20 - "FileLoggerRuntime"
 Cohesion: 0.11
@@ -383,7 +388,7 @@ Cohesion: 0.08
 Nodes (29): activeId, activePaletteId, activePaletteItem, appMark, closePalette(), filteredPalette, { gpioModeLabel }, hardwareCount (+21 more)
 
 ### Community 23 - "test_response_map.py"
-Cohesion: 0.22
+Cohesion: 0.20
 Nodes (17): normalise_fields(), resolve_fields(), check(), check_raises(), main(), test_array_fanout(), test_build_ports(), test_configured_outputs() (+9 more)
 
 ### Community 24 - "file_logger/web/Panel.vue"
@@ -408,11 +413,11 @@ Nodes (4): editorRevision, emit, model, props
 
 ### Community 30 - "request.py"
 Cohesion: 0.16
-Nodes (10): encode_body(), request_with_inputs(), preview(), extract_paths(), _json_option(), redact_response(), request_options(), request_sample() (+2 more)
+Nodes (12): encode_body(), request_with_inputs(), list_models(), local_base_url(), provider_request(), extract_paths(), _json_option(), redact_response() (+4 more)
 
-### Community 31 - "connect"
+### Community 31 - "json"
 Cohesion: 0.06
-Nodes (25): api_request(), main(), positive_timeout(), prompt_password(), run_admin(), run_service(), main(), logs() (+17 more)
+Nodes (16): build(), check_path(), copy_package(), draft_files(), DraftAsset, DraftConfiguration, DraftFiles, import_archive() (+8 more)
 
 ### Community 32 - "index.ts"
 Cohesion: 0.06
@@ -430,45 +435,45 @@ Nodes (3): EmailClientPluginTests, FakeIMAP, RecordingContext
 Cohesion: 0.17
 Nodes (12): drag(), emit, entries, expanded, isObject, label, path, props (+4 more)
 
-### Community 36 - "PluginQuickControl.vue"
-Cohesion: 0.11
-Nodes (21): active, busy, error, execute(), fields, hold(), holdQueue, inputs (+13 more)
+### Community 36 - "projects.py"
+Cohesion: 0.20
+Nodes (16): calls(), validate_definition(), interface_order(), resolve_binding(), get_device_definition(), clean_configuration(), export_draft(), export_machine() (+8 more)
 
 ### Community 37 - "HardwareManager"
-Cohesion: 0.14
-Nodes (5): HardwareManager, EmailClientApiTests, MotionSensorTests, on_event(), PinAllocationTests
+Cohesion: 0.13
+Nodes (5): HardwareManager, connected_definition(), MotionSensorTests, on_event(), PinAllocationTests
 
 ### Community 38 - "PluginPanel.vue"
-Cohesion: 0.11
-Nodes (15): accent, appearance, appMark, font, { localeProperties, t }, savedAccent, savedAppearance, savedTheme (+7 more)
+Cohesion: 0.20
+Nodes (9): accent, appearance, appMark, { localeProperties, t }, savedAccent, savedAppearance, savedTheme, selectedAccent (+1 more)
 
 ### Community 39 - "preview.cjs"
 Cohesion: 0.09
 Nodes (14): assert, commands, context(), disposable(), fs, Module, os, panels (+6 more)
 
-### Community 41 - "http_json/plugin.py"
+### Community 41 - "script_source/plugin.py"
 Cohesion: 0.15
-Nodes (6): fields_from_options(), port_definitions(), create_http_json(), dynamic_outputs(), HttpJsonSource, HttpSourceValidationTests
+Nodes (13): node_executable(), run_node(), open_device(), preview(), resolve(), run(), script_files(), script_source() (+5 more)
 
 ### Community 42 - "HardwarePinout.vue"
 Cohesion: 0.18
 Nodes (11): capabilityRole(), connectedRoles, dual, emit, labelledHeader, occupied, pins, props (+3 more)
 
-### Community 43 - "system_clock/web/Panel.vue"
+### Community 43 - "file_reader/web/Panel.vue"
 Cohesion: 0.10
-Nodes (18): run(), request(), run(), available, busy, completed, disabled, error (+10 more)
+Nodes (18): run(), request(), available, busy, completed, disabled, error, { locale, t } (+10 more)
 
 ### Community 44 - "HardwareWiring.vue"
 Cohesion: 0.11
-Nodes (24): attachedPins(), childrenByParent, chip(), configuredPins(), emit, interfacePinControls(), props, selected (+16 more)
+Nodes (25): attachedPins(), childrenByParent, chip(), configuredPins(), emit, interfacePinControls(), props, selected (+17 more)
 
 ### Community 45 - "WorkflowCanvas.vue"
 Cohesion: 0.06
 Nodes (34): automaticLayout, boundedPosition(), { branchLabel, branchOptions }, connector(), emit, expandButton, expanded, finishDrag() (+26 more)
 
 ### Community 46 - "refactor.test.mjs"
-Cohesion: 0.07
-Nodes (9): {
+Cohesion: 0.08
+Nodes (6): {
   draft, selected, busy, sourceBuilder, label, parentBranches,
   actionOptions, changeBranch, setCapability, usesPluginForm, sharedSourceSettings, copySourceToWorkflow,
   selectedSource, currentDefinition, currentDevice, stepOutput, inputFields, stepInputErrors,
@@ -480,7 +485,7 @@ Nodes (9): {
   addRule, addCase, inspecting, expandedFields, needsValue, setInputExpanded,
   removeField, capability, scriptedStep, transformStep, conditionBinding, conditionSource,
   inputSourceLabel, pathLabel, conditionValueType, conditionMissingSources, fieldName, addField
-}, emit, Option, workflowEditorKey, appRoot, Document, fixtures, setup() (+1 more)
+}, appRoot, Document, fixtures, setup(), testLocale
 
 ### Community 47 - "useSourceBuilder"
 Cohesion: 0.10
@@ -503,7 +508,7 @@ Cohesion: 0.12
 Nodes (15): available, busy, completed, disabled, error, formatted, { locale, t }, options (+7 more)
 
 ### Community 53 - "RoadmapTests"
-Cohesion: 0.20
+Cohesion: 0.21
 Nodes (3): RoadmapTests, action(), present()
 
 ### Community 54 - "announce"
@@ -511,12 +516,16 @@ Cohesion: 0.21
 Nodes (17): announce(), clearWorkflow(), discardDraft(), explain(), load(), loadWorkflowFromRoute(), publish(), removeWorkflow() (+9 more)
 
 ### Community 55 - "source-panels.test.mjs"
-Cohesion: 0.16
-Nodes (9): errors, open(), plugins, publicRoot, send(), server, hostRoot, publicRoot (+1 more)
+Cohesion: 0.12
+Nodes (14): invoke(), submit(), submit(), apiErrorMessage(), errorHelpKind(), errors, open(), plugins (+6 more)
 
 ### Community 56 - "workflows.py"
-Cohesion: 0.20
-Nodes (20): execute_run(), report_step(), run_merges(), visit(), resolve(), resolve_input(), ancestors(), walk() (+12 more)
+Cohesion: 0.10
+Nodes (33): execute_run(), report_step(), run_merges(), visit(), resolve(), resolve_input(), ancestors(), walk() (+25 more)
+
+### Community 57 - "test_hardware.py"
+Cohesion: 0.08
+Nodes (11): DHTSensor, open_device(), MPU6050, open_device(), LGPIOLightSensor, DHTTests, HttpSourceValidationTests, LightSensorTests (+3 more)
 
 ### Community 58 - "PluginDetailsDialog.vue"
 Cohesion: 0.12
@@ -526,13 +535,13 @@ Nodes (16): capabilities, current, definition, device, emit, instance, instanceI
 Cohesion: 0.18
 Nodes (15): useHardwareEditor(), addDevice(), closeDeviceModal(), gpioSignalLabel(), hasCompatiblePins(), assign(), openCreate(), openInterfacePin() (+7 more)
 
-### Community 60 - "json"
-Cohesion: 0.10
-Nodes (15): main(), encode(), filter_clause(), build(), check_path(), copy_package(), draft_files(), import_archive() (+7 more)
+### Community 60 - "statement"
+Cohesion: 0.06
+Nodes (28): checked_device_name(), webhook_credentials(), api_request(), main(), positive_timeout(), prompt_password(), run_admin(), run_service() (+20 more)
 
 ### Community 61 - "downloads/main.py"
-Cohesion: 0.06
-Nodes (32): node_executable(), run_node(), open_device(), preview(), resolve(), run(), script_files(), script_source() (+24 more)
+Cohesion: 0.08
+Nodes (20): checked_key(), Database, now(), open_device(), record(), resolve(), clear_input(), clear_pwm() (+12 more)
 
 ### Community 62 - "starter-projects.vue"
 Cohesion: 0.13
@@ -570,13 +579,13 @@ Nodes (13): compilerOptions, esModuleInterop, lib, module, moduleResolution, out
 Cohesion: 0.23
 Nodes (3): activate(), PluginView, visit()
 
-### Community 71 - "CredentialSettings.vue"
-Cohesion: 0.13
-Nodes (15): { ask }, busy, closeForm(), Credential, { data, status, refresh }, editing, formOpen, formTitle (+7 more)
+### Community 71 - "PluginControls.vue"
+Cohesion: 0.33
+Nodes (5): hasActions, headingId, open, props, runner
 
-### Community 72 - "automation/models.py"
-Cohesion: 0.24
-Nodes (6): Publish, is_manual_trigger(), device_ids(), _public(), _row(), publish()
+### Community 72 - "error_message"
+Cohesion: 0.19
+Nodes (17): bus_transaction(), control_output(), create_device(), devices(), ensure_result_viewer(), execute_device_action(), simulate_button(), DeviceAction (+9 more)
 
 ### Community 73 - "t"
 Cohesion: 0.19
@@ -592,11 +601,11 @@ Nodes (3): MailActions, _extract_flags(), _parse_folder_line()
 
 ### Community 76 - "ref"
 Cohesion: 0.05
-Nodes (15): { data: health }, { repositoryUrl, licenseText }, emit, emit, emit, emit, ComparisonRow, emit (+7 more)
+Nodes (19): { data: health }, { repositoryUrl, licenseText }, controls, emit, header, props, { t }, emit (+11 more)
 
 ### Community 77 - "AppCodeEditor.vue"
-Cohesion: 0.10
-Nodes (19): code, configuration, formatError, formatting, highlighting, host, props, codemirror@^6.0.2 (+11 more)
+Cohesion: 0.12
+Nodes (15): code, configuration, formatError, formatting, highlighting, host, props, @codemirror/lang-javascript@^6.2.5 (+7 more)
 
 ### Community 78 - "ai/web/Panel.vue"
 Cohesion: 0.10
@@ -615,20 +624,20 @@ Cohesion: 0.18
 Nodes (10): editorLanguage(), errors, fieldId, model, props, set(), shown(), { t, locale } (+2 more)
 
 ### Community 82 - "board.py"
-Cohesion: 0.20
-Nodes (9): board_info(), default_i2c_pins(), _dt_cells(), _dt_property(), _i2c_adapter_pins(), i2c_header_routes(), _match_model(), _read_model() (+1 more)
+Cohesion: 0.15
+Nodes (11): board_info(), default_i2c_pins(), _dt_cells(), _dt_property(), _i2c_adapter_pins(), i2c_header_routes(), _match_model(), _read_model() (+3 more)
 
 ### Community 83 - "ai/plugin.py"
-Cohesion: 0.21
-Nodes (7): AiSource, create_ai(), list_models(), local_base_url(), preview(), provider_request(), AiCredentialTests
+Cohesion: 0.26
+Nodes (4): AiSource, create_ai(), preview(), AiCredentialTests
 
 ### Community 84 - "rc522/plugin.py"
 Cohesion: 0.13
 Nodes (8): block_sector(), data_blocks(), is_data(), hex_bytes(), InterfaceReset, open_device(), Reader, resolve()
 
 ### Community 85 - "gpiozero_factory.py"
-Cohesion: 0.08
-Nodes (13): ColorRememberingRGBLED, create_driver(), DimmableLED, factory_for(), create(), hex_rgb_channels(), invoke_driver(), MockBus (+5 more)
+Cohesion: 0.09
+Nodes (12): ColorRememberingRGBLED, create_driver(), DimmableLED, factory_for(), create(), hex_rgb_channels(), invoke_driver(), MockBus (+4 more)
 
 ### Community 86 - "JsonNode.vue"
 Cohesion: 0.14
@@ -638,12 +647,12 @@ Nodes (13): children, childWildcardBase, emit, expandable, isMapped, open, path,
 Cohesion: 0.22
 Nodes (7): PATH, PINPILOT_ENABLE_NODE_SCRIPTS, PINPILOT_ENABLE_PYTHON_SCRIPTS, PINPILOT_GPIO_MODE, PINPILOT_MQTT_HOST, PINPILOT_MQTT_PORT, dev-backend.sh script
 
-### Community 88 - "timed_triggers.py"
-Cohesion: 0.14
-Nodes (6): numeric(), validate_threshold(), polling_interval(), Recording, SensorHistory, store_sample()
+### Community 88 - "connect"
+Cohesion: 0.08
+Nodes (17): interval_seconds(), next_occurrence(), numeric(), schedule_dates(), TimedTriggers, trigger_config(), validate_schedule(), validate_threshold() (+9 more)
 
 ### Community 89 - "panels.mjs"
-Cohesion: 0.15
+Cohesion: 0.16
 Nodes (11): buildBundledPanels(), bundled, bundledPanels(), compile(), frontend, panels(), publicPanels, watchBundledPanels() (+3 more)
 
 ### Community 90 - "AiModelPicker.vue"
@@ -658,25 +667,25 @@ Nodes (16): edit(), Capability, Options, useWorkflowOutputs(), bindingLabel(), b
 Cohesion: 0.39
 Nodes (3): CpuTemperatureSource, create_cpu_temperature(), preview()
 
-### Community 94 - "hardware.py"
-Cohesion: 0.10
-Nodes (19): project_import(), project_preview(), check_reference_cycles(), walk(), connected_definition(), interface_order(), InterfaceBinding, resolve_binding() (+11 more)
+### Community 94 - "system.py"
+Cohesion: 0.11
+Nodes (14): update_device(), _cpu_times(), get_board(), health(), list_activity(), mqtt_status(), project_import(), project_preview() (+6 more)
 
 ### Community 95 - "system_clock/plugin.py"
 Cohesion: 0.39
 Nodes (3): ClockSource, create_clock(), preview()
 
 ### Community 96 - "plugins.py"
-Cohesion: 0.12
-Nodes (18): copy_plugin(), develop_plugin(), install_package(), list_plugins(), plugin_asset(), plugin_download(), preview_package(), uninstall_plugin() (+10 more)
+Cohesion: 0.10
+Nodes (20): PackagePreviewPayload, copy_plugin(), develop_plugin(), install_package(), list_plugins(), plugin_asset(), plugin_download(), preview_package() (+12 more)
 
 ### Community 99 - "file_reader/plugin.py"
 Cohesion: 0.43
 Nodes (4): open_device(), preview(), read(), Reader
 
 ### Community 100 - "base.py"
-Cohesion: 0.18
-Nodes (9): action(), ActionSpec, _Capability, DeviceDirection, DeviceInterface, FieldChoice, FieldCondition, _FieldMetadata (+1 more)
+Cohesion: 0.14
+Nodes (17): action(), ActionSpec, _Capability, DeviceDirection, DeviceInterface, event(), EventSpec, FieldChoice (+9 more)
 
 ### Community 101 - "ScriptFilesEditor.vue"
 Cohesion: 0.17
@@ -695,32 +704,28 @@ Cohesion: 0.18
 Nodes (7): counts, filter, filtered, { locale, t }, now, props, tick
 
 ### Community 105 - "Package"
-Cohesion: 0.15
-Nodes (5): DeviceDefinition, DevicePlugin, configuration_options(), Package, PluginTextTests
+Cohesion: 0.14
+Nodes (6): DeviceDefinition, DevicePlugin, _field_specs(), _named(), Package, PluginTextTests
 
 ### Community 106 - "AppDialog.vue"
 Cohesion: 0.24
 Nodes (9): backdrop(), close(), dialog, emit, open, props, dismiss(), emit (+1 more)
 
 ### Community 107 - "Workflows"
-Cohesion: 0.11
-Nodes (5): Workflows, deliver(), WorkflowControlsTests, device_ids(), sample_burst()
-
-### Community 108 - "HardwareInterfaceTests"
-Cohesion: 0.06
-Nodes (6): Pico, open_device(), ShiftRegister, open_device(), RotaryPotentiometer, HardwareInterfaceTests
+Cohesion: 0.07
+Nodes (13): Draft, SaveDraft, machine_device_ids(), device_ids(), _public(), _row(), Workflows, deliver() (+5 more)
 
 ### Community 109 - "FieldMapper.vue"
 Cohesion: 0.19
 Nodes (11): add(), duplicateNames, emit, props, reduceOptions, remove(), rowKey(), rowKeys (+3 more)
 
-### Community 110 - "frontend/package.json"
-Cohesion: 0.15
-Nodes (16): @codemirror/autocomplete@^6.20.4, @codemirror/lang-html@^6.4.12, devDependencies, esbuild-wasm@^0.27.3, tailwindcss@^4.1.0, @tailwindcss/vite@^4.1.0, @vitejs/plugin-vue@^6.0.10, name (+8 more)
+### Community 110 - "package.py"
+Cohesion: 0.18
+Nodes (10): action_inputs(), _control_specs(), _localized_text(), _pin_ui(), _status_output(), _status_spec(), declarations(), records() (+2 more)
 
 ### Community 111 - "file_reader/web/Panel.vue"
-Cohesion: 0.05
-Nodes (27): checkedAt, latency, panel, target, command, manualResult, output, panel (+19 more)
+Cohesion: 0.06
+Nodes (22): checkedAt, latency, panel, target, command, manualResult, output, panel (+14 more)
 
 ### Community 112 - "JsonTree.vue"
 Cohesion: 0.22
@@ -746,9 +751,9 @@ Nodes (3): accentOptions, useAppAccent(), useAppMark()
 Cohesion: 0.12
 Nodes (17): generatedPanel(), fields(), api, componentSelect, files, initialize(), localizedDevice(), render() (+9 more)
 
-### Community 122 - "PluginPanel.vue"
-Cohesion: 0.17
-Nodes (16): codeEditor, editor, editorError, editorTitle, editorValue, emit, finishEdit(), frame (+8 more)
+### Community 122 - "AppCheckbox.vue"
+Cohesion: 0.33
+Nodes (4): model, props, value, selected
 
 ### Community 123 - "EditorFileTabs.vue"
 Cohesion: 0.29
@@ -759,8 +764,8 @@ Cohesion: 0.32
 Nodes (6): dragging, drop(), emit, props, change(), emit
 
 ### Community 125 - "devices.py"
-Cohesion: 0.09
-Nodes (32): bus_transaction(), checked_device_name(), control_output(), create_device(), devices(), ensure_result_viewer(), execute_device_action(), simulate_button() (+24 more)
+Cohesion: 0.10
+Nodes (22): claim_developer_gpio(), expire_gpio_claim(), owned_gpio_claim(), read_developer_gpio(), release_developer_gpio(), write_developer_gpio(), AiModelsPayload, BoardSelection (+14 more)
 
 ### Community 126 - "scripts"
 Cohesion: 0.25
@@ -782,16 +787,16 @@ Nodes (3): DriverRuntime, handle(), ErrorReportingTests
 Cohesion: 0.67
 Nodes (3): handleMessage(), loadFolders(), refreshMail()
 
-### Community 137 - "file_reader/web/Panel.vue"
-Cohesion: 0.12
-Nodes (13): available, busy, completed, disabled, error, { locale, t }, options, ports (+5 more)
+### Community 137 - "state_machines.py"
+Cohesion: 0.10
+Nodes (20): Case, Publish, Rule, Step, StepPosition, TestRun, Action, Condition (+12 more)
 
-### Community 146 - "next_occurrence"
-Cohesion: 0.39
-Nodes (5): interval_seconds(), next_occurrence(), schedule_dates(), validate_schedule(), ScheduleClockTests
+### Community 146 - "package.py"
+Cohesion: 0.17
+Nodes (12): attribution(), configuration_options(), _field_spec(), field_value(), fields(), _https_url(), merge_options(), visible() (+4 more)
 
 ### Community 147 - "redact"
-Cohesion: 0.27
+Cohesion: 0.23
 Nodes (4): redact(), clean(), collect(), Instance
 
 ### Community 148 - "CredentialPicker.vue"
@@ -818,9 +823,9 @@ Nodes (5): browser, components, listeners, { locale, t, stop }, sdk
 Cohesion: 0.29
 Nodes (4): EmailClient, open_device(), resolve(), resolve_server_settings()
 
-### Community 160 - "automation/models.py"
-Cohesion: 0.20
-Nodes (7): Case, Draft, Rule, SaveDraft, Step, StepPosition, TestRun
+### Community 160 - "StateMachineCanvas.vue"
+Cohesion: 0.11
+Nodes (16): bounds, edges, emit, expandButton, expanded, keyboard(), move(), panning (+8 more)
 
 ### Community 161 - "removeStep"
 Cohesion: 0.22
@@ -830,13 +835,13 @@ Nodes (10): applyTrigger(), closeTriggerSourceBuilder(), dismissWorkflowDialog()
 Cohesion: 0.25
 Nodes (7): lines, pins, props, signals, store, wires, usesPin()
 
-### Community 163 - "sdk.py"
+### Community 163 - "work"
 Cohesion: 0.23
-Nodes (10): event(), EventSpec, _BusPins, GPIOClaim, I2CClaim, MQTTClaim, OSClaim, _OSPins (+2 more)
+Nodes (12): command(), create(), inspectRun(), loadMachineFromRoute(), machineLocation(), publish(), refresh(), remove() (+4 more)
 
 ### Community 164 - "validate"
-Cohesion: 0.16
-Nodes (9): DraftAsset, DraftConfiguration, DraftFiles, DraftTest, run_test(), callback(), resolve(), validate() (+1 more)
+Cohesion: 0.47
+Nodes (3): DraftTest, validate(), DevelopmentTests
 
 ### Community 165 - "workflowEditor.ts"
 Cohesion: 0.33
@@ -863,24 +868,24 @@ Cohesion: 0.14
 Nodes (11): _decode_header_value(), _decode_payload(), _extract_uid(), _format_ics_dt(), _format_iso_date(), _parse_addresses(), _parse_ics_events(), _parse_vcard() (+3 more)
 
 ### Community 171 - "utils/formatCode.ts"
-Cohesion: 0.13
-Nodes (10): formatCode(), format(), FormatterWindow, formatCode(), @astral-sh/ruff-wasm-web@0.17.6, @babel/generator@^7.29.8, @babel/parser@^7.29.11, @astral-sh/ruff-wasm-web (+2 more)
+Cohesion: 0.15
+Nodes (8): formatCode(), format(), FormatterWindow, formatCode(), @astral-sh/ruff-wasm-web@0.17.6, @babel/parser@^7.29.11, @astral-sh/ruff-wasm-web, @babel/parser
 
 ### Community 172 - "devices.ts"
-Cohesion: 0.16
-Nodes (21): outputs, recordingCount, outputs, definitionFor(), excludeUnusedWorkflowDevices(), exportedDevicePorts(), hardwarePinCapability(), isSource() (+13 more)
+Cohesion: 0.17
+Nodes (20): outputs, recordingCount, outputs, definitionFor(), excludeUnusedWorkflowDevices(), exportedDevicePorts(), isSource(), numericDevicePorts() (+12 more)
 
-### Community 174 - "contracts.py"
-Cohesion: 0.30
-Nodes (8): FieldSpec, FieldValueSpec, action_inputs(), _field_spec(), field_value(), fields(), visible(), english_text()
+### Community 173 - "contributes"
+Cohesion: 0.33
+Nodes (6): contributes, commands, views, viewsContainers, pinpilot, activitybar
 
 ### Community 175 - "PluginPackageUpload.vue"
 Cohesion: 0.50
 Nodes (4): emit, pluginFile, props, submit()
 
-### Community 176 - "package.py"
-Cohesion: 0.23
-Nodes (7): attribution(), _field_specs(), _https_url(), _named(), load_translations(), resolve_metadata(), resolve_text()
+### Community 176 - "StateMachineAction.vue"
+Cohesion: 0.18
+Nodes (10): action, emit, error, input(), invalid, options, props, selected (+2 more)
 
 ### Community 177 - "TwoFactorSettings.vue"
 Cohesion: 0.17
@@ -894,9 +899,9 @@ Nodes (3): Element, mount(), renderer
 Cohesion: 0.50
 Nodes (3): History, RecordingSettings, Sample
 
-### Community 182 - "mpu6050/plugin.py"
-Cohesion: 0.24
-Nodes (3): MPU6050, open_device(), MPU6050Tests
+### Community 182 - "stateMachine.ts"
+Cohesion: 0.20
+Nodes (9): Machine, MachineAction, MachineAttempt, MachineCondition, MachineDraft, MachineRevision, MachineRule, MachineState (+1 more)
 
 ### Community 183 - "useHomeFavorites"
 Cohesion: 0.48
@@ -906,17 +911,17 @@ Nodes (6): useHomeFavorites(), load(), saveFavorites(), storageKey(), toggleFavo
 Cohesion: 0.15
 Nodes (12): sourceCount, hardware, sources, definition, device, editing, route, sourcePanel (+4 more)
 
-### Community 186 - "definitionFor"
-Cohesion: 0.18
-Nodes (10): definition, props, status, { t, locale }, action, definitionFor(), endpointsFor(), freeEndpoints() (+2 more)
+### Community 186 - "PluginQuickControl.vue"
+Cohesion: 0.11
+Nodes (21): active, busy, error, execute(), fields, hold(), holdQueue, inputs (+13 more)
 
 ### Community 187 - "WorkflowWebhookRequest.vue"
 Cohesion: 0.50
 Nodes (3): exampleRequest, props, urlId
 
 ### Community 189 - "L293D"
-Cohesion: 0.23
-Nodes (3): L293D, open_device(), InterfaceOutput
+Cohesion: 0.13
+Nodes (5): L293D, open_device(), read_driver(), InterfaceMeasurement, InterfaceOutput
 
 ### Community 190 - "openStep"
 Cohesion: 0.17
@@ -934,21 +939,21 @@ Nodes (20): error, hasOlder, level, loadingOlder, { locale, t }, LogEntry, logge
 Cohesion: 0.50
 Nodes (3): { favoriteIds, toggleFavorite }, props, selected
 
-### Community 203 - ".validate"
-Cohesion: 0.20
-Nodes (4): valid_webhook_url(), check_manual_binding(), topic_name(), numeric_ports()
+### Community 211 - "http_json/plugin.py"
+Cohesion: 0.15
+Nodes (8): build_ports(), fields_from_options(), MappingError, run_js_transform(), create_http_json(), dynamic_outputs(), HttpJsonSource, preview()
 
-### Community 211 - "save_credential"
-Cohesion: 0.40
-Nodes (3): create_credential(), parse_credential(), update_credential()
-
-### Community 214 - "BoardPinout.vue"
-Cohesion: 0.33
-Nodes (5): controls, emit, header, props, { t }
+### Community 214 - "openEdit"
+Cohesion: 0.36
+Nodes (8): changeDeviceKind(), defaultsFor(), occupiesGpio(), openEdit(), openPin(), pinAvailable(), selectPin(), usedBy()
 
 ### Community 215 - "formatDate"
 Cohesion: 0.50
 Nodes (4): emailContact(), formatDate(), formatEventDate(), openCompose()
+
+### Community 216 - "CredentialSettings.vue"
+Cohesion: 0.13
+Nodes (15): { ask }, busy, closeForm(), Credential, { data, status, refresh }, editing, formOpen, formTitle (+7 more)
 
 ### Community 217 - "run"
 Cohesion: 0.22
@@ -958,69 +963,69 @@ Nodes (10): confirmAction(), getCommands(), getWebhook(), identify(), parseArray
 Cohesion: 0.27
 Nodes (10): capabilities(), capability(), copySourceToWorkflow(), deviceActions(), insertStep(), inspectsOutput(), label(), newSourceName() (+2 more)
 
-### Community 223 - "AppCheckbox.vue"
+### Community 220 - "AppInput.vue"
 Cohesion: 0.33
-Nodes (4): model, props, value, selected
+Nodes (5): element, id, [model, modifiers], props, value
+
+### Community 222 - "service.py"
+Cohesion: 0.09
+Nodes (28): delete_device(), activate(), DiagnosticHandler, flush_logs(), persist_logs(), record_log(), scrub(), action_output() (+20 more)
+
+### Community 223 - "pinpilotLive.ts"
+Cohesion: 0.33
+Nodes (3): connectPinpilotLive(), socket.io-client@^4.8.1, socket.io-client
 
 ### Community 224 - "pluginPanelBuild.ts"
 Cohesion: 0.28
 Nodes (7): PluginDraftFile, buildPanel(), buildPluginPanel(), Files, resolveFile(), mediaTypes, pluginPanelPreview()
 
-### Community 225 - "apiErrorMessage"
-Cohesion: 0.22
-Nodes (8): docs, kind, props, invoke(), submit(), submit(), apiErrorMessage(), errorHelpKind()
+### Community 225 - "PluginPanel.vue"
+Cohesion: 0.14
+Nodes (19): font, codeEditor, editor, editorError, editorTitle, editorValue, emit, finishEdit() (+11 more)
 
-### Community 226 - "BluetoothLE"
-Cohesion: 0.31
-Nodes (3): BluetoothLE, bounded(), open_device()
-
-### Community 227 - "test_plugin_text.py"
-Cohesion: 0.31
-Nodes (8): _control_specs(), _localized_text(), _pin_ui(), _status_output(), _status_spec(), declarations(), records(), valid_record_text()
+### Community 227 - "automations.vue"
+Cohesion: 0.14
+Nodes (12): emit, emit, automationTab, automationTabs, normalizeAutomationUrl(), route, router, { t } (+4 more)
 
 ### Community 230 - "AppConfirmation.vue"
-Cohesion: 0.25
-Nodes (6): { confirmation, finish }, route, Confirmation, useAppConfirm(), ask(), finish()
+Cohesion: 0.29
+Nodes (5): { confirmation, finish }, route, Confirmation, useAppConfirm(), finish()
 
 ### Community 232 - "system_monitor/plugin.py"
 Cohesion: 0.39
 Nodes (4): cpu_ticks(), open_device(), preview(), SystemMonitor
 
-### Community 233 - "MonitorSourcesTests"
-Cohesion: 0.36
-Nodes (3): open_device(), SSH, MonitorSourcesTests
+### Community 233 - "sdk.py"
+Cohesion: 0.33
+Nodes (7): _BusPins, GPIOClaim, I2CClaim, MQTTClaim, OSClaim, _OSPins, SPIClaim
 
 ### Community 234 - "usePluginCatalog.ts"
 Cohesion: 0.60
 Nodes (4): pluginError(), usePluginCatalog(), installPlugin(), uninstallPlugin()
 
 ### Community 236 - "run.mjs"
-Cohesion: 0.20
-Nodes (4): [source, resultFile, errorFile, maxResultChars], sourceUrl, vite@^8.3.5, vite
+Cohesion: 0.11
+Nodes (13): [source, resultFile, errorFile, maxResultChars], sourceUrl, devDependencies, esbuild-wasm@^0.27.3, tailwindcss@^4.1.0, @tailwindcss/vite@^4.1.0, vite@^8.3.5, @vitejs/plugin-vue@^6.0.10 (+5 more)
 
-### Community 237 - "test_hardware.py"
+### Community 237 - "system_clock/web/Panel.vue"
 Cohesion: 0.12
-Nodes (9): FieldType, option(), output(), DHTSensor, open_device(), LGPIOLightSensor, DHTTests, LightSensorTests (+1 more)
+Nodes (13): available, busy, completed, disabled, error, { locale, t }, options, ports (+5 more)
 
 ### Community 238 - "SourceTypePicker.vue"
 Cohesion: 0.33
 Nodes (4): props, { search: pluginSearch, matches: matchingSources }, sourceTag(), sourceCategory()
 
-### Community 240 - "HistoryChart.vue"
-Cohesion: 0.40
-Nodes (4): chart, fitReadings, { locale }, props
-
 ### Community 241 - "PluginField.vue"
 Cohesion: 0.50
 Nodes (4): changeItem(), emit, items, props
 
-### Community 242 - "test_monitor_sources.py"
-Cohesion: 0.32
-Nodes (4): _format_sender(), open_device(), _parse_allowed_chat_ids(), resolve()
-
 ### Community 243 - "EditorFileTab.vue"
 Cohesion: 0.50
 Nodes (3): emit, filename, props
+
+### Community 244 - "BluetoothLE"
+Cohesion: 0.31
+Nodes (3): BluetoothLE, bounded(), open_device()
 
 ### Community 245 - "WorkflowStepRunDetails.vue"
 Cohesion: 0.29
@@ -1030,9 +1035,9 @@ Nodes (5): child, childError, emit, props, { t }
 Cohesion: 0.67
 Nodes (3): CapabilityField, CapabilityValue, PluginFieldDefinition
 
-### Community 247 - "PluginControls.vue"
-Cohesion: 0.33
-Nodes (5): hasActions, headingId, open, props, runner
+### Community 247 - "HistoryChart.vue"
+Cohesion: 0.40
+Nodes (4): chart, fitReadings, { locale }, props
 
 ### Community 248 - "AppMenu.vue"
 Cohesion: 0.24
@@ -1042,37 +1047,53 @@ Nodes (10): actions(), close(), emit, id, menu, navigate(), open, props (+2 more
 Cohesion: 0.29
 Nodes (6): blockedRoots, emit, handleKey(), modalStack, overlay, panel
 
-### Community 271 - "openEdit"
+### Community 270 - "gpio_reference/plugin.py"
+Cohesion: 0.17
+Nodes (4): ButtonDevice, LEDDevice, open_device(), InterfaceSwitch
+
+### Community 271 - "MonitorSourcesTests"
 Cohesion: 0.36
-Nodes (8): changeDeviceKind(), defaultsFor(), occupiesGpio(), openEdit(), openPin(), pinAvailable(), selectPin(), usedBy()
+Nodes (3): open_device(), SSH, MonitorSourcesTests
 
-### Community 274 - "AppTextarea.vue"
-Cohesion: 0.33
-Nodes (5): element, id, model, props, value
+### Community 274 - "system_monitor/web/Panel.vue"
+Cohesion: 0.29
+Nodes (5): bytes(), metrics, number(), panel, uptime
 
-### Community 275 - "contributes"
-Cohesion: 0.33
-Nodes (6): contributes, commands, views, viewsContainers, pinpilot, activitybar
+### Community 275 - "test_monitor_sources.py"
+Cohesion: 0.32
+Nodes (4): _format_sender(), open_device(), _parse_allowed_chat_ids(), resolve()
+
+### Community 277 - "useAppearancePreferences.ts"
+Cohesion: 0.40
+Nodes (3): appearanceOptions, AppearancePreferences, fontOptions
+
+### Community 282 - "definitionFor"
+Cohesion: 0.18
+Nodes (10): definition, props, status, { t, locale }, action, definitionFor(), endpointsFor(), freeEndpoints() (+2 more)
+
+### Community 284 - "ErrorNotice.vue"
+Cohesion: 0.50
+Nodes (3): docs, kind, props
 
 ## Knowledge Gaps
 - **7 isolated node(s):** `NUXT_DEV_BACKEND_URL`, `PATH`, `PINPILOT_ENABLE_NODE_SCRIPTS`, `PINPILOT_ENABLE_PYTHON_SCRIPTS`, `PINPILOT_GPIO_MODE` (+2 more)
-  These have ≤1 connection - possible missing edges. (Counts symbols only; 1765 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
-- **96 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
+  These have ≤1 connection - possible missing edges. (Counts symbols only; 1846 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
+- **102 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
 
 ## Suggested Questions
 _Questions this graph is uniquely positioned to answer:_
 
-- **Why does `vue` connect `file_reader/web/Panel.vue` to `serial_usb/web/Panel.vue`, `file_reader/web/Panel.vue`, `dependencies`, `Panel.vue`, `AppSelect.vue`, `AppTextarea.vue`, `useHardwareEditor.ts`, `file_logger/web/Panel.vue`, `http_json/web/Panel.vue`, `result_viewer/web/Panel.vue`, `useWorkflowHistory`, `index.ts`, `system_clock/web/Panel.vue`, `refactor.test.mjs`, `email_client/web/Panel.vue`, `cpu_temperature/web/Panel.vue`, `AppCodeEditor.vue`, `ai/web/Panel.vue`, `telegram_bot/web/Panel.vue`, `AppDataGrid.vue`, `PluginFields.vue`, `useWorkflowOutputs`, `AppCheckbox.vue`, `pluginPanelBuild.ts`, `AppDialog.vue`, `frontend/package.json`, `bluetooth_le/web/Panel.vue`, `AppButton.vue`, `AppMenu.vue`, `AppModal.vue`, `AppDropzone.vue`, `useWorkflowGraph`?**
-  _High betweenness centrality (0.119) - this node is a cross-community bridge._
+- **Why does `vue` connect `file_reader/web/Panel.vue` to `serial_usb/web/Panel.vue`, `dependencies`, `Panel.vue`, `AppSelect.vue`, `system_monitor/web/Panel.vue`, `file_logger/web/Panel.vue`, `http_json/web/Panel.vue`, `result_viewer/web/Panel.vue`, `useWorkflowHistory`, `useHardwareEditor.ts`, `useWorkflowEditor.ts`, `index.ts`, `file_reader/web/Panel.vue`, `refactor.test.mjs`, `email_client/web/Panel.vue`, `cpu_temperature/web/Panel.vue`, `AppCodeEditor.vue`, `ai/web/Panel.vue`, `telegram_bot/web/Panel.vue`, `AppDataGrid.vue`, `PluginFields.vue`, `useWorkflowOutputs`, `AppInput.vue`, `pluginPanelBuild.ts`, `AppDialog.vue`, `system_clock/web/Panel.vue`, `bluetooth_le/web/Panel.vue`, `AppButton.vue`, `AppMenu.vue`, `AppModal.vue`, `AppCheckbox.vue`, `AppDropzone.vue`, `useWorkflowGraph`?**
+  _High betweenness centrality (0.133) - this node is a cross-community bridge._
 - **Are the 61 inferred relationships involving `useWorkflowEditor()` (e.g. with `addCase()` and `addField()`) actually correct?**
   _`useWorkflowEditor()` has 61 INFERRED edges - model-reasoned connections that need verification._
 - **What connects `NUXT_DEV_BACKEND_URL`, `PATH`, `PINPILOT_ENABLE_NODE_SCRIPTS` to the rest of the system?**
   _7 weakly-connected nodes found - possible missing edges._
 - **Should `useWorkflowEditor` be split into smaller, more focused modules?**
   _Cohesion score 0.08858858858858859 - nodes in this community are weakly interconnected._
-- **Why does `useWorkflowEditor()` connect `useWorkflowEditor` to `removeStep`, `refactor.test.mjs`, `WorkflowOutputPin.vue`, `announce`, `insertStep`, `openStep`?**
-  _High betweenness centrality (0.028) - this node is a cross-community bridge._
-- **Should `interface_drivers.py` be split into smaller, more focused modules?**
-  _Cohesion score 0.0896551724137931 - nodes in this community are weakly interconnected._
-- **Why does `HardwareManager` connect `HardwareManager` to `DriverRuntime`, `validate`, `HardwareInterfaceTests`, `PluginV2Tests`, `test_hardware.py`, `service.py`, `board.py`, `RoadmapTests`, `validate_pin_use`, `service.py`, `hardware.py`?**
-  _High betweenness centrality (0.012) - this node is a cross-community bridge._
+- **Why does `useWorkflowEditor()` connect `useWorkflowEditor` to `removeStep`, `refactor.test.mjs`, `WorkflowOutputPin.vue`, `announce`, `insertStep`, `openStep`, `useWorkflowEditor.ts`?**
+  _High betweenness centrality (0.017) - this node is a cross-community bridge._
+- **Should `with` be split into smaller, more focused modules?**
+  _Cohesion score 0.051418439716312055 - nodes in this community are weakly interconnected._
+- **Why does `ask()` connect `work` to `CredentialSettings.vue`, `AppConfirmation.vue`, `ProjectTransfer.vue`, `StateMachineWorkspace.vue`?**
+  _High betweenness centrality (0.011) - this node is a cross-community bridge._

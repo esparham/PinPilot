@@ -1,4 +1,5 @@
 import type { ActivityEntry, Board, Device, PinpilotState, PluginCatalog, PreviewResult, Recording } from '~/types/pinpilot'
+import type { Machine } from '~/utils/stateMachine'
 import type { Workflow } from '~/utils/workflow'
 import { connectPinpilotLive, disconnectPinpilotLive } from '~/services/pinpilotLive'
 import { localizePluginMetadata } from '~/utils/pinpilot/pluginText'
@@ -16,7 +17,7 @@ export { outputStateLabel, statusText } from '~/utils/pinpilot/status'
 export function usePinpilot() {
   const { t, locale } = useI18n()
   const state = useState<PinpilotState>('pinpilot-state', () => ({
-    devices: [], workflows: [], board: null, plugins: [], pluginErrors: [], retiredTimers: [],
+    devices: [], workflows: [], stateMachines: [], board: null, plugins: [], pluginErrors: [], retiredTimers: [],
     activity: [], webhookReceipts: [], workflowStepProgress: {}, connected: false, gpioMode: 'unknown', error: '', actionError: '',
     authenticated: false, setupRequired: false, user: null, recordings: null, recordingsError: false,
   }))
@@ -107,6 +108,7 @@ export function usePinpilot() {
         if (board) { store.board = board; store.gpioMode = board.gpio_mode }
         if (pluginData) { store.plugins = pluginData.plugins; store.pluginErrors = pluginData.errors; store.retiredTimers = pluginData.retired_timers || [] }
         if (activity) store.activity = activity
+        store.stateMachines = await $fetch<Machine[]>('/api/state-machines', { credentials: 'include' }).catch(() => store.stateMachines ?? [])
         const failure = results.find(result => result.status === 'rejected')
         if (failure?.status === 'rejected') {
           const error: any = failure.reason

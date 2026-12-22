@@ -13,6 +13,17 @@ WEBHOOK_TRIGGER = "__webhook_received"
 
 WEBHOOK_SEND = "__webhook_send"
 
+STATE_MACHINE_EVENT = "__state_machine_event"
+STATE_MACHINE_ACTION = {
+    "name": STATE_MACHINE_EVENT,
+    "parameters": [
+        {"name": "machine_id", "type": "text", "required": True},
+        {"name": "event", "type": "text", "required": True},
+        {"name": "payload", "type": "object", "required": False},
+    ],
+}
+
+
 WEBHOOK_ACTION = {
     "name": WEBHOOK_SEND,
     "parameters": [

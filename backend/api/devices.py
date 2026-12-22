@@ -155,6 +155,9 @@ async def update_device(device_id: str, payload: DeviceConfig) -> dict[str, Any]
 async def delete_device(device_id: str) -> None:
     service.require_disconnected(device_id)
     with connect() as db:
+        from backend.automation.state_machines import machine_device_ids
+        if device_id in machine_device_ids(db):
+            raise HTTPException(409, "Device is used by a state machine")
         cursor = db.execute(statement("api_devices.delete_device_delete"), (device_id,))
     if cursor.rowcount == 0: raise HTTPException(status_code=404, detail="Device not found")
     await service.detach_device(device_id)

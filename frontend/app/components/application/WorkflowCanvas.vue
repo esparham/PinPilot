@@ -382,68 +382,6 @@ onBeforeUnmount(() => {
 </template>
 
 <style scoped>
-.canvas-expanded {
-  position: fixed;
-  inset: .5rem;
-  z-index: 40;
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
-  border: 1px solid var(--color-slate-700);
-  border-radius: .9rem;
-  background: var(--color-dialog);
-  box-shadow: var(--shadow-2xl);
-}
-.canvas-expanded .workflow-viewport { flex: 1; min-height: 0; height: auto; }
-.workflow-viewport {
-  height: clamp(17rem, 42dvh, 37rem);
-  overflow: auto;
-  background: var(--color-code);
-  cursor: grab;
-  touch-action: none;
-  overscroll-behavior: contain;
-}
-.workflow-viewport:focus-visible { outline: 1px solid var(--color-emerald-300); outline-offset: -2px; }
-.workflow-panning, :deep(.workflow-panning .step-card:not(:disabled)) { cursor: grabbing; }
-.workflow-surface {
-  position: relative;
-  width: max(calc(100% + 2 * var(--canvas-padding)), calc(var(--canvas-width) * var(--canvas-zoom) + 2 * var(--canvas-padding)));
-  height: max(calc(100% + 2 * var(--canvas-padding)), calc(var(--canvas-height) * var(--canvas-zoom) + 2 * var(--canvas-padding)));
-  overflow: clip;
-  background-image: radial-gradient(circle, color-mix(in srgb, var(--color-slate-500) 32%, transparent) 1px, transparent 1px);
-  background-size: calc(20px * var(--canvas-zoom)) calc(20px * var(--canvas-zoom));
-}
-.workflow-grid {
-  position: absolute;
-  top: var(--canvas-padding);
-  left: var(--canvas-padding);
-  width: var(--canvas-width);
-  height: var(--canvas-height);
-  transform: scale(var(--canvas-zoom));
-  transform-origin: top left;
-}
-.canvas-controls {
-  display: flex;
-  justify-content: flex-end;
-  gap: .25rem;
-  padding: .3rem .6rem;
-  border-bottom: 1px solid var(--color-slate-700);
-}
-:deep(.canvas-button) {
-  display: inline-grid;
-  min-width: 1.8rem;
-  min-height: 1.8rem;
-  place-items: center;
-  border: 1px solid var(--color-slate-600);
-  border-radius: .4rem;
-  background: var(--color-raised);
-  padding-inline: .5rem;
-  color: var(--color-slate-200);
-  font-size: .75rem;
-}
-:deep(.canvas-button:hover:not(:disabled)), :deep(.canvas-button:focus-visible) { border-color: var(--color-emerald-300); }
-:deep(.canvas-button:disabled) { opacity: .5; cursor: not-allowed; }
-.canvas-zoom-level { min-width: 3.75rem; font-variant-numeric: tabular-nums; }
 :deep(.step-actions) {
   position: absolute;
   bottom: calc(100% + .25rem);

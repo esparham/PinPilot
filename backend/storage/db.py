@@ -34,6 +34,7 @@ def initialize_database() -> None:
     """Create the initial schema. Safe to run repeatedly."""
     with connect() as connection:
         connection.executescript(statement("db.schema"))
+        connection.executescript(statement("state_machines.schema"))
         connection.execute(statement("db.begin_upgrade"))
         connection.execute(SENSOR_SAMPLES_TABLE)
         if "trigger_armed_at" not in {row["name"] for row in connection.execute(statement("db.workflow_columns"))}:

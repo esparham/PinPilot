@@ -2,7 +2,7 @@
 import { usePinpilot } from '~/composables/usePinpilot'
 
 type ProjectDevice = { id: string; name: string; kind: string; pins: number[]; options: Record<string, unknown>; omitted_options: string[] }
-type Project = { version: number; devices: ProjectDevice[]; workflows: unknown[] }
+type Project = { version: number; devices: ProjectDevice[]; workflows: unknown[]; state_machines?: unknown[] }
 type Preview = { errors: string[]; missing_plugins: string[]; version_changes: { plugin: string; source: string; destination: string }[] }
 const store = usePinpilot()
 const { t } = useI18n()
@@ -77,8 +77,8 @@ async function submit(apply: boolean) {
       mapping: Object.fromEntries(Object.entries(mapping).filter(([, value]) => value)),
     }
     if (apply) {
-      const result = await $fetch<{ devices: number; workflows: number }>('/api/project/import', { method: 'POST', body })
-      message.value = t('projectImported', [result.workflows, result.devices])
+      const result = await $fetch<{ devices: number; workflows: number; state_machines?: number }>('/api/project/import', { method: 'POST', body })
+      message.value = t('projectImported', [result.workflows, result.devices]) + (result.state_machines ? ' ' + t('smImported', { count: result.state_machines }) : '')
       project.value = undefined
       await store.load()
     } else {

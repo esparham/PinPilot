@@ -5,7 +5,7 @@ const stepIcons: Record<StepKind, string> = {
 }
 const capabilityIcons = new Map([
   ['__subworkflow', '↳'], ['manual', '▶'], ['__schedule', '◷'], ['__threshold', '≥'], ['__mqtt_message', '⇄'], ['__mqtt_publish', '⇄'],
-  ['__webhook_received', '↙'], ['__webhook_send', '↗'], ['__record_reading', '▥'],
+  ['__state_machine_event', '⇢'], ['__webhook_received', '↙'], ['__webhook_send', '↗'], ['__record_reading', '▥'],
 ])
 
 export function workflowIcon(kind: StepKind, capability?: string | null, pluginIcon?: string) {
