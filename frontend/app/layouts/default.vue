@@ -31,6 +31,7 @@ const recordingCount = computed(() => {
 
 const nav = computed(() => [
   { id: 'overview', label: t('overview'), icon: 'M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z', to: '/' },
+  { id: 'dashboards', label: t('dashboards.title'), icon: 'M3 3h11v7H3z M17 3h4v11h-4z M3 13h7v8H3z M13 17h8v4h-8z', to: '/dashboards' },
   { id: 'hardware', label: t('hardware'), icon: 'M6 6h12v12H6z M9 9h6v6H9z M9 3v3m6-3v3m-6 12v3m6-3v3M3 9h3m-3 6h3m12-6h3m-3 6h3', to: '/hardware', count: hardwareCount.value },
   { id: 'sources', label: t('dataSources'), icon: 'M4 8h16m-4-4 4 4-4 4m4 4H4m4-4-4 4 4 4', to: '/sources', count: sourceCount.value },
   { id: 'history', label: t('outputHistory'), icon: 'M3 3v18h18M7 15l4-5 4 3 5-6', to: '/history',
@@ -48,7 +49,7 @@ const activeId = computed(() => {
   return nav.value.some(item => item.id === path) ? path : 'overview'
 })
 const title = computed(() => nav.value.find(item => item.id === activeId.value)?.label || t('overview'))
-const pageHelp = computed(() => `/help/${activeId.value}`)
+const pageHelp = computed(() => activeId.value === 'dashboards' ? '/help' : `/help/${activeId.value}`)
 
 const paletteOpen = ref(false)
 const paletteQuery = ref('')

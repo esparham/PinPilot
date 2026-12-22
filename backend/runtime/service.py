@@ -48,6 +48,7 @@ plugin_test_lock = asyncio.Lock()
 gpio_sessions: dict[str, dict[str, Any]] = {}
 action_queues: dict[str, asyncio.Lock] = {}
 action_counts: dict[str, int] = {}
+dashboard_watchers: dict[str, set[str]] = {}
 pending_events = 0
 
 
@@ -267,6 +268,7 @@ async def telemetry_loop(stopping: asyncio.Event) -> None:
             sampled.update(source for source, event, future in workflows.captures.values()
                            if event == SAMPLED_READING and not future.done())
             recording = sensor_history.polling_devices()
+            dashboard_devices = set().union(*dashboard_watchers.values())
             sampling = set()
             for device in devices:
                 ident = device["id"]
@@ -276,11 +278,12 @@ async def telemetry_loop(stopping: asyncio.Event) -> None:
                 if measurement is None:
                     continue
                 if (definition["direction"] == "source" and not measurement.get("always_sample")
-                        and ident not in watched and ident not in sampled and ident not in recording):
+                        and ident not in watched and ident not in sampled and ident not in recording
+                        and ident not in dashboard_devices):
                     continue
                 sampling.add(ident)
                 cadence = max(measurement["sample_interval_ms"] / 1000, 0.2)
-                if ident not in recording:
+                if ident not in recording and ident not in dashboard_devices:
                     cadence = max(cadence, watched.get(ident, 0))
                 device["threshold_cadence"] = cadence
                 due = last_read_started.get(ident, -cadence) + cadence
@@ -359,6 +362,7 @@ async def lifespan(_: FastAPI):
     finally:
         # Cancelling the task would leave an in-flight poll running in its thread.
         stopping.set()
+        dashboard_watchers.clear()
         try:
             for ident, session in list(gpio_sessions.items()):
                 try:
@@ -481,8 +485,20 @@ async def disconnect_revoked_sessions():
             await sio.disconnect(sid)
 
 
+@sio.on("dashboard_watch")
+async def dashboard_watch(sid: str, device_ids):
+    if not isinstance(device_ids, list) or len(device_ids) > 100 or any(
+            not isinstance(ident, str) or len(ident) > 100 for ident in device_ids):
+        return
+    if device_ids:
+        dashboard_watchers[sid] = set(device_ids)
+    else:
+        dashboard_watchers.pop(sid, None)
+
+
 @sio.event
 async def disconnect(sid: str) -> None:
+    dashboard_watchers.pop(sid, None)
     logger.info("Socket.IO client disconnected: %s", sid)
 
 

@@ -1,4 +1,53 @@
 {
+  "dashboards": {
+    "title": "Dashboards",
+    "name": "Dashboard name",
+    "new": "New dashboard",
+    "newName": "My dashboard",
+    "deleteTitle": "Delete dashboard?",
+    "addWidget": "Add widget",
+    "configureWidget": "Configure widget",
+    "target": "Device or workflow",
+    "binding": "Widget and binding",
+    "widgetTitle": "Widget title",
+    "width": "Width",
+    "height": "Height",
+    "columns": "{count} column(s)",
+    "heights": {
+      "1": "Compact",
+      "2": "Medium",
+      "3": "Tall"
+    },
+    "minimum": "Minimum",
+    "maximum": "Maximum",
+    "timeRange": "Time range",
+    "noWidgets": "No widgets yet",
+    "addHint": "Add widgets for your devices, data sources and workflows.",
+    "noDashboards": "No dashboards yet",
+    "newHint": "Create a dashboard to arrange your live controls and readings.",
+    "missingBinding": "This binding is unavailable. Edit the widget to reconnect it.",
+    "drag": "Drag to reorder or use arrow keys",
+    "on": "On",
+    "off": "Off",
+    "lastRun": "Last run",
+    "kinds": {
+      "number": "Numeric display",
+      "gauge": "Gauge",
+      "chart": "History chart",
+      "status": "Status indicator",
+      "text": "Value display",
+      "control": "Quick control",
+      "action": "Action button",
+      "workflow": "Workflow"
+    },
+    "controlTypes": {
+      "toggle": "Switch",
+      "range": "Slider",
+      "hold": "Hold button",
+      "color": "Color picker",
+      "action": "Action button"
+    }
+  },
   "hardwareWiring": "Wiring map",
   "hardwareWiringHint": "Select a device to trace its connection. Select a pin on the host or a hardware interface to connect a component.",
   "hardwareTopology": "Connection tree",

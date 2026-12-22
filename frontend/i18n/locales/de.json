@@ -1,4 +1,53 @@
 {
+  "dashboards": {
+    "title": "Dashboards",
+    "name": "Dashboard-Name",
+    "new": "Neues Dashboard",
+    "newName": "Mein Dashboard",
+    "deleteTitle": "Dashboard löschen?",
+    "addWidget": "Widget hinzufügen",
+    "configureWidget": "Widget konfigurieren",
+    "target": "Gerät oder Workflow",
+    "binding": "Widget und Bindung",
+    "widgetTitle": "Widget-Titel",
+    "width": "Breite",
+    "height": "Höhe",
+    "columns": "{count} Spalte(n)",
+    "heights": {
+      "1": "Kompakt",
+      "2": "Mittel",
+      "3": "Hoch"
+    },
+    "minimum": "Minimum",
+    "maximum": "Maximum",
+    "timeRange": "Zeitraum",
+    "noWidgets": "Noch keine Widgets",
+    "addHint": "Füge Widgets für Geräte, Datenquellen und Workflows hinzu.",
+    "noDashboards": "Noch keine Dashboards",
+    "newHint": "Erstelle ein Dashboard für Live-Steuerungen und Messwerte.",
+    "missingBinding": "Diese Bindung ist nicht verfügbar. Bearbeite das Widget, um es neu zu verbinden.",
+    "drag": "Ziehen oder Pfeiltasten zum Umsortieren verwenden",
+    "on": "Ein",
+    "off": "Aus",
+    "lastRun": "Letzter Lauf",
+    "kinds": {
+      "number": "Zahlenanzeige",
+      "gauge": "Messanzeige",
+      "chart": "Verlaufsdiagramm",
+      "status": "Statusanzeige",
+      "text": "Wertanzeige",
+      "control": "Schnellsteuerung",
+      "action": "Aktionsschaltfläche",
+      "workflow": "Workflow"
+    },
+    "controlTypes": {
+      "toggle": "Schalter",
+      "range": "Schieberegler",
+      "hold": "Haltetaste",
+      "color": "Farbauswahl",
+      "action": "Aktionsschaltfläche"
+    }
+  },
   "hardwareWiring": "Verdrahtungsplan",
   "hardwareWiringHint": "Wähle ein Gerät, um seine Verbindung nachzuverfolgen. Wähle einen Pin am Host oder an einer Hardwareschnittstelle, um eine Komponente anzuschließen.",
   "hardwareTopology": "Verbindungsbaum",

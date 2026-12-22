@@ -221,7 +221,15 @@ test('store keeps serializable state, live event names, and newer readings durin
   store.connectLive()
   assert.equal(socket.options.path, '/socket.io')
   assert.equal(socket.options.withCredentials, true)
-  assert.deepEqual(Object.keys(socket.handlers).sort(), ['activity', 'connect', 'device_removed', 'device_snapshot', 'device_state', 'disconnect', 'state_machine', 'workflow_step_progress', 'workflow_webhook_received'].sort())
+  assert.deepEqual(Object.keys(socket.handlers).sort(), ['activity', 'connect', 'device_event', 'device_removed', 'device_snapshot', 'device_state', 'disconnect', 'state_machine', 'workflow_step_progress', 'workflow_webhook_received'].sort())
+  const { onDeviceEvent } = await import('../app/services/pinpilotLive.ts')
+  const events = []
+  const unsubscribe = onDeviceEvent(message => events.push(message))
+  const event = { device: { id: 'sensor' }, event: 'email_received', payload: { uid: '2' } }
+  socket.handlers.device_event(event)
+  unsubscribe()
+  socket.handlers.device_event(event)
+  assert.deepEqual(events, [event])
   socket.handlers.device_state({ device: { ...fixtures.devices[0], value: 3, state_at: 30 } })
   await store.load()
   assert.equal(store.devices[0].value, 3)

@@ -400,6 +400,34 @@ class RoadmapTests(unittest.TestCase):
         self.assertEqual(samples[0]["at"], observed["last_read_at"])
         self.assertEqual(samples[0]["value"], observed["action_result"]["timestamp"])
 
+    def test_dashboard_watches_measurement_sources_only_while_subscribed(self):
+        temperature = Path(self.enterContext(tempfile.TemporaryDirectory())) / "temperature"
+        temperature.write_text("45000")
+        source = self.request("POST", "/api/devices", {
+            "kind": "cpu_temperature", "name": "Dashboard CPU", "options": {"path": str(temperature)},
+        })
+        ident = source["id"]
+        self.assertIsNone(main.manager.describe(ident)["ports"].get("temperature_c"))
+        self.client.portal.call(main.dashboard_watch, "dashboard-fixture", [ident])
+        try:
+            deadline = time.monotonic() + 5
+            while main.manager.describe(ident)["ports"].get("temperature_c") != 45 and time.monotonic() < deadline:
+                time.sleep(.05)
+            self.assertEqual(main.manager.describe(ident)["ports"].get("temperature_c"), 45)
+            temperature.write_text("47000")
+            deadline = time.monotonic() + 5
+            while main.manager.describe(ident)["ports"].get("temperature_c") != 47 and time.monotonic() < deadline:
+                time.sleep(.05)
+            self.assertEqual(main.manager.describe(ident)["ports"].get("temperature_c"), 47)
+        finally:
+            self.client.portal.call(main.disconnect, "dashboard-fixture")
+        self.assertNotIn("dashboard-fixture", main.dashboard_watchers)
+        temperature.write_text("49000")
+        time.sleep(2.4)
+        self.assertEqual(main.manager.describe(ident)["ports"].get("temperature_c"), 47)
+        self.assertEqual(self.request("POST", f"/api/devices/{ident}/actions", {"action": "read"})["action_result"],
+                         {"temperature_c": 49})
+
     def test_cpu_temperature_can_trigger_on_a_reading_without_a_threshold(self):
         temperature = Path(self.enterContext(tempfile.TemporaryDirectory())) / "temperature"
         temperature.write_text("45000")

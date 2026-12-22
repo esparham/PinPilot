@@ -140,6 +140,7 @@ A data source can declare `"panels": {"source": "index.html"}` to place its pack
 | Setup panel → host | `preview` with optional request `id` |
 | Host → setup panel | `previewResult` with `id` and `result`, containing `definition` and `preview` |
 | Host → live panel | `state` with live `ports`, availability, and an error when present |
+| Host → live panel | `event` with the device's event name in `event` and its `payload` |
 | Live panel → host | `action` with optional `id`, action name in `action`, and `parameters` |
 | Host → live panel | `actionResult` with `id` and `result` |
 | Source panel → host | `editJson` with `id`, a JSON text `value`, and an optional `title`. Opens the shared JSON editor. |

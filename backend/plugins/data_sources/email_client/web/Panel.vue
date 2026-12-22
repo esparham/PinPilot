@@ -28,6 +28,7 @@ const ready = ref(false)
 const available = ref(true)
 const busy = ref(false)
 const loadingMessage = ref(false)
+const inboxRefreshPending = ref(false)
 const pendingDelete = ref(null)
 const activeTab = ref('mail')
 const services = reactive({ calendar: true, contacts: true, notes: true })
@@ -525,6 +526,16 @@ watch(activeTab, tab => {
   else if (tab === 'notes' && !notesLoaded.value) loadNotes()
 })
 
+watch([disabled, activeTab, activeFolder, inboxRefreshPending], () => {
+  if (!inboxRefreshPending.value || disabled.value || activeTab.value !== 'mail' ||
+      activeFolder.value.toLowerCase() !== account.defaultFolder.toLowerCase()) return
+  inboxRefreshPending.value = false
+  run(async () => {
+    if (!folders.value.length) await loadFolders()
+    await loadMessages(page.value)
+  })
+})
+
 function handleMessage(data) {
   if (data.type === 'init') {
     document.title = t('title')
@@ -542,9 +553,10 @@ function handleMessage(data) {
   } else if (data.type === 'state') {
     const wasDown = !available.value
     available.value = data.state?.available !== false
-    if (wasDown && available.value && ready.value && !mailList.value.length) {
-      refreshMail()
-    }
+    if (wasDown && available.value && ready.value) inboxRefreshPending.value = true
+  } else if (data.type === 'event' && data.event === 'email_received' &&
+      data.payload?.folder?.toLowerCase() === account.defaultFolder.toLowerCase()) {
+    inboxRefreshPending.value = true
   } else if ((data.type === 'actionResult' || data.type === 'error') && pending.has(data.id)) {
     const entry = pending.get(data.id)
     clearTimeout(entry.timeout)

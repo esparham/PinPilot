@@ -348,12 +348,22 @@ try {
         list_contacts: { contacts: [{ name: 'Test contact', email: 'contact@example.com', href: '/test/contact' }] },
       },
     })
+    await frame.getByRole('button', { name: /sender@example.com/ }).waitFor()
     await page.evaluate(() => { window.autoReply = false })
     await frame.getByRole('button', { name: /sender@example.com/ }).click()
     assert.equal(await frame.getByRole('button', { name: 'Compose', exact: true }).isDisabled(), true)
     const read = await lastRequest(page)
     assert.equal(read.action, 'read_message')
+    await send(page, { type: 'event', event: 'email_received', payload: { uid: '2', folder: 'INBOX' } })
     await send(page, { type: 'actionResult', id: read.id, result: { message: { uid: '1', subject: 'Test message', text_body: 'Message content', seen: true } } })
+    await frame.getByText('Message content', { exact: true }).waitFor()
+    await page.waitForFunction(() => requests.at(-1)?.action === 'list_messages')
+    const refresh = await lastRequest(page)
+    await send(page, { type: 'actionResult', id: refresh.id, result: { messages: [
+      { uid: '2', subject: 'New arrival', from: 'sender@example.com', seen: false },
+      { uid: '1', subject: 'Test message', from: 'sender@example.com', seen: true },
+    ] } })
+    await frame.getByText('New arrival', { exact: true }).waitFor()
     await frame.getByText('Message content', { exact: true }).waitFor()
     await page.evaluate(() => { window.autoReply = true })
     await frame.getByRole('button', { name: 'Compose', exact: true }).click()

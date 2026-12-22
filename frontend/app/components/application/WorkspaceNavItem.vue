@@ -9,7 +9,7 @@ defineProps<{
 
 <template>
   <NuxtLink :to="item.to"
-    class="workspace-nav-link group flex shrink-0 items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm transition lg:w-full"
+    class="workspace-nav-link group relative flex shrink-0 items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm transition lg:w-full"
     :class="[active ? 'bg-emerald-300/10 font-semibold text-emerald-200 ring-1 ring-inset ring-emerald-300/10' : 'text-slate-400 hover:bg-white/[.04] hover:text-white', { 'lg:justify-center lg:px-0': sidebarCollapsed }]"
     :title="sidebarCollapsed ? item.label : undefined"
   >

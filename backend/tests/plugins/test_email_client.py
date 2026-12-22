@@ -25,6 +25,7 @@ class RecordingContext:
     def __init__(self):
         self.published = []
         self.emitted = []
+        self.status = []
 
     def publish(self, values):
         self.published.append(dict(values))
@@ -33,7 +34,7 @@ class RecordingContext:
         self.emitted.append((name, dict(payload)))
 
     def publish_status(self, values):
-        pass
+        self.status.append(dict(values))
 
 
 class FakeIMAP:
@@ -240,6 +241,39 @@ class EmailClientPluginTests(unittest.TestCase):
                 client.close()
             self.assertFalse(client._listener.is_alive())
             idle.__exit__.assert_called_once()
+
+    def test_idle_eof_reconnects_and_clears_previous_errors(self):
+        options = {"email_address": "user@example.com", "password": "secret"}
+        ctx = RecordingContext()
+        client = email_plugin.EmailClient(email_plugin.resolve_server_settings(options), ctx, options)
+        idle = MagicMock()
+        idle.__enter__.return_value = idle
+        idle.has_capability.return_value = True
+
+        def disconnected(_):
+            client._refresh_inbox()
+            raise mail.imaplib.IMAP4.abort("socket error: EOF")
+
+        def recovered(_):
+            client._refresh_inbox()
+            client._stop.set()
+
+        def failed(_):
+            raise OSError("server unavailable")
+
+        attempts = iter([disconnected, failed, recovered])
+        with patch.object(mail, "IMAPClient", return_value=idle), \
+             patch.object(client, "_check_inbox"), \
+             patch.object(client._stop, "wait", return_value=False), \
+             patch.object(client, "_watch_idle", side_effect=lambda connection: next(attempts)(connection)):
+            # First EOF is transient, a failed reconnect is visible, and success explicitly clears it.
+            client._listen_for_mail()
+
+        self.assertEqual(ctx.status, [
+            {"available": True, "error": ""},
+            {"available": False, "error": "Email listener disconnected: server unavailable"},
+            {"available": True, "error": ""},
+        ])
 
     def test_provider_presets_and_custom_validation(self):
         gmail = email_plugin.resolve_server_settings({

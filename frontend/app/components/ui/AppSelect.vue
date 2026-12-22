@@ -45,11 +45,12 @@ function highlight(option?: SelectOption) {
 
 function openMenu(backward = false) {
   if (props.disabled || open.value) return
-  floating.value = !!root.value?.closest('[data-app-modal], [data-select-overlay]')
-    && typeof HTMLElement.prototype.showPopover === 'function'
+  const overlay = !!root.value?.closest('[data-app-modal], [data-select-overlay]')
+  floating.value = overlay && typeof HTMLElement.prototype.showPopover === 'function'
     && CSS.supports('position-try-fallbacks', 'flip-block')
   open.value = true
   if (floating.value) nextTick(() => menu.value?.showPopover())
+  else if (overlay) nextTick(() => menu.value?.scrollIntoView({ block: 'nearest' }))
   highlight(enabledOptions.value.find(option => option.value === model.value)
     ?? (backward ? enabledOptions.value.at(-1) : enabledOptions.value[0]))
 }

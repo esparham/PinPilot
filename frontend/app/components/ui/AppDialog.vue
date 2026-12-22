@@ -26,7 +26,7 @@ watchPostEffect(() => {
 </script>
 
 <template>
-  <dialog ref="dialog" class="app-dialog" :role="alert ? 'alertdialog' : undefined"
+  <dialog ref="dialog" class="app-dialog" data-select-overlay :role="alert ? 'alertdialog' : undefined"
     :aria-label="label" @click="backdrop" @cancel.prevent="close" @close="!dialog?.open && close()">
     <slot :close="close" />
   </dialog>
