@@ -125,6 +125,22 @@
           "default": "INBOX"
         },
         {
+          "name": "poll_enabled",
+          "label": "listenForNewEmail",
+          "type": "boolean",
+          "default": true
+        },
+        {
+          "name": "poll_interval_seconds",
+          "label": "fallbackPollInterval",
+          "help": "fallbackPollHelp",
+          "type": "integer",
+          "default": 30,
+          "min": 5,
+          "max": 3600,
+          "show_if": { "field": "poll_enabled", "equals": true }
+        },
+        {
           "name": "enable_calendar",
           "label": "Sync Calendar (CalDAV)",
           "type": "boolean",
@@ -228,6 +244,12 @@
         }
       ],
       "actions": [
+        {
+          "name": "ensure_inbox_listener",
+          "label": "maintainInboxListener",
+          "hidden": true,
+          "inspection_only": true
+        },
         {
           "name": "check_inbox",
           "label": "Check inbox",

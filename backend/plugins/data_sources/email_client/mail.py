@@ -9,6 +9,8 @@ from email.utils import formataddr, formatdate, make_msgid
 import imaplib
 import smtplib
 import ssl
+from time import monotonic
+from imapclient import IMAPClient
 from backend.plugins.data_sources.email_client.parsing import (
     MAX_BODY_CHARS, FOLDER_PRIORITY, _decode_header_value, _format_iso_date, _quote_mailbox,
     _parse_folder_line, _extract_flags, _extract_uid, _decode_payload, _parse_addresses,
@@ -16,6 +18,62 @@ from backend.plugins.data_sources.email_client.parsing import (
 
 
 class MailActions:
+    def _listen_for_mail(self):
+        while not self._stop.is_set():
+            try:
+                self._require_password()
+                settings = self.settings
+                security = settings["imap_security"]
+                with IMAPClient(settings["imap_host"], port=settings["imap_port"],
+                                ssl=security == "ssl", timeout=12) as client:
+                    if self._stop.is_set():
+                        return
+                    if security == "starttls":
+                        client.starttls(ssl_context=ssl.create_default_context())
+                    client.login(settings["username"], settings["password"])
+                    if self._stop.is_set():
+                        return
+                    if client.has_capability("IDLE"):
+                        client.select_folder(settings["default_folder"], readonly=True)
+                        self._watch_idle(client)
+                        continue
+                # Compatibility fallback for servers that lack the IDLE extension.
+                while not self._stop.is_set():
+                    self._refresh_inbox()
+                    self._stop.wait(self._fallback_interval)
+            except Exception as exc:
+                if not self._stop.is_set():
+                    self.context.publish_status({"available": False, "error": f"Email listener disconnected: {exc}"[:512]})
+                    self._stop.wait(5)
+
+    def _watch_idle(self, client):
+        while not self._stop.is_set():
+            self._refresh_inbox()
+            if self._stop.is_set():
+                break
+            client.idle()
+            try:
+                # Refresh the IDLE command before the server's inactivity timeout.
+                deadline = monotonic() + 25 * 60
+                while not self._stop.is_set() and monotonic() < deadline:
+                    started = monotonic()
+                    responses = client.idle_check(timeout=1)
+                    if any(response[0] == b"BYE" or (len(response) > 1 and response[1] in
+                           (b"EXISTS", b"RECENT", b"EXPUNGE", b"FETCH")) for response in responses):
+                        break
+                    # A closed socket can wake idle_check immediately with no response.
+                    if not responses and monotonic() - started < 0.1:
+                        break
+            finally:
+                client.idle_done()
+
+    def _refresh_inbox(self):
+        with self._lock:
+            if not self._stop.is_set():
+                self._check_inbox()
+                if not self._stop.is_set():
+                    self.context.publish_status({"available": True})
+
     def _require_password(self):
         if not self.settings["password"]:
             raise ValueError("Password or app password is required to connect.")
@@ -83,7 +141,7 @@ class MailActions:
     def _uid_search(self, client, *criteria):
         status, data = client.uid("SEARCH", None, *criteria)
         if status != "OK":
-            return []
+            raise RuntimeError("Could not search mail folder.")
         raw = data[0].decode("utf-8", errors="replace") if data and data[0] else ""
         return [token for token in raw.split() if token.isdigit()]
 
@@ -358,25 +416,37 @@ class MailActions:
         folder = self.settings["default_folder"]
         with self._imap() as client:
             selected = self._select(client, folder, readonly=True)
+            _, validity = client.response("UIDVALIDITY")
+            uid_validity = validity[0] if validity else None
             unseen_uids = self._uid_search(client, "UNSEEN")
-            all_uids = self._uid_search(client, "ALL")
+            all_uids = sorted(self._uid_search(client, "ALL"), key=int)
             unread_count = len(unseen_uids)
             latest_uid = all_uids[-1] if all_uids else ""
-            latest = self._fetch_headers(client, [latest_uid])[0] if latest_uid else None
+            baseline = self._last_seen_uid is None or uid_validity != self._uid_validity
+            new_uids = [] if baseline else [uid for uid in all_uids if int(uid) > self._last_seen_uid]
+            header_uids = new_uids or ([latest_uid] if latest_uid else [])
+            headers = self._fetch_headers(client, header_uids)
+            if len(headers) != len(header_uids):
+                raise RuntimeError("Could not fetch inbox headers. Try again.")
+            latest = headers[-1] if headers else None
 
-        self._publish_inbox_summary(selected, unread_count, latest)
-        new_email = bool(latest_uid and self._last_seen_uid is not None and latest_uid != self._last_seen_uid)
-        if latest_uid:
-            self._last_seen_uid = latest_uid
-        if new_email and latest:
+        if not self._stop.is_set():
+            self._publish_inbox_summary(selected, unread_count, latest)
+        if baseline:
+            self._uid_validity = uid_validity
+            self._last_seen_uid = int(latest_uid or 0)
+        for message in headers if new_uids else []:
+            if self._stop.is_set():
+                break
             self.context.emit("email_received", {
-                "uid": latest["uid"],
-                "from": latest["from"],
-                "subject": latest["subject"],
-                "date": latest["date"],
+                "uid": message["uid"],
+                "from": message["from"],
+                "subject": message["subject"],
+                "date": message["date"],
                 "snippet": "",
                 "folder": selected,
             })
+            self._last_seen_uid = int(message["uid"])
 
         return {
             "unread_count": unread_count,
@@ -384,7 +454,7 @@ class MailActions:
             "latest_subject": latest["subject"] if latest else "",
             "latest_date": latest["date"] if latest else "",
             "folder": selected,
-            "new_email": new_email,
+            "new_email": bool(new_uids),
         }
 
     def _test_connection(self):

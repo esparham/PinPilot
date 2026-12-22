@@ -6,8 +6,9 @@ from email.message import EmailMessage
 import os
 from pathlib import Path
 import tempfile
+from queue import Empty, Queue
 import unittest
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 from fastapi.testclient import TestClient
 
@@ -31,11 +32,15 @@ class RecordingContext:
     def emit(self, name, payload):
         self.emitted.append((name, dict(payload)))
 
+    def publish_status(self, values):
+        pass
+
 
 class FakeIMAP:
     def __init__(self):
         self.selected = "INBOX"
         self.readonly = True
+        self.uid_validity = b"1"
         self.folders = [
             b'(\\HasNoChildren) "/" "INBOX"',
             b'(\\HasNoChildren \\Sent) "/" "Sent"',
@@ -83,6 +88,9 @@ class FakeIMAP:
         self.selected = mailbox.strip('"')
         self.readonly = readonly
         return "OK", [b"2"]
+
+    def response(self, code):
+        return code, [self.uid_validity]
 
     def uid(self, command, *args):
         cmd = command.upper()
@@ -160,6 +168,79 @@ class FakeSMTP:
 
 
 class EmailClientPluginTests(unittest.TestCase):
+    def test_inbox_listener_and_new_email_events(self):
+        options = {"email_address": "user@example.com", "password": "secret"}
+        resolved = email_plugin.resolve("email_client", options)
+        action = next(a for a in resolved["actions"] if a["name"] == "ensure_inbox_listener")
+        self.assertTrue(action["always_sample"])
+        self.assertNotIn("sample_interval_ms", next(a for a in resolved["actions"] if a["name"] == "check_inbox"))
+        self.assertEqual(email_plugin.resolve("email_client", {**options, "poll_enabled": False}), {})
+
+        fake_imap = FakeIMAP()
+        messages = fake_imap.messages.copy()
+        fake_imap.messages.clear()
+        ctx = RecordingContext()
+        client = email_plugin.open_device("email_client", {**options, "poll_enabled": False}, ctx)
+        with patch.object(mail.imaplib, "IMAP4_SSL", return_value=fake_imap):
+            self.assertFalse(client.run("check_inbox", {})["new_email"])
+            fake_imap.messages.update(messages)
+            self.assertTrue(client.run("check_inbox", {})["new_email"])
+            self.assertEqual([(name, payload["uid"]) for name, payload in ctx.emitted],
+                             [("email_received", "101"), ("email_received", "102")])
+            self.assertFalse(client.run("check_inbox", {})["new_email"])
+            del fake_imap.messages["102"]
+            self.assertFalse(client.run("check_inbox", {})["new_email"])
+            fake_imap.uid_validity = b"2"
+            self.assertFalse(client.run("check_inbox", {})["new_email"])
+            fake_imap.messages["102"] = messages["102"]
+            self.assertTrue(client.run("check_inbox", {})["new_email"])
+            self.assertEqual(len(ctx.emitted), 3)
+
+    def test_idle_notification_checks_for_new_mail_and_closes(self):
+        fake_imap = FakeIMAP()
+        messages = fake_imap.messages.copy()
+        fake_imap.messages.clear()
+        ctx = RecordingContext()
+        idle = MagicMock()
+        idle.__enter__.return_value = idle
+        idle.has_capability.return_value = True
+        entered_idle = Queue()
+        waiting = Queue()
+        notifications = Queue()
+        idle.idle.side_effect = lambda: entered_idle.put(True)
+
+        def wait_for_notification(timeout):
+            waiting.put(True)
+            try:
+                return [notifications.get(timeout=timeout)]
+            except Empty:
+                return []
+
+        idle.idle_check.side_effect = wait_for_notification
+        options = {"email_address": "user@example.com", "password": "secret"}
+        with patch.object(mail, "IMAPClient", return_value=idle), \
+             patch.object(mail.imaplib, "IMAP4_SSL", return_value=fake_imap) as connect:
+            client = email_plugin.open_device("email_client", options, ctx)
+            try:
+                entered_idle.get(timeout=3)
+                waiting.get(timeout=3)
+                client.run("ensure_inbox_listener", {})
+                self.assertEqual(connect.call_count, 1)
+                self.assertEqual(ctx.emitted, [])
+                notifications.put((b"OK", b"Still here"))
+                waiting.get(timeout=3)
+                self.assertEqual(connect.call_count, 1)
+                fake_imap.messages.update(messages)
+                notifications.put((2, b"EXISTS"))
+                entered_idle.get(timeout=3)
+                self.assertEqual(connect.call_count, 2)
+                self.assertEqual([payload["uid"] for _, payload in ctx.emitted], ["101", "102"])
+                idle.select_folder.assert_called_once_with("INBOX", readonly=True)
+            finally:
+                client.close()
+            self.assertFalse(client._listener.is_alive())
+            idle.__exit__.assert_called_once()
+
     def test_provider_presets_and_custom_validation(self):
         gmail = email_plugin.resolve_server_settings({
             "provider": "gmail",
@@ -199,6 +280,7 @@ class EmailClientPluginTests(unittest.TestCase):
             "email_address": "user@example.com",
             "display_name": "PinPilot",
             "password": "secret",
+            "poll_enabled": False,
         }, ctx)
 
         with patch.object(mail.imaplib, "IMAP4_SSL", return_value=fake_imap), \
@@ -267,6 +349,7 @@ class EmailClientPluginTests(unittest.TestCase):
             "provider": "icloud",
             "email_address": "user@icloud.com",
             "password": "app-password",
+            "poll_enabled": False,
         }, ctx)
 
         with patch.object(mail.imaplib, "IMAP4_SSL", return_value=fake_imap):
@@ -357,6 +440,7 @@ class EmailClientApiTests(unittest.TestCase):
                 "provider": "gmail",
                 "email_address": "home@example.com",
                 "password": "app-password",
+                "poll_enabled": False,
             },
         })
         self.assertEqual(created.status_code, 201, created.text)

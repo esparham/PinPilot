@@ -5,7 +5,7 @@ cd "$(dirname "${BASH_SOURCE[0]}")"
 repo_dir="$(pwd -P)"
 python="$repo_dir/.venv/bin/python"
 if [[ ! -x "$python" ]] || ! "$python" --version >/dev/null 2>&1; then
-  echo "Cannot run .venv/bin/python. Move any existing .venv aside, recreate it with this host's Python, and install backend/requirements.txt. See README.md." >&2
+  echo "Cannot run .venv/bin/python. Move any existing .venv aside, recreate it with this host's Python, and run backend/install_requirements.py. See README.md." >&2
   exit 1
 fi
 export PATH="$repo_dir/.venv/bin:$PATH"

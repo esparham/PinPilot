@@ -63,7 +63,7 @@ python3 -m venv "${INSTALL_DIR}/.venv"
 case "$(uname -m)" in
   aarch64|armv*l) PYPI=1 "${INSTALL_DIR}/.venv/bin/pip" install 'lgpio>=0.2.2.0,<0.3' ;;
 esac
-"${INSTALL_DIR}/.venv/bin/pip" install -r "${INSTALL_DIR}/backend/requirements.txt"
+"${INSTALL_DIR}/.venv/bin/python" "${INSTALL_DIR}/backend/install_requirements.py"
 
 chown -R root:root "${INSTALL_DIR}"
 chmod -R a+rX "${INSTALL_DIR}"

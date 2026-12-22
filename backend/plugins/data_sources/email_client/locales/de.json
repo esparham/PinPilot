@@ -1,5 +1,9 @@
 {
   "title": "E-Mail-Client",
+  "listenForNewEmail": "Automatisch auf neue E-Mails warten",
+  "fallbackPollInterval": "Abfrageintervall ohne IDLE (Sekunden)",
+  "fallbackPollHelp": "Wird nur verwendet, wenn der Mailserver IMAP IDLE nicht unterstützt.",
+  "maintainInboxListener": "E-Mail-Listener aufrechterhalten",
   "unreadBadge": "{0} ungelesen",
   "compose": "Verfassen",
   "refresh": "Aktualisieren",

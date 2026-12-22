@@ -1,7 +1,10 @@
 """Email client plugin entry points and serialized action dispatch."""
 
 from __future__ import annotations
-from threading import Lock
+import json
+from pathlib import Path
+from threading import Event, Lock, Thread
+from backend.plugins.sdk import draft_action
 from backend.plugins.data_sources.email_client.settings import resolve_server_settings
 from backend.plugins.data_sources.email_client.mail import MailActions
 from backend.plugins.data_sources.email_client.dav import DavActions
@@ -9,20 +12,47 @@ from backend.plugins.data_sources.email_client.dav import DavActions
 
 def resolve(kind, options):
     resolve_server_settings(options)
+    if not options.get("poll_enabled", True):
+        return {}
+    actions = json.loads(Path(__file__).with_name("plugin.json").read_text())["devices"][0]["actions"]
+    return {"actions": [
+        {**action, "sample_interval_ms": 30000, "always_sample": True}
+        if action["name"] == "ensure_inbox_listener" else action for action in actions
+    ]}
 
 
 def open_device(kind, options, context):
-    return EmailClient(resolve_server_settings(options), context)
+    client = EmailClient(resolve_server_settings(options), context, options)
+    client.ensure_inbox_listener()
+    return client
 
 
 class EmailClient(MailActions, DavActions):
-    def __init__(self, settings, context):
+    def __init__(self, settings, context, options):
         self.settings = settings
         self.context = context
         self._lock = Lock()
         self._last_seen_uid = None
+        self._uid_validity = None
+        self._stop = Event()
+        self._listener = None
+        self._listen_enabled = options.get("poll_enabled", True) and not draft_action.get()
+        self._fallback_interval = options.get("poll_interval_seconds", 30)
+
+    def ensure_inbox_listener(self):
+        if self._listen_enabled and not self._stop.is_set() and (self._listener is None or not self._listener.is_alive()):
+            self._listener = Thread(target=self._listen_for_mail, daemon=True, name="email-inbox")
+            self._listener.start()
+
+    def close(self):
+        self._stop.set()
+        if self._listener is not None:
+            self._listener.join(timeout=2)
 
     def run(self, name, parameters):
+        if name == "ensure_inbox_listener":
+            self.ensure_inbox_listener()
+            return {}
         with self._lock:
             if name == "test_connection":
                 return self._test_connection()

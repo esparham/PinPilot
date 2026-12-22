@@ -28,9 +28,13 @@ does. Install the app dependencies from the repository root.
 
 ```sh
 python3 -m venv .venv
-.venv/bin/python -m pip install -r backend/requirements.txt
+.venv/bin/python backend/install_requirements.py
 npm --prefix frontend ci
 ```
+
+The setup script discovers bundled plugin dependencies from their own
+`requirements.txt` files. Plugins installed through PinPilot have their
+requirements installed into a separate package environment automatically.
 
 Run each launcher from the repository root in its own terminal.
 
@@ -152,10 +156,10 @@ bash deploy/pi-dev.sh test pi.local
 
 The command syncs changed backend files, including uncommitted changes, into
 `~/pinpilot-dev/backend`. It reuses a Pi-side Python environment and installs
-dependencies on the first run and when `backend/requirements.txt` changes. The
-suite runs on the Pi with simulated GPIO and disposable state. The Pi needs
-`rsync`, Python 3.11 or newer with `venv`, and the build tools used by the
-Linux installer.
+dependencies on the first run and when the backend or bundled plugin
+requirements change. The suite runs on the Pi with simulated GPIO and disposable
+state. The Pi needs `rsync`, Python 3.11 or newer with `venv`, and the build
+tools used by the Linux installer.
 
 For physical GPIO and browser workflow tests, run these in two terminals on the
 Mac:

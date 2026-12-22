@@ -1,5 +1,9 @@
 {
   "title": "Email Client",
+  "listenForNewEmail": "Listen for new email automatically",
+  "fallbackPollInterval": "Fallback poll interval (seconds)",
+  "fallbackPollHelp": "Used only if the mail server does not support IMAP IDLE.",
+  "maintainInboxListener": "Maintain inbox listener",
   "unreadBadge": "{0} unread",
   "compose": "Compose",
   "refresh": "Refresh",
