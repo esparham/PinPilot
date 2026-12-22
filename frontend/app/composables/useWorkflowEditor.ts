@@ -379,14 +379,13 @@ export function useWorkflowEditor() {
     shownSource,
     conditionSource,
     canEditTriggerSample,
-    canCaptureTriggerSample,
     boundSample,
     outputAt,
     pluginInputSample,
     shownSample,
     conditionValueType,
     showNeedsEarlierRun
-  } = useWorkflowOutputs({ draft, selected, stepMap, outputs, iterationPath, sampleText, store, scriptedStep, predecessors, runResult, results, stepOutput, showingLiveRun, liveRun, inspectionPreviewId, javascriptCondition, groupedCondition, caseCondition, sharedValueCondition, specialTriggerSet, triggerReady, capability, latestTriggerReading, outputOrigin, ancestors, label, inspectsOutput })
+  } = useWorkflowOutputs({ draft, selected, stepMap, outputs, iterationPath, sampleText, store, scriptedStep, predecessors, runResult, results, stepOutput, showingLiveRun, liveRun, inspectionPreviewId, javascriptCondition, groupedCondition, caseCondition, sharedValueCondition, capability, latestTriggerReading, outputOrigin, ancestors, label, inspectsOutput })
 
   const sourceTypes = computed(() => (store.board?.devices || []).filter(device =>
     usesDataSourcesPage(device) && sourceActions(device).length > 0))
@@ -1243,15 +1242,6 @@ export function useWorkflowEditor() {
     runLogOpen.value = true
     showSampleEditor.value = true
   }
-  async function capture() {
-    if (!trigger.value?.device_id || !trigger.value.capability) { announce(t('chooseATriggerDeviceAndEventFirst'), true); return }
-    await requestWork(t('waitingForEvent'), async () => {
-      const result = await $fetch<{ payload: Record<string, any> }>('/api/workflows/capture', {
-        query: { device_id: trigger.value!.device_id, event: trigger.value!.capability },
-      })
-      useTriggerSample(result.payload)
-    })
-  }
   async function run(mode: 'step' | 'through' | 'workflow') {
     const stepId = mode === 'through' ? selectedId.value : trigger.value?.id
     if (!current.value || !draft.value || !stepId || (mode === 'workflow' && draftTestBlocked.value)
@@ -1419,10 +1409,10 @@ export function useWorkflowEditor() {
     newSourceName, triggerSourceCopy, triggerSourceSaved, closeTriggerSourceBuilder, webhookUrl, webhookConnection,
     toggleWebhookToken, selected, currentDevice, selectedSource, currentSource, sharedSourceSettings,
     sourceBuilder, pluginSettingsBlockRun, canTestStep, runSelectedStep, sampleReady, sampleOutput,
-    pinOutput, unpinOutput, webhookReceipt, canUseWebhookSample, useWebhookSample, capture, sampleText,
+    pinOutput, unpinOutput, webhookReceipt, canUseWebhookSample, useWebhookSample, sampleText,
     samplePlaceholder, invalidate, jumpToWorkflowPane, inspecting, choosingComparisonValue, scriptedStep,
     buildingConditionData, mergePrimary, mergeChoices, toggleMergeSource, previousInputStep, inputSources, inputSourceLabel, canEditTriggerSample,
-    canCaptureTriggerSample, capability, results, declaredOutput, visibleBinding,
+    capability, results, declaredOutput, visibleBinding,
     bindingKey, pickOutput, picked, comparisonEditor, pathLabel, parentBranches,
     actionOptions, changeBranch, setCapability, usesPluginForm, copySourceToWorkflow, currentDefinition,
     stepOutput, inputFields, stepInputErrors, bindingChoices, bindingLabel, pluginInputSample,

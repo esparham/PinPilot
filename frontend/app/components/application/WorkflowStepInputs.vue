@@ -2,8 +2,8 @@
 const {
   draft, selected, inspecting, choosingComparisonValue, scriptedStep, buildingConditionData,
   mergePrimary, label, busy, mergeChoices, toggleMergeSource, previousInputStep, inputSources, inputSourceLabel,
-  canEditTriggerSample, sampleText, samplePlaceholder, trigger, invalidate, canCaptureTriggerSample,
-  capture, capability, results, declaredOutput, visibleBinding,
+  canEditTriggerSample, sampleText, samplePlaceholder, trigger, invalidate,
+  results, declaredOutput, visibleBinding,
   bindingKey, bindingLabel, pickOutput, picked, comparisonEditor, pathLabel
 } = useWorkflowEditorContext()
 </script>
@@ -30,12 +30,10 @@ const {
           :open="step.id === previousInputStep?.id || visibleBinding?.$ref.step === step.id"
           :name="inputSourceLabel(step)" :can-edit-trigger-sample="canEditTriggerSample" :sample-text="sampleText"
           :sample-placeholder="samplePlaceholder" :busy="!!busy"
-          :can-capture-trigger-sample="canCaptureTriggerSample"
-          :sample-from-outputs="!!capability(step)?.sample_from_outputs"
           :skipped="results[step.id]?.status === 'skipped'"
           :declared-output="output == null ? declaredOutput(step) : undefined"
           :selected-binding="visibleBinding ? bindingKey(visibleBinding) : undefined" @sample="sampleText = $event"
-          @invalidate="trigger && invalidate(trigger.id)" @capture="capture" @pick="pickOutput" />
+          @invalidate="trigger && invalidate(trigger.id)" @pick="pickOutput" />
         <AppText variant="plain" v-if="picked" class="break-words text-xs text-emerald-200">
           {{ $t(comparisonEditor ? 'selectedComparisonOutputHint' : 'selectedOutputHint', [bindingLabel(picked) || pathLabel(picked.$ref.path) || $t('wholeOutput')]) }}
         </AppText>

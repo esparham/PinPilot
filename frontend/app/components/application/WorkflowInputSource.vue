@@ -12,13 +12,11 @@ defineProps<{
   sampleText: string
   samplePlaceholder?: string
   busy: boolean
-  canCaptureTriggerSample: boolean
-  sampleFromOutputs: boolean
   skipped: boolean
   declaredOutput?: unknown
   selectedBinding?: string
 }>()
-const emit = defineEmits<{ sample: [value: string]; capture: []; pick: [value: Binding]; invalidate: [] }>()
+const emit = defineEmits<{ sample: [value: string]; pick: [value: Binding]; invalidate: [] }>()
 </script>
 
 <template>
@@ -33,11 +31,6 @@ const emit = defineEmits<{ sample: [value: string]; capture: []; pick: [value: B
               :disabled="!!busy" @update:model-value="emit('sample', String($event))" @input="emit('invalidate')" />
           </AppText>
         </details>
-        <AppButton variant="plain" v-if="canCaptureTriggerSample" type="button" class="device-action text-xs" :disabled="!!busy" @click="emit('capture')">
-          {{ $t('captureNextEvent') }}
-        </AppButton>
-        <AppText variant="plain" v-if="canCaptureTriggerSample && sampleFromOutputs
-          && !output && !sampleText.trim()" class="text-xs text-slate-400">{{ $t('captureOrEnterTriggerSample') }}</AppText>
       </template>
       <AppText variant="plain" v-if="skipped" class="text-xs text-slate-400">{{ $t('thisSampleTookADifferentBranchThe') }}</AppText>
       <WorkflowOutputPin :step-id="stepId" :output="output" :sample="triggerStep" />

@@ -299,7 +299,6 @@ test('workflow inputs can bind the trigger and preceding action independently', 
     editor.openStep('send')
     assert.deepEqual(editor.inputSources.value.map(({ step }) => step.id), ['cpu', 'trigger'])
     assert.equal(editor.canEditTriggerSample.value, true)
-    assert.equal(editor.canCaptureTriggerSample.value, true)
     const chat = { $ref: { step: 'trigger', path: ['payload', 'chat_id'] } }
     const temp = { $ref: { step: 'cpu', path: ['result', 'temperature_c'] } }
     assert.equal(editor.inputSourceLabel(editor.inputSources.value[1].step), 'Telegram · Message received')

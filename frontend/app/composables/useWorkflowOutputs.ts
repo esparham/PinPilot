@@ -26,8 +26,6 @@ interface Options {
   groupedCondition: Ref<boolean>
   caseCondition: Ref<boolean>
   sharedValueCondition: Ref<boolean>
-  specialTriggerSet: Ref<boolean>
-  triggerReady: Ref<boolean>
   capability: (step: WorkflowStep | undefined) => Capability | undefined
   latestTriggerReading: () => Record<string, unknown>
   outputOrigin: (step: WorkflowStep) => WorkflowStep
@@ -36,7 +34,7 @@ interface Options {
   inspectsOutput: (step: WorkflowStep | undefined) => boolean
 }
 
-export function useWorkflowOutputs({ draft, selected, stepMap, outputs, iterationPath, sampleText, store, scriptedStep, predecessors, runResult, results, stepOutput, showingLiveRun, liveRun, inspectionPreviewId, javascriptCondition, groupedCondition, caseCondition, sharedValueCondition, specialTriggerSet, triggerReady, capability, latestTriggerReading, outputOrigin, ancestors, label, inspectsOutput }: Options) {
+export function useWorkflowOutputs({ draft, selected, stepMap, outputs, iterationPath, sampleText, store, scriptedStep, predecessors, runResult, results, stepOutput, showingLiveRun, liveRun, inspectionPreviewId, javascriptCondition, groupedCondition, caseCondition, sharedValueCondition, capability, latestTriggerReading, outputOrigin, ancestors, label, inspectsOutput }: Options) {
   const { t } = useI18n()
 
   function sampleOutput(step: WorkflowStep) {
@@ -205,7 +203,6 @@ export function useWorkflowOutputs({ draft, selected, stepMap, outputs, iteratio
 
   const triggerInput = computed(() => availableInputSteps.value.find(step => step.kind === 'trigger'))
   const canEditTriggerSample = computed(() => !!triggerInput.value && !draft.value?.pins[triggerInput.value.id])
-  const canCaptureTriggerSample = computed(() => !!triggerInput.value?.device_id && !specialTriggerSet.value && triggerReady.value)
 
   function boundSample(binding: Binding | undefined, source: WorkflowStep | undefined) {
     if (!binding || !source) return
@@ -236,7 +233,7 @@ export function useWorkflowOutputs({ draft, selected, stepMap, outputs, iteratio
     availableInputSteps, inputSources, bindingLabel, bindingChoices, inspecting, inspectionResult, pickerOutput, inspectionValue,
     shownBinding, choosingComparisonValue, comparisonBinding, conditionData, conditionBinding, logicInput,
     logicBinding, buildingConditionData, visibleBinding, shownSource, conditionSource,
-    canEditTriggerSample, canCaptureTriggerSample, boundSample, outputAt, pluginInputSample, shownSample,
+    canEditTriggerSample, boundSample, outputAt, pluginInputSample, shownSample,
     conditionValueType, showNeedsEarlierRun
   }
 }
