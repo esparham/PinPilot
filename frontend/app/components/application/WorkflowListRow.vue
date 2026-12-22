@@ -7,6 +7,7 @@ defineProps<{
   stepCount: number
   enabled: boolean
   manualTrigger: boolean
+  subworkflow?: boolean
   published: boolean
   location: RouteLocationRaw
   status: string
@@ -26,7 +27,7 @@ const emit = defineEmits<{ run: []; toggle: []; remove: [] }>()
       <span aria-hidden="true" class="ml-auto text-lg text-slate-400">›</span>
     </NuxtLink>
     <div class="workflow-list-actions">
-      <AppBadge variant="plain" class="workflow-status" :class="{ 'workflow-status-running': enabled }" :title="enabled && !manualTrigger ? $t('listeningForTriggerEvents') : undefined">{{ status }}</AppBadge>
+      <AppBadge variant="plain" class="workflow-status" :class="{ 'workflow-status-running': enabled }" :title="enabled && !manualTrigger && !subworkflow ? $t('listeningForTriggerEvents') : undefined">{{ status }}</AppBadge>
       <AppButton variant="plain" v-if="enabled && manualTrigger" type="button" class="workflow-button workflow-button-accent"
         :aria-label="$t('runValueNow', [name])" :disabled="!!busy" @click="emit('run')">{{ $t('runNow') }}</AppButton>
       <AppButton variant="plain" v-if="published" type="button" class="workflow-button"

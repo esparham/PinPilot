@@ -26,6 +26,12 @@ const {
           {{ label(failedConditionPrerequisite) }} {{ $t('failed') }} {{ results[failedConditionPrerequisite.id]?.error }}
         </AppText>
         <AppText variant="plain" v-else-if="runResult?.status === 'skipped'" class="text-sm text-slate-400">{{ $t('skippedOnThisRun') }}</AppText>
+        <details v-if="runResult?.subworkflow_run" class="workflow-detail">
+          <summary>{{ $t('subworkflowRevision', [runResult.subworkflow_run.revision]) }}</summary>
+          <AppText v-for="(item, id) in runResult.subworkflow_run.steps" :key="id" variant="plain" class="mt-1 text-xs">
+            {{ item.name || id }} · {{ $t('runStatus.' + item.status) }}
+          </AppText>
+        </details>
         <pre v-if="runResult?.script_output" class="max-h-48 overflow-auto whitespace-pre-wrap text-xs" :aria-label="$t('scriptOutput')">{{ runResult.script_output }}</pre>
         <WorkflowOutput v-if="inspectionResult !== null && typeof inspectionResult === 'object'"
           :key="selected.id" :step="selected.id" :value="inspectionResult" />

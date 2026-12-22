@@ -11,13 +11,14 @@ from backend.storage.db import connect
 from backend.runtime.javascript import run_js_function
 from backend.plugins.core.translations import english_text
 from backend.plugins.v2 import redact as redact_options
-from backend.automation.models import MAX_RUN_BYTES, MAX_LOOP_ITEMS, MAX_STEP_EXECUTIONS, COMPARISONS
+from backend.automation.models import MAX_RUN_BYTES, MAX_LOOP_ITEMS, MAX_STEP_EXECUTIONS, COMPARISONS, SUBWORKFLOW_TRIGGER
 from backend.automation.values import dump, lookup, map_values, recorded, redact, resolve_action_input
 from backend.automation.graph import ancestors, iteration_owners, step_name, validate_logic
 
 
 async def execute_run(self, draft, trigger, steps, payload, *, mode, selected, previous,
-                   workflow_id, revision, chain, path, replay, progress_id):
+                   workflow_id, revision, chain, path, replay, progress_id,
+                   budget=None, parent_run=None, returned=None):
     ident = uuid4().hex
     started = time.time()
     live = mode == "live"
@@ -28,7 +29,8 @@ async def execute_run(self, draft, trigger, steps, payload, *, mode, selected, p
     statuses = {}
     inspection_steps = set()
     payload_bytes = 0
-    executions = 0
+    if budget is None:
+        budget = [0]
     loop_scopes = {step.id: tuple(iteration_owners(step, steps)) for step in draft.steps}
     dependencies = {step.id: ancestors(step, steps) for step in draft.steps}
     binding_sources = {step.id: ancestors(step, steps, bindings=True) for step in draft.steps}
@@ -39,6 +41,8 @@ async def execute_run(self, draft, trigger, steps, payload, *, mode, selected, p
             children.setdefault(step.after, []).append(step)
     run = {"id": ident, "workflow_id": workflow_id, "revision": revision, "mode": mode,
            "started_at": started, "status": "running", "steps": statuses, "trigger_id": trigger.id}
+    if parent_run:
+        run["parent_run_id"] = parent_run
     needed = set(steps)
     if mode == "step":
         needed = {selected}
@@ -72,7 +76,7 @@ async def execute_run(self, draft, trigger, steps, payload, *, mode, selected, p
             })
 
     async def visit(step):
-        nonlocal payload_bytes, executions
+        nonlocal payload_bytes
         if step.id not in needed:
             return
         stamp = time.monotonic()
@@ -86,8 +90,8 @@ async def execute_run(self, draft, trigger, steps, payload, *, mode, selected, p
         statuses[step.id] = status
         try:
             await report_step(step.id, True)
-            executions += 1
-            if executions > MAX_STEP_EXECUTIONS:
+            budget[0] += 1
+            if budget[0] > MAX_STEP_EXECUTIONS:
                 raise ValueError(f"A workflow run can execute up to {MAX_STEP_EXECUTIONS} steps")
             if step.id in pins and step.kind != "foreach":
                 status["status"] = "pinned"
@@ -161,6 +165,26 @@ async def execute_run(self, draft, trigger, steps, payload, *, mode, selected, p
                         data[step.id] = await self.invoke(step.device_id, step.capability, values, chain or ident, path, not live)
                         if diagnostic := data[step.id].pop("script_output", None):
                             status["script_output"] = redact_options(fields, inputs, diagnostic)
+                elif step.kind == "call":
+                    if replay:
+                        if step.id not in (previous or {}):
+                            raise ValueError("Replay requires a recorded subworkflow output")
+                        data[step.id] = previous[step.id]
+                    else:
+                        output = {}
+                        child = await self.call_subworkflow(step.capability, inputs, live=live, chain=chain or ident,
+                                                            path=path, budget=budget, parent_run=ident, output=output)
+                        status["subworkflow_run"] = {"id": child["id"], "workflow_id": step.capability,
+                                                     "revision": child["revision"], "status": child["status"]}
+                        if not live:
+                            status["subworkflow_run"]["steps"] = {
+                                key: {field: item[field] for field in ("name", "status", "error", "duration_ms")
+                                      if field in item} for key, item in child["steps"].items()
+                            }
+                        if child["status"] == "failed":
+                            raise ValueError(next((item["error"] for item in child["steps"].values() if item.get("error")),
+                                                  child.get("error", "Subworkflow failed")))
+                        data[step.id] = {"result": output}
                 elif case_condition:
                     branch, name = "default", "Default"
                     for index, case in enumerate(step.cases, start=1):
@@ -242,7 +266,7 @@ async def execute_run(self, draft, trigger, steps, payload, *, mode, selected, p
                                         break
                             await run_merges(step.id)
                             iteration = {
-                                body_id: {key: entry[key] for key in ("name", "status", "output", "error") if key in entry}
+                                body_id: {key: entry[key] for key in ("name", "status", "output", "error", "subworkflow_run") if key in entry}
                                 for body_id in body if (entry := statuses.get(body_id)) is not None
                                 and loop_scopes[body_id][0] == step.id
                             }
@@ -292,6 +316,13 @@ async def execute_run(self, draft, trigger, steps, payload, *, mode, selected, p
         if step in needed and step not in statuses:
             statuses[step] = {"status": "skipped", "name": step_name(steps[step])}
     run["status"] = "failed" if any(item["status"] == "failed" for item in statuses.values()) else "succeeded"
+    if trigger.capability == SUBWORKFLOW_TRIGGER and mode in {"live", "workflow"} and run["status"] == "succeeded":
+        return_step = next(step for step in draft.steps if step.kind == "return")
+        if statuses[return_step.id]["status"] not in {"succeeded", "pinned"}:
+            run.update(status="failed", error="Subworkflow did not reach Return outputs")
+            statuses[return_step.id].update(status="failed", error=run["error"])
+        elif returned is not None:
+            returned.update(data[return_step.id]["result"])
     run["duration_ms"] = round((time.time() - started) * 1000)
     if live:
         try:

@@ -8,7 +8,7 @@ const {
   scheduleAmount, scheduleUnits, scheduleUnit, weekdays, thresholdSourceTypes, thresholdDevice,
   numericDevices, sourceScopeLabel, thresholdPorts, webhookTrigger, webhookDetailsOpen, chosenTriggerSource,
   isSharedSource, copyTriggerSource, triggerSourceChanged, triggerChoiceReady, triggerConsumers, triggerReady,
-  manualTrigger, triggerChanged, showSampleEditor, specialTriggerSet, applyTrigger, pickerCategoryId,
+  manualTrigger, subworkflowDefaultsText, triggerChanged, showSampleEditor, specialTriggerSet, applyTrigger, pickerCategoryId,
   addBranches, newRoute, insertStep, visiblePickerSections, openPickerCategory, pickerHeading,
   pickerInput
 } = useWorkflowEditorContext()
@@ -64,7 +64,13 @@ const {
                 <AppText variant="plain" v-if="selectedEvent?.payload?.length" class="text-xs text-slate-400">
                   {{ $t('eventFields', [selectedEvent.payload.map(field => field.label || field.name).join(', ')]) }}
                 </AppText>
-                <template v-if="triggerChoice === '__schedule'">
+                <template v-if="triggerChoice === '__subworkflow'">
+                  <AppText variant="plain" as="label" class="field-label">{{ $t('subworkflowInputs') }}
+                    <AppTextarea variant="plain" v-model="subworkflowDefaultsText" rows="6" class="field-control font-mono" />
+                  </AppText>
+                  <AppText variant="plain" class="text-xs text-slate-400">{{ $t('subworkflowInputsHint') }}</AppText>
+                </template>
+                <template v-else-if="triggerChoice === '__schedule'">
                   <div class="field-label">{{ $t('scheduleFrequency') }}
                     <AppSelect :model-value="triggerSettings.mode" :label="$t('scheduleFrequency')"
                       :options="[{ value: 'interval', label: $t('repeatAtInterval') }, { value: 'daily', label: $t('dailyAt') }, { value: 'weekly', label: $t('weeklyAt') }, { value: 'monthly', label: $t('monthlyAt') }]"

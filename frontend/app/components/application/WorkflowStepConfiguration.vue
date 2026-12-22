@@ -93,13 +93,13 @@ const {
             <WorkflowInputRow :field="field" :model-value="selected.inputs[field.name]" :choices="field.literalOnly ? [] : bindingChoices"
               :picked="field.literalOnly ? null : picked" :binding-label="bindingLabel"
               :open="expandedFields.has(field.name)" :error="stepInputErrors[field.name]"
-              :clear-label="selected.kind === 'action' && field.required === false ? $t('resetInput') : undefined"
-              :required="needsValue(field)" :removable="selected.kind === 'fields'"
+              :clear-label="['action', 'call'].includes(selected.kind) && field.required === false ? $t('resetInput') : undefined"
+              :inherited="selected.kind === 'call' ? JSON.stringify(field.default) : undefined" :required="needsValue(field)" :removable="['fields', 'return'].includes(selected.kind)"
               @toggle="setInputExpanded(field.name, $event)" @update:model-value="setInput(field.name, $event)" @remove="removeField(field.name)" />
           </template>
           <AppText variant="plain" v-if="selected.kind === 'foreach'" class="text-xs text-slate-400"><i18n-t scope="global" keypath="loopBranchHint"><template #each><strong>{{ $t('forEveryItem') }}</strong></template><template #next><strong>{{ $t('afterTheLoop') }}</strong></template></i18n-t></AppText>
         </section>
-        <AppText variant="plain" v-else-if="selected.kind === 'action' && !currentDefinition && capability(selected)" class="text-sm text-slate-400">{{ $t('thisActionHasNoInputs') }}</AppText>
+        <AppText variant="plain" v-else-if="['action', 'call'].includes(selected.kind) && !currentDefinition && capability(selected)" class="text-sm text-slate-400">{{ $t('thisActionHasNoInputs') }}</AppText>
         <div v-if="scriptedStep" class="space-y-2">
           <AppText variant="plain" as="h4" class="text-sm font-semibold">{{ transformStep ? $t('javascriptTransform') : $t('javascriptCondition') }}</AppText>
           <AppText variant="plain" v-if="conditionBinding && conditionSource" class="break-words text-xs text-emerald-200">
@@ -114,7 +114,7 @@ const {
             {{ $t('thisStepNeedsOutputFrom') }} {{ conditionMissingSources.map(inputSourceLabel).join(', ') }}.
           </AppText>
         </div>
-        <div v-if="selected.kind === 'fields'" class="flex gap-2">
+        <div v-if="['fields', 'return'].includes(selected.kind)" class="flex gap-2">
           <AppInput variant="plain" v-model="fieldName" :aria-label="$t('newOutputFieldName')" class="field-control" :placeholder="$t('fieldName')" @keydown.enter.prevent="addField" />
           <AppButton variant="plain" type="button" class="device-action whitespace-nowrap" @click="addField">{{ $t('addField') }}</AppButton>
         </div>

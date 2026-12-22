@@ -13,7 +13,7 @@ const {
       <div class="workflow-editor-bar">
         <div class="flex min-w-0 flex-wrap items-center gap-2">
           <NuxtLink class="workflow-button" :to="workflowLocation()">{{ $t('workflows2') }}</NuxtLink>
-          <AppBadge variant="plain" class="workflow-status" :class="{ 'workflow-status-running': current.enabled }" :title="current.enabled && !current.manual_trigger ? $t('listeningForTriggerEvents') : undefined">{{ workflowStatus(current) }}</AppBadge>
+          <AppBadge variant="plain" class="workflow-status" :class="{ 'workflow-status-running': current.enabled }" :title="current.enabled && !current.manual_trigger && !current.subworkflow ? $t('listeningForTriggerEvents') : undefined">{{ workflowStatus(current) }}</AppBadge>
           <span v-if="current.next_run" class="text-xs text-slate-400">
             {{ $t('nextScheduledRun', [formatNextRun(current)]) }}<span v-if="current.schedule_timezone"> · {{ current.schedule_timezone }}</span>
           </span>
@@ -37,7 +37,7 @@ const {
           <AppButton variant="plain" type="button" class="workflow-button" :disabled="!!busy || !dirty || !draft.name.trim()" @click="save()">{{ $t('saveDraft') }}</AppButton>
           <span v-if="draftIsPublished" class="text-xs text-slate-400">{{ $t('published') }}</span>
           <AppButton variant="plain" v-else type="button" class="workflow-primary" :disabled="!!busy || !draft.name.trim() || !triggerReady || !hasActions || draftTestBlocked"
-            @click="publish">{{ current.enabled ? $t('publishChanges') : manualTrigger ? $t('publish') : $t('publishStart') }}</AppButton>
+            @click="publish">{{ current.enabled ? $t('publishChanges') : (manualTrigger || draft.steps.some(step => step.kind === 'trigger' && step.capability === '__subworkflow')) ? $t('publish') : $t('publishStart') }}</AppButton>
         </div>
       </div>
     </header>

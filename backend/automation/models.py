@@ -7,6 +7,8 @@ from typing import Any, Literal
 from pydantic import BaseModel, Field
 from backend.runtime.javascript import JS_MAX_SOURCE_CHARS
 
+SUBWORKFLOW_TRIGGER = "__subworkflow"
+
 WEBHOOK_TRIGGER = "__webhook_received"
 
 WEBHOOK_SEND = "__webhook_send"
@@ -57,7 +59,7 @@ class StepPosition(BaseModel):
 class Step(BaseModel):
     id: str = Field(min_length=1, max_length=80)
     name: str = Field(default="", max_length=100)
-    kind: Literal["trigger", "action", "fields", "if", "show", "switch", "transform", "foreach", "wait", "merge", "gap"]
+    kind: Literal["trigger", "action", "fields", "if", "show", "switch", "transform", "foreach", "wait", "merge", "gap", "call", "return"]
     after: str | None = None
     merge_from: list[str] = Field(default_factory=list, max_length=MAX_STEPS - 2)
     route: str = Field(default="next", pattern=r"^(next|true|false|default|each|case_[1-9][0-9]{0,5})$")
@@ -120,6 +122,7 @@ class Publish(BaseModel):
 
 class TestRun(BaseModel):
     draft: Draft
+    workflow_id: str | None = None
     mode: Literal["step", "through", "workflow"]
     step_id: str | None = None
     sample: dict[str, Any] | None = None

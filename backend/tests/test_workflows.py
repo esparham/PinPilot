@@ -16,6 +16,89 @@ from backend.automation.workflows import Draft, TestRun, Workflows
 
 
 class WorkflowControlsTests(unittest.TestCase):
+    def test_subworkflow_calls_use_published_inputs_outputs_and_history(self):
+        workflows = Workflows(None, None, Mock())
+        from fastapi import BackgroundTasks, HTTPException
+        from backend.automation.models import Publish, SaveDraft
+
+        def binding(step, *path):
+            return {"$ref": {"step": step, "path": list(path)}}
+
+        child = {"name": "Reusable", "steps": [
+            {"id": "start", "kind": "trigger", "capability": "__subworkflow", "inputs": {"value": 1}},
+            {"id": "return", "kind": "return", "after": "start",
+             "inputs": {"answer": binding("start", "payload", "value")}},
+        ]}
+        with tempfile.TemporaryDirectory() as directory, patch.dict(
+            "os.environ", {"PINPILOT_DB_PATH": str(Path(directory) / "test.db")},
+        ):
+            initialize_database()
+
+            def publish(draft):
+                created = workflows.create(Draft.model_validate(draft))
+                workflows.publish(created["id"], Publish(revision=1), BackgroundTasks())
+                return created["id"]
+
+            target = publish(child)
+            wrapper = {"name": "Nested", "steps": [
+                child["steps"][0],
+                {"id": "call", "kind": "call", "after": "start", "capability": target,
+                 "inputs": {"value": binding("start", "payload", "value")}},
+                {"id": "return", "kind": "return", "after": "call",
+                 "inputs": {"answer": binding("call", "result", "answer")}},
+            ]}
+            nested = publish(wrapper)
+            for value in (7, 42):
+                caller = {"name": f"Caller {value}", "steps": [
+                    {"id": "start", "kind": "trigger", "capability": "manual"},
+                    {"id": "call", "kind": "call", "after": "start", "capability": nested, "inputs": {"value": value}},
+                    {"id": "end", "kind": "fields", "after": "call",
+                     "inputs": {"answer": binding("call", "result", "answer")}},
+                ]}
+                parent = publish(caller)
+                for result in (asyncio.run(workflows.run_manual(parent)),
+                               asyncio.run(workflows.test(TestRun(draft=Draft.model_validate(caller), mode="workflow")))):
+                    self.assertEqual(result["status"], "succeeded", result)
+                    self.assertEqual(result["steps"]["end"]["output"], {"result": {"answer": value}})
+                    self.assertEqual(result["steps"]["call"]["subworkflow_run"]["revision"], 1)
+            # Editing a draft does not change callers until the new revision is published.
+            edited = {**child, "revision": 1, "steps": [
+                child["steps"][0], {"id": "return", "kind": "return", "after": "start", "inputs": {"answer": 99}},
+            ]}
+            workflows.save(target, SaveDraft.model_validate(edited), BackgroundTasks())
+            self.assertEqual(asyncio.run(workflows.run_manual(parent))["steps"]["end"]["output"], {"result": {"answer": 42}})
+            workflows.publish(target, Publish(revision=2), BackgroundTasks())
+            self.assertEqual(asyncio.run(workflows.run_manual(parent))["steps"]["end"]["output"], {"result": {"answer": 99}})
+            history = workflows.runs(target, 30)
+            self.assertEqual(len(history), 4)
+            self.assertTrue(all(run["parent_run_id"] for run in history))
+            cyclic = {"name": "Cycle", "revision": 2, "steps": [
+                child["steps"][0], {"id": "call", "kind": "call", "after": "start", "capability": nested},
+                {"id": "return", "kind": "return", "after": "call"},
+            ]}
+            with self.assertRaises(HTTPException) as error:
+                workflows.save(target, SaveDraft.model_validate(cyclic), BackgroundTasks())
+            self.assertEqual(error.exception.status_code, 422)
+            with self.assertRaises(HTTPException) as error:
+                workflows.delete(target, BackgroundTasks())
+            self.assertEqual(error.exception.status_code, 409)
+
+            from backend.storage.projects import ImportRequest, export_project, import_project
+            exported = export_project()
+            manager = Mock()
+            manager.list_devices.return_value = []
+            imported = import_project(ImportRequest(project=exported), manager, workflows, None)
+            self.assertEqual(imported["workflows"], 4)
+            copies = {row["id"]: row for row in workflows.list() if row["id"] not in {item.id for item in exported.workflows}}
+            for ident, row in copies.items():
+                workflows.resume(ident)
+                for step in row["draft"]["steps"]:
+                    if step["kind"] == "call":
+                        self.assertIn(step["capability"], copies)
+            imported_caller = next(row["id"] for row in copies.values() if row["draft"]["name"] == "Caller 42")
+            result = asyncio.run(workflows.run_manual(imported_caller))
+            self.assertEqual(result["steps"]["end"]["output"], {"result": {"answer": 99}})
+
     def test_merge_collects_only_active_branches_each_iteration(self):
         def ref(step, *path):
             return {"$ref": {"step": step, "path": ["result", *path]}}

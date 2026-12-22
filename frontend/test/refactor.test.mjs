@@ -272,6 +272,46 @@ test('extracted editor modules initialize together and retain workflow selection
 })
 
 
+test('subworkflow editor exposes callable inputs, return fields, and output bindings', async () => {
+  reset()
+  const { useWorkflowEditor } = await import('../app/composables/useWorkflowEditor.ts')
+  let editor
+  const { app } = mount(() => { editor = useWorkflowEditor(); return () => null })
+  try {
+    await settle()
+    editor.workflows.value.push({ id: 'reusable', published_revision: 3, enabled: true,
+      draft: { name: 'Reusable', steps: [], pins: {} },
+      subworkflow: { name: 'Reusable', inputs: { message: 'default' }, outputs: ['reply'] },
+    })
+    editor.draft.value.steps.splice(1)
+    editor.openStep('trigger')
+    editor.selectTriggerDevice('__subworkflow')
+    editor.subworkflowDefaultsText.value = '{"text":"hello"}'
+    editor.applyTrigger()
+    assert.equal(editor.triggerReady.value, true)
+    assert.deepEqual(editor.trigger.value.inputs, { text: 'hello' })
+    editor.chooseAdd('trigger')
+    editor.openPickerCategory('subworkflows')
+    editor.insertStep(editor.pickerCategory.value.groups[0].options[0])
+    assert.equal(editor.selected.value.kind, 'call')
+    assert.deepEqual(editor.inputFields.value.map(field => [field.name, field.default]), [['message', 'default']])
+    const binding = editor.bindingChoices.value.find(choice => choice.binding.$ref.path.join('.') === 'payload.text').binding
+    editor.setInput('message', binding)
+    const call = editor.selected.value
+    editor.chooseAdd(call.id)
+    editor.openPickerCategory('logic')
+    editor.insertStep(editor.pickerCategory.value.groups[0].options.find(option => option.id === 'return'))
+    editor.fieldName.value = 'response'
+    editor.addField()
+    const output = editor.bindingChoices.value.find(choice => choice.binding.$ref.step === call.id && choice.binding.$ref.path.join('.') === 'result.reply').binding
+    editor.setInput('response', output)
+    assert.deepEqual(editor.selected.value.inputs, { response: output })
+    editor.removeField('response')
+    assert.deepEqual(editor.selected.value.inputs, {})
+    assert.equal(editor.invalidBindings.value.size, 0)
+  } finally { app.unmount() }
+})
+
 test('workflow inputs can bind the trigger and preceding action independently', async () => {
   reset()
   const { useWorkflowEditor } = await import('../app/composables/useWorkflowEditor.ts')

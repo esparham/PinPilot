@@ -1249,5 +1249,16 @@
     "next": "Next",
     "upcomingRuns": "Upcoming runs",
     "noUpcomingRuns": "No scheduled runs."
-  }
+  },
+  "subworkflows": "Subworkflows",
+  "subworkflowTrigger": "Subworkflow inputs",
+  "subworkflowTriggerHint": "Start when called by another workflow",
+  "subworkflowInputs": "Input defaults (JSON object)",
+  "subworkflowInputsHint": "Define named inputs and their default values. Callers can override these values.",
+  "callSubworkflow": "Call subworkflow",
+  "returnOutputs": "Return outputs",
+  "returnOutputsHint": "Expose named values to the calling workflow",
+  "subworkflowRevision": "Subworkflow revision {0}",
+  "viewSubworkflowRun": "View subworkflow run",
+  "subworkflowRunUnavailable": "This subworkflow run is no longer in history."
 }

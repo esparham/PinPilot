@@ -85,6 +85,7 @@ export function useWorkflowOutputs({ draft, selected, stepMap, outputs, iteratio
       const device = store.devices.find(item => item.id === step.device_id)
       return { payload: skeleton(spec?.payload ?? device?.configured_outputs ?? []) }
     }
+    if (step.kind === 'call') return { result: skeleton(spec?.result || []) }
     if (step.kind === 'action') {
       const device = store.devices.find(item => item.id === step.device_id)
       if (spec?.dynamic_result && spec.publish_result && device) {

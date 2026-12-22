@@ -1249,5 +1249,16 @@
     "next": "Weiter",
     "upcomingRuns": "Anstehende Ausführungen",
     "noUpcomingRuns": "Keine geplanten Ausführungen."
-  }
+  },
+  "subworkflows": "Unterworkflows",
+  "subworkflowTrigger": "Unterworkflow-Eingaben",
+  "subworkflowTriggerHint": "Startet beim Aufruf durch einen anderen Workflow",
+  "subworkflowInputs": "Eingabestandardwerte (JSON-Objekt)",
+  "subworkflowInputsHint": "Definiere benannte Eingaben und Standardwerte. Aufrufer können diese Werte überschreiben.",
+  "callSubworkflow": "Unterworkflow aufrufen",
+  "returnOutputs": "Ausgaben zurückgeben",
+  "returnOutputsHint": "Benannte Werte an den aufrufenden Workflow zurückgeben",
+  "subworkflowRevision": "Unterworkflow-Revision {0}",
+  "viewSubworkflowRun": "Unterworkflow-Ausführung ansehen",
+  "subworkflowRunUnavailable": "Diese Unterworkflow-Ausführung ist nicht mehr im Verlauf."
 }

@@ -143,8 +143,15 @@ export function useWorkflowEditor() {
     ? webhookConnection.value.url : `${webhookOrigin.value}/api/webhooks/${current.value?.id || ''}`)
   const webhookReceipt = computed(() => store.webhookReceipts.find(item => item.workflow_id === current.value?.id))
   const canUseWebhookSample = computed(() => trigger.value?.capability === webhookTrigger && !draft.value?.pins[trigger.value.id])
-  const specialTriggers = ['__schedule', '__threshold', '__mqtt_message', webhookTrigger]
-  const specialLabels: Record<string, string> = { __schedule: 'scheduledTrigger', __threshold: 'thresholdTrigger', __mqtt_message: 'mqttTrigger', [webhookTrigger]: 'webhookReceived' }
+  const subworkflowDefaultsText = ref('{}')
+  const subworkflowDefaults = computed(() => {
+    try {
+      const value = JSON.parse(subworkflowDefaultsText.value)
+      return value && typeof value === 'object' && !Array.isArray(value) ? value : undefined
+    } catch { return undefined }
+  })
+  const specialTriggers = ['__subworkflow', '__schedule', '__threshold', '__mqtt_message', webhookTrigger]
+  const specialLabels: Record<string, string> = { __subworkflow: 'subworkflowTrigger', __schedule: 'scheduledTrigger', __threshold: 'thresholdTrigger', __mqtt_message: 'mqttTrigger', [webhookTrigger]: 'webhookReceived' }
   const scheduleUnits = { seconds: 604800, minutes: 10080, hours: 168 }
   const scheduleUnit = computed(() => (triggerSettings.value.unit ?? 'minutes') as keyof typeof scheduleUnits)
   const scheduleAmount = computed(() => triggerSettings.value.amount ?? triggerSettings.value.minutes)
@@ -194,6 +201,12 @@ export function useWorkflowEditor() {
     if (!step) return []
     const device = store.devices.find(item => item.id === step.device_id)
     const definition = definitionFor(store.board, device)
+    if (step.kind === 'call') {
+      const signature = workflows.value.find(item => item.id === step.capability)?.subworkflow
+      return signature ? [{ name: step.capability, label: signature.name,
+        parameters: Object.entries(signature.inputs).map(([name, value]) => ({ name, label: name, type: 'json', raw_text: true, required: false, default: value })),
+        result: signature.outputs.map(name => ({ name })) }] : []
+    }
     if (step.kind !== 'trigger') {
       if (pendingSource.value?.stepId === step.id) return sourceActions(pendingSource.value.definition)
       if (step.capability === '__mqtt_publish') return [mqttAction.value]
@@ -202,7 +215,7 @@ export function useWorkflowEditor() {
     }
     const special = step.capability || ''
     if (specialTriggers.includes(special)) {
-      const fields = special === '__schedule' ? ['scheduled_at'] : special === '__threshold'
+      const fields = special === '__subworkflow' ? Object.keys(step.inputs) : special === '__schedule' ? ['scheduled_at'] : special === '__threshold'
         ? ['value', 'port', 'unit', 'threshold'] : special === webhookTrigger ? [] : ['topic', 'text', 'json', 'retained']
       return [{ name: special, label: t(specialLabels[special]!), payload: fields.map(name => ({ name })) }]
     }
@@ -326,6 +339,7 @@ export function useWorkflowEditor() {
     return specialLabel ? t(specialLabel) : triggerDevices.value.find(device => device.id === choice)?.name
   })
   const triggerGroups = computed(() => [
+    { title: t('subworkflows'), options: [{ value: '__subworkflow', label: t('subworkflowTrigger'), detail: t('subworkflowTriggerHint'), icon: '↳' }] },
     { title: t('manual'), options: [{ value: 'manual', label: t('manual'), detail: '', icon: workflowIcon('trigger', 'manual') }] },
     { title: t('timeAndThresholds'), options: ['__schedule', '__threshold'].map(value => ({ value, label: t(specialLabels[value]!), detail: '', icon: workflowIcon('trigger', value) })) },
     { title: t('integrations'), options: ['__mqtt_message', webhookTrigger].map(value => ({ value, label: t(specialLabels[value]!), detail: '', icon: workflowIcon('trigger', value) })) },
@@ -390,13 +404,16 @@ export function useWorkflowEditor() {
   const sourceTypes = computed(() => (store.board?.devices || []).filter(device =>
     usesDataSourcesPage(device) && sourceActions(device).length > 0))
   const pickerSections = computed(() => {
-    const builtins = [{ id: 'show', kind: 'show' as const, title: t('showResult'), detail: t('inspectPreviousStepOutput') },
+    const builtins: { id: string; kind: 'show' | 'fields' | 'merge' | 'if' | 'transform' | 'foreach' | 'wait' | 'return'; title: string; detail: string }[] = [{ id: 'show', kind: 'show' as const, title: t('showResult'), detail: t('inspectPreviousStepOutput') },
       { id: 'fields', kind: 'fields' as const, title: t('editFields'), detail: t('buildAJsonObject') },
       { id: 'merge', kind: 'merge' as const, title: t('mergeBranches'), detail: t('mergeBranchesHint') },
       { id: 'if', kind: 'if' as const, title: t('if'), detail: t('chooseABranch') },
       { id: 'transform', kind: 'transform' as const, title: t('transform'), detail: t('returnAValueFromJavascript') },
       { id: 'foreach', kind: 'foreach' as const, title: t('forEach'), detail: t('runStepsForEveryItem') },
       { id: 'wait', kind: 'wait' as const, title: t('workflowWait'), detail: t('workflowWaitHint') }]
+    if (trigger.value?.capability === '__subworkflow' && !draft.value?.steps.some(step => step.kind === 'return')) {
+      builtins.push({ id: 'return', kind: 'return' as const, title: t('returnOutputs'), detail: t('returnOutputsHint') })
+    }
     const integrations = [
       { id: webhookSend, kind: 'action' as const, title: webhookAction.value.label, detail: 'HTTP POST', device: '__integration', action: webhookSend },
       { id: '__mqtt_publish', kind: 'action' as const, title: mqttAction.value.label, detail: 'MQTT', device: '__integration', action: '__mqtt_publish' },
@@ -426,6 +443,9 @@ export function useWorkflowEditor() {
       }] },
       { id: 'integrations', title: t('integrations'), groups: [{ id: 'integrations', options: integrations.filter(option => matchesPicker(option.title, option.detail))
         .map(option => ({ ...option, icon: workflowIcon(option.kind, option.action) })) }] },
+      { id: 'subworkflows', title: t('subworkflows'), groups: [{ id: 'subworkflows', options: workflows.value
+        .filter(item => item.id !== current.value?.id && item.subworkflow && matchesPicker(item.subworkflow.name))
+        .map(item => ({ id: item.id, kind: 'call' as const, workflow: item.id, title: item.subworkflow!.name, icon: '↳' })) }] },
       { id: 'logic', title: t('logicAndData'), groups: [{ id: 'logic', options: builtins.filter(option => matchesPicker(option.title, option.detail))
         .map(option => ({ ...option, icon: workflowIcon(option.kind) })) }] },
       { id: 'devices', title: t('devices'), groups: deviceGroups.filter(group => !group.source) },
@@ -448,6 +468,7 @@ export function useWorkflowEditor() {
   const specialTrigger = computed(() => specialTriggers.includes(triggerChoice.value))
   const triggerChoiceReady = computed(() => {
     const settings = triggerSettings.value
+    if (triggerChoice.value === '__subworkflow') return !!subworkflowDefaults.value
     if (triggerChoice.value === '__schedule') {
       if (settings.mode === 'interval') {
         const amount = scheduleAmount.value
@@ -475,6 +496,7 @@ export function useWorkflowEditor() {
     || (triggerChoice.value === '__threshold' && thresholdDevice.value !== trigger.value?.device_id)
     || (!specialTrigger.value && triggerChoice.value !== 'manual' && triggerEvent.value !== (trigger.value?.capability || '')))
   const triggerConfigurationChanged = computed(() => triggerSourceChanged.value
+    || (triggerChoice.value === '__subworkflow' && JSON.stringify(subworkflowDefaults.value) !== JSON.stringify(trigger.value?.inputs))
     || (specialTrigger.value && JSON.stringify(triggerSettings.value) !== JSON.stringify(trigger.value?.inputs)))
   const triggerChanged = computed(() => triggerConfigurationChanged.value || triggerName.value.trim() !== (trigger.value?.name || ''))
   const triggerConsumers = computed(() => {
@@ -491,7 +513,7 @@ export function useWorkflowEditor() {
   const inputFields = computed<any[]>(() => {
     const step = selected.value
     if (!step || step.kind === 'trigger' || step.kind === 'show') return []
-    if (step.kind === 'action') return capability(step)?.parameters || []
+    if (step.kind === 'action' || step.kind === 'call') return capability(step)?.parameters || []
     if (scriptedStep.value) return [{ name: 'data', label: t('dataForJavascript'), type: 'json', raw_text: true, required: false }]
     if (groupedCondition.value) return (step.rules || []).flatMap((rule, index) => [
       { name: `${rule.id}_left`, label: t('valueToCheck'), type: 'json', raw_text: true, rule, number: index + 1 },
@@ -538,7 +560,7 @@ export function useWorkflowEditor() {
     return !hasGapOnPath.value && !invalidFields.value.length && !stepNeedsInput.value
       && !needed.some(node => invalidMerges.value.has(node.id) || invalidBindings.value.has(node.id))
       && (item.kind !== 'fields' || !!inputFields.value.length)
-      && (item.kind !== 'action' || !!capability(item))
+      && (!['action', 'call'].includes(item.kind) || !!capability(item))
       && (selectedSource.value?.definition.setup_editor !== 'http' || !!selectedSource.value.copyFrom || !!item.inputs.url)
       && (item.kind !== 'show' || !!shownSource.value)
       && (!(caseCondition.value || sharedValueCondition.value) || !!item.cases?.length)
@@ -547,7 +569,7 @@ export function useWorkflowEditor() {
   const runOptions = computed(() => history.value.map(item => ({
     value: item.id, label: `${runStatusLabel(item.status)} · ${new Date(item.started_at * 1000).toLocaleString(locale.value)}`,
   })))
-  const hasEffects = computed(() => draft.value?.steps.some(item => item.kind === 'action' && !inspectsOutput(item) && !draft.value?.pins[item.id]))
+  const hasEffects = computed(() => draft.value?.steps.some(item => (item.kind === 'action' || item.kind === 'call') && !inspectsOutput(item) && !draft.value?.pins[item.id]))
 
 
   function select(id: string) {
@@ -624,6 +646,7 @@ export function useWorkflowEditor() {
       choosingTrigger.value = !triggerChoiceLabel.value
       triggerEvent.value = manualTrigger.value ? '' : selected.value.capability || ''
       triggerSettings.value = { ...selected.value.inputs }
+      subworkflowDefaultsText.value = JSON.stringify(selected.value.inputs, null, 2)
       thresholdDevice.value = selected.value.device_id || ''
       stage.value = 'trigger'
       return
@@ -635,6 +658,7 @@ export function useWorkflowEditor() {
     choosingTrigger.value = false
     if (triggerChoice.value === value) return
     triggerChoice.value = value
+    subworkflowDefaultsText.value = '{}'
     triggerEvent.value = triggerEvents.value.find(event => event.name === sampledReading)?.name
       ?? (triggerEvents.value.length === 1 ? triggerEvents.value[0]!.name : '')
     triggerSettings.value = value === '__schedule'
@@ -658,7 +682,7 @@ export function useWorkflowEditor() {
   }
   function triggerExample() {
     const settings = trigger.value?.inputs || {}
-    const example = trigger.value?.capability === '__schedule' ? { scheduled_at: new Date().toISOString() }
+    const example = trigger.value?.capability === '__subworkflow' ? settings : trigger.value?.capability === '__schedule' ? { scheduled_at: new Date().toISOString() }
       : trigger.value?.capability === '__threshold' ? { value: settings.value, threshold: settings.value, port: settings.port, unit: null }
         : trigger.value?.capability === webhookTrigger ? { value: true }
           : trigger.value?.capability === '__mqtt_message' ? { topic: settings.topic, text: '', json: null, retained: false } : undefined
@@ -672,7 +696,7 @@ export function useWorkflowEditor() {
       const manual = triggerChoice.value === 'manual'
       trigger.value.device_id = triggerChoice.value === '__threshold' ? thresholdDevice.value : manual || specialTrigger.value ? null : triggerChoice.value
       trigger.value.capability = manual || specialTrigger.value ? triggerChoice.value : triggerEvent.value
-      trigger.value.inputs = specialTrigger.value ? { ...triggerSettings.value } : {}
+      trigger.value.inputs = triggerChoice.value === '__subworkflow' ? subworkflowDefaults.value : specialTrigger.value ? { ...triggerSettings.value } : {}
       delete draft.value.pins[id]
       invalidate(id)
       sampleText.value = triggerExample()
@@ -730,7 +754,7 @@ export function useWorkflowEditor() {
     else workflows.value[index] = row
   }
   function workflowStatus(item: Workflow) {
-    if (item.enabled) return item.manual_trigger ? t('ready') : t('running')
+    if (item.enabled) return item.manual_trigger || item.subworkflow ? t('ready') : t('running')
     return item.published_revision ? t('stopped') : t('draft')
   }
   async function requestWork(label: string, handler: () => Promise<void>) {
@@ -848,7 +872,7 @@ export function useWorkflowEditor() {
 
   function setInput(key: string, value: any) {
     if (!selected.value) return
-    if (value === undefined && selected.value.kind !== 'fields') delete selected.value.inputs[key]
+    if (value === undefined && !['fields', 'return'].includes(selected.value.kind)) delete selected.value.inputs[key]
     else selected.value.inputs[key] = value
     invalidate(selected.value.id)
     if (key === 'value' && inspecting.value) {
@@ -859,7 +883,7 @@ export function useWorkflowEditor() {
   }
   function removeField(key: string) {
     const node = selected.value
-    if (node?.kind !== 'fields') return
+    if (!node || !['fields', 'return'].includes(node.kind)) return
     delete node.inputs[key]
     invalidate(node.id)
   }
@@ -1113,7 +1137,7 @@ export function useWorkflowEditor() {
     if (busy.value || !canTestStep.value || !await ensureSelectedSource() || !canTestStep.value) return
     await run('through')
   }
-  function insertStep(option: { kind: 'source'; source: DeviceDefinition } | { kind: 'action'; device: string; action: string } | { kind: 'fields' | 'if' | 'transform' | 'foreach' | 'wait' | 'show' | 'merge' }) {
+  function insertStep(option: { kind: 'source'; source: DeviceDefinition } | { kind: 'action'; device: string; action: string } | { kind: 'call'; workflow: string } | { kind: 'fields' | 'if' | 'transform' | 'foreach' | 'wait' | 'show' | 'merge' | 'return' }) {
     if (!draft.value || !addAt.value || (!addAt.value.gap && draft.value.steps.length >= 50)) return
     const parent = stepMap.value.get(addAt.value.parent)
     const before = addAt.value.before ? stepMap.value.get(addAt.value.before) : undefined
@@ -1125,7 +1149,10 @@ export function useWorkflowEditor() {
       node.id = gap.id
       node.position = gap.position
     }
-    if (option.kind === 'source') {
+    if (option.kind === 'call') {
+      node.capability = option.workflow
+      node.name = workflows.value.find(item => item.id === option.workflow)?.subworkflow?.name || ''
+    } else if (option.kind === 'source') {
       node.capability = sourceActions(option.source)[0]!.name
       pendingSource.value = { stepId: node.id, definition: option.source, name: newSourceName(option.source),
         replacement: gap && { node: gap, routes: new Map(children.map(child => [child.id, child.route])) } }
@@ -1255,7 +1282,7 @@ export function useWorkflowEditor() {
       const progressId = Array.from(crypto.getRandomValues(new Uint8Array(16)), value => value.toString(16).padStart(2, '0')).join('')
       testProgress.value = { workflowId, id: progressId }
       const result = await $fetch<WorkflowRun>('/api/workflows/test', {
-        method: 'POST', body: { draft: testDraft, mode, step_id: stepId, sample, fallback_sample, progress_id: progressId },
+        method: 'POST', body: { draft: testDraft, workflow_id: workflowId, mode, step_id: stepId, sample, fallback_sample, progress_id: progressId },
       })
       showingLiveRun.value = false
       if (result.steps[inspectionPreviewId.value]) inspectionPreviewId.value = ''
@@ -1404,7 +1431,7 @@ export function useWorkflowEditor() {
     selectedEvent, triggerSettings, setScheduleMode, scheduleAmount, scheduleUnits, scheduleUnit,
     weekdays, thresholdSourceTypes, thresholdDevice, numericDevices, sourceScopeLabel, thresholdPorts,
     webhookTrigger, webhookDetailsOpen, chosenTriggerSource, isSharedSource, copyTriggerSource, triggerSourceChanged,
-    triggerChoiceReady, triggerConsumers, triggerChanged, showSampleEditor, specialTriggerSet, applyTrigger,
+    triggerChoiceReady, triggerConsumers, triggerChanged, showSampleEditor, specialTriggerSet, applyTrigger, subworkflowDefaultsText,
     pickerCategoryId, addBranches, newRoute, insertStep, visiblePickerSections, openPickerCategory,
     newSourceName, triggerSourceCopy, triggerSourceSaved, closeTriggerSourceBuilder, webhookUrl, webhookConnection,
     toggleWebhookToken, selected, currentDevice, selectedSource, currentSource, sharedSourceSettings,

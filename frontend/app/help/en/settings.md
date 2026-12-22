@@ -33,7 +33,7 @@ Open **Credentials**, create a named credential for the intended service, and fi
 2. On the destination, choose the export file and preview the import. Resolve device, name, or pin conflicts and choose the desired mappings.
 3. Import the project and re-enter or remap credentials as needed. Published workflows arrive paused. Verify the target hardware and test drafts before starting those workflows.
 
-Project transfer handles configuration. Keep a separate host-level backup if you also need runtime state such as history or installed packages.
+Project transfer handles configuration, including references between workflows and their [subworkflows](automations.md#reuse-a-workflow). After importing, start published subworkflows before starting the workflows that call them. Keep a separate host-level backup if you also need runtime state such as history or installed packages.
 
 ## About PinPilot
 

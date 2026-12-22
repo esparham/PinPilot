@@ -21,7 +21,7 @@ const {
       </div>
       <AppText variant="plain" v-if="!visibleWorkflows.length" class="px-5 py-8 text-sm text-slate-400" role="status">{{ $t('noMatchingWorkflows') }}</AppText>
       <WorkflowListRow v-for="item in visibleWorkflows" :key="item.id" :name="item.draft.name"
-        :step-count="item.draft.steps.length" :enabled="item.enabled" :manual-trigger="item.manual_trigger"
+        :step-count="item.draft.steps.length" :enabled="item.enabled" :manual-trigger="item.manual_trigger" :subworkflow="!!item.subworkflow"
         :published="!!item.published_revision" :location="workflowLocation(item.id)" :status="workflowStatus(item)"
         :busy="!!busy" @run="runManual(item)" @toggle="toggleWorkflow(item)" @remove="removeWorkflow(item)" />
     </div>

@@ -17,6 +17,7 @@ from backend.plugins.base import PinRole
 from backend.plugins.core.interfaces import InterfaceBinding, interface_order, resolve_binding
 from backend.plugins.v2 import KINDS, configuration_options, public_options
 from backend.automation.workflows import Draft, SENSITIVE_KEYS, dump, graph
+from backend.automation.graph import check_reference_cycles
 
 
 class ProjectDevice(BaseModel):
@@ -31,6 +32,7 @@ class ProjectDevice(BaseModel):
 
 
 class ProjectWorkflow(BaseModel):
+    id: str | None = None
     draft: Draft
     published: Draft | None = None
 
@@ -88,7 +90,7 @@ def export_project():
                                                                                if value not in (None, "", [], {}, "{}")
                                                                                and value != options.get(key))))
         for row in db.execute(statement("projects.export_project_select_2")):
-            workflows.append(ProjectWorkflow(draft=export_draft(row["draft_json"]),
+            workflows.append(ProjectWorkflow(id=row["id"], draft=export_draft(row["draft_json"]),
                                              published=export_draft(row["published_json"]) if row["published_json"] else None))
     kinds = {item.kind for item in devices}
     dependencies = [f"{plugin['plugin_id']}@{plugin['version']}" for plugin in plugin_summaries()
@@ -113,7 +115,19 @@ def preview_project(request, manager):
         errors.append("Project device IDs must be unique")
     if request.mapping.keys() - exported_ids:
         errors.append("Mappings must refer to devices in this project")
+    workflow_ids = [item.id for item in request.project.workflows if item.id]
+    if len(set(workflow_ids)) != len(workflow_ids):
+        errors.append("Project workflow IDs must be unique")
+    for snapshots in ({item.id: item.draft for item in request.project.workflows if item.id},
+                      {item.id: item.published for item in request.project.workflows if item.id and item.published}):
+        try:
+            check_reference_cycles(snapshots, snapshots)
+        except ValueError as exc:
+            errors.append(str(exc))
     for item in request.project.workflows:
+        for draft in (item.draft, item.published):
+            if draft and any(step.kind == "call" and step.capability not in workflow_ids for step in draft.steps):
+                errors.append(f"{draft.name}: References a subworkflow missing from this project")
         if item.published:
             try:
                 graph(item.published)
@@ -238,9 +252,13 @@ def import_project(request, manager, workflows, callback):
             allocated[-1] = (ident, item, config, state)
             mapping[item.id] = ident
 
+        workflow_mapping = {item.id: uuid4().hex for item in request.project.workflows if item.id}
+
         def remap(draft, strict):
             draft = draft.model_copy(deep=True)
             for step in draft.steps:
+                if step.kind == "call":
+                    step.capability = workflow_mapping[step.capability]
                 if step.device_id:
                     mapped = mapping.get(step.device_id)
                     if mapped is None and strict:
@@ -252,14 +270,16 @@ def import_project(request, manager, workflows, callback):
         for item in request.project.workflows:
             draft = remap(item.draft, False)
             published = remap(item.published, True) if item.published else None
-            trigger = workflows.validate(published)[0] if published else None
-            prepared.append((draft, published, trigger))
+            ident = workflow_mapping[item.id] if item.id else str(uuid4())
+            prepared.append((ident, draft, published))
+        snapshots = {ident: published for ident, _, published in prepared if published}
+        validated = [(ident, draft, published, workflows.validate(published, ident, snapshots)[0] if published else None)
+                     for ident, draft, published in prepared]
         with closing(connect()) as db, db:
             for ident, item, config, state in allocated:
                 db.execute(statement("projects.import_project_insert"),
                            (ident, item.name.strip(), item.kind, json.dumps(config), json.dumps(state)))
-            for draft, published, trigger in prepared:
-                ident = str(uuid4())
+            for ident, draft, published, trigger in validated:
                 db.execute(statement("projects.import_project_insert_2"),
                            (ident, dump(draft.model_dump()), 2 if published and draft != published else 1))
                 if published:
