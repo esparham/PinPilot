@@ -67,7 +67,7 @@ async function write() {
     <div class="source-split">
       <AppCard :title="t('devices')" :description="t('scanHint')">
         <AppEmptyState v-if="!foundDevices?.length" :description="t('noDevices')" />
-        <ul v-else class="source-list">
+        <ul v-else class="source-list" style="max-height: 28rem; overflow-y: auto" tabindex="0" :aria-label="t('devices')">
           <li v-for="device in foundDevices" :key="device.address">
             <div class="source-actions">
               <strong>{{ device.name || t('unnamed') }}</strong>
