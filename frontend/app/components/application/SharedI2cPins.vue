@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { usePinpilot, usesPin, type Device } from '~/composables/usePinpilot'
 
-const props = defineProps<{ device?: Device; showPinout?: boolean }>()
+const props = defineProps<{ device?: Device; showPinout?: boolean; hideUsers?: boolean }>()
 const store = usePinpilot()
 const signals = ['SDA', 'SCL'] as const
 
@@ -30,7 +30,7 @@ const wires = computed(() => Object.fromEntries(pins.value.map(pin => [
     <ul v-if="!showPinout" class="space-y-1">
       <li v-for="pin in pins" :key="pin.physical">
         <span>{{ $t('sharedI2cPin', [pin.signal, pin.physical, pin.bcm]) }}</span>
-        <span v-if="pin.users.length" class="text-amber-200">
+        <span v-if="!hideUsers && pin.users.length" class="text-amber-200">
           · {{ $t('sharedI2cPinUsers', [pin.users.map(device => device.name).join(', ')]) }}
         </span>
       </li>

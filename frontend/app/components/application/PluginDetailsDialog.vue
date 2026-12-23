@@ -1,13 +1,11 @@
 <script setup lang="ts">
-import { exportedDevicePorts, usePinpilot, type PluginSummary } from '~/composables/usePinpilot'
+import type { PluginSummary } from '~/composables/usePinpilot'
 
 const props = defineProps<{ plugin: PluginSummary; busy: boolean }>()
 const emit = defineEmits<{ dismiss: []; uninstall: [] }>()
 const opened = ref(true)
 
-const store = usePinpilot()
 const kind = ref(props.plugin.devices[0]?.kind || '')
-const instanceId = ref('')
 const technical = ref(false)
 const sections = [
   { id: 'setup', label: 'pluginSetupOptions' },
@@ -18,28 +16,21 @@ const sections = [
 const current = ref<typeof sections[number]['id']>('setup')
 
 const device = computed(() => props.plugin.devices.find(device => device.kind === kind.value))
-const instances = computed(() => store.devices.filter(device => device.kind === kind.value && device.available !== false))
-const instance = computed(() => instances.value.find(device => device.id === instanceId.value))
-const definition = computed(() => instance.value?.definition || device.value)
-const outputs = computed(() => (instance.value
-  ? exportedDevicePorts(store.board, instance.value)
-  : device.value?.outputs || []).filter(field => !field.hidden))
+const outputs = computed(() => (device.value?.outputs || []).filter(field => !field.hidden))
 const capabilities = computed(() => current.value === 'actions'
-  ? (definition.value?.actions || []).map(action => ({
+  ? (device.value?.actions || []).map(action => ({
       name: action.name, label: action.label, indicators: [action.dynamic_result ? 'pluginDynamicResult' : ''].filter(Boolean),
       groups: [
         { label: 'pluginParameters', fields: (action.parameters || []).map(field => ({ ...field, required: field.required ?? !Object.hasOwn(field, 'default') })) },
         { label: 'pluginResult', fields: action.result || [] },
       ].filter(group => group.fields.some(field => !field.hidden)),
     }))
-  : (definition.value?.events || []).map(event => ({
+  : (device.value?.events || []).map(event => ({
       name: event.name, label: event.label, indicators: [],
       groups: event.payload?.some(field => !field.hidden) ? [{ label: 'pluginEventPayload', fields: event.payload }] : [],
     })))
 const setupPage = computed(() => props.plugin.group === 'data_sources' ? 'dataSources' : 'hardware')
 const isSharedI2c = computed(() => device.value?.interface === 'i2c' && device.value.pins === 0)
-
-watch(kind, () => { instanceId.value = '' })
 </script>
 
 <template>
@@ -58,16 +49,11 @@ watch(kind, () => { instanceId.value = '' })
         </div>
         <AppButton variant="ghost" data-modal-focus :aria-label="$t('closeDialog')" @click="emit('dismiss')">×</AppButton>
       </div>
-      <div v-if="plugin.devices.length > 1 || instances.length" class="mt-3 flex flex-wrap gap-3">
-        <div v-if="plugin.devices.length > 1" class="field-label min-w-0">
+      <div v-if="plugin.devices.length > 1" class="mt-3 flex flex-wrap gap-3">
+        <div class="field-label min-w-0">
           {{ $t('componentType') }}
           <AppSelect v-model="kind" :label="$t('componentType')"
             :options="plugin.devices.map(item => ({ value: item.kind, label: item.name }))" />
-        </div>
-        <div v-if="instances.length" class="field-label min-w-0">
-          {{ $t('pluginInspectDevice') }}
-          <AppSelect v-model="instanceId" :label="$t('pluginInspectDevice')"
-            :options="[{ value: '', label: $t('pluginDeclaredCapabilities') }, ...instances.map(item => ({ value: item.id, label: item.name }))]" />
         </div>
       </div>
     </header>
@@ -84,7 +70,7 @@ watch(kind, () => { instanceId.value = '' })
     </div>
 
     <PluginDetailsSection v-for="section in sections" :key="section.id" :section="section"
-      :active="current === section.id" :device="device" :instance="instance" :definition="definition"
+      :active="current === section.id" :device="device"
       :outputs="outputs" :technical="technical" :setup-page="setupPage" :is-shared-i2c="isSharedI2c"
       :capabilities="capabilities" />
 
