@@ -74,10 +74,10 @@ defineExpose({ save, canSave, saving: busy })
               <div class="grid gap-1.5">
                 <AppText variant="plain" as="label" class="field-label" for="src-name">{{ $t('sourceName') }}</AppText>
                 <AppInput variant="plain" id="src-name" v-model="name" maxlength="100"
-                  :aria-invalid="duplicateName || undefined"
+                  :aria-invalid="(!busy && duplicateName) || undefined"
                   class="w-full rounded-xl border border-white/[.09] bg-inset/20 px-3 py-2.5 text-sm text-slate-200 outline-none focus:border-emerald-300/40"
                   :placeholder="kindName" />
-                <span v-if="duplicateName" class="text-xs text-rose-300">{{ $t('deviceNameTaken') }}</span>
+                <span v-if="!busy && duplicateName" class="text-xs text-rose-300">{{ $t('deviceNameTaken') }}</span>
               </div>
             </template>
             <template v-if="fieldByName.method" #method>
@@ -348,10 +348,10 @@ defineExpose({ save, canSave, saving: busy })
             <div class="grid gap-1.5">
               <AppText variant="plain" as="label" class="field-label" for="gen-name">{{ $t('sourceName') }}</AppText>
               <AppInput variant="plain" id="gen-name" v-model="name" maxlength="100"
-                :aria-invalid="duplicateName || undefined"
+                :aria-invalid="(!busy && duplicateName) || undefined"
                 class="w-full rounded-xl border border-white/[.09] bg-inset/20 px-3 py-2.5 text-sm text-slate-200 outline-none focus:border-emerald-300/40"
                 :placeholder="kindName" />
-              <span v-if="duplicateName" class="text-xs text-rose-300">{{ $t('deviceNameTaken') }}</span>
+              <span v-if="!busy && duplicateName" class="text-xs text-rose-300">{{ $t('deviceNameTaken') }}</span>
             </div>
             <AppForm variant="plain" ref="configurationForm"
               class="min-w-0 rounded-xl border border-white/[.08] bg-well p-3 @min-[28rem]/source:p-4" @submit.prevent>
