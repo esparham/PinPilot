@@ -47,6 +47,7 @@
         ]
       },
       "hardware_interface": {
+        "pin_state": true,
         "layout": "dual_inline",
         "pins": [
           {

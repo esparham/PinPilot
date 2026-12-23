@@ -50,10 +50,27 @@ export interface DeviceControl {
   mock_only?: boolean
 }
 export interface HardwareInterface {
+  pin_state?: boolean
   layout?: 'block' | 'dual_inline'
   pins: Array<{ id: string; label: string; position: number; role: string; functions?: string[] }>
   upstream?: string[]
   endpoints: Array<{ id: string; pin: string; capabilities: string[] }>
+}
+export type PinStateSource = 'commanded' | 'measured' | 'cached'
+export interface HardwarePinState {
+  level?: boolean | null
+  duty_cycle?: number
+  voltage?: number
+  source?: PinStateSource
+  normalized_value?: number
+  active?: boolean
+  high_impedance?: boolean
+}
+export interface PinStateSnapshot {
+  pins: Record<string, HardwarePinState>
+  status: 'ready' | 'busy' | 'unavailable' | 'unsupported'
+  source?: PinStateSource
+  simulated: boolean
 }
 export interface HardwarePinConnection {
   label: string

@@ -27,6 +27,14 @@ class ULN2003:
         for name, value in sorted(values.items(), key=lambda item: item[1]):
             self.lines[name].value = value
 
+    def read_pin_states(self):
+        pins = {}
+        for output, line in self.lines.items():
+            value = bool(line.value)
+            pins[output] = {"active": value}
+            pins[f"IN{output[3:]}"] = {"level": value}
+        return {"source": "commanded", "pins": pins}
+
     def run(self, operation, inputs):
         return {"outputs": {name: bool(line.value) for name, line in self.lines.items()}}
 

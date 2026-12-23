@@ -9,6 +9,7 @@ const props = defineProps<{
   selectedPins?: number[]
   wires?: Record<string, HardwarePinConnection>
   readOnly?: boolean
+  monitor?: boolean
 }>()
 const emit = defineEmits<{ pin: [bcm: number] }>()
 const { t } = useI18n()
@@ -41,6 +42,6 @@ const controls = computed(() => Object.fromEntries(props.board.pins.flatMap(pin 
 
 <template>
   <HardwarePinout :name="`${board.name} · ${$t('gpioHeader')}`" :hardware="header" odd-even
-    :pin-controls="readOnly ? undefined : controls" :active-pins="activePins" :attached-pins="attachedPins" :wires="wires"
+    :monitor-url="monitor ? '/api/board/pin-state' : undefined" :pin-controls="readOnly ? undefined : controls" :active-pins="activePins" :attached-pins="attachedPins" :wires="wires"
     @pin="emit('pin', Number($event))" />
 </template>

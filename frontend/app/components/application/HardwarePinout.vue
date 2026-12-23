@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { HardwareInterface, HardwarePinConnection } from '~/composables/usePinpilot'
+import type { HardwareInterface, HardwarePinConnection, PinStateSnapshot } from '~/types/pinpilot'
 
 const props = defineProps<{
   name: string
@@ -9,10 +9,14 @@ const props = defineProps<{
   attachedPins?: Record<string, HardwarePinConnection>
   wires?: Record<string, HardwarePinConnection>
   activePins?: string[]
+  monitorUrl?: string
+  checkAvailability?: boolean
+  deviceUnavailable?: boolean
 }>()
 const emit = defineEmits<{ pin: [id: string] }>()
 
 const pins = computed(() => [...props.hardware.pins].sort((a, b) => a.position - b.position))
+const endpointPins = computed(() => new Set(props.hardware.endpoints.map(endpoint => endpoint.pin)))
 const roles = computed(() => [...new Set(pins.value.map(pin => pin.role))])
 const dual = computed(() => props.hardware.layout === 'dual_inline')
 const labelledHeader = computed(() => dual.value && (props.oddEven || pins.value.some(pin => pin.functions?.length)))
@@ -28,6 +32,35 @@ const sides = computed(() => {
   return rails.map(side => side.map((pin, index) => ({ ...pin, row: index + 1 })))
 })
 
+const live = ref(false)
+const snapshot = ref<PinStateSnapshot>()
+const monitorStatus = ref<'loading' | PinStateSnapshot['status']>('loading')
+const unavailable = computed(() => props.deviceUnavailable || (props.checkAvailability && monitorStatus.value === 'unavailable'))
+watch([live, () => props.monitorUrl], ([enabled, url], _, onCleanup) => {
+  snapshot.value = undefined
+  monitorStatus.value = 'loading'
+  if (import.meta.server || (!enabled && !props.checkAvailability) || !url) return
+  const controller = new AbortController()
+  let timer: ReturnType<typeof setTimeout>
+  onCleanup(() => { controller.abort(); clearTimeout(timer) })
+  async function refresh() {
+    try {
+      const reading = await $fetch<PinStateSnapshot>(url!, { signal: controller.signal, timeout: 10000, retry: 0, cache: 'no-store' })
+      if (controller.signal.aborted) return
+      if (reading.status !== 'busy' || !unavailable.value) {
+        snapshot.value = reading
+        monitorStatus.value = reading.status
+      }
+    } catch {
+      if (controller.signal.aborted) return
+      snapshot.value = undefined
+      monitorStatus.value = 'unavailable'
+    }
+    if (!controller.signal.aborted) timer = setTimeout(refresh, enabled ? 1000 : 5000)
+  }
+  void refresh()
+}, { immediate: true })
+
 function capabilityRole(capability?: string) {
   if (capability === 'analog_read') return 'adc'
   if (capability === 'servo_write' || capability === 'software_pwm' || capability === 'hardware_pwm') return 'pwm'
@@ -37,16 +70,32 @@ function capabilityRole(capability?: string) {
 
 <template>
   <figure class="pinout">
-    <figcaption class="break-words text-sm font-semibold">{{ name }}</figcaption>
-    <div class="chip-body" :class="{ 'chip-body-dual': dual, 'chip-body-header': labelledHeader }"
+    <figcaption class="flex flex-wrap items-center justify-between gap-2 break-words text-sm font-semibold">
+      <span>{{ name }}</span>
+      <label v-if="monitorUrl" class="flex items-center gap-1.5 text-xs font-medium cursor-pointer">
+        <input v-model="live" type="checkbox" class="accent-emerald-500" :aria-label="`${name} · ${$t('livePins')}`" />{{ $t('livePins') }}
+      </label>
+    </figcaption>
+    <div v-if="unavailable" class="mt-3 rounded-lg border border-rose-400/25 p-3 text-sm text-rose-300" role="status">
+      {{ $t('boardUnavailable') }}
+    </div>
+    <div v-else-if="live && monitorUrl" class="mt-2 flex items-center gap-1.5 text-xs text-slate-400" role="status">
+      <div class="size-4 shrink-0">
+        <AppLoader v-if="monitorStatus === 'busy'" inline size="sm"
+          :aria-label="$t('pinMonitorStatus.busy')" :title="$t('pinMonitorStatus.busy')" />
+      </div>
+      <span>{{ $t(`pinMonitorStatus.${monitorStatus === 'busy' ? 'ready' : monitorStatus}`) }}<span v-if="snapshot?.source"> · {{ $t(`pinMonitorSource.${snapshot.source}`) }}</span><span v-if="snapshot?.simulated"> · {{ $t('pinMonitorSimulated') }}</span></span>
+    </div>
+    <div v-if="!unavailable" class="chip-body" :class="{ 'chip-body-dual': dual, 'chip-body-header': labelledHeader }"
       :style="{ '--pin-rows': rowCount }">
       <ol v-for="(side, index) in sides" :key="index" class="chip-rail">
         <HardwarePin v-for="pin in side" :key="pin.id" :pin="pin" :control="pinControls?.[pin.id]"
           :attached="attachedPins?.[pin.id]" :wire="wires?.[pin.id]" :active="!!activePins?.includes(pin.id)"
-          :connected-role="connectedRoles[pin.id]" @activate="emit('pin', pin.id)" />
+          :connected-role="connectedRoles[pin.id]" :reading="live ? snapshot?.pins[pin.id] : undefined"
+          :monitoring="live && !!monitorUrl" :monitorable="endpointPins.has(pin.id)" @activate="emit('pin', pin.id)" />
       </ol>
     </div>
-    <div class="mt-3 flex flex-wrap gap-x-3 gap-y-1 text-[10px] text-slate-400">
+    <div v-if="!unavailable" class="mt-3 flex flex-wrap gap-x-3 gap-y-1 text-[10px] text-slate-400">
       <span v-for="role in roles" :key="role" class="pin-role-key" :data-pin-role="role">
         <i aria-hidden="true" />{{ role === 'reserved' && oddEven ? $t('physical2728ReservedHatId')
           : $te(`hardwarePinRoles.${role}`) ? $t(`hardwarePinRoles.${role}`) : role }}

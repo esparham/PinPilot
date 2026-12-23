@@ -25,6 +25,10 @@ class Converter:
             readings[endpoint] = self.channels[endpoint].value
         return readings
 
+    def read_pin_states(self):
+        values = self.exchange("analog_read", dict.fromkeys(f"CH{i}" for i in range(8)))
+        return {"source": "measured", "pins": {pin: {"normalized_value": value} for pin, value in values.items()}}
+
     def run(self, operation, inputs):
         return {"channels": self.exchange("analog_read", dict.fromkeys(f"CH{i}" for i in range(8)))}
 

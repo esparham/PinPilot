@@ -172,6 +172,19 @@ class RC522Tests(unittest.TestCase):
 
 
 class PinAllocationTests(unittest.TestCase):
+    def test_pin_monitor_reads_existing_gpio_worker_without_claiming_unused_pins(self):
+        manager = HardwareManager(mode="mock")
+        try:
+            manager.add_device("led", "led", {"pins": [17]})
+            manager.set_brightness("led", 0.5)
+            self.assertEqual(manager.pin_states(), {
+                "pins": {"17": {"duty_cycle": 0.5, "source": "commanded"}}, "status": "ready", "simulated": True,
+            })
+            manager.remove("led")
+            self.assertEqual(manager.pin_states()["pins"], {})
+        finally:
+            manager.close()
+
     def test_native_driver_disables_software_pwm_after_board_change(self) -> None:
         with patch.object(Device, "pin_factory", object.__new__(NativeFactory)):
             manager = HardwareManager(mode="real", selected_board="pi4-b")

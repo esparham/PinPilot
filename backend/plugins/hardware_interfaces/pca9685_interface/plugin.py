@@ -76,6 +76,9 @@ class PWMController:
         for endpoint in sorted(values, key=values.get):
             self.set_duty(int(endpoint[3:]), values[endpoint])
 
+    def read_pin_states(self):
+        return {"source": "commanded", "pins": {pin: {"duty_cycle": value} for pin, value in self.duty_cycles.items()}}
+
     def run(self, operation, inputs):
         return {"configured_frequency_hz": self.frequency, "last_written_duty_cycles": self.duty_cycles.copy()}
 

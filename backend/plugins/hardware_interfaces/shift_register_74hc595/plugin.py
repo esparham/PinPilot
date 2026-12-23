@@ -39,6 +39,9 @@ class ShiftRegister:
         self.shift(bits)
         self.bits = bits
 
+    def read_pin_states(self):
+        return {"source": "commanded", "pins": {f"Q{i}": {"level": value} for i, value in enumerate(self.bits)}}
+
     def run(self, operation, inputs):
         return {"latched_outputs": {f"Q{index}": value for index, value in enumerate(self.bits)}}
 

@@ -110,12 +110,23 @@ def main():
                               (lambda capability, values: access(ident, capability, values)) if args.get("terminals") else None,
                               args.get("terminal_capabilities", {}))
             instance = module.open_device(args["kind"], args["options"], context)
+            error = None
             if callable(getattr(instance, "invoke", None)) and not callable(getattr(instance, "run", None)):
+                error = "Rename the plugin's invoke hook to run(operation, inputs)"
+            elif args.get("pin_state") and not callable(getattr(instance, "read_pin_states", None)):
+                error = "hardware_interface.pin_state requires read_pin_states()"
+            if error:
                 close = getattr(instance, "close", None)
                 if close:
                     close()
-                raise ValueError("Rename the plugin's invoke hook to run(operation, inputs)")
+                raise ValueError(error)
             instances[ident] = instance
+        elif method == "pin_states":
+            from backend.plugins.runtime.gpiozero_factory import pin_states
+            return pin_states(args["pins"])
+        elif method == "interface_pin_states":
+            read = getattr(instances[ident], "read_pin_states", None)
+            return read() if callable(read) else None
         elif method == "exchange":
             return instances[ident].exchange(args["capability"], args["values"])
         elif method == "close":

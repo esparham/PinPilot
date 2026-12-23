@@ -11,6 +11,7 @@
       "name": "mcp3008_interface.name",
       "direction": "bus",
       "hardware_interface": {
+        "pin_state": true,
         "layout": "dual_inline",
         "pins": [
           {

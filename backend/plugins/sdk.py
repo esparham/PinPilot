@@ -11,6 +11,28 @@ draft_action = ContextVar("draft_action", default=False)
 PUBLISHED_READING = "__published_reading"
 
 
+PinStateSource = Literal["commanded", "measured", "cached"]
+
+
+class PinState(TypedDict, total=False):
+    level: bool
+    duty_cycle: float
+    normalized_value: float
+    voltage: float
+    active: bool
+    high_impedance: bool
+    source: PinStateSource
+
+
+class _PinStateSnapshotOptions(TypedDict, total=False):
+    source: PinStateSource
+    status: Literal["ready", "unavailable", "unsupported"]
+
+
+class PinStateSnapshot(_PinStateSnapshotOptions):
+    pins: dict[str, PinState]
+
+
 class _BusPins(TypedDict, total=False):
     lines: list[int]
     exclusive: list[int]

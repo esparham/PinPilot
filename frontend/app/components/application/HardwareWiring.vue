@@ -180,12 +180,16 @@ function interfacePinControls(device: Device, hardware: HardwareInterface) {
       </template>
 
       <div class="pinout-grid" :class="{ 'pinout-grid-pair': targetChip && (!source || sourceChip) }">
-        <BoardPinout v-if="!source" :board="board" :active-pins="sourcePins" :attached-pins="attachedPins()"
+        <BoardPinout v-if="!source" :board="board" monitor :active-pins="sourcePins" :attached-pins="attachedPins()"
           @pin="emit('pin', $event)" />
         <HardwarePinout v-if="source && sourceChip" :name="source.name" :hardware="sourceChip"
+          :check-availability="source.kind === 'pico_interface'" :device-unavailable="source.kind === 'pico_interface' && source.available === false"
+          :monitor-url="(sourceChip.pin_state || sourceChip.endpoints.length) ? `/api/board/pin-state?device_id=${encodeURIComponent(source.id)}` : undefined"
           :pin-controls="interfacePinControls(source, sourceChip)" :active-pins="sourcePins" :attached-pins="attachedPins(source)"
           @pin="emit('interfacePin', source, $event)" />
         <HardwarePinout v-if="selected && targetChip" :name="selected.name" :hardware="targetChip"
+          :check-availability="selected.kind === 'pico_interface'" :device-unavailable="selected.kind === 'pico_interface' && selected.available === false"
+          :monitor-url="(targetChip.pin_state || targetChip.endpoints.length) ? `/api/board/pin-state?device_id=${encodeURIComponent(selected.id)}` : undefined"
           :pin-controls="interfacePinControls(selected, targetChip)" :active-pins="targetPins" :attached-pins="attachedPins(selected)"
           @pin="emit('interfacePin', selected, $event)" />
       </div>

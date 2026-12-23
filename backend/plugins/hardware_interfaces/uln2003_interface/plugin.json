@@ -26,6 +26,7 @@
         ]
       },
       "hardware_interface": {
+        "pin_state": true,
         "layout": "block",
         "pins": [
           {

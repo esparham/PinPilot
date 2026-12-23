@@ -11,6 +11,7 @@
       "name": "shift_register_74hc595.name",
       "direction": "bus",
       "hardware_interface": {
+        "pin_state": true,
         "layout": "dual_inline",
         "pins": [
           {

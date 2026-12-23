@@ -2,6 +2,7 @@
   "l293d_interface.name": "L293D Motortreiber",
   "l293d_interface.description": "Zwei H-Brücken für Gleichstrommotoren. Schließe jeden Motor an OUT1/OUT2 oder OUT3/OUT4 an. Verwende eine separate Motorversorgung mit Nennspannung, eine 5-V-Logikversorgung und gemeinsame Masse.",
   "label.read_current_state": "Aktuellen Zustand lesen",
+  "label.bridge_enables": "Brücken-Freigabesignale",
   "label.last_commanded_outputs": "Zuletzt angeforderte Ausgangswerte",
   "dc_motor.name": "Gleichstrommotor",
   "dc_motor.description": "Gleichstrommotor an einer kompatiblen Hardwareschnittstelle wie dem L293D. Schließe seine Leitungen an ein Ausgangspaar der H-Brücke an.",

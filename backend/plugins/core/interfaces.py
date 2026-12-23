@@ -2,10 +2,60 @@
 
 from dataclasses import replace
 import re
+from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
 from backend.plugins.core.contracts import _localized_text
+from backend.plugins.sdk import PinStateSource
+
+
+class PinReading(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True, allow_inf_nan=False)
+    level: bool | None = None
+    duty_cycle: float | None = Field(default=None, ge=0, le=1)
+    normalized_value: float | None = Field(default=None, ge=0, le=1)
+    voltage: float | None = None
+    active: bool | None = None
+    high_impedance: bool | None = None
+    source: PinStateSource | None = None
+
+
+class InterfacePinSnapshot(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    pins: dict[str, PinReading]
+    source: PinStateSource | None = None
+    status: Literal["ready", "unavailable", "unsupported"] = "ready"
+
+
+def validate_pin_snapshot(interface, value):
+    snapshot = InterfacePinSnapshot.model_validate(value)
+    if snapshot.pins.keys() - {pin["id"] for pin in interface["pins"]}:
+        raise ValueError("Pin snapshot refers to an undeclared physical pin")
+    if any(not (reading.source or snapshot.source) for reading in snapshot.pins.values()):
+        raise ValueError("Pin readings require a source")
+    if snapshot.status != "ready":
+        snapshot.pins = {}
+    return snapshot.model_dump(exclude_none=True)
+
+
+def exchange_pin_reading(capability, value, result):
+    """Infer only documented transaction values, without further hardware access."""
+    def normalized(number):
+        return type(number) in (int, float) and 0 <= number <= 1
+
+    if capability == "digital_write" and type(value) is bool:
+        return {"level": value, "source": "commanded"}
+    if capability in {"pwm_write", "servo_write"} and normalized(value):
+        return {"duty_cycle": value, "source": "commanded"}
+    if capability == "analog_read" and normalized(result):
+        return {"normalized_value": result, "source": "cached"}
+    if isinstance(result, dict):
+        if capability == "gpio_edges" and type(result.get("level")) is bool:
+            return {"level": result["level"], "source": "cached"}
+        if capability == "digital_edges" and type(result.get("pressed")) is bool:
+            return {"active": result["pressed"], "source": "cached"}
+    return None
 
 
 class InterfaceBinding(BaseModel):
@@ -45,6 +95,8 @@ def declarations(spec, location):
         if not isinstance(interface, dict):
             raise ValueError(f"{location}.hardware_interface: expected an interface declaration")
         path = f"{location}.hardware_interface"
+        if "pin_state" in interface and type(interface["pin_state"]) is not bool:
+            raise ValueError(f"{path}.pin_state: expected a boolean")
         pins = interface.get("pins")
         pin_ids = records(pins, f"{path}.pins", ("id", "label", "role"))
         for pin in pins:

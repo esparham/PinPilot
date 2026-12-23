@@ -327,8 +327,34 @@ class PluginView implements vscode.WebviewViewProvider, vscode.Disposable {
       const manifest = JSON.parse(draft.files['plugin.json'] as string)
       let english = JSON.parse(draft.files['locales/en.json'] as string)
       if (m.type === 'interface') {
-        manifest.devices = [{ kind: `hardware_interface_${draft.id}`, name: 'deviceName', category: 'hardware', direction: 'bus', hardware_interface: { layout: 'block', pins: [{ id: 'Q0', label: 'endpointQ0', position: 1, role: 'digital_write' }], endpoints: [{ id: 'Q0', pin: 'Q0', capabilities: ['digital_write'] }] } }]
-        draft.files['plugin.py'] = 'class Interface:\n    def __init__(self):\n        self.outputs = {}\n    def exchange(self, capability, values):\n        if capability != "digital_write":\n            raise ValueError("Unsupported capability")\n        self.outputs.update(values)\n        return self.outputs\n\ndef open_device(kind, options, context):\n    return Interface()\n'
+        manifest.devices = [{
+          kind: `hardware_interface_${draft.id}`, name: 'deviceName', category: 'hardware', direction: 'bus',
+          hardware_interface: {
+            pin_state: true, layout: 'block',
+            pins: [{ id: 'Q0', label: 'endpointQ0', position: 1, role: 'digital_write' }],
+            endpoints: [{ id: 'Q0', pin: 'Q0', capabilities: ['digital_write'] }],
+          },
+        }]
+        draft.files['plugin.py'] = `from backend.plugins.sdk import PinStateSnapshot
+
+
+class Interface:
+    def __init__(self):
+        self.outputs = {}
+
+    def exchange(self, capability, values):
+        if capability != "digital_write":
+            raise ValueError("Unsupported capability")
+        self.outputs.update(values)
+        return self.outputs
+
+    def read_pin_states(self) -> PinStateSnapshot:
+        return {"source": "commanded", "pins": {pin: {"level": value} for pin, value in self.outputs.items()}}
+
+
+def open_device(kind, options, context):
+    return Interface()
+`
         delete draft.files['requirements.txt']
         english = { endpointQ0: 'Q0' }
       }

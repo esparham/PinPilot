@@ -56,6 +56,42 @@ Add `hardware_interface` to a device in the package's `devices` array. Use the e
 
 See the [74HC595 example](../backend/plugins/hardware_interfaces/shift_register_74hc595/plugin.json) and the [MCP3008 example](../backend/plugins/hardware_interfaces/mcp3008_interface/plugin.json).
 
+
+## Live pin monitoring
+
+Every hardware interface can use Live mode. PinPilot automatically remembers successfully exchanged digital and PWM commands, normalized analog samples, and GPIO input levels. It maps endpoint IDs to the declared physical pins. Commanded outputs indicate the last successful command, while input values from ordinary transactions are labeled cached. Unsupported operations and pins without a reading remain unknown. Commands are cleared when the instance reopens, when an affected transaction fails, or when an action may have changed the provider's outputs directly.
+
+For initialization values, fresh measurements, internal control pins, or richer diagnostics, declare `"pin_state": true` within `hardware_interface` in `plugin.json` and implement `read_pin_states()` on the interface instance returned by `open_device`.
+
+```json
+{
+  "hardware_interface": {
+    "pin_state": true
+  }
+}
+```
+
+Keep the existing pin and endpoint declarations alongside this property. The new hardware interface starter includes this declaration and a commanded-state example. PinPilot validates the flag and requires the hook when it is true. Set it to false to use automatic transaction tracking exclusively. When omitted, PinPilot detects an optional hook for compatibility with existing packages and otherwise uses transaction tracking. The flag advertises snapshot support. Whether a reading is physically measured, commanded, or cached is specified by its source in the snapshot.
+
+PinPilot calls the hook during live monitoring, serialized with other instance operations. It may also inspect an interface that needs availability checks. It should inspect state without configuring pins, writing outputs, consuming events, or publishing workflow readings. The result uses physical pin IDs, including declared pins that have no assignable endpoint.
+
+```python
+from backend.plugins.sdk import PinStateSnapshot
+
+class MyInterface:
+    def read_pin_states(self) -> PinStateSnapshot:
+        return {
+            "pins": {
+                "Q0": {"level": self.latched_value, "source": "commanded"},
+                "CH0": {"normalized_value": self.read_adc(), "source": "measured"},
+            }
+        }
+```
+
+A snapshot can set `source` once at the top level when all readings share it. Otherwise each pin specifies its own source. Use `commanded` for written or inferred output states, `measured` for fresh readback, and `cached` for previously sampled inputs. The supported reading fields are `level` (boolean HIGH/LOW), `duty_cycle` (0–1), `normalized_value` (0–1 relative to the reference), `voltage` (volts), `active` (boolean), and `high_impedance` (boolean). Omit pins with unknown values. Set `status` to `unavailable` or `unsupported` and return an empty `pins` mapping if the board cannot provide a snapshot. An absent status defaults to `ready`.
+
+The hook replaces automatically tracked transaction values for that provider. All built-in hardware interfaces implement the same hook, and third-party packages can use it without host changes or a manifest-version change. Actual physical feedback requires hardware that can read the signal.
+
 ## Connect a device or another interface
 
 Declare a `terminals` array on a hardware device. Each entry has an `id`, a `label`, and the `capability` it requires. An interface plugin can declare its own upstream terminals alongside its downstream endpoints. Give each upstream terminal a `pin` to identify its physical position in the wiring preview. Use `optional_capabilities` to request extra operations from a compatible endpoint. The resolved list for each bound terminal is available in `context.terminal_capabilities`. A device with BCM pin roles or Linux bus resources can open the local hardware when `context.access` is absent. PinPilot uses the parent binding in place of the local hardware resource claims for attached devices. An interface-only device can require this method at open time. Set `local_only` on an action that requires a direct connection, such as PWM brightness. PinPilot omits that action and its controls when the device uses an interface. An action can instead declare `interface_capability` to keep it available when the connected hardware supports that operation, or `interface_only` to run a sampling action only on attached devices.
