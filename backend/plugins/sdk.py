@@ -16,6 +16,8 @@ PinStateSource = Literal["commanded", "measured", "cached"]
 
 
 class PinState(TypedDict, total=False):
+    mode: Literal["addressable_led_output"]
+    frequency_hz: int
     level: bool
     duty_cycle: float
     normalized_value: float

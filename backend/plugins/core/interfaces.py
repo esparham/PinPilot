@@ -12,6 +12,8 @@ from backend.plugins.sdk import PinStateSource
 
 class PinReading(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True, allow_inf_nan=False)
+    mode: Literal["addressable_led_output"] | None = None
+    frequency_hz: int | None = Field(default=None, gt=0)
     level: bool | None = None
     duty_cycle: float | None = Field(default=None, ge=0, le=1)
     normalized_value: float | None = Field(default=None, ge=0, le=1)

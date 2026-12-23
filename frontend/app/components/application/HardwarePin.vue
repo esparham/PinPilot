@@ -18,6 +18,9 @@ const { t } = useI18n()
 const liveLabel = computed(() => {
   if (!props.monitoring) return undefined
   const reading = props.reading
+  if (reading?.mode === 'addressable_led_output') {
+    return [t('pinAddressableLed'), reading.frequency_hz ? `${reading.frequency_hz / 1000} kHz` : undefined].filter(Boolean).join(' · ')
+  }
   if (reading?.high_impedance) return t('pinHighImpedance')
   if (typeof reading?.active === 'boolean') return t(reading.active ? 'pinActive' : 'pinInactive')
   if (typeof reading?.voltage === 'number') return `${reading.voltage.toFixed(2)} V`

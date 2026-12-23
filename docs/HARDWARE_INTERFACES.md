@@ -88,7 +88,7 @@ class MyInterface:
         }
 ```
 
-A snapshot can set `source` once at the top level when all readings share it. Otherwise each pin specifies its own source. Use `commanded` for written or inferred output states, `measured` for fresh readback, and `cached` for previously sampled inputs. The supported reading fields are `level` (boolean HIGH/LOW), `duty_cycle` (0–1), `normalized_value` (0–1 relative to the reference), `voltage` (volts), `active` (boolean), and `high_impedance` (boolean). Omit pins with unknown values. Set `status` to `unavailable` or `unsupported` and return an empty `pins` mapping if the board cannot provide a snapshot. An absent status defaults to `ready`.
+A snapshot can set `source` once at the top level when all readings share it. Otherwise each pin specifies its own source. Use `commanded` for written or inferred output states, `measured` for fresh readback, and `cached` for previously sampled inputs. The supported reading fields are `level` (boolean HIGH/LOW), `duty_cycle` (0–1), `normalized_value` (0–1 relative to the reference), `voltage` (volts), `active` (boolean), `high_impedance` (boolean), `mode` (`addressable_led_output` for addressable LED data), and `frequency_hz` (optional positive integer data rate in Hz). Omit pins with unknown values. Set `status` to `unavailable` or `unsupported` and return an empty `pins` mapping if the board cannot provide a snapshot. An absent status defaults to `ready`.
 
 The hook replaces automatically tracked transaction values for that provider. All built-in hardware interfaces implement the same hook, and third-party packages can use it without host changes or a manifest-version change. Actual physical feedback requires hardware that can read the signal.
 

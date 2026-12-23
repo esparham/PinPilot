@@ -457,12 +457,15 @@ def open_device(kind, options, context):
         self.manager.add_device("pico", "pico_interface", {})
         self.manager.add_device("pixels", "neopixel", {
             "options": {"num_leds": 2, "color_order": "GRBW", "auto_show": False},
-            "connection": {"interface_id": "pico", "terminals": {"DIN": "GP2"}},
+            "connection": {"interface_id": "pico", "terminals": {"DIN": "GP21"}},
         })
         result = self.manager.execute_action("pixels", "set_frame", {"pixels": [[1, 2, 3, 4], [5, 6, 7, 8]]})
         self.assertEqual(result["ports"]["shown_pixels"], [[0] * 4, [0] * 4])
         result = self.manager.execute_action("pixels", "show")
         self.assertEqual(result["ports"]["shown_pixels"], [[1, 2, 3, 4], [5, 6, 7, 8]])
+        self.assertEqual(self.manager.pin_states("pico")["pins"]["GP21"], {
+            "mode": "addressable_led_output", "frequency_hz": 800000, "source": "commanded",
+        })
         result = self.manager.execute_action("pixels", "set_brightness", {"brightness": 128})
         self.assertEqual(result["ports"]["shown_pixels"], [[1, 2, 3, 4], [5, 6, 7, 8]])
         result = self.manager.execute_action("pixels", "show")
@@ -591,9 +594,12 @@ def open_device(kind, options, context):
         self.assertEqual((encoding, timing, frame), (0, (400, 850, 800, 450), bytes([2, 1, 3, 4])))
         delay.assert_called_once_with(300)
         self.assertEqual(firmware["pin_modes"][2], "addressable_led_output")
+        self.assertEqual(firmware["led_frequencies"][2], 800000)
         with self.assertRaises(ValueError):
             firmware["exchange"]("addressable_led_write", {"GP2": {"frequency": 800000, "data": "123"}})
         machine.bitstream.assert_called_once()
+        firmware["output"](2, 0)
+        self.assertNotIn(2, firmware["led_frequencies"])
 
     def test_pico_firmware_spi_uses_mosi_pin_and_returns_miso_bytes(self):
         machine = Mock()

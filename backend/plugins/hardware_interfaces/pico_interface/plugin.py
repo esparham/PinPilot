@@ -222,7 +222,7 @@ class Pico:
             if (type(frequency) is not int or frequency not in (400000, 800000)
                     or not isinstance(data, str) or not re.fullmatch(r"(?:[a-fA-F0-9]{2}){1,4096}", data)):
                 raise ValueError("Invalid addressable LED frame")
-            self.pin_states[pin] = {"mode": "addressable_led_output"}
+            self.pin_states[pin] = {"mode": "addressable_led_output", "frequency_hz": frequency}
             return None
         for pin in values:
             self.pin_states.pop(pin, None)
@@ -277,7 +277,11 @@ class Pico:
             return {"status": "unsupported", "pins": {}}
         pins = {}
         for pin, reading in state["diagnostics"].get("pins", {}).items():
-            if reading.get("cached_normalized_value") is not None:
+            if reading.get("mode") == "addressable_led_output":
+                pins[pin] = {"mode": "addressable_led_output", "source": "commanded"}
+                if reading.get("frequency_hz") in (400000, 800000):
+                    pins[pin]["frequency_hz"] = reading["frequency_hz"]
+            elif reading.get("cached_normalized_value") is not None:
                 pins[pin] = {"voltage": reading["cached_normalized_value"] * 3.3, "source": "cached"}
             elif reading.get("duty_cycle") is not None:
                 pins[pin] = {"duty_cycle": reading["duty_cycle"], "source": "commanded"}

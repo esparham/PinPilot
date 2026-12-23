@@ -58,6 +58,8 @@ export interface HardwareInterface {
 }
 export type PinStateSource = 'commanded' | 'measured' | 'cached'
 export interface HardwarePinState {
+  mode?: 'addressable_led_output'
+  frequency_hz?: number
   level?: boolean | null
   duty_cycle?: number
   voltage?: number

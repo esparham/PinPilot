@@ -19,6 +19,7 @@ outputs, buttons, analog, dht_cache = {}, {}, {}, {}
 session = os.urandom(4).hex()
 edge_inputs, pwm_outputs = {}, {}
 pin_modes = {}
+led_frequencies = {}
 pio_programs = None
 edge_order = 0
 EDGE_LIMIT = 128
@@ -106,6 +107,7 @@ def prepare(pin):
     clear_pwm(pin)
     outputs.pop(pin, None)
     pin_modes.pop(pin, None)
+    led_frequencies.pop(pin, None)
 
 
 def pwm_write(numbers, values, servo, frequency=None):
@@ -176,6 +178,8 @@ def diagnostics():
         state = {"mode": pin_modes.get(pin, "untracked"), "level": None}
         if TRANSPORT == "uart" and pin in (0, 1):
             state["mode"] = "transport_uart"
+        elif pin in led_frequencies:
+            state["frequency_hz"] = led_frequencies[pin]
         elif pin in outputs:
             state.update(mode="digital_output", level=bool(outputs[pin].value()))
         elif pin in pwm_outputs:
@@ -432,6 +436,7 @@ def exchange(capability, values):
         machine.bitstream(signal, 0, timings[frequency], frame)
         time.sleep_us(300)
         pin_modes[pin] = "addressable_led_output"
+        led_frequencies[pin] = frequency
         return None
     if capability == "shift_write":
         data_pins = [key for key, value in values.items() if type(value) is int and 0 <= value <= 255]
