@@ -52,7 +52,8 @@ class Pico:
     def __init__(self, options, context):
         self.options = options
         self.context = context
-        self.values = {}
+        self.pin_states = {}
+        self.connection_status = None
         self.registers = {}
         self.fd = None
         self.client = None
@@ -149,6 +150,12 @@ class Pico:
                 return reply
         raise TimeoutError("Pico did not answer over MQTT")
 
+    def publish_connection(self, error=None):
+        status = {"available": error is None, "error": error}
+        if status != self.connection_status:
+            self.context.publish_status(status)
+            self.connection_status = status
+
     def exchange(self, capability, values):
         if self.context.mock:
             return self.mock_exchange(capability, values)
@@ -160,10 +167,16 @@ class Pico:
             self.close()
             if self.options["transport"] != "mqtt":
                 detail = getattr(exc, "strerror", None) or str(exc)
-                raise ValueError(f"{self.options['serial_path']}: {detail}") from None
-            raise ValueError("Pico is unavailable") from None
+                error = f"{self.options['serial_path']}: {detail}"
+            else:
+                error = "Pico is unavailable"
+            self.publish_connection(error)
+            raise ValueError(error) from None
         if reply.get("version") != 1 or reply.get("board") != request["board"]:
-            raise ValueError("Pico identity or protocol version did not match")
+            error = "Pico identity or protocol version did not match"
+            self.publish_connection(error)
+            raise ValueError(error)
+        self.publish_connection()
         if "error" in reply:
             raise ValueError(reply["error"])
         return reply["result"]
@@ -173,10 +186,19 @@ class Pico:
             return {"capabilities": ["digital_write", "shift_write", "i2c_write", "digital_edges", "analog_read",
                                      "dht_read", "pwm_write", "servo_write", "gpio_edges", "distance_read",
                                      "rc_read", "i2c_transfer", "spi_transfer"],
-                    "diagnostics": {"pins": {pin: {"last_written_value": value} for pin, value in self.values.items()},
-                                    "pin_status_note": "Simulated last writes only; no physical pin readings."}}
+                    "diagnostics": {"pins": self.pin_states,
+                                    "pin_status_note": "Simulated pin states; no physical pin readings."}}
+        for pin in values:
+            self.pin_states.pop(pin, None)
         if capability in {"digital_write", "shift_write", "pwm_write", "servo_write"}:
-            self.values.update(values)
+            for pin, value in values.items():
+                state = {"last_written_value": value}
+                if capability != "shift_write":
+                    if capability == "digital_write" or value in (None, 0, 1):
+                        state["level"] = bool(value)
+                    else:
+                        state["duty_cycle"] = value
+                self.pin_states[pin] = state
             return None
         if capability in {"i2c_write", "i2c_transfer"}:
             sda, request = next((pin, value) for pin, value in values.items() if isinstance(value, dict))
@@ -194,8 +216,10 @@ class Pico:
             request = next(value for value in values.values() if isinstance(value, dict))
             return {pin: request["data"] for pin, value in values.items() if value is None}
         if capability == "digital_edges":
+            self.pin_states.update({pin: {"level": True} for pin in values})
             return {pin: {"pressed": False, "edges": []} for pin in values}
         if capability == "gpio_edges":
+            self.pin_states.update({pin: {"level": value["pull"] == "up"} for pin, value in values.items()})
             return {pin: {"session": "mock", "level": value["pull"] == "up", "edges": []}
                     for pin, value in values.items()}
         if capability == "dht_read":
@@ -205,7 +229,28 @@ class Pico:
                     for pin, value in values.items() if value is None}
         if capability == "rc_read":
             return {pin: round(value / 4) for pin, value in values.items()}
+        if capability == "analog_read":
+            self.pin_states.update({pin: {"cached_normalized_value": 0.0} for pin in values})
         return dict.fromkeys(values, 0.0)
+
+    def read_pin_states(self):
+        state = self.run("__read_state", {})
+        if not state["connected"]:
+            return {"status": "unavailable", "pins": {}}
+        if not state.get("diagnostics_supported"):
+            return {"status": "unsupported", "pins": {}}
+        pins = {}
+        for pin, reading in state["diagnostics"].get("pins", {}).items():
+            if reading.get("cached_normalized_value") is not None:
+                pins[pin] = {"voltage": reading["cached_normalized_value"] * 3.3, "source": "cached"}
+            elif reading.get("duty_cycle") is not None:
+                pins[pin] = {"duty_cycle": reading["duty_cycle"], "source": "commanded"}
+            elif type(reading.get("level")) is bool:
+                is_input = reading.get("mode") == "digital_input" or (
+                    self.context.mock and "last_written_value" not in reading
+                )
+                pins[pin] = {"level": reading["level"], "source": "measured" if is_input else "commanded"}
+        return {"pins": pins}
 
     def run(self, operation, inputs):
         if operation == "install_firmware":
@@ -223,10 +268,10 @@ class Pico:
         try:
             reply = self.exchange("hello", {"inspect": True} if inspect else {})
         except (ValueError, OSError) as exc:
-            self.context.publish_status({"available": False, "error": str(exc)})
+            self.publish_connection(str(exc))
             state.update(connected=False, error=str(exc))
         else:
-            self.context.publish_status({"available": True, "error": None})
+            self.publish_connection()
             state["connected"] = True
             if isinstance(reply, dict) and "capabilities" in reply:
                 state["capabilities"] = reply["capabilities"]

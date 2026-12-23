@@ -22,6 +22,10 @@ const { openCreate, store, devices, openPin, openInterfacePin, openEdit, removeD
           <AppText variant="plain" class="mt-1 text-sm text-slate-400">{{ $t('hardwareWiringHint') }}</AppText>
         </div>
       </div>
+      <AppText variant="plain" class="mb-4 rounded-lg border border-amber-400/30 p-3 text-sm leading-relaxed">
+        {{ $t('wiringSafetyWarning') }}
+        <NuxtLink to="/help" class="underline">{{ $t('safetyDisclaimerTitle') }}</NuxtLink>
+      </AppText>
       <HardwareWiring v-if="store.board" :board="store.board" :devices="devices" @pin="openPin" @interface-pin="openInterfacePin">
         <template #actions="{ device }">
           <div class="flex shrink-0 gap-2">

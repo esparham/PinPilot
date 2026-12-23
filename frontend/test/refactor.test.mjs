@@ -136,6 +136,70 @@ function mount(setup) {
   return { app, root }
 }
 
+test('plugin catalog tabs read and update the URL together', async () => {
+  reset()
+  const { usePluginCatalog } = await import('../app/composables/usePluginCatalog.ts')
+  route.path = '/plugins'
+  route.query = { category: 'data_sources', origin: 'third-party', other: 'keep' }
+  route.hash = '#test'
+  const useRouter = globalThis.useRouter
+  globalThis.useRouter = () => ({ replace: async location => Object.assign(route, location) })
+  try {
+    const { activeCategory, activeOrigin } = usePluginCatalog()
+    assert.equal(activeCategory.value, 'data_sources')
+    assert.equal(activeOrigin.value, 'third-party')
+    activeCategory.value = 'hardware'
+    assert.deepEqual(route.query, { category: 'hardware', origin: 'third-party', other: 'keep' })
+    activeOrigin.value = 'builtin'
+    assert.deepEqual(route.query, { category: 'hardware', origin: 'builtin', other: 'keep' })
+    assert.equal(route.hash, '#test')
+    route.query = { category: 'unknown', origin: ['third-party'] }
+    assert.equal(activeCategory.value, 'hardware')
+    assert.equal(activeOrigin.value, 'builtin')
+  } finally { globalThis.useRouter = useRouter }
+})
+
+test('plugin details show declarations regardless of configured instances', async () => {
+  reset()
+  const { default: Details } = await import('../app/components/application/PluginDetailsDialog.vue')
+  const { renderToString } = await import('vue/server-renderer')
+  const store = usePinpilot()
+  await store.load()
+  const definition = { kind: 'sensor', name: 'Sensor', outputs: [{ name: 'value', label: 'Value', type: 'number' }] }
+  const plugin = { name: 'Test plugin', builtin: true, devices: [definition] }
+  const mapped = { ...fixtures.devices[0], name: 'Mapped sensor', definition, configured_outputs: [
+    ...definition.outputs, { name: 'temperature', label: 'Temperature', type: 'number' },
+  ] }
+  async function render(devices, components = plugin.devices) {
+    store.devices = devices
+    const app = Vue.createSSRApp({ render: () => Vue.h(Details, { plugin: { ...plugin, devices: components }, busy: false }) })
+    const messages = JSON.parse(readFileSync(new URL(`../i18n/locales/${testLocale.value}.json`, import.meta.url)))
+    app.config.globalProperties.$t = key => messages[key] || key
+    app.config.globalProperties.navigateTabs = () => {}
+    for (const name of ['AppDrawer', 'AppText', 'AppButton', 'AppLink']) {
+      app.component(name, { render() { return Vue.h('div', this.$slots.default?.()) } })
+    }
+    app.component('AppCheckbox', { render: () => null })
+    app.component('PluginDetailsSection', { props: ['section', 'outputs'], render() {
+      return this.section.id === 'outputs' ? Vue.h('div', this.outputs.map(output => output.label).join(', ')) : null
+    } })
+    app.component('AppSelect', { props: ['options'], render() {
+      return Vue.h('select', this.options.map(option => Vue.h('option', option.label)))
+    } })
+    return renderToString(app)
+  }
+  for (const locale of ['en', 'de']) {
+    testLocale.value = locale
+    const html = await render([mapped])
+    assert.equal(html, await render([]))
+    assert.doesNotMatch(html, /<select|Mapped sensor|Temperature/)
+    assert.match(html, />Value</)
+    const multiple = await render([mapped], [definition, { ...definition, kind: 'relay', name: 'Relay' }])
+    assert.match(multiple, /<option>Relay<\/option>/)
+    assert.doesNotMatch(multiple, /Mapped sensor|Temperature/)
+  }
+})
+
 test('plugin metadata changes language without translating identifiers, defaults, or live payloads', async () => {
   const { localizePluginMetadata } = await import('../app/utils/pinpilot/pluginText.ts')
   assert.deepEqual(localizePluginMetadata({ label: 'channel', name: 'channel', default: 'channel' }, 'fr', {
@@ -221,7 +285,15 @@ test('store keeps serializable state, live event names, and newer readings durin
   store.connectLive()
   assert.equal(socket.options.path, '/socket.io')
   assert.equal(socket.options.withCredentials, true)
-  assert.deepEqual(Object.keys(socket.handlers).sort(), ['activity', 'connect', 'device_removed', 'device_snapshot', 'device_state', 'disconnect', 'state_machine', 'workflow_step_progress', 'workflow_webhook_received'].sort())
+  assert.deepEqual(Object.keys(socket.handlers).sort(), ['activity', 'connect', 'device_event', 'device_removed', 'device_snapshot', 'device_state', 'disconnect', 'state_machine', 'workflow_step_progress', 'workflow_webhook_received'].sort())
+  const { onDeviceEvent } = await import('../app/services/pinpilotLive.ts')
+  const events = []
+  const unsubscribe = onDeviceEvent(message => events.push(message))
+  const event = { device: { id: 'sensor' }, event: 'email_received', payload: { uid: '2' } }
+  socket.handlers.device_event(event)
+  unsubscribe()
+  socket.handlers.device_event(event)
+  assert.deepEqual(events, [event])
   socket.handlers.device_state({ device: { ...fixtures.devices[0], value: 3, state_at: 30 } })
   await store.load()
   assert.equal(store.devices[0].value, 3)

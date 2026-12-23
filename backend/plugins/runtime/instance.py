@@ -8,6 +8,7 @@ from backend.plugins.base import VALUE_CHANGED
 from backend.plugins.sdk import PUBLISHED_READING, ResourceClaim, script_output
 from backend.plugins.core.state import ACTION_TRACE, DRAFT_ACTION, READ_STATE
 from backend.plugins.core.contracts import action_inputs, field_value, fields, redact
+from backend.plugins.core.interfaces import exchange_pin_reading, validate_pin_snapshot
 
 
 class Instance:
@@ -15,6 +16,8 @@ class Instance:
         self.package = package
         self.definition = definition
         self.args = dict(id=ident, kind=definition.kind, options=options, pins=pins, resources=resources, mock=mock)
+        if definition.hardware_interface and definition.hardware_interface.get("pin_state") is True:
+            self.args["pin_state"] = True
         self.callback = callback
         self.interface_call = interface_call
         # A stacked provider can call another instance of its own package while opening or handling a request.
@@ -22,6 +25,7 @@ class Instance:
         if interface_call:
             self.args["terminals"] = [terminal["id"] for terminal in definition.terminals]
             self.args["terminal_capabilities"] = terminal_capabilities or {}
+        self.interface_pin_cache = {}
         self.state = None
         self.state_at = None
         self.observed_at = None
@@ -89,6 +93,7 @@ class Instance:
             raise RuntimeError("Device has been closed")
         if self.worker and self.worker.process.poll() is None:
             return
+        self.interface_pin_cache.clear()
         package = self.package
         if self.dedicated_worker:
             worker = package.make_worker()
@@ -140,7 +145,30 @@ class Instance:
     def exchange(self, capability, values):
         with self.lock:
             self.ensure_open()
-            return self.call("exchange", capability=capability, values=values)
+            endpoints = {endpoint["id"]: endpoint["pin"] for endpoint in self.definition.hardware_interface["endpoints"]}
+            # Invalidate affected pins even if a transaction fails after a partial write.
+            for endpoint in values:
+                if endpoint in endpoints:
+                    self.interface_pin_cache.pop(endpoints[endpoint], None)
+            result = self.call("exchange", capability=capability, values=values)
+            for endpoint, value in values.items():
+                reading = exchange_pin_reading(capability, value, result.get(endpoint) if isinstance(result, dict) else None)
+                if reading is not None and endpoint in endpoints:
+                    self.interface_pin_cache[endpoints[endpoint]] = reading
+            return result
+
+    def read_interface_pins(self):
+        with self.lock:
+            declared = self.definition.hardware_interface.get("pin_state")
+            snapshot = self.call("interface_pin_states") if declared is not False else None
+            if snapshot is None:
+                if declared is True:
+                    raise ValueError("Declared read_pin_states() must return a pin snapshot")
+                if self.status.get("available") is False:
+                    self.interface_pin_cache.clear()
+                    return {"pins": {}, "status": "unavailable"}
+                return {"pins": self.interface_pin_cache.copy(), "status": "ready"}
+            return validate_pin_snapshot(self.definition.hardware_interface, snapshot)
 
     def pinpilot_action(self, name, parameters):
         with self.lock:
@@ -151,6 +179,8 @@ class Instance:
             if name == READ_STATE and not spec.get("inspection_only"):
                 return self.state
             self.ensure_open()
+            if self.definition.hardware_interface and not spec.get("inspection_only"):
+                self.interface_pin_cache.clear()
             try:
                 result = self.call("run", name=name, parameters=parameters, draft=DRAFT_ACTION.get(),
                                    action_schema=spec.get("parameters", ()),

@@ -11,6 +11,7 @@ from typing import Any
 from fastapi import Depends, HTTPException, Request
 from backend.security.auth import require_user
 from backend.runtime.activity import activity
+from backend.runtime.errors import error_message
 from backend.devices.board import i2c_header_routes
 from backend.devices.board_data import BOARD_MODELS
 from backend.plugins import device_catalog
@@ -99,6 +100,14 @@ async def get_board() -> dict[str, Any]:
     routes = await asyncio.to_thread(i2c_header_routes, board, mock=service.manager.mock)
     return {**board, "i2c_routes": routes, "gpio_mode": "mock" if service.manager.mock else "real",
             "models": [{"model": k, "name": v[0]} for k, v in BOARD_MODELS.items()], "devices": device_catalog()}
+
+
+@router.get("/api/board/pin-state", dependencies=[Depends(require_user)])
+async def board_pin_state(device_id: str | None = None):
+    try:
+        return await asyncio.to_thread(service.manager.pin_states, device_id)
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail=error_message(exc)) from exc
 
 
 @router.put("/api/board", dependencies=[Depends(require_user)])

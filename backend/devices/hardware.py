@@ -51,6 +51,42 @@ class HardwareManager:
         self._software_pwm = not isinstance(Device.pin_factory, NativeFactory)
         self.board = board_info(selected_board, software_pwm=self._software_pwm)
 
+    def pin_states(self, device_id=None):
+        """Collect read-only snapshots from active board drivers."""
+        with self._lock:
+            if device_id is not None:
+                item = self._devices.get(device_id)
+                if item is None or not item["definition"].hardware_interface:
+                    raise KeyError("Hardware interface not found")
+                parent_id = item.get("connection", {}).get("interface_id")
+                if parent_id and (parent_id not in self._devices or not self.describe(parent_id)["available"]):
+                    return {"pins": {}, "status": "unavailable", "simulated": self.mock}
+                objects = [item["object"]]
+            else:
+                objects = [item["object"] for item in self._devices.values() if item["pins"]]
+        pins = {}
+        status = "ready"
+        for obj in objects:
+            if not obj.lock.acquire(blocking=False):
+                if device_id is not None:
+                    status = "busy"
+                continue
+            try:
+                if obj.closed or not obj.worker or obj.worker.process.poll() is not None:
+                    if device_id is not None:
+                        status = "unavailable"
+                    continue
+                if device_id is None:
+                    pins.update(obj.call("pin_states", pins=obj.args["pins"]))
+                else:
+                    return {**obj.read_interface_pins(), "simulated": self.mock}
+            except (ValueError, RuntimeError, OSError):
+                if device_id is not None:
+                    status = "unavailable"
+            finally:
+                obj.lock.release()
+        return {"pins": pins, "status": status, "simulated": self.mock}
+
     def set_board(self, model: str | None) -> dict[str, Any]:
         with self._lock:
             if self._pin_owners or any(self._resources.values()):

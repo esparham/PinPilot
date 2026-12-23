@@ -32,6 +32,36 @@ python3 -m http.server 8765 --bind 127.0.0.1 --directory "$pinpilot_example_dir"
 
 For invocation-specific URLs, headers, query strings, and request bodies, see [HTTP request bindings](https://github.com/esparham/PinPilot/blob/main/docs/plugin-protocol-v2.md#pass-event-data-into-an-http-request).
 
+## Connect to a Bluetooth LE device
+
+1. Add a **Bluetooth LE** source. Leave **Device address** empty and save it.
+2. Open the source and select **Discover devices**. Make sure your peripheral is powered on and advertising nearby.
+3. Find the peripheral under **Nearby devices** and copy its address, for example `AA:BB:CC:DD:EE:FF`.
+4. Use **Edit** to enter the remote peripheral's address under **Device address** and save.
+5. Select **List services** to find GATT characteristics. Choose a characteristic UUID to read or, if it supports writing, send hexadecimal data.
+
+### Enable Bluetooth on the host
+
+If discovery reports `No powered Bluetooth adapters found`, open a terminal on the Raspberry Pi or Linux machine running PinPilot and run:
+
+```sh
+sudo systemctl enable --now bluetooth
+sudo rfkill unblock bluetooth
+bluetoothctl power on
+bluetoothctl show
+```
+
+Check that the adapter is listed with `Powered: yes`, then retry **Discover devices** in PinPilot.
+
+You can also discover devices from the host terminal:
+
+```sh
+bluetoothctl
+scan on
+```
+
+Look for the peripheral's name and address in the scan results. When finished, enter `scan off` and `quit`.
+
 ## Read and write files
 
 - **File reader** reads a file the PinPilot service account can access. Start with a temporary JSON file formatted as in the HTTP example, enter its path, and use **Read file** or the preview to verify the mapped output. Check the file format and service account permissions if the read fails.

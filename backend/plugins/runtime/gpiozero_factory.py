@@ -116,6 +116,28 @@ def rgb_pin_factory():
     return factory
 
 
+def pin_states(pins):
+    """Inspect only pins already opened by GPIO Zero in this worker."""
+    factory = Device.pin_factory
+    if factory is None:
+        return {}
+    result = {}
+    for bcm in pins:
+        try:
+            for _, info in factory.board_info.find_pin(bcm):
+                pin = factory.pins.get(info)
+                if pin is None or pin.function not in {"input", "output"}:
+                    continue
+                if pin.frequency is not None:
+                    result[str(bcm)] = {"duty_cycle": float(pin.state), "source": "commanded"}
+                else:
+                    result[str(bcm)] = {"level": bool(pin.state), "source": "measured" if pin.function == "input" else "commanded"}
+        except Exception:
+            # A driver may not expose readable state for this GPIO.
+            continue
+    return result
+
+
 def release_gpio_pins(pins):
     backend = sys.modules.get("gpiozero.pins.lgpio")
     factory = Device.pin_factory

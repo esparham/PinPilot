@@ -4,6 +4,20 @@ import type { ActivityEntry, Device, PinpilotState, WorkflowStepProgress, Workfl
 import { isOlderState } from '~/utils/pinpilot/deviceState'
 
 let liveSocket: Socket | null = null
+type DeviceEvent = { device: Pick<Device, 'id'>; event: string; payload: Record<string, unknown> }
+const deviceEventListeners = new Set<(message: DeviceEvent) => void>()
+
+export function onDeviceEvent(listener: (message: DeviceEvent) => void) {
+  deviceEventListeners.add(listener)
+  return () => { deviceEventListeners.delete(listener) }
+}
+
+let dashboardDevices: string[] = []
+
+export function watchDashboardDevices(ids: string[]) {
+  dashboardDevices = ids
+  if (liveSocket?.connected) liveSocket.emit('dashboard_watch', dashboardDevices)
+}
 
 export function disconnectPinpilotLive() {
   liveSocket?.disconnect()
@@ -22,13 +36,16 @@ export function connectPinpilotLive(store: PinpilotState, replaceDevices: (devic
     ...(import.meta.dev ? { transports: ['polling'] } : {}),
   })
   const refreshMachines = () => { void $fetch<Machine[]>('/api/state-machines').then(items => { store.stateMachines = items }).catch(() => {}) }
-  liveSocket.on('connect', () => { store.connected = true; refreshMachines() })
+  liveSocket.on('connect', () => { store.connected = true; watchDashboardDevices(dashboardDevices); refreshMachines() })
   liveSocket.on('state_machine', refreshMachines)
   liveSocket.on('disconnect', () => {
     store.connected = false
     store.workflowStepProgress = {}
   })
   liveSocket.on('device_snapshot', ({ devices }: { devices: Device[] }) => { replaceDevices(devices) })
+  liveSocket.on('device_event', (message: DeviceEvent) => {
+    for (const listener of deviceEventListeners) listener(message)
+  })
   liveSocket.on('device_state', ({ device }: { device: Device }) => {
     const index = store.devices.findIndex((item: Device) => item.id === device.id)
     const current = store.devices[index]

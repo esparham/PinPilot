@@ -30,6 +30,7 @@
         ]
       },
       "hardware_interface": {
+        "pin_state": true,
         "layout": "dual_inline",
         "pins": [
           {
@@ -183,7 +184,8 @@
               "label": "label.last_commanded_outputs",
               "type": "object",
               "required": true
-            }
+            },
+            {"name": "enables", "label": "label.bridge_enables", "type": "object", "required": true}
           ]
         }
       ]

@@ -43,8 +43,13 @@ class MailActions:
                     self._stop.wait(self._fallback_interval)
             except Exception as exc:
                 if not self._stop.is_set():
-                    self.context.publish_status({"available": False, "error": f"Email listener disconnected: {exc}"[:512]})
-                    self._stop.wait(5)
+                    # Mail servers may close a healthy IDLE session. Give it an immediate retry
+                    # before reporting the source as unavailable.
+                    reconnecting = self._listener_ready and isinstance(exc, (OSError, imaplib.IMAP4.abort))
+                    self._listener_ready = False
+                    if not reconnecting:
+                        self.context.publish_status({"available": False, "error": f"Email listener disconnected: {exc}"[:512]})
+                    self._stop.wait(1 if reconnecting else 5)
 
     def _watch_idle(self, client):
         while not self._stop.is_set():
@@ -72,7 +77,8 @@ class MailActions:
             if not self._stop.is_set():
                 self._check_inbox()
                 if not self._stop.is_set():
-                    self.context.publish_status({"available": True})
+                    self._listener_ready = True
+                    self.context.publish_status({"available": True, "error": ""})
 
     def _require_password(self):
         if not self.settings["password"]:

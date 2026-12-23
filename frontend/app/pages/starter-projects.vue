@@ -61,6 +61,10 @@ async function create() {
       <AppSelect v-model="recipeId" :label="$t('starterProject')" :disabled="busy"
         :options="recipes.map(item => ({ value: item.id, label: $t(item.label) }))" />
     </div>
+    <AppText variant="plain" class="mb-4 rounded-lg border border-amber-400/30 p-3 text-sm leading-relaxed">
+      {{ $t('wiringSafetyWarning') }}
+      <NuxtLink to="/help" class="underline">{{ $t('safetyDisclaimerTitle') }}</NuxtLink>
+    </AppText>
     <div class="grid gap-4 md:grid-cols-2">
       <div class="space-y-3">
         <AppText variant="plain" as="h3" class="font-semibold">{{ $t('wiringGuide') }}</AppText>

@@ -36,6 +36,7 @@ class EmailClient(MailActions, DavActions):
         self._uid_validity = None
         self._stop = Event()
         self._listener = None
+        self._listener_ready = False
         self._listen_enabled = options.get("poll_enabled", True) and not draft_action.get()
         self._fallback_interval = options.get("poll_interval_seconds", 30)
 

@@ -39,8 +39,20 @@ class L293D:
             if any(self.outputs[name].value for name in pair):
                 enable.on()
 
+    def read_pin_states(self):
+        pins = {}
+        for pair, enable, name in zip(PAIRS, self.enables, ("EN12", "EN34")):
+            enabled = bool(enable.value)
+            pins[name] = {"level": enabled}
+            for output in pair:
+                duty = {"duty_cycle": float(self.outputs[output].value)}
+                pins[f"IN{output[3:]}"] = duty
+                pins[output] = duty if enabled else {"high_impedance": True}
+        return {"source": "commanded", "pins": pins}
+
     def run(self, operation, inputs):
-        return {"outputs": {name: float(line.value) for name, line in self.outputs.items()}}
+        return {"outputs": {name: float(line.value) for name, line in self.outputs.items()},
+                "enables": {name: bool(line.value) for name, line in zip(("EN12", "EN34"), self.enables)}}
 
     def close(self):
         for line in self.enables:

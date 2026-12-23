@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { usePinpilot, type Device } from '~/composables/usePinpilot'
 import { getAppearanceFont } from '~/composables/useAppearancePreferences'
+import { onDeviceEvent } from '~/services/pinpilotLive'
 
 const props = defineProps<{
   url?: string; kind: string; mode: 'setup' | 'live' | 'source'
@@ -19,6 +20,7 @@ let loaded = false
 let ready = false
 let busy = false
 let themeObserver: MutationObserver | undefined
+let stopDeviceEvents: (() => void) | undefined
 
 const themeColors = {
   canvas: '--color-canvas',
@@ -149,9 +151,17 @@ function finishEdit(accepted: boolean) {
 }
 watch(() => props.device, sendState, { deep: true })
 watch(locale, value => { if (ready) send('locale', { locale: value }) })
-onMounted(() => window.addEventListener('message', receive))
+onMounted(() => {
+  window.addEventListener('message', receive)
+  stopDeviceEvents = onDeviceEvent(message => {
+    if (ready && props.mode !== 'setup' && message.device.id === props.device?.id) {
+      send('event', { event: message.event, payload: message.payload })
+    }
+  })
+})
 onBeforeUnmount(() => {
   themeObserver?.disconnect()
+  stopDeviceEvents?.()
   window.removeEventListener('message', receive)
 })
 </script>

@@ -1,3 +1,4 @@
+import json
 import tempfile
 import unittest
 from pathlib import Path
@@ -36,11 +37,19 @@ class HardwareInterfaceTests(unittest.TestCase):
         self.assertEqual(hardware.execute_action("bridge", READ_STATE)["action_result"]["outputs"], {
             "OUT1": 1, "OUT2": 0, "OUT3": 0, "OUT4": 1,
         })
+        snapshot = hardware.pin_states("bridge")
+        self.assertEqual(snapshot["source"], "commanded")
+        self.assertEqual(snapshot["pins"]["EN12"], {"level": True})
+        self.assertEqual(snapshot["pins"]["OUT1"], {"duty_cycle": 1.0})
         hardware.execute_action("left", "reverse")
         hardware.execute_action("right", "stop")
         self.assertEqual(hardware.execute_action("bridge", READ_STATE)["action_result"]["outputs"], {
             "OUT1": 0, "OUT2": 1, "OUT3": 0, "OUT4": 0,
         })
+        pins = hardware.pin_states("bridge")["pins"]
+        self.assertEqual(pins["EN34"], {"level": False})
+        self.assertEqual(pins["OUT3"], {"high_impedance": True})
+        self.assertEqual(pins["OUT2"], {"duty_cycle": 1.0})
         hardware.add_device("coils", "uln2003_interface", {"pins": [18, 19, 20, 21]})
         hardware.add_device("stepper", "unipolar_stepper", {"options": {"hold": True}, "connection": {
             "interface_id": "coils", "terminals": {f"COIL{i}": f"OUT{i}" for i in range(1, 5)},
@@ -49,6 +58,10 @@ class HardwareInterfaceTests(unittest.TestCase):
         self.assertEqual(hardware.execute_action("coils", READ_STATE)["action_result"]["outputs"], {
             "OUT1": False, "OUT2": True, "OUT3": False, "OUT4": False,
         })
+        pins = hardware.pin_states("coils")["pins"]
+        self.assertEqual(pins["OUT2"], {"active": True})
+        self.assertEqual(pins["OUT3"], {"active": False})
+        self.assertEqual(pins["IN2"], {"level": True})
         self.assertEqual(hardware.execute_action("stepper", "move", {"steps": -1})["ports"], {"position": 1})
         hardware.execute_action("stepper", "release")
         self.assertEqual(hardware.execute_action("coils", READ_STATE)["action_result"]["outputs"], {
@@ -120,6 +133,9 @@ class HardwareInterfaceTests(unittest.TestCase):
         self.assertEqual(set(channels), {f"CH{i}" for i in range(8)})
         for level in channels.values():
             self.assertAlmostEqual(level, 0.0, places=3)
+        snapshot = hardware.pin_states("adc")
+        self.assertEqual(snapshot["source"], "measured")
+        self.assertEqual(snapshot["pins"], {name: {"normalized_value": value} for name, value in channels.items()})
         for ident, parent, endpoint in (("one", "adc", "CH0"), ("two", "adc", "CH1"), ("three", "pico", "GP26")):
             hardware.add_device(ident, "analog_input", {"connection": {
                 "interface_id": parent, "terminals": {"OUT": endpoint},
@@ -214,6 +230,9 @@ class HardwareInterfaceTests(unittest.TestCase):
         self.assertEqual(hardware.execute_action("adc", READ_STATE)["action_result"], {
             "channels": dict.fromkeys((f"CH{i}" for i in range(8)), 0.0),
         })
+        self.assertEqual(hardware.pin_states("adc")["pins"], {
+            f"CH{i}": {"normalized_value": 0.0} for i in range(8)
+        })
         hardware.add_device("dial", "rotary_potentiometer", {"connection": {
             "interface_id": "adc", "terminals": {"OUT": "CH7"},
         }})
@@ -239,8 +258,109 @@ class HardwareInterfaceTests(unittest.TestCase):
             package, _ = development.stage(Path(path), files)
             self.assertIsInstance(package, Package)
             self.manager.add_device("third_party", "example_shifter", {"pins": [20, 21, 22]}, package=package)
+            self.assertTrue(self.manager.definition("third_party").public_dict()["hardware_interface"]["pin_state"])
+            self.assertEqual(self.manager.pin_states("third_party"), {
+                "status": "ready", "source": "commanded", "simulated": True,
+                "pins": {f"Q{i}": {"level": False} for i in range(8)},
+            })
+            # A third-party GPIO Zero worker also contributes its already-open Pi pins.
+            self.assertEqual(self.manager.pin_states()["pins"]["22"], {"level": True, "source": "commanded"})
             self.manager.remove("third_party")
             package.close()
+
+    def test_third_party_interface_automatically_tracks_standard_transactions(self):
+        manifest = json.loads((KINDS["shift_register_74hc595"].root / "plugin.json").read_text())
+        manifest["plugin_id"] = "legacy-interface"
+        device = manifest["devices"][0]
+        device["kind"] = "legacy_interface"
+        device["hardware_interface"].pop("pin_state")
+        device["hardware_interface"]["endpoints"] = [
+            {"id": "switch", "pin": "Q0", "capabilities": ["digital_write"]},
+            {"id": "sample", "pin": "Q1", "capabilities": ["analog_read"]},
+            {"id": "dim", "pin": "Q2", "capabilities": ["digital_write", "pwm_write"]},
+        ]
+        files = {"plugin.json": json.dumps(manifest), "plugin.py": """
+class LegacyInterface:
+    def exchange(self, capability, values):
+        if capability == 'analog_read':
+            return {key: 0.25 for key in values}
+        if capability == 'digital_write' and values.get('switch') is False:
+            if getattr(self, 'switched_on', False):
+                raise ValueError('write interrupted')
+        if values.get('switch') is True:
+            self.switched_on = True
+
+def open_device(kind, options, context):
+    return LegacyInterface()
+"""}
+        hardware = self.manager
+        with tempfile.TemporaryDirectory() as path:
+            package, _ = development.stage(Path(path), files)
+            try:
+                hardware.add_device("legacy", "legacy_interface", {"pins": [20, 21, 22]}, package=package)
+                self.assertEqual(hardware.pin_states("legacy")["pins"], {})
+                for name, kind, endpoint in (("indicator", "led", "switch"), ("meter", "analog_input", "sample"),
+                                              ("dimmer", "led", "dim")):
+                    hardware.add_device(name, kind, {"connection": {
+                        "interface_id": "legacy", "terminals": {"OUT" if kind == "analog_input" else "SIGNAL": endpoint},
+                    }})
+                hardware.execute_action("indicator", "on")
+                hardware.execute_action("meter", "read")
+                hardware.execute_action("dimmer", "set_brightness", {"brightness": 0.5})
+                self.assertEqual(hardware.pin_states("legacy")["pins"], {
+                    "Q0": {"level": True, "source": "commanded"},
+                    "Q1": {"normalized_value": 0.25, "source": "cached"},
+                    "Q2": {"duty_cycle": 0.5, "source": "commanded"},
+                })
+                with self.assertRaisesRegex(ValueError, "write interrupted"):
+                    hardware.execute_action("indicator", "off")
+                self.assertNotIn("Q0", hardware.pin_states("legacy")["pins"])
+                with patch.dict(hardware._devices["legacy"]["object"].status, {"available": False}):
+                    self.assertEqual(hardware.pin_states("legacy")["status"], "unavailable")
+                self.assertEqual(hardware.pin_states("legacy")["pins"], {})
+            finally:
+                for name in ("dimmer", "meter", "indicator", "legacy"):
+                    if name in hardware._devices:
+                        hardware.remove(name)
+                package.close()
+
+    def test_manifest_declares_pin_snapshot_support(self):
+        manifest = json.loads((KINDS["shift_register_74hc595"].root / "plugin.json").read_text())
+        manifest["plugin_id"] = "manifest-pin-monitor"
+        device = manifest["devices"][0]
+        device["kind"] = "manifest_pin_monitor"
+        interface = device["hardware_interface"]
+        source = """
+class Provider:
+    def exchange(self, capability, values):
+        pass
+
+def open_device(kind, options, context):
+    return Provider()
+"""
+        interface["pin_state"] = "true"
+        with tempfile.TemporaryDirectory() as path, self.assertRaisesRegex(ValueError, "pin_state: expected a boolean"):
+            development.stage(Path(path), {"plugin.json": json.dumps(manifest), "plugin.py": source})
+
+        interface["pin_state"] = True
+        with tempfile.TemporaryDirectory() as path:
+            package, _ = development.stage(Path(path), {"plugin.json": json.dumps(manifest), "plugin.py": source})
+            try:
+                with self.assertRaisesRegex(ValueError, r"pin_state requires read_pin_states\(\)"):
+                    self.manager.add_device("provider", device["kind"], {"pins": [20, 21, 22]}, package=package)
+            finally:
+                package.close()
+
+        interface["pin_state"] = False
+        source = source.replace("    def exchange", "    def read_pin_states(self):\n        raise ValueError('snapshot disabled')\n\n    def exchange")
+        with tempfile.TemporaryDirectory() as path:
+            package, _ = development.stage(Path(path), {"plugin.json": json.dumps(manifest), "plugin.py": source})
+            try:
+                self.manager.add_device("provider", device["kind"], {"pins": [20, 21, 22]}, package=package)
+                self.assertEqual(self.manager.pin_states("provider"), {"pins": {}, "status": "ready", "simulated": True})
+                self.manager.remove("provider")
+            finally:
+                package.close()
 
     def test_led_uses_binary_controls_with_shift_register(self):
         hardware = self.manager
@@ -272,6 +392,12 @@ class HardwareInterfaceTests(unittest.TestCase):
             "interface_id": "pico", "terminals": {"SER": "GP2", "SRCLK": "GP3", "RCLK": "GP4"},
         }})
         self.assertEqual(hardware.execute_action("test_led", "on")["ports"], {"value": 1.0})
+        snapshot = hardware.pin_states("register")
+        self.assertEqual(snapshot["source"], "commanded")
+        self.assertEqual(snapshot["pins"], {f"Q{i}": {"level": i == 2} for i in range(8)})
+        # A disconnected parent invalidates a stacked interface's live view.
+        with patch.dict(hardware._devices["pico"]["object"].status, {"available": False}):
+            self.assertEqual(hardware.pin_states("register")["status"], "unavailable")
         with self.assertRaisesRegex(ValueError, "already assigned"):
             hardware.add_device("other", "led", {"connection": {
                 "interface_id": "pico", "terminals": {"SIGNAL": "GP2"},
@@ -284,6 +410,7 @@ class HardwareInterfaceTests(unittest.TestCase):
             hardware.remove("register")
         hardware.add_device("register", "shift_register_74hc595", {"pins": [17, 22, 27]})
         self.assertEqual(hardware.execute_action("test_led", "off")["ports"], {"value": 0.0})
+        self.assertEqual(hardware.pin_states("register")["pins"], {f"Q{i}": {"level": False} for i in range(8)})
 
     def test_pca9685_uses_pwm_channels_with_existing_led_actions(self):
         hardware = self.manager
@@ -308,6 +435,9 @@ class HardwareInterfaceTests(unittest.TestCase):
             duty_cycles["LED2"] = 0.5
             self.assertEqual(hardware.execute_action(parent, READ_STATE)["action_result"]["last_written_duty_cycles"],
                              duty_cycles)
+            snapshot = hardware.pin_states(parent)
+            self.assertEqual(snapshot["source"], "commanded")
+            self.assertEqual(snapshot["pins"], {name: {"duty_cycle": value} for name, value in duty_cycles.items()})
 
     def pico_firmware(self, machine):
         import ast
@@ -350,6 +480,19 @@ class HardwareInterfaceTests(unittest.TestCase):
         self.assertIn("digital_write", state["capabilities"])
         self.assertEqual(state["connection"], {"serial_path": "/dev/ttyACM0", "baud_rate": 115200})
         self.assertIn("Simulated", state["diagnostics"]["pin_status_note"])
+
+    def test_pico_pin_monitor_tracks_remote_output_changes(self):
+        self.manager.add_device("pico", "pico_interface", {})
+        self.manager.add_device("relay", "relay", {"connection": {
+            "interface_id": "pico", "terminals": {"SIGNAL": "GP2"},
+        }})
+        self.addCleanup(KINDS["relay"].close)
+        for action in ("on", "off"):
+            self.manager.execute_action("relay", action)
+            snapshot = self.manager.pin_states("pico")
+            self.assertEqual(snapshot["status"], "ready")
+            self.assertTrue(snapshot["simulated"])
+            self.assertEqual(snapshot["pins"]["GP2"]["level"], action == "on")
 
     def test_pico_firmware_inspection_preserves_pin_configuration_and_events(self):
         machine = Mock()
@@ -400,6 +543,19 @@ class HardwareInterfaceTests(unittest.TestCase):
         self.assertNotIn("private", str(state))
         self.assertFalse(state["diagnostics_supported"])
         self.assertIn("updated Pico firmware", state["diagnostics_note"])
+
+    def test_pico_child_transaction_reports_disconnection_and_recovery(self):
+        from backend.plugins.hardware_interfaces.pico_interface.plugin import Pico
+
+        context = Mock(mock=False)
+        pico = Pico({"board_id": "test", "transport": "serial", "serial_path": "/dev/ttyACM0"}, context)
+        with patch.object(pico, "serial", side_effect=FileNotFoundError(2, "No such file or directory")):
+            with self.assertRaisesRegex(ValueError, "/dev/ttyACM0"):
+                pico.exchange("analog_read", {"GP26": None})
+        self.assertFalse(context.publish_status.call_args.args[0]["available"])
+        with patch.object(pico, "serial", return_value={"version": 1, "board": "test", "result": {"GP26": 0.5}}):
+            self.assertEqual(pico.exchange("analog_read", {"GP26": None}), {"GP26": 0.5})
+        context.publish_status.assert_called_with({"available": True, "error": None})
 
     def test_pico_usb_recovers_from_setup_error_and_partial_frames(self):
         import json

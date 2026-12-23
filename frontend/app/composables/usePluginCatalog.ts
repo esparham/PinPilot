@@ -7,6 +7,8 @@ function pluginError(error: unknown, fallback: string): string {
 
 export function usePluginCatalog() {
   const { t } = useI18n()
+  const route = useRoute()
+  const router = useRouter()
 
   const store = usePinpilot()
   const { ask } = useAppConfirm()
@@ -25,8 +27,17 @@ export function usePluginCatalog() {
     { id: 'builtin', builtin: true, label: t('builtIn') },
     { id: 'third-party', builtin: false, label: t('thirdParty') },
   ])
-  const activeCategory = ref('hardware')
-  const activeOrigin = ref('builtin')
+  function selectTabs(category: string, origin: string) {
+    return router.replace({ query: { ...route.query, category, origin }, hash: route.hash })
+  }
+  const activeCategory = computed<string>({
+    get: () => route.query.category === 'data_sources' ? 'data_sources' : 'hardware',
+    set: category => { void selectTabs(category, activeOrigin.value) },
+  })
+  const activeOrigin = computed<string>({
+    get: () => route.query.origin === 'third-party' ? 'third-party' : 'builtin',
+    set: origin => { void selectTabs(activeCategory.value, origin) },
+  })
 
   const filteredPlugins = computed(() => {
     const query = searchQuery.value

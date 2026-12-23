@@ -2,6 +2,7 @@
   "l293d_interface.name": "L293D motor driver",
   "l293d_interface.description": "Two H-bridges for DC motors. Connect each motor across OUT1/OUT2 or OUT3/OUT4. Use a separate rated motor supply, 5 V logic supply and common ground.",
   "label.read_current_state": "Read current state",
+  "label.bridge_enables": "Bridge enable signals",
   "label.last_commanded_outputs": "Last commanded outputs",
   "dc_motor.name": "DC motor",
   "dc_motor.description": "A DC motor connected to a compatible hardware interface such as the L293D. Connect its leads across one H-bridge output pair.",
