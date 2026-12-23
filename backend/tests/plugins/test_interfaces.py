@@ -452,6 +452,87 @@ def open_device(kind, options, context):
             exec(compile(firmware, str(source), "exec"), namespace)
         return namespace
 
+    def test_addressable_leds_connected_to_pico(self):
+        self.addCleanup(KINDS["neopixel"].close)
+        self.manager.add_device("pico", "pico_interface", {})
+        self.manager.add_device("pixels", "neopixel", {
+            "options": {"num_leds": 2, "color_order": "GRBW", "auto_show": False},
+            "connection": {"interface_id": "pico", "terminals": {"DIN": "GP2"}},
+        })
+        result = self.manager.execute_action("pixels", "set_frame", {"pixels": [[1, 2, 3, 4], [5, 6, 7, 8]]})
+        self.assertEqual(result["ports"]["shown_pixels"], [[0] * 4, [0] * 4])
+        result = self.manager.execute_action("pixels", "show")
+        self.assertEqual(result["ports"]["shown_pixels"], [[1, 2, 3, 4], [5, 6, 7, 8]])
+        result = self.manager.execute_action("pixels", "set_brightness", {"brightness": 128})
+        self.assertEqual(result["ports"]["shown_pixels"], [[1, 2, 3, 4], [5, 6, 7, 8]])
+        result = self.manager.execute_action("pixels", "show")
+        self.assertEqual(result["ports"]["shown_pixels"], [[1, 1, 2, 2], [3, 3, 4, 4]])
+        result = self.manager.execute_action("pixels", "off")
+        self.assertEqual(result["ports"]["shown_pixels"], [[0] * 4, [0] * 4])
+
+    def test_addressable_led_direct_gpio_keeps_legacy_actions(self):
+        self.addCleanup(KINDS["neopixel"].close)
+        self.manager.add_device("pixels", "neopixel", {"pins": [18], "options": {"num_leds": 2}})
+        result = self.manager.execute_action("pixels", "fill", {"r": 1, "g": 2, "b": 3})
+        self.assertEqual(result["ports"]["shown_pixels"], [[1, 2, 3], [1, 2, 3]])
+        result = self.manager.execute_action("pixels", "set_brightness", {"brightness": 128})
+        self.assertEqual(result["ports"]["shown_pixels"], [[1, 1, 2], [1, 1, 2]])
+        result = self.manager.execute_action("pixels", "off")
+        self.assertEqual(result["ports"]["shown_pixels"], [[0] * 3, [0] * 3])
+
+    def test_addressable_led_driver_encodes_wire_order_and_batches_frames(self):
+        from backend.plugins.hardware.neopixel.plugin import NeoPixelDevice
+        from backend.plugins.sdk import Context
+
+        access = Mock()
+        context = Context("pixels", [], [], True, Mock(), Mock(), access=access)
+        pixels = NeoPixelDevice({"num_leds": 2, "color_order": "GRBW", "auto_show": False}, context)
+        pixels.run("set_frame", {"pixels": [[1, 2, 3, 4], [5, 6, 7, 8]]})
+        access.assert_not_called()
+        pixels.run("show", {})
+        access.assert_called_once_with("addressable_led_write", {
+            "DIN": {"frequency": 800000, "data": "0201030406050708"},
+        })
+        access.side_effect = ValueError("disconnected")
+        with self.assertRaisesRegex(ValueError, "disconnected"):
+            pixels.run("off", {})
+        self.assertEqual(pixels.state()["shown_pixels"], [[1, 2, 3, 4], [5, 6, 7, 8]])
+
+    def test_addressable_led_brightness_resends_original_colors(self):
+        from backend.plugins.hardware.neopixel.plugin import NeoPixelDevice
+        from backend.plugins.sdk import Context
+
+        access = Mock()
+        context = Context("pixels", [], [], True, Mock(), Mock(), access=access)
+        pixels = NeoPixelDevice({"num_leds": 2, "color_order": "GRBW"}, context)
+        original = [[255, 17, 127, 64], [3, 5, 7, 9]]
+        pixels.run("set_frame", {"pixels": original})
+        result = pixels.run("set_brightness", {"brightness": 1})
+        self.assertEqual(result["shown_pixels"], [[1, 0, 0, 0], [0, 0, 0, 0]])
+        access.assert_called_with("addressable_led_write", {
+            "DIN": {"frequency": 800000, "data": "0001000000000000"},
+        })
+        result = pixels.run("set_brightness", {"brightness": 255})
+        self.assertEqual(result["shown_pixels"], original)
+        access.assert_called_with("addressable_led_write", {
+            "DIN": {"frequency": 800000, "data": "11ff7f4005030709"},
+        })
+
+    def test_pico_firmware_addressable_led_frame(self):
+        machine = Mock()
+        machine.Pin.side_effect = lambda number, *args, **kwargs: Mock(number=number)
+        firmware = self.pico_firmware(machine)
+        with patch.object(firmware["time"], "sleep_us", create=True) as delay:
+            firmware["exchange"]("addressable_led_write", {"GP2": {"frequency": 800000, "data": "02010304"}})
+        signal, encoding, timing, frame = machine.bitstream.call_args.args
+        self.assertEqual(signal.number, 2)
+        self.assertEqual((encoding, timing, frame), (0, (400, 850, 800, 450), bytes([2, 1, 3, 4])))
+        delay.assert_called_once_with(300)
+        self.assertEqual(firmware["pin_modes"][2], "addressable_led_output")
+        with self.assertRaises(ValueError):
+            firmware["exchange"]("addressable_led_write", {"GP2": {"frequency": 800000, "data": "123"}})
+        machine.bitstream.assert_called_once()
+
     def test_pico_firmware_spi_uses_mosi_pin_and_returns_miso_bytes(self):
         machine = Mock()
         machine.Pin.side_effect = lambda number, *args, **kwargs: Mock(number=number)

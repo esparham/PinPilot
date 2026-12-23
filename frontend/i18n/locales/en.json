@@ -77,6 +77,7 @@
     "reference": "Reference",
     "cascade": "Cascade",
     "gpio": "GPIO",
+    "addressable_led_write": "Addressable LED data",
     "digital_write": "Digital output",
     "analog_read": "Analog input"
   },

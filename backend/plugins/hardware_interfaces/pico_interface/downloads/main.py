@@ -2,6 +2,7 @@
 
 import json
 import gc
+from binascii import unhexlify
 import machine
 import os
 import select
@@ -20,9 +21,10 @@ edge_inputs, pwm_outputs = {}, {}
 pin_modes = {}
 edge_order = 0
 EDGE_LIMIT = 128
+MAX_REQUEST_BYTES = 9216  # A 1024-pixel RGBW frame uses 8192 hex characters.
 CAPABILITIES = ("digital_write", "shift_write", "i2c_write", "digital_edges", "analog_read", "dht_read",
-                "pwm_write", "servo_write", "gpio_edges", "distance_read", "rc_read", "i2c_transfer", "spi_transfer")
-OUTPUT_WRITES = ("digital_write", "shift_write", "pwm_write", "servo_write", "i2c_write")
+                "pwm_write", "servo_write", "gpio_edges", "distance_read", "rc_read", "i2c_transfer", "spi_transfer", "addressable_led_write")
+OUTPUT_WRITES = ("digital_write", "shift_write", "pwm_write", "servo_write", "i2c_write", "addressable_led_write")
 try:
     status_led = Pin("LED", Pin.OUT, value=0)
 except (ValueError, OSError):
@@ -211,6 +213,24 @@ def exchange(capability, values):
     numbers = {key: int(key[2:]) for key in values if key.startswith("GP")}
     if len(numbers) != len(values) or any(pin not in GPIO for pin in numbers.values()):
         raise ValueError("Unknown GPIO endpoint")
+    if capability == "addressable_led_write":
+        if len(values) != 1:
+            raise ValueError("An addressable LED write needs one GPIO endpoint")
+        key = next(iter(values))
+        request = values[key]
+        frequency, data = request["frequency"], request["data"]
+        timings = {800000: (400, 850, 800, 450), 400000: (500, 2000, 1200, 1300)}
+        if (type(frequency) is not int or frequency not in timings or not isinstance(data, str)
+                or not 2 <= len(data) <= 8192 or len(data) % 2):
+            raise ValueError("Invalid addressable LED frame")
+        frame = unhexlify(data)
+        pin = numbers[key]
+        prepare(pin)
+        signal = Pin(pin, Pin.OUT, value=0)
+        machine.bitstream(signal, 0, timings[frequency], frame)
+        time.sleep_us(300)
+        pin_modes[pin] = "addressable_led_output"
+        return None
     if capability == "shift_write":
         data_pins = [key for key, value in values.items() if type(value) is int and 0 <= value <= 255]
         clocks = [key for key, value in values.items() if value == "clock"]
@@ -415,10 +435,10 @@ def serial():
             if not data:
                 continue
             if data == b"\n":
-                if 0 < len(line) <= 4096 and (reply := response(line)):
+                if 0 < len(line) <= MAX_REQUEST_BYTES and (reply := response(line)):
                     sink.write(("\n" + reply + "\n").encode())
                 line = bytearray()
-            elif len(line) <= 4096:
+            elif len(line) <= MAX_REQUEST_BYTES:
                 line.extend(data)
 
 

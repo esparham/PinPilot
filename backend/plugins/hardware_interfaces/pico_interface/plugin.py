@@ -178,6 +178,8 @@ class Pico:
             raise ValueError(error)
         self.publish_connection()
         if "error" in reply:
+            if capability == "addressable_led_write" and reply["error"] == "Unsupported capability":
+                raise ValueError("Install the updated Pico firmware to enable addressable LED output")
             raise ValueError(reply["error"])
         return reply["result"]
 
@@ -185,9 +187,19 @@ class Pico:
         if capability == "hello":
             return {"capabilities": ["digital_write", "shift_write", "i2c_write", "digital_edges", "analog_read",
                                      "dht_read", "pwm_write", "servo_write", "gpio_edges", "distance_read",
-                                     "rc_read", "i2c_transfer", "spi_transfer"],
+                                     "rc_read", "i2c_transfer", "spi_transfer", "addressable_led_write"],
                     "diagnostics": {"pins": self.pin_states,
                                     "pin_status_note": "Simulated pin states; no physical pin readings."}}
+        if capability == "addressable_led_write":
+            if len(values) != 1:
+                raise ValueError("An addressable LED write needs one GPIO endpoint")
+            pin, request = next(iter(values.items()))
+            data, frequency = request["data"], request["frequency"]
+            if (type(frequency) is not int or frequency not in (400000, 800000)
+                    or not isinstance(data, str) or not re.fullmatch(r"(?:[a-fA-F0-9]{2}){1,4096}", data)):
+                raise ValueError("Invalid addressable LED frame")
+            self.pin_states[pin] = {"mode": "addressable_led_output"}
+            return None
         for pin in values:
             self.pin_states.pop(pin, None)
         if capability in {"digital_write", "shift_write", "pwm_write", "servo_write"}:

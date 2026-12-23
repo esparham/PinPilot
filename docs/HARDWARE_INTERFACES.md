@@ -113,6 +113,7 @@ Call `context.access("analog_read", {"OUT": None})` with the device's terminal I
 | `rc_read` | Charge timeout in microseconds per terminal | Charge time in microseconds, or a negative timeout result |
 | `i2c_transfer` | Write values as in `i2c_write`, or a read object containing `address`, `register`, and `length` on SDA and `null` on SCL | Byte array on SDA for reads, `null` for writes |
 | `spi_transfer` | An object containing byte array `data`, baud rate `speed`, and SPI `mode` on MOSI, `null` on MISO, `"clock"` on SCLK, and `"select"` on CS | Byte array on MISO |
+| `addressable_led_write` | One data terminal with an object containing hexadecimal wire-order bytes `data` (1–4096 bytes) and `frequency` (400000 or 800000 Hz) | `null` |
 
 Third-party providers can declare additional capabilities. Consumer plugins use the same capability names and agree on the value and result formats. Pico-specific capabilities may require a custom firmware build. Additions to the Pi-side package can be installed independently of the firmware.
 
