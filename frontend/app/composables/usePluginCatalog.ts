@@ -21,6 +21,7 @@ export function usePluginCatalog() {
 
   const pluginCategories = computed(() => [
     { id: 'hardware', label: t('hardwarePlugins') },
+    { id: 'hardware_interfaces', label: t('hardwareInterfaces') },
     { id: 'data_sources', label: t('dataSources') },
   ])
   const pluginOrigins = computed(() => [
@@ -31,7 +32,7 @@ export function usePluginCatalog() {
     return router.replace({ query: { ...route.query, category, origin }, hash: route.hash })
   }
   const activeCategory = computed<string>({
-    get: () => route.query.category === 'data_sources' ? 'data_sources' : 'hardware',
+    get: () => pluginCategories.value.find(category => category.id === route.query.category)?.id || 'hardware',
     set: category => { void selectTabs(category, activeOrigin.value) },
   })
   const activeOrigin = computed<string>({
@@ -54,9 +55,7 @@ export function usePluginCatalog() {
   })
 
   const groupedPlugins = computed(() => pluginCategories.value.map(category => {
-    const plugins = filteredPlugins.value.filter(plugin =>
-      (plugin.group === 'data_sources' ? 'data_sources' : 'hardware') === category.id,
-    )
+    const plugins = filteredPlugins.value.filter(plugin => plugin.group === category.id)
     const sections = pluginOrigins.value.map(origin => ({
       ...origin,
       plugins: plugins.filter(plugin => plugin.builtin === origin.builtin),

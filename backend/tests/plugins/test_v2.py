@@ -563,6 +563,10 @@ def open_device(kind, options, context):
         plugins = plugin_summaries()
         logger_plugin = next(plugin for plugin in plugins if plugin["plugin_id"] == "pinpilot-file-logger")
         self.assertEqual(logger_plugin["group"], "data_sources")
+        interface_plugins = [plugin for plugin in plugins if plugin["builtin"] and
+                             any(device.get("hardware_interface") for device in plugin["devices"])]
+        self.assertTrue(interface_plugins)
+        self.assertTrue(all(plugin["group"] == "hardware_interfaces" for plugin in interface_plugins))
         builtins = [device for plugin in plugins if plugin["builtin"] for device in plugin["devices"]]
         self.assertGreaterEqual(len(builtins), 25)
         self.assertTrue(all(device["protocol"] == 2 for device in builtins))

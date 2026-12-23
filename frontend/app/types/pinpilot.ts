@@ -117,7 +117,7 @@ export interface PluginSummary {
   builtin: boolean
   editable?: boolean
   file: string
-  group: 'data_sources' | 'hardware'
+  group: 'data_sources' | 'hardware' | 'hardware_interfaces'
   devices: DeviceDefinition[]
 }
 export interface PluginCatalog {
