@@ -5,6 +5,7 @@ from dataclasses import dataclass, field
 from typing import Any, Callable, Literal, TypedDict
 
 from backend.plugins.base import ActionSpec, EventSpec, FieldSpec
+from backend.plugins.runtime.hardware_protocols import HardwareProtocols
 
 script_output = ContextVar("script_output", default=None)
 draft_action = ContextVar("draft_action", default=False)

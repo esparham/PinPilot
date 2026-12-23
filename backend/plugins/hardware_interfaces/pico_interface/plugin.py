@@ -17,6 +17,8 @@ from uuid import uuid4
 
 import paho.mqtt.client as mqtt
 
+from backend.plugins.runtime.hardware_protocols import CAPABILITIES as EXTENDED_CAPABILITIES, mock_transaction, transaction
+
 
 def resolve(kind, options):
     if not re.fullmatch(r"[a-zA-Z0-9_-]{1,64}", options["board_id"]):
@@ -157,6 +159,15 @@ class Pico:
             self.connection_status = status
 
     def exchange(self, capability, values):
+        if capability in EXTENDED_CAPABILITIES:
+            key, peer, _ = transaction(capability, values)
+            if capability == "uart_transfer":
+                tx, rx = int(key[2:]), int(peer[2:])
+                uart_id = (tx // 4 + tx // 8) % 2
+                if tx % 4 != 0 or rx % 4 != 1 or (rx // 4 + rx // 8) % 2 != uart_id:
+                    raise ValueError("Invalid hardware UART TX/RX pins")
+                if self.options.get("transport") == "uart" and uart_id == 0:
+                    raise ValueError("UART0 is reserved for PinPilot transport")
         if self.context.mock:
             return self.mock_exchange(capability, values)
         request = {"version": 1, "id": uuid4().hex, "board": self.options["board_id"],
@@ -178,8 +189,8 @@ class Pico:
             raise ValueError(error)
         self.publish_connection()
         if "error" in reply:
-            if capability == "addressable_led_write" and reply["error"] == "Unsupported capability":
-                raise ValueError("Install the updated Pico firmware to enable addressable LED output")
+            if capability in (*EXTENDED_CAPABILITIES, "addressable_led_write") and reply["error"] == "Unsupported capability":
+                raise ValueError(f"Install the updated Pico firmware to enable {capability}")
             raise ValueError(reply["error"])
         return reply["result"]
 
@@ -187,9 +198,22 @@ class Pico:
         if capability == "hello":
             return {"capabilities": ["digital_write", "shift_write", "i2c_write", "digital_edges", "analog_read",
                                      "dht_read", "pwm_write", "servo_write", "gpio_edges", "distance_read",
-                                     "rc_read", "i2c_transfer", "spi_transfer", "addressable_led_write"],
+                                     "rc_read", "i2c_transfer", "spi_transfer", "addressable_led_write", *EXTENDED_CAPABILITIES],
                     "diagnostics": {"pins": self.pin_states,
                                     "pin_status_note": "Simulated pin states; no physical pin readings."}}
+        if capability in EXTENDED_CAPABILITIES:
+            pin, peer, request = transaction(capability, values)
+            for endpoint in values:
+                self.pin_states.pop(endpoint, None)
+            if capability == "tone_write":
+                self.pin_states[pin] = {"mode": "pwm_output", "frequency_hz": request["frequency"],
+                                        "duty_cycle": request["duty"]}
+            elif capability == "stepper_write":
+                self.pin_states[pin] = {"mode": "step_output", "level": False}
+                self.pin_states[peer] = {"level": bool(request["direction"])}
+            elif capability == "ir_send":
+                self.pin_states[pin] = {"level": False}
+            return mock_transaction(capability, pin, peer, request)
         if capability == "addressable_led_write":
             if len(values) != 1:
                 raise ValueError("An addressable LED write needs one GPIO endpoint")

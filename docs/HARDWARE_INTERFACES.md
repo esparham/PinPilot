@@ -115,6 +115,30 @@ Call `context.access("analog_read", {"OUT": None})` with the device's terminal I
 | `spi_transfer` | An object containing byte array `data`, baud rate `speed`, and SPI `mode` on MOSI, `null` on MISO, `"clock"` on SCLK, and `"select"` on CS | Byte array on MISO |
 | `addressable_led_write` | One data terminal with an object containing hexadecimal wire-order bytes `data` (1–4096 bytes) and `frequency` (400000 or 800000 Hz) | `null` |
 
+| `uart_transfer` | TX object with `baudrate`, `data` (0–256 bytes), `length` (0–256), `timeout_ms` (1–500); RX is `null` | Received byte array on RX |
+| `onewire_transfer` | DQ object with `scan` (boolean), `data` (0–256 bytes), `length` (0–256); a transfer begins with a reset | Byte array or array of 8-byte ROM addresses on DQ |
+| `tone_write` | Signal object with `frequency` (10–100000 Hz) and `duty` (0–1) | `null` |
+| `stepper_write` | STEP object with `steps`, `frequency` (100–100000 Hz), `direction` (0 or 1); DIR is `null`. Batch duration must be at most 500 ms. | `null` |
+| `encoder_read` | A object with `window_ms` (1–500); B is `null` | Signed count of A rising edges, using B for direction, on A |
+| `frequency_read` | Signal object with `window_ms` (1–500) | Rising-edge frequency in Hz on signal |
+| `ir_send` | Signal object with `durations_us`, alternating 38 kHz carrier marks and spaces, up to 256 durations and 500 ms total | `null` |
+
+The Pico firmware implements these operations for consumer plugins through the standard hardware interface protocol. UART requires hardware-compatible TX/RX pins on the same controller. UART0 is reserved when using GPIO UART transport. The 1-Wire bus requires an external pull-up. PWM outputs share hardware slices, so simultaneous tones must use compatible frequencies. The stepper output uses PIO for pulse timing and connects to an external step/dir driver. Encoder and frequency measurements use PIO during the requested sampling window. Encoder resolution is one count per A rising edge, with polarity determined by the B input. These measurements cover the requested window only. Install updated Pico firmware before using the new operations.
+
+For a plugin that supports direct Raspberry Pi connections as well as an interface such as Pico, use `HardwareProtocols` from `backend.plugins.sdk`. Construct it in `open_device`, pass the terminal-to-BCM mapping when connected directly, call `exchange` with the same terminal IDs and request objects, and call `close` from the plugin's close hook. A remote connection automatically uses `context.access`.
+
+```python
+from backend.plugins.sdk import HardwareProtocols
+
+protocols = HardwareProtocols(context, dict(zip(("TX", "RX"), context.pins)),
+                              uart_path="/dev/serial0")
+result = protocols.exchange("uart_transfer", {
+    "TX": {"baudrate": 9600, "data": [1, 2], "length": 2}, "RX": None,
+})
+```
+
+Direct connections use Linux drivers and must claim the selected GPIOs and OS resource paths in the plugin manifest or resolve hook. UART uses `uart_path` (for example `/dev/serial0`), 1-Wire uses `onewire_master` (for example `/sys/bus/w1/devices/w1_bus_master1`), and IR uses `ir_path` (a transmit-capable `/dev/lircN`). Enable the corresponding kernel interfaces and grant the service access. Tone uses a variable-frequency GPIO Zero PWM output and step/dir uses finite lgpio pulse trains. Their achievable timing depends on the Linux GPIO driver. Hardware quadrature and frequency readings require a configured Linux Generic Counter device; pass its count attribute path as `counter_path`. The Raspberry Pi GPIO header does not expose a general-purpose hardware quadrature counter on every model. A Pico can provide these hardware counts independently of the host.
+
 Third-party providers can declare additional capabilities. Consumer plugins use the same capability names and agree on the value and result formats. Pico-specific capabilities may require a custom firmware build. Additions to the Pi-side package can be installed independently of the firmware.
 
 See the [analog input consumer](../backend/plugins/hardware/analog_input/plugin.py) and the [display consumer](../backend/plugins/hardware/led_char_display/plugin.py).

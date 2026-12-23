@@ -518,6 +518,68 @@ def open_device(kind, options, context):
             "DIN": {"frequency": 800000, "data": "11ff7f4005030709"},
         })
 
+    def test_extended_pico_capabilities(self):
+        from backend.plugins.hardware_interfaces.pico_interface.plugin import Pico
+        from backend.plugins.sdk import Context, HardwareProtocols
+
+        pico = Pico({"board_id": "test"}, Mock(mock=True))
+        cases = [
+            ("uart_transfer", {"GP4": {"baudrate": 9600, "data": [1, 2], "length": 2}, "GP5": None}, {"GP5": [1, 2]}),
+            ("onewire_transfer", {"GP6": {"length": 2}}, {"GP6": [0, 0]}),
+            ("tone_write", {"GP7": {"frequency": 440, "duty": 0.5}}, None),
+            ("stepper_write", {"GP8": {"steps": 10, "direction": 1, "frequency": 1000}, "GP9": None}, None),
+            ("encoder_read", {"GP10": {}, "GP11": None}, {"GP10": 0}),
+            ("frequency_read", {"GP12": {}}, {"GP12": 0}),
+            ("ir_send", {"GP13": {"durations_us": [9000, 4500, 560]}}, None),
+        ]
+        capabilities = pico.exchange("hello", {})["capabilities"]
+        for capability, values, expected in cases:
+            self.assertIn(capability, capabilities)
+            self.assertEqual(pico.exchange(capability, values), expected)
+            pins = {key: int(key[2:]) for key in values}
+            local = HardwareProtocols(Context("local", list(pins.values()), [], True, Mock(), Mock()), pins)
+            self.assertEqual(local.exchange(capability, values), expected)
+        with self.assertRaises(ValueError):
+            pico.exchange("stepper_write", {"GP8": {"steps": 1000, "direction": 1, "frequency": 100}, "GP9": None})
+
+    def test_pico_firmware_extended_protocol_dispatch(self):
+        machine = Mock()
+        machine.Pin.side_effect = lambda number, *args, **kwargs: Mock(number=number)
+        firmware = self.pico_firmware(machine)
+        exchange = firmware["exchange"]
+        self.assertIn("encoder_read", exchange("hello", {})["capabilities"])
+        exchange("tone_write", {"GP2": {"frequency": 440, "duty": 0.5}})
+        self.assertEqual(machine.PWM.call_args.kwargs, {"freq": 440, "duty_u16": 32768})
+        firmware["timed_counter"] = Mock(return_value=(12, 100000))
+        self.assertEqual(exchange("encoder_read", {"GP4": {}, "GP5": None}), {"GP4": 12})
+        self.assertEqual(exchange("frequency_read", {"GP6": {}}), {"GP6": 120})
+        firmware["step_pulses"] = Mock()
+        with patch.object(firmware["time"], "sleep_us", create=True):
+            exchange("stepper_write", {"GP8": {"steps": 20, "frequency": 1000, "direction": 1}, "GP9": None})
+        firmware["step_pulses"].assert_called_once_with(8, 20, 1000)
+        with self.assertRaisesRegex(ValueError, "UART"):
+            exchange("uart_transfer", {"GP2": {"baudrate": 9600}, "GP3": None})
+
+    def test_native_onewire_reset_write_read_transaction(self):
+        import struct
+        from backend.plugins.runtime.hardware_protocols import one_wire
+
+        def reply(opcode, data=b""):
+            command = struct.pack("=BBH", opcode, 0, len(data)) + data
+            message = struct.pack("=BBHII", 4, 0, len(command), 1, 0) + command
+            connector = struct.pack("=IIIIHH", 3, 1, 1, 2, len(message), 0) + message
+            return struct.pack("=IHHII", 16 + len(connector), 3, 0, 1, 0) + connector, (0, 0)
+
+        with patch("backend.plugins.runtime.hardware_protocols.socket.socket") as factory:
+            channel = factory.return_value.__enter__.return_value
+            channel.getsockname.return_value = (42, 0)
+            channel.recvfrom.side_effect = [reply(5), reply(1), reply(0, b"\x12\x34"), reply(0)]
+            result = one_wire("/sys/bus/w1/devices/w1_bus_master1", {"data": [0xCC], "length": 2})
+            self.assertEqual(result, [0x12, 0x34])
+            packet, address = channel.sendto.call_args.args
+            self.assertEqual(address, (0, 0))
+            self.assertEqual(packet[48:], b"\x05\x00\x00\x00\x01\x00\x01\x00\xCC\x00\x00\x02\x00\x00\x00")
+
     def test_pico_firmware_addressable_led_frame(self):
         machine = Mock()
         machine.Pin.side_effect = lambda number, *args, **kwargs: Mock(number=number)

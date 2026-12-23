@@ -278,7 +278,7 @@
             "label": "GP28",
             "position": 34,
             "role": "gpio",
-            "functions": ["ADC2"]
+            "functions": ["ADC2", "UART0 TX"]
           },
           {
             "id": "ADC_VREF_35",
@@ -334,7 +334,14 @@
               "distance_read",
               "rc_read",
               "i2c_transfer",
-              "spi_transfer"
+              "spi_transfer",
+              "uart_transfer",
+              "onewire_transfer",
+              "tone_write",
+              "stepper_write",
+              "encoder_read",
+              "frequency_read",
+              "ir_send"
             ]
           },
           {
@@ -353,7 +360,14 @@
               "distance_read",
               "rc_read",
               "i2c_transfer",
-              "spi_transfer"
+              "spi_transfer",
+              "uart_transfer",
+              "onewire_transfer",
+              "tone_write",
+              "stepper_write",
+              "encoder_read",
+              "frequency_read",
+              "ir_send"
             ]
           },
           {
@@ -372,7 +386,13 @@
               "distance_read",
               "rc_read",
               "i2c_transfer",
-              "spi_transfer"
+              "spi_transfer",
+              "onewire_transfer",
+              "tone_write",
+              "stepper_write",
+              "encoder_read",
+              "frequency_read",
+              "ir_send"
             ]
           },
           {
@@ -391,7 +411,13 @@
               "distance_read",
               "rc_read",
               "i2c_transfer",
-              "spi_transfer"
+              "spi_transfer",
+              "onewire_transfer",
+              "tone_write",
+              "stepper_write",
+              "encoder_read",
+              "frequency_read",
+              "ir_send"
             ]
           },
           {
@@ -410,7 +436,14 @@
               "distance_read",
               "rc_read",
               "i2c_transfer",
-              "spi_transfer"
+              "spi_transfer",
+              "uart_transfer",
+              "onewire_transfer",
+              "tone_write",
+              "stepper_write",
+              "encoder_read",
+              "frequency_read",
+              "ir_send"
             ]
           },
           {
@@ -429,7 +462,14 @@
               "distance_read",
               "rc_read",
               "i2c_transfer",
-              "spi_transfer"
+              "spi_transfer",
+              "uart_transfer",
+              "onewire_transfer",
+              "tone_write",
+              "stepper_write",
+              "encoder_read",
+              "frequency_read",
+              "ir_send"
             ]
           },
           {
@@ -448,7 +488,13 @@
               "distance_read",
               "rc_read",
               "i2c_transfer",
-              "spi_transfer"
+              "spi_transfer",
+              "onewire_transfer",
+              "tone_write",
+              "stepper_write",
+              "encoder_read",
+              "frequency_read",
+              "ir_send"
             ]
           },
           {
@@ -467,7 +513,13 @@
               "distance_read",
               "rc_read",
               "i2c_transfer",
-              "spi_transfer"
+              "spi_transfer",
+              "onewire_transfer",
+              "tone_write",
+              "stepper_write",
+              "encoder_read",
+              "frequency_read",
+              "ir_send"
             ]
           },
           {
@@ -486,7 +538,14 @@
               "distance_read",
               "rc_read",
               "i2c_transfer",
-              "spi_transfer"
+              "spi_transfer",
+              "uart_transfer",
+              "onewire_transfer",
+              "tone_write",
+              "stepper_write",
+              "encoder_read",
+              "frequency_read",
+              "ir_send"
             ]
           },
           {
@@ -505,7 +564,14 @@
               "distance_read",
               "rc_read",
               "i2c_transfer",
-              "spi_transfer"
+              "spi_transfer",
+              "uart_transfer",
+              "onewire_transfer",
+              "tone_write",
+              "stepper_write",
+              "encoder_read",
+              "frequency_read",
+              "ir_send"
             ]
           },
           {
@@ -524,7 +590,13 @@
               "distance_read",
               "rc_read",
               "i2c_transfer",
-              "spi_transfer"
+              "spi_transfer",
+              "onewire_transfer",
+              "tone_write",
+              "stepper_write",
+              "encoder_read",
+              "frequency_read",
+              "ir_send"
             ]
           },
           {
@@ -543,7 +615,13 @@
               "distance_read",
               "rc_read",
               "i2c_transfer",
-              "spi_transfer"
+              "spi_transfer",
+              "onewire_transfer",
+              "tone_write",
+              "stepper_write",
+              "encoder_read",
+              "frequency_read",
+              "ir_send"
             ]
           },
           {
@@ -562,7 +640,14 @@
               "distance_read",
               "rc_read",
               "i2c_transfer",
-              "spi_transfer"
+              "spi_transfer",
+              "uart_transfer",
+              "onewire_transfer",
+              "tone_write",
+              "stepper_write",
+              "encoder_read",
+              "frequency_read",
+              "ir_send"
             ]
           },
           {
@@ -581,7 +666,14 @@
               "distance_read",
               "rc_read",
               "i2c_transfer",
-              "spi_transfer"
+              "spi_transfer",
+              "uart_transfer",
+              "onewire_transfer",
+              "tone_write",
+              "stepper_write",
+              "encoder_read",
+              "frequency_read",
+              "ir_send"
             ]
           },
           {
@@ -600,7 +692,13 @@
               "distance_read",
               "rc_read",
               "i2c_transfer",
-              "spi_transfer"
+              "spi_transfer",
+              "onewire_transfer",
+              "tone_write",
+              "stepper_write",
+              "encoder_read",
+              "frequency_read",
+              "ir_send"
             ]
           },
           {
@@ -619,7 +717,13 @@
               "distance_read",
               "rc_read",
               "i2c_transfer",
-              "spi_transfer"
+              "spi_transfer",
+              "onewire_transfer",
+              "tone_write",
+              "stepper_write",
+              "encoder_read",
+              "frequency_read",
+              "ir_send"
             ]
           },
           {
@@ -638,7 +742,14 @@
               "distance_read",
               "rc_read",
               "i2c_transfer",
-              "spi_transfer"
+              "spi_transfer",
+              "uart_transfer",
+              "onewire_transfer",
+              "tone_write",
+              "stepper_write",
+              "encoder_read",
+              "frequency_read",
+              "ir_send"
             ]
           },
           {
@@ -657,7 +768,14 @@
               "distance_read",
               "rc_read",
               "i2c_transfer",
-              "spi_transfer"
+              "spi_transfer",
+              "uart_transfer",
+              "onewire_transfer",
+              "tone_write",
+              "stepper_write",
+              "encoder_read",
+              "frequency_read",
+              "ir_send"
             ]
           },
           {
@@ -676,7 +794,13 @@
               "distance_read",
               "rc_read",
               "i2c_transfer",
-              "spi_transfer"
+              "spi_transfer",
+              "onewire_transfer",
+              "tone_write",
+              "stepper_write",
+              "encoder_read",
+              "frequency_read",
+              "ir_send"
             ]
           },
           {
@@ -695,7 +819,13 @@
               "distance_read",
               "rc_read",
               "i2c_transfer",
-              "spi_transfer"
+              "spi_transfer",
+              "onewire_transfer",
+              "tone_write",
+              "stepper_write",
+              "encoder_read",
+              "frequency_read",
+              "ir_send"
             ]
           },
           {
@@ -714,7 +844,14 @@
               "distance_read",
               "rc_read",
               "i2c_transfer",
-              "spi_transfer"
+              "spi_transfer",
+              "uart_transfer",
+              "onewire_transfer",
+              "tone_write",
+              "stepper_write",
+              "encoder_read",
+              "frequency_read",
+              "ir_send"
             ]
           },
           {
@@ -733,7 +870,14 @@
               "distance_read",
               "rc_read",
               "i2c_transfer",
-              "spi_transfer"
+              "spi_transfer",
+              "uart_transfer",
+              "onewire_transfer",
+              "tone_write",
+              "stepper_write",
+              "encoder_read",
+              "frequency_read",
+              "ir_send"
             ]
           },
           {
@@ -752,7 +896,13 @@
               "distance_read",
               "rc_read",
               "i2c_transfer",
-              "spi_transfer"
+              "spi_transfer",
+              "onewire_transfer",
+              "tone_write",
+              "stepper_write",
+              "encoder_read",
+              "frequency_read",
+              "ir_send"
             ]
           },
           {
@@ -772,7 +922,13 @@
               "distance_read",
               "rc_read",
               "i2c_transfer",
-              "spi_transfer"
+              "spi_transfer",
+              "onewire_transfer",
+              "tone_write",
+              "stepper_write",
+              "encoder_read",
+              "frequency_read",
+              "ir_send"
             ]
           },
           {
@@ -792,7 +948,13 @@
               "distance_read",
               "rc_read",
               "i2c_transfer",
-              "spi_transfer"
+              "spi_transfer",
+              "onewire_transfer",
+              "tone_write",
+              "stepper_write",
+              "encoder_read",
+              "frequency_read",
+              "ir_send"
             ]
           },
           {
@@ -812,7 +974,14 @@
               "distance_read",
               "rc_read",
               "i2c_transfer",
-              "spi_transfer"
+              "spi_transfer",
+              "uart_transfer",
+              "onewire_transfer",
+              "tone_write",
+              "stepper_write",
+              "encoder_read",
+              "frequency_read",
+              "ir_send"
             ]
           }
         ],
