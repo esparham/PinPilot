@@ -613,6 +613,24 @@ For pinout schemas, device bindings, and Pico setup, see [Hardware interface plu
 PinPilot is licensed under the [MIT License](LICENSE). The license text is
 also available under **Settings → About PinPilot**.
 
+Third-party notices are available there and in the repository for [frontend
+libraries and build tools](frontend/public/licenses/frontend-dependencies.txt),
+[backend and plugin dependencies](frontend/public/licenses/backend-dependencies.txt),
+and [bundled fonts](frontend/public/licenses/).
+
+### Safety and disclaimer
+
+PinPilot, its wiring diagrams, guides and examples are provided as is, without
+warranties of accuracy or suitability. Incorrect wiring, incompatible components
+or unexpected automation behavior can cause equipment damage, data loss, fire
+or injury. Disconnect power before changing connections, verify pin numbering,
+voltage and current limits against manufacturer documentation, and test safely
+before operating real equipment. You are responsible for your wiring,
+configuration and use. To the extent permitted by applicable law, PinPilot's
+authors and contributors disclaim liability for damage or injury arising from
+use of the software or guides. Do not rely on PinPilot for safety-critical
+applications.
+
 To show a source repository link there, set `PINPILOT_REPOSITORY_URL` to the
 repository's HTTPS URL before starting the development frontend or building
 the production frontend. Export it before running `deploy/build-deb.sh` or

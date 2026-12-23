@@ -66,6 +66,10 @@ useHead(() => ({ title: `${chapter.value?.title || t('helpGuide.title')} · PinP
       </aside>
 
       <main class="min-w-0">
+        <section class="mb-6 max-w-[54rem] rounded-lg border border-amber-400/30 p-4 text-sm leading-relaxed">
+          <AppText variant="plain" as="h2" class="mb-2 font-semibold">{{ $t('safetyDisclaimerTitle') }}</AppText>
+          <AppText variant="plain">{{ $t('safetyDisclaimer') }}</AppText>
+        </section>
         <section v-if="searching" class="help-surface help-search">
           <AppText variant="plain" as="h1" class="help-title">{{ $t('helpGuide.results') }}</AppText>
           <AppText variant="plain" class="help-muted mt-3 text-sm" role="status">
