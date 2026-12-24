@@ -1,17 +1,17 @@
 # Graph Report - PinPilot  (2026-12-24)
 
 ## Corpus Check
-- 625 files · ~329,925 words
+- 625 files · ~329,895 words
 - Verdict: corpus is large enough that graph structure adds value.
-- Unclassified: 14 file(s) not represented in the graph (top: (none) 6, .woff2 2, .example 1)
+- Unclassified: 13 file(s) not represented in the graph (top: (none) 5, .woff2 2, .example 1)
 
 ## Summary
-- 4483 nodes · 9012 edges · 287 communities (196 shown, 91 thin omitted)
-- Extraction: 94% EXTRACTED · 6% INFERRED · 0% AMBIGUOUS · INFERRED: 556 edges (avg confidence: 0.87)
+- 4483 nodes · 9014 edges · 287 communities (196 shown, 91 thin omitted)
+- Extraction: 94% EXTRACTED · 6% INFERRED · 0% AMBIGUOUS · INFERRED: 558 edges (avg confidence: 0.87)
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `cb7adbb3`
+- Built from commit: `1784637b`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
@@ -283,9 +283,9 @@
 3. `useWorkflowEditor()` - 90 edges
 4. `vue` - 67 edges
 5. `Workflows` - 62 edges
-6. `HardwareManager` - 49 edges
-7. `PluginV2Tests` - 45 edges
-8. `HardwareInterfaceTests` - 44 edges
+6. `HardwareManager` - 51 edges
+7. `HardwareInterfaceTests` - 45 edges
+8. `PluginV2Tests` - 45 edges
 9. `StateMachines` - 42 edges
 10. `initialize_database()` - 41 edges
 
@@ -1135,16 +1135,16 @@ Nodes (4): changeItem(), emit, items, props
 _Questions this graph is uniquely positioned to answer:_
 
 - **Why does `vue` connect `vue` to `serial_usb/web/Panel.vue`, `AppCodeEditor.vue`, `Panel.vue`, `system_monitor/web/Panel.vue`, `AppSelect.vue`, `AppToast.vue`, `file_logger/web/Panel.vue`, `http_json/web/Panel.vue`, `result_viewer/web/Panel.vue`, `useWorkflowHistory`, `AppCheckbox.vue`, `AppInput.vue`, `index.ts`, `frontend/package.json`, `useWorkflowGraph`, `ssh/web/Panel.vue`, `ftp/web/Panel.vue`, `refactor.test.mjs`, `email_client/web/Panel.vue`, `cpu_temperature/web/Panel.vue`, `useHardwareEditor`, `ai/web/Panel.vue`, `telegram_bot/web/Panel.vue`, `AppDataGrid.vue`, `PluginFields.vue`, `useWorkflowOutputs`, `pluginPanelBuild.ts`, `file_reader/web/Panel.vue`, `AppDialog.vue`, `system_clock/web/Panel.vue`, `bluetooth_le/web/Panel.vue`, `AppButton.vue`, `AppModal.vue`, `AppDropzone.vue`?**
-  _High betweenness centrality (0.116) - this node is a cross-community bridge._
+  _High betweenness centrality (0.139) - this node is a cross-community bridge._
 - **Are the 61 inferred relationships involving `useWorkflowEditor()` (e.g. with `addCase()` and `addField()`) actually correct?**
   _`useWorkflowEditor()` has 61 INFERRED edges - model-reasoned connections that need verification._
 - **What connects `NUXT_DEV_BACKEND_URL`, `PATH`, `PINPILOT_ENABLE_NODE_SCRIPTS` to the rest of the system?**
   _7 weakly-connected nodes found - possible missing edges._
 - **Should `useWorkflowEditor` be split into smaller, more focused modules?**
   _Cohesion score 0.09747899159663866 - nodes in this community are weakly interconnected._
-- **Why does `connect()` connect `connect` to `system.py`, `service.py`, `.enroll`, `cli.py`, `save_credential`, `projects.py`, `PluginV2Tests`, `json`, `api/auth.py`, `RoadmapTests`, `StateMachines`, `json`, `workflows.py`, `Publish`, `Workflows`, `stored_devices`, `devices.py`?**
-  _High betweenness centrality (0.016) - this node is a cross-community bridge._
+- **Why does `useWorkflowEditor()` connect `useWorkflowEditor` to `removeStep`, `run`, `invalidate`, `refactor.test.mjs`, `WorkflowOutputPin.vue`, `announce`, `dropShownOutput`?**
+  _High betweenness centrality (0.023) - this node is a cross-community bridge._
 - **Should `system.py` be split into smaller, more focused modules?**
   _Cohesion score 0.09672830725462304 - nodes in this community are weakly interconnected._
-- **Why does `useWorkflowEditor()` connect `useWorkflowEditor` to `removeStep`, `run`, `invalidate`, `refactor.test.mjs`, `WorkflowOutputPin.vue`, `announce`, `dropShownOutput`?**
-  _High betweenness centrality (0.013) - this node is a cross-community bridge._
+- **Why does `HardwareManager` connect `HardwareManager` to `board.py`, `DriverRuntime`, `service.py`, `base.py`, `EmailClientApiTests`, `HardwareInterfaceTests`, `json`, `RoadmapTests`, `hardware.py`, `Any`, `validate`, `Workflows`?**
+  _High betweenness centrality (0.019) - this node is a cross-community bridge._
