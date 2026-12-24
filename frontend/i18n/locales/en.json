@@ -182,6 +182,7 @@
   "aboutPinPilotAutomations": "Build workflows that respond to sensor readings, schedules, MQTT messages, or webhooks.",
   "aboutPinPilotLicense": "PinPilot is open source under the MIT License.",
   "wiringSafetyWarning": "Incorrect wiring can damage hardware or cause injury. Disconnect power and verify connections, pin numbering, voltage and current limits before applying power.",
+  "acknowledgeWiringSafety": "Acknowledge",
   "safetyDisclaimerTitle": "Safety and disclaimer",
   "safetyDisclaimer": "PinPilot, its wiring diagrams, guides and examples are provided as is, without warranties of accuracy or suitability. Incorrect wiring, incompatible components or unexpected automation behavior can cause equipment damage, data loss, fire or injury. Disconnect power before changing connections, verify pin numbering, voltage and current limits against the manufacturer’s documentation, and test safely before operating real equipment. You are responsible for your wiring, configuration and use. To the extent permitted by applicable law, PinPilot’s authors and contributors disclaim liability for damage or injury arising from use of the software or guides. Do not rely on PinPilot for safety-critical applications.",
   "aboutThirdPartyLicenses": "Third-party licenses",

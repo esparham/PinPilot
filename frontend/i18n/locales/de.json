@@ -182,6 +182,7 @@
   "aboutPinPilotAutomations": "Erstelle Workflows, die auf Sensorwerte, Zeitpläne, MQTT-Nachrichten oder Webhooks reagieren.",
   "aboutPinPilotLicense": "PinPilot ist Open Source und steht unter der MIT-Lizenz.",
   "wiringSafetyWarning": "Falsche Verkabelung kann Geräte beschädigen oder Verletzungen verursachen. Trenne die Stromversorgung und prüfe Anschlüsse, Pin-Nummerierung, Spannungs- und Stromgrenzen vor dem Einschalten.",
+  "acknowledgeWiringSafety": "Verstanden",
   "safetyDisclaimerTitle": "Sicherheit und Haftungsausschluss",
   "safetyDisclaimer": "PinPilot, seine Schaltpläne, Anleitungen und Beispiele werden ohne Gewähr für Richtigkeit oder Eignung bereitgestellt. Falsche Verkabelung, inkompatible Komponenten oder unerwartetes Automatisierungsverhalten können Geräte beschädigen, Datenverluste, Brände oder Verletzungen verursachen. Trenne die Stromversorgung vor Änderungen an Anschlüssen, prüfe Pin-Nummerierung, Spannungs- und Stromgrenzen anhand der Herstellerdokumentation und teste sicher, bevor du reale Geräte betreibst. Du bist für deine Verkabelung, Konfiguration und Nutzung verantwortlich. Soweit gesetzlich zulässig, haften die Autoren und Mitwirkenden von PinPilot nicht für Schäden oder Verletzungen, die aus der Nutzung der Software oder Anleitungen entstehen. Verwende PinPilot nicht für sicherheitskritische Anwendungen.",
   "aboutThirdPartyLicenses": "Drittanbieterlizenzen",

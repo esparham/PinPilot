@@ -1,5 +1,21 @@
 <script setup lang="ts">
 const { openCreate, store, devices, openPin, openInterfacePin, openEdit, removeDevice, definitionFor, error, flash, attachedDevices } = useHardwareEditor()
+
+const safetyAcknowledged = ref(false)
+const safetyStorageKey = 'pinpilot.hardwareSafetyAcknowledged'
+
+onMounted(() => {
+  try {
+    safetyAcknowledged.value = localStorage.getItem(safetyStorageKey) === 'true'
+  } catch { /* Browser storage is unavailable. */ }
+})
+
+function acknowledgeSafety() {
+  safetyAcknowledged.value = true
+  try {
+    localStorage.setItem(safetyStorageKey, 'true')
+  } catch { /* Keep the banner dismissed for this visit. */ }
+}
 </script>
 
 <template>
@@ -22,10 +38,15 @@ const { openCreate, store, devices, openPin, openInterfacePin, openEdit, removeD
           <AppText variant="plain" class="mt-1 text-sm text-slate-400">{{ $t('hardwareWiringHint') }}</AppText>
         </div>
       </div>
-      <AppText variant="plain" class="mb-4 rounded-lg border border-amber-400/30 p-3 text-sm leading-relaxed">
-        {{ $t('wiringSafetyWarning') }}
-        <NuxtLink to="/help" class="underline">{{ $t('safetyDisclaimerTitle') }}</NuxtLink>
-      </AppText>
+      <div v-if="!safetyAcknowledged" class="mb-4 flex flex-wrap items-center gap-3 rounded-lg border border-amber-400/30 p-3">
+        <AppText variant="plain" class="min-w-0 flex-1 text-sm leading-relaxed">
+          {{ $t('wiringSafetyWarning') }}
+          <NuxtLink to="/help" class="underline">{{ $t('safetyDisclaimerTitle') }}</NuxtLink>
+        </AppText>
+        <AppButton variant="plain" type="button" class="device-action" @click="acknowledgeSafety">
+          {{ $t('acknowledgeWiringSafety') }}
+        </AppButton>
+      </div>
       <HardwareWiring v-if="store.board" :board="store.board" :devices="devices" @pin="openPin" @interface-pin="openInterfacePin">
         <template #actions="{ device }">
           <div class="flex shrink-0 gap-2">
