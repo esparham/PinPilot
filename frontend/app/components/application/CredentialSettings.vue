@@ -2,44 +2,21 @@
 const { t } = useI18n()
 const { ask } = useAppConfirm()
 type Credential = { id: string; name: string }
-const { data, status, refresh } = useFetch<Credential[]>('/api/credentials', { server: false })
+const { data, status, refresh } = useFetch<Credential[]>('/api/credentials', { key: 'credentials', server: false })
 const formOpen = ref(false)
-const editing = ref<string>()
-const name = ref('')
-const secret = ref('')
+const editing = ref<Credential>()
 const busy = ref(false)
 const message = ref('')
-const formTitle = useId()
 
 function openForm(item?: Credential) {
-  editing.value = item?.id
-  name.value = item?.name || ''
-  secret.value = ''
+  editing.value = item
   message.value = ''
   formOpen.value = true
 }
 
-function closeForm() {
+function onSaved() {
   formOpen.value = false
-  secret.value = ''
-  message.value = ''
-}
-
-async function save() {
-  busy.value = true
-  message.value = ''
-  try {
-    await $fetch(editing.value ? `/api/credentials/${editing.value}` : '/api/credentials', {
-      method: editing.value ? 'PUT' : 'POST',
-      body: { name: name.value.trim(), ...(secret.value ? { secret: secret.value } : {}) },
-    })
-    await refresh()
-    closeForm()
-  } catch (error: any) {
-    message.value = error?.data?.detail || t('couldNotSaveCredential')
-  } finally {
-    busy.value = false
-  }
+  void refresh()
 }
 
 async function remove(item: Credential) {
@@ -85,26 +62,7 @@ async function remove(item: Credential) {
     <AppText variant="plain" v-else-if="status !== 'error'" role="status" class="text-sm text-[var(--field-label)]">{{ $t('loading') }}</AppText>
 
     <AppModalTransition>
-      <AppModal v-if="formOpen" :aria-labelledby="formTitle" class="panel w-full max-w-md" @dismiss="!busy && closeForm()">
-        <AppForm variant="plain" class="space-y-4" @submit.prevent="save">
-          <AppText variant="plain" as="h3" :id="formTitle" class="section-title">{{ $t(editing ? 'editCredential' : 'addCredential') }}</AppText>
-          <AppText variant="plain" as="label" class="field-label">{{ $t('credentialName') }}
-            <AppInput variant="plain" v-model="name" required maxlength="100" class="field-control" autocomplete="off" :disabled="busy" data-modal-focus />
-          </AppText>
-          <AppText variant="plain" as="label" class="field-label">{{ $t('credentialSecret') }}
-            <AppInput variant="plain" v-model="secret" type="password" :required="!editing" maxlength="16384" class="field-control"
-              autocomplete="new-password" :disabled="busy" />
-          </AppText>
-          <AppText variant="plain" v-if="editing" class="text-xs text-[var(--field-label)]">{{ $t('credentialRotationHint') }}</AppText>
-          <AppText variant="plain" v-if="message" role="alert" class="text-sm text-rose-300">{{ message }}</AppText>
-          <div class="flex justify-end gap-2">
-            <AppButton type="button"
-              :disabled="busy" @click="closeForm()">{{ $t('cancel') }}</AppButton>
-            <AppButton variant="primary" type="submit"
-              :disabled="busy || !name.trim()">{{ $t('save') }}</AppButton>
-          </div>
-        </AppForm>
-      </AppModal>
+      <CredentialFormModal v-if="formOpen" :credential="editing" @dismiss="formOpen = false" @saved="onSaved" />
     </AppModalTransition>
   </div>
 </template>

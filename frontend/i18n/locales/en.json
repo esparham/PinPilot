@@ -118,7 +118,6 @@
   "savedCredentialForField": "Saved credential for {0}",
   "noSavedCredential": "No saved credential",
   "savedCredentialUnavailable": "Saved credential unavailable",
-  "manageCredentials": "Manage credentials",
   "credentialName": "Credential name",
   "credentialSecret": "Secret value",
   "credentialRotationHint": "Leave the secret blank to keep its current value. Reopen configured plugin devices to apply a replacement.",

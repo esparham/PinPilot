@@ -118,7 +118,6 @@
   "savedCredentialForField": "Gespeicherte Zugangsdaten für {0}",
   "noSavedCredential": "Keine gespeicherten Zugangsdaten",
   "savedCredentialUnavailable": "Gespeicherte Zugangsdaten nicht verfügbar",
-  "manageCredentials": "Zugangsdaten verwalten",
   "credentialName": "Name der Zugangsdaten",
   "credentialSecret": "Geheimer Wert",
   "credentialRotationHint": "Lasse den geheimen Wert leer, um ihn beizubehalten. Öffne konfigurierte Plugin-Geräte erneut, um einen neuen Wert zu übernehmen.",

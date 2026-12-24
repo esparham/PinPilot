@@ -2,7 +2,8 @@
 const { t } = useI18n()
 const props = defineProps<{ label?: string; emptyLabel?: string; placeholder?: string }>()
 const model = defineModel<string>()
-const { data, status } = useFetch<{ id: string; name: string }[]>('/api/credentials', { server: false })
+const formOpen = ref(false)
+const { data, status, refresh } = useFetch<{ id: string; name: string }[]>('/api/credentials', { key: 'credentials', server: false })
 const options = computed(() => {
   const empty = { value: '', label: props.emptyLabel || t('noSavedCredential') }
   const credentials = [
@@ -14,6 +15,12 @@ const options = computed(() => {
   if (!props.placeholder) return [empty, ...credentials]
   return model.value ? [...credentials, empty] : credentials
 })
+function selectNewCredential(credential: { id: string; name: string }) {
+  data.value = [...(data.value ?? []).filter(item => item.id !== credential.id), credential]
+  model.value = credential.id
+  formOpen.value = false
+  void refresh()
+}
 </script>
 
 <template>
@@ -22,6 +29,9 @@ const options = computed(() => {
     <AppSelect :label="label || $t('savedCredential')" :model-value="model || ''" :options="options" :placeholder="placeholder"
       :disabled="status === 'pending' || !options.length" @update:model-value="model = $event" />
     <AppText variant="plain" v-if="status === 'error'" class="mt-1 text-xs text-rose-300">{{ $t('couldNotLoadCredentials') }}</AppText>
-    <NuxtLink to="/settings#credentials" class="mt-1 inline-block text-xs text-emerald-300 underline">{{ $t('manageCredentials') }}</NuxtLink>
+    <AppButton variant="plain" class="app-link mt-1 text-xs underline" @click="formOpen = true">{{ $t('addCredential') }}</AppButton>
+    <AppModalTransition>
+      <CredentialFormModal v-if="formOpen" @dismiss="formOpen = false" @saved="selectNewCredential" />
+    </AppModalTransition>
   </div>
 </template>
