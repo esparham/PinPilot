@@ -107,6 +107,7 @@ async function submit(apply: boolean) {
         <AppText variant="plain" class="text-sm text-slate-400">{{ $t('projectImportDescription') }}</AppText>
         <ProjectDeviceMapping v-for="item in project.devices" :key="item.id" :name="item.name" :kind="item.kind"
           :options="item.options" :omitted-options="item.omitted_options" :busy="busy"
+          :secret-options="store.board?.devices.find(device => device.kind === item.kind)?.options_schema?.filter(field => field.type === 'secret').map(field => field.name) || []"
           :mapping="mapping[item.id] || ''" :pin-text="pins[item.id]"
           :show-pins="!!(item.pins.length || store.board?.devices.some(device => device.kind === item.kind && device.pins))"
           :matching="[{ value: '', label: $t('projectCreateDevice') }, ...matching(item).map(device => ({ value: device.id, label: device.name }))]"

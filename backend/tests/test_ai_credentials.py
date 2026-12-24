@@ -16,6 +16,41 @@ from backend.plugins.data_sources.http_json.request import request_sample
 
 
 class AiCredentialTests(unittest.TestCase):
+    def test_plugin_secret_references_are_resolved_without_exposing_values(self):
+        from backend.automation.values import resolve_action_input
+        from backend.plugins.core.contracts import action_inputs, public_options
+        from backend.plugins.core.package import Package
+        from backend.security.credentials import CredentialInput, save_credential
+
+        with tempfile.TemporaryDirectory() as folder, patch.dict("os.environ", {
+            "PINPILOT_DB_PATH": str(Path(folder) / "pinpilot.db"), "PINPILOT_SECRET_KEY": "test-key",
+        }):
+            initialize_database()
+            ident = "ftp-credential"
+            secret = "fixture-password"
+            save_credential(ident, CredentialInput(name="FTP", secret=secret), creating=True)
+            package = Package(Path("backend/plugins/data_sources/ftp"), builtin=True)
+            raw = {"host": "ftp.example.test", "username": "fixture", "password": {"credential_id": ident}}
+            schema = package.public_schema("ftp")
+            with patch.object(package, "call", return_value={}) as worker:
+                options, _, _ = package.resolve("ftp", raw)
+                self.assertEqual(options["password"], secret)
+                self.assertEqual(worker.call_args.kwargs["options"]["password"], secret)
+                self.assertEqual(public_options(schema, raw, keep_references=True)["password"], raw["password"])
+                self.assertNotIn("password", public_options(schema, options, keep_references=True))
+                self.assertNotIn("password", public_options(schema, raw))
+
+                worker.side_effect = ValueError(f"Rejected {secret}")
+                with self.assertRaisesRegex(ValueError, r"^Rejected \[redacted\]$"):
+                    package.resolve("ftp", raw)
+
+            field = {"name": "password", "type": "secret", "required": True}
+            reference = resolve_action_input(field, raw["password"], raw["password"])
+            save_credential(ident, CredentialInput(name="FTP", secret="replacement"), creating=False)
+            self.assertEqual(action_inputs({"parameters": [field]}, {"password": reference}), {"password": "replacement"})
+            with self.assertRaisesRegex(ValueError, "Saved credential is missing"):
+                action_inputs({"parameters": [field]}, {"password": {"credential_id": "missing"}})
+
     def test_model_discovery_is_authenticated_and_uses_provider_catalogs(self):
         from backend.main import api
 
@@ -129,6 +164,11 @@ class AiCredentialTests(unittest.TestCase):
                 request_sample({"url": base_url, "auth_type": "bearer", "credential_id": item["id"]},
                                {"url": "https://other.test/data"})
                 self.assertNotIn("Authorization", captured[-1].headers)
+                override = "override-test-token"
+                response = request_sample({"url": base_url, "auth_type": "bearer", "credential_id": item["id"]},
+                                          {"bearer_token": override})
+                self.assertEqual(captured[-1].headers["Authorization"], f"Bearer {override}")
+                self.assertNotIn(override, str(response))
                 self.assertEqual(client.delete(f"/api/credentials/{item['id']}").status_code, 204)
                 with self.assertRaisesRegex(ValueError, "Saved credential is missing"):
                     source.pinpilot_action("generate", {"prompt": "Summarize"})

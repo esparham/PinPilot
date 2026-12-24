@@ -42,6 +42,17 @@ function changeItem(index: number, item: any) {
     </fieldset>
     <CredentialPicker v-else-if="field.saved_credential" :label="field.label"
       :model-value="modelValue" @update:model-value="emit('set', field.name, $event)" />
+    <div v-else-if="field.type === 'secret'" class="space-y-2">
+      <CredentialPicker :label="$t('savedCredentialForField', [field.label || field.name])" :model-value="modelValue?.credential_id"
+        @update:model-value="emit('set', field.name, $event ? { credential_id: $event } : '')" />
+      <label v-if="!modelValue?.credential_id" class="field-label">{{ field.label || field.name }}
+        <AppInput variant="plain" type="password" :value="modelValue ?? ''"
+          :required="field.required && (!configuredSecret || modelValue === '')"
+          class="field-control" autocomplete="off" @input="emit('set', field.name, ($event.target as HTMLInputElement).value || (configuredSecret ? undefined : ''))" />
+      </label>
+      <AppText v-if="configuredSecret && modelValue === undefined" variant="plain" class="text-xs text-slate-400">{{ $t('keepSavedSecret') }}</AppText>
+      <AppText v-if="field.help" variant="plain" class="text-xs text-slate-400">{{ field.help }}</AppText>
+    </div>
     <div v-else-if="field.options?.length" class="field-label" :class="{ 'max-w-md': editorRows }">
       {{ field.label || field.name }}
       <AppSelect :label="field.label || field.name" :required="field.required"
@@ -77,9 +88,8 @@ function changeItem(index: number, item: any) {
         :aria-label="compactJsonLabel" :class="compactJsonLabel && 'mt-0! min-h-9! py-1.5! [field-sizing:content]'"
         :rows="compactJsonLabel ? 1 : editorRows ? 8 : undefined"
         :value="modelValue === undefined ? '' : JSON.stringify(modelValue, null, 2)" @change="emit('json', $event.target as HTMLTextAreaElement)" />
-      <AppInput variant="plain" v-else :type="field.type === 'secret' ? 'password' : ['integer', 'number'].includes(field.type) ? 'number' : 'text'" :min="field.min" :max="field.max" :step="field.step ?? (field.type === 'integer' ? 1 : 'any')" :value="modelValue ?? ''"
-        :required="field.required && !configuredSecret" class="field-control" autocomplete="off" @input="emit('input', $event.target as HTMLInputElement)" />
-      <span v-if="field.type === 'secret' && configuredSecret" class="text-xs text-slate-400">{{ $t('keepSavedSecret') }}</span>
+      <AppInput variant="plain" v-else :type="['integer', 'number'].includes(field.type) ? 'number' : 'text'" :min="field.min" :max="field.max" :step="field.step ?? (field.type === 'integer' ? 1 : 'any')" :value="modelValue ?? ''"
+        :required="field.required" class="field-control" autocomplete="off" @input="emit('input', $event.target as HTMLInputElement)" />
       <span v-if="error" class="text-rose-300">{{ error }}</span>
       <span v-if="field.help" class="mt-1 block font-normal text-slate-400">{{ field.help }}</span>
     </AppText>

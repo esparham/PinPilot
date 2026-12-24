@@ -58,26 +58,36 @@ async function remove(item: Credential) {
 </script>
 
 <template>
-  <div class="space-y-4">
-    <div class="flex flex-wrap items-center justify-between gap-3">
-      <AppText variant="plain" as="h3" class="section-title">{{ $t('credentials') }}</AppText>
-      <AppButton variant="plain" type="button" class="rounded-lg bg-emerald-300 px-4 py-2 text-sm font-semibold text-slate-950 hover:bg-emerald-200 disabled:opacity-40"
-        :disabled="busy" @click="openForm()">{{ $t('addCredential') }}</AppButton>
+  <div class="space-y-5">
+    <header class="flex flex-wrap items-start justify-between gap-4">
+      <div class="flex min-w-0 items-start gap-3">
+        <span class="grid size-10 shrink-0 place-items-center rounded-xl bg-[color-mix(in_srgb,var(--app-accent)_12%,transparent)] text-[var(--app-accent)]">
+          <AppIcon name="lock" />
+        </span>
+        <div>
+          <AppText as="h2" variant="heading">{{ $t('credentials') }}</AppText>
+          <AppText variant="plain" class="mt-1 max-w-prose text-sm text-[var(--field-label)]">{{ $t('credentialsDescription') }}</AppText>
+        </div>
+      </div>
+      <AppButton variant="primary" :disabled="busy" @click="openForm()">{{ $t('addCredential') }}</AppButton>
+    </header>
+
+    <div v-if="status === 'error'" class="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-rose-400/30 p-4">
+      <AppText variant="plain" role="alert" class="text-sm">{{ $t('couldNotLoadCredentials') }}</AppText>
+      <AppButton @click="refresh()">{{ $t('refresh') }}</AppButton>
     </div>
-    <AppText variant="plain" v-if="status === 'error'" role="alert" class="text-sm text-rose-300">{{ $t('couldNotLoadCredentials') }}
-      <AppButton variant="plain" type="button" class="device-action ml-2" @click="refresh()">{{ $t('refresh') }}</AppButton>
-    </AppText>
-    <ul v-if="data?.length" class="divide-y divide-white/10">
+    <AppText variant="plain" v-if="message && !formOpen" role="alert" class="text-sm text-rose-300">{{ message }}</AppText>
+    <ul v-if="data?.length" class="divide-y divide-[var(--pp-line,rgb(var(--overlay-rgb)/.16))] rounded-xl border border-[var(--pp-line,rgb(var(--overlay-rgb)/.16))] bg-[var(--color-control)]">
       <CredentialRow v-for="item in data" :key="item.id" :name="item.name" :busy="busy" @edit="openForm(item)"
         @remove="remove(item)" />
     </ul>
-    <AppText variant="plain" v-else-if="status === 'success'" class="empty-state">{{ $t('noSavedCredentials') }}</AppText>
-    <AppText variant="plain" v-if="message && !formOpen" role="alert" class="text-sm text-rose-300">{{ message }}</AppText>
+    <AppEmptyState v-else-if="status === 'success'" :title="$t('noSavedCredentials')" />
+    <AppText variant="plain" v-else-if="status !== 'error'" role="status" class="text-sm text-[var(--field-label)]">{{ $t('loading') }}</AppText>
 
     <AppModalTransition>
       <AppModal v-if="formOpen" :aria-labelledby="formTitle" class="panel w-full max-w-md" @dismiss="!busy && closeForm()">
         <AppForm variant="plain" class="space-y-4" @submit.prevent="save">
-          <AppText variant="plain" as="h4" :id="formTitle" class="section-title">{{ $t(editing ? 'editCredential' : 'addCredential') }}</AppText>
+          <AppText variant="plain" as="h3" :id="formTitle" class="section-title">{{ $t(editing ? 'editCredential' : 'addCredential') }}</AppText>
           <AppText variant="plain" as="label" class="field-label">{{ $t('credentialName') }}
             <AppInput variant="plain" v-model="name" required maxlength="100" class="field-control" autocomplete="off" :disabled="busy" data-modal-focus />
           </AppText>
@@ -85,12 +95,12 @@ async function remove(item: Credential) {
             <AppInput variant="plain" v-model="secret" type="password" :required="!editing" maxlength="16384" class="field-control"
               autocomplete="new-password" :disabled="busy" />
           </AppText>
-          <AppText variant="plain" v-if="editing" class="text-xs text-slate-400">{{ $t('credentialRotationHint') }}</AppText>
+          <AppText variant="plain" v-if="editing" class="text-xs text-[var(--field-label)]">{{ $t('credentialRotationHint') }}</AppText>
           <AppText variant="plain" v-if="message" role="alert" class="text-sm text-rose-300">{{ message }}</AppText>
           <div class="flex justify-end gap-2">
-            <AppButton variant="plain" type="button" class="rounded-lg border border-white/15 px-4 py-2 text-sm text-slate-200 hover:bg-white/5 disabled:opacity-40"
+            <AppButton type="button"
               :disabled="busy" @click="closeForm()">{{ $t('cancel') }}</AppButton>
-            <AppButton variant="plain" type="submit" class="rounded-lg bg-emerald-300 px-4 py-2 text-sm font-semibold text-slate-950 hover:bg-emerald-200 disabled:opacity-40"
+            <AppButton variant="primary" type="submit"
               :disabled="busy || !name.trim()">{{ $t('save') }}</AppButton>
           </div>
         </AppForm>

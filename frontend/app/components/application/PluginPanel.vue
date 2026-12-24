@@ -16,6 +16,9 @@ const editorValue = ref('')
 const editorError = ref(false)
 const codeEditor = useTemplateRef('codeEditor')
 const editorTitle = useId()
+const credentialRequest = ref<{ id: number; label: string }>()
+const selectedCredential = ref('')
+const credentialTitle = useId()
 let loaded = false
 let ready = false
 let busy = false
@@ -67,6 +70,7 @@ function initialize() {
   if (loaded) {
     ready = false
     editor.value = undefined
+    credentialRequest.value = undefined
     themeObserver?.disconnect()
     if (props.mode === 'setup') emit('valid', false)
     return
@@ -94,7 +98,15 @@ async function receive(event: MessageEvent) {
     emit('draft', options)
     emit('valid', true)
   }
-  if (busy || editor.value) return
+  if (busy || editor.value || credentialRequest.value) return
+  if (props.mode !== 'setup' && type === 'selectCredential' && typeof id === 'number') {
+    const field = props.device?.definition?.actions?.find(spec => spec.name === action)
+      ?.parameters?.find(field => field.name === event.data.field && field.type === 'secret')
+    if (!field) return
+    selectedCredential.value = ''
+    credentialRequest.value = { id, label: typeof field.label === 'string' ? field.label : field.name }
+    return
+  }
   if (props.mode === 'source' && type === 'editJson') {
     const { value, title } = event.data
     if ((typeof id !== 'number' && typeof id !== 'string') || typeof value !== 'string' || value.length > 256_000
@@ -130,6 +142,13 @@ async function receive(event: MessageEvent) {
   } finally {
     busy = false
   }
+}
+function finishCredential(accepted: boolean) {
+  if (!credentialRequest.value) return
+  send('credentialSelection', { id: credentialRequest.value.id, accepted,
+    ...(accepted ? { credentialId: selectedCredential.value } : {}),
+  })
+  credentialRequest.value = undefined
 }
 function finishEdit(accepted: boolean) {
   if (!editor.value) return
@@ -170,6 +189,17 @@ onBeforeUnmount(() => {
   <iframe ref="frame" :src="url" :title="$t('valueValuePanel', [kind, mode])" sandbox="allow-scripts"
     class="w-full rounded-lg border border-white/10 bg-dialog"
     :class="mode === 'source' ? 'h-[75vh] min-h-96' : mode === 'setup' ? 'h-[520px]' : 'h-64'" @load="initialize" />
+  <AppModalTransition>
+    <AppModal v-if="credentialRequest" :aria-labelledby="credentialTitle" class="panel w-full max-w-md space-y-4"
+      @dismiss="finishCredential(false)">
+      <AppText :id="credentialTitle" as="h3" variant="heading">{{ $t('savedCredentialForField', [credentialRequest.label]) }}</AppText>
+      <CredentialPicker v-model="selectedCredential" />
+      <div class="flex justify-end gap-2">
+        <AppButton @click="finishCredential(false)">{{ $t('cancel') }}</AppButton>
+        <AppButton variant="primary" @click="finishCredential(true)">{{ $t('select') }}</AppButton>
+      </div>
+    </AppModal>
+  </AppModalTransition>
   <AppModalTransition>
     <AppModal v-if="editor" :aria-labelledby="editorTitle"
       class="max-h-[calc(100dvh-1.5rem)] w-full max-w-xl overflow-y-auto rounded-2xl border border-white/10 bg-dialog p-5 shadow-2xl"

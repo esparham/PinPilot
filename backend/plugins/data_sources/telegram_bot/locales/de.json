@@ -1,4 +1,7 @@
 {
+  "selectCredential": "Gespeicherte Zugangsdaten verwenden",
+  "credentialSelected": "Gespeicherte Zugangsdaten ändern",
+  "clearCredential": "Gespeicherte Zugangsdaten abwählen",
   "ready": "Bereit",
   "working": "Wird ausgeführt…",
   "unavailable": "Nicht verfügbar",

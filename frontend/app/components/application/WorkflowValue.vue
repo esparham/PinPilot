@@ -12,7 +12,7 @@ function containsBinding(value: unknown): boolean {
 const depth = computed(() => props.depth || 0)
 const type = computed(() => props.field.type || 'json')
 const canBuild = computed(() => depth.value < 8 && ['json', 'object'].includes(type.value))
-const isObject = computed(() => model.value && !Array.isArray(model.value) && typeof model.value === 'object' && !bindingValue(model.value))
+const isObject = computed(() => type.value !== 'secret' && model.value && !Array.isArray(model.value) && typeof model.value === 'object' && !bindingValue(model.value))
 const mode = ref<ValueMode>(
   bindingValue(model.value) ? 'reference'
     : isObject.value && (props.preferObject || !props.native || containsBinding(model.value)) ? 'object' : 'fixed',
@@ -169,7 +169,8 @@ function remove(key: string) {
           :compact-json-label="depth ? $t('fixedValueForField', [fieldPath]) : preferObject ? fieldPath : undefined"
           :model-value="model === undefined ? {} : { [field.name]: model }"
           @update:model-value="model = depth && !Object.hasOwn($event, field.name) ? '' : $event[field.name]" />
-        <AppText variant="plain" v-else class="text-xs text-slate-400">{{ $t('useTheDeviceConfigurationOrBindAn') }}</AppText>
+        <CredentialPicker v-else :label="$t('savedCredentialForField', [fieldPath])" :model-value="model?.credential_id"
+          @update:model-value="model = $event ? { credential_id: $event } : undefined" />
       </slot>
     </template>
     <AppButton variant="plain" v-if="!compact && mode !== 'object' && picked && choices.some(option => option.value === bindingKey(picked))"

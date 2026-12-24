@@ -140,7 +140,8 @@ class Instance:
             raise type(exc)(redact(self.definition.options_schema, self.args["options"], str(exc))) from None
         finally:
             if diagnostics is not None:
-                diagnostics[start:] = redact(self.definition.options_schema, self.args["options"], diagnostics[start:])
+                clean = redact(self.definition.options_schema, self.args["options"], diagnostics[start:])
+                diagnostics[start:] = redact(action_schema, args["parameters"], clean) if action_schema else clean
 
     def exchange(self, capability, values):
         with self.lock:

@@ -47,9 +47,37 @@ def fields(spec: Sequence[FieldSpec], values, *, partial=False):
     return result
 
 
+def credential_id(value):
+    if isinstance(value, dict) and value.keys() == {"credential_id"}:
+        ident = value["credential_id"]
+        if isinstance(ident, str) and 0 < len(ident) <= 200:
+            return ident
+    return None
+
+
+def resolve_credentials(schema, values):
+    """Resolve references only in declared secret fields at the plugin boundary."""
+    from backend.security.credentials import resolve_credential
+
+    def resolve(field, value):
+        if field["type"] == "secret" and (ident := credential_id(value)):
+            return resolve_credential(ident)
+        if isinstance(value, dict) and "fields" in field:
+            return resolve_credentials(field["fields"], value)
+        if isinstance(value, list) and "items" in field:
+            return [resolve(field["items"], item) for item in value]
+        return value
+
+    if not isinstance(values, dict):
+        return values
+    return {**values, **{field["name"]: resolve(field, values[field["name"]])
+                         for field in schema if field["name"] in values}}
+
+
 def action_inputs(spec, inputs):
-    return fields([{**field, "required": field.get("required", "default" not in field)}
-                   for field in spec.get("parameters", [])], inputs)
+    schema = [{**field, "required": field.get("required", "default" not in field)}
+              for field in spec.get("parameters", [])]
+    return fields(schema, resolve_credentials(schema, inputs))
 
 
 def field_value(field: FieldValueSpec, value):
@@ -80,25 +108,25 @@ def field_value(field: FieldValueSpec, value):
     return value
 
 
-def public_options(schema, values):
+def public_options(schema, values, *, keep_references=False):
     result = dict(values)
     for field in schema:
         name = field["name"]
         if name in result:
-            if field["type"] == "secret":
+            if field["type"] == "secret" and not (keep_references and credential_id(result[name])):
                 del result[name]
             else:
-                result[name] = _public_value(field, result[name])
+                result[name] = _public_value(field, result[name], keep_references=keep_references)
     return result
 
 
-def _public_value(field, value):
+def _public_value(field, value, *, keep_references):
     if field["type"] == "secret":
-        return None
+        return value if keep_references and credential_id(value) else None
     if isinstance(value, dict) and "fields" in field:
-        return public_options(field["fields"], value)
+        return public_options(field["fields"], value, keep_references=keep_references)
     if isinstance(value, list) and "items" in field:
-        return [_public_value(field["items"], item) for item in value]
+        return [_public_value(field["items"], item, keep_references=keep_references) for item in value]
     return value
 
 

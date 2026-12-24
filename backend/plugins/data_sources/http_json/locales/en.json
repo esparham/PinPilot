@@ -1,4 +1,7 @@
 {
+  "selectCredential": "Use saved credential",
+  "credentialSelected": "Change saved credential",
+  "clearCredential": "Clear saved credential",
   "httpTitle": "HTTP request",
   "httpDescription": "Run the saved request and inspect the response and published values.",
   "working": "Working…",

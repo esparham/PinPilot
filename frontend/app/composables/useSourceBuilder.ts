@@ -145,7 +145,6 @@ export function useSourceBuilder(props: SourceBuilderProps, events: SourceBuilde
     const saved = device ?? props.copyFrom
     const initial = { ...defaultsFromSchema(), ...(props.workflowSource && isHttp.value ? { url: '' } : {}),
       ...JSON.parse(JSON.stringify(saved?.options ?? {})) }
-    for (const key of props.copyFrom?.configured_secret_options ?? []) delete initial[key]
     return initial
   }
 

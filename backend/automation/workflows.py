@@ -14,6 +14,8 @@ from uuid import uuid4
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query
 
+from backend.plugins.core.contracts import credential_id
+
 from backend.automation.models import (
     Step, Draft, SaveDraft, Publish, TestRun, SUBWORKFLOW_TRIGGER, WEBHOOK_TRIGGER, WEBHOOK_SEND, WEBHOOK_ACTION,
     MAX_BYTES as MAX_BYTES, MAX_TRIGGER_SAMPLES, SENSITIVE_KEYS as SENSITIVE_KEYS,
@@ -270,6 +272,8 @@ class Workflows:
                         raise ValueError(f"'{step.name or step.id}' requires '{name}'")
                     if name in step.inputs and not reference(step.inputs[name]):
                         if field.get("type") == "secret":
+                            if credential_id(step.inputs[name]):
+                                continue
                             raise ValueError(f"'{step.name or step.id}' must obtain '{name}' from a binding or device configuration")
                         contains_binding = False
 

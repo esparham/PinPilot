@@ -14,6 +14,7 @@ from backend.devices.board import validate_pin_use
 from backend.storage.db import connect, device_name_keys
 from backend.plugins import get_device_definition, plugin_summaries
 from backend.plugins.base import PinRole
+from backend.plugins.core.contracts import credential_id
 from backend.plugins.core.interfaces import InterfaceBinding, interface_order, resolve_binding
 from backend.plugins.v2 import KINDS, configuration_options, public_options
 from backend.automation.workflows import Draft, SENSITIVE_KEYS, dump, graph
@@ -61,7 +62,7 @@ class ImportRequest(BaseModel):
 def clean_configuration(value):
     if isinstance(value, dict):
         return {name: clean_configuration(item) for name, item in value.items()
-                if name.lower().replace("-", "_") not in SENSITIVE_KEYS | {"headers", "headers_json", "query_json", "username"}}
+                if credential_id(item) or name.lower().replace("-", "_") not in SENSITIVE_KEYS | {"headers", "headers_json", "query_json", "username"}}
     if isinstance(value, list):
         return [clean_configuration(item) for item in value]
     if isinstance(value, str) and value.lower().startswith(("http://", "https://")):

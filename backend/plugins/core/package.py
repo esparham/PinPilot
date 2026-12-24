@@ -13,7 +13,7 @@ from backend.plugins.sdk import ResolveOverrides
 from backend.plugins.core.state import READ_STATE
 from backend.plugins.core.contracts import (
     FIELD, ID, _control_specs, _field_specs, _https_url, _localized_text, _named, _path, _pin_ui,
-    _status_spec, configuration_options, fields, redact,
+    _status_spec, configuration_options, fields, redact, resolve_credentials,
 )
 from backend.plugins.runtime.supervisor import Worker
 from backend.plugins.core.translations import english_text, load_translations, resolve_metadata, resolve_text
@@ -227,7 +227,7 @@ class Package:
 
     def resolve(self, kind, raw, worker=None):
         schema = self.devices[kind].get("options", [])
-        raw = configuration_options(kind, raw)
+        raw = resolve_credentials(schema, configuration_options(kind, raw))
         if self.builtin:
             from backend.plugins.core.options import coerce_options
 
@@ -251,8 +251,11 @@ class Package:
         worker = self.make_worker()
         try:
             options, definition, _ = self.resolve(kind, raw, worker)
-            preview = worker.call("preview", kind=kind, options=options,
-                                  response_timeout=self.operation_timeout(kind, options), **preview_args)
+            try:
+                preview = worker.call("preview", kind=kind, options=options,
+                                      response_timeout=self.operation_timeout(kind, options), **preview_args)
+            except (ValueError, RuntimeError) as exc:
+                raise type(exc)(redact(definition.options_schema, options, str(exc))) from None
             return {"definition": definition.public_dict(), "preview": redact(definition.options_schema, options, preview)}
         finally:
             worker.close()

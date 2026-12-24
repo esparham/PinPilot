@@ -367,6 +367,7 @@ defineExpose({ save, canSave, saving: busy })
                 :url="definition.panels.setup" :kind="kind" mode="setup" :device="device" :options="options"
                 @draft="options = $event" @valid="validPanel = $event" />
               <PluginFields v-else-if="hasSetupFields" v-model="options" :schema="schema"
+                :configured-secrets="device?.configured_secret_options"
                 :editor-rows="hasScriptEditor ? 20 : undefined">
                 <template v-if="isAi" #credential_id="{ value, setValue }">
                   <CredentialPicker :label="$t('apiKey')" :model-value="value"

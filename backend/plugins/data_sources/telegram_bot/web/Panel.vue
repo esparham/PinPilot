@@ -1,8 +1,8 @@
 <script setup>
-import { computed, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
 
 const { AppAccordion, AppAlert, AppBadge, AppButton, AppCard, AppCheckbox, AppDialog, AppEmptyState, AppInput, AppSelect,
-  AppStat, AppTabs, AppText, AppTextarea, AppToast, useSourcePanel } = window.PinPilotUI
+  AppStat, AppTabs, AppText, AppTextarea, AppToast, onPanelMessage, sendPanelMessage, useSourcePanel } = window.PinPilotUI
 const panel = useSourcePanel()
 const { t } = panel
 const tab = ref('compose')
@@ -29,6 +29,12 @@ const messages = ref([])
 const commands = ref('[]')
 const webhookUrl = ref('')
 const webhookSecret = ref('')
+const webhookCredential = ref('')
+onBeforeUnmount(onPanelMessage(message => {
+  if (message.type === 'credentialSelection' && message.id === 1 && message.accepted) {
+    webhookCredential.value = message.credentialId || ''
+  }
+}))
 const dropUpdates = ref(false)
 const confirming = ref('')
 const bot = ref()
@@ -125,7 +131,8 @@ async function getWebhook() {
   if (result) webhookUrl.value = result.url || ''
 }
 async function setWebhook() {
-  const result = await run('set_webhook', { url: webhookUrl.value.trim(), ...(webhookSecret.value ? { secret_token: webhookSecret.value } : {}) })
+  const secret = webhookCredential.value ? { credential_id: webhookCredential.value } : webhookSecret.value
+  const result = await run('set_webhook', { url: webhookUrl.value.trim(), ...(secret ? { secret_token: secret } : {}) })
   if (result) webhookSecret.value = ''
 }
 async function confirmAction() {
@@ -268,7 +275,13 @@ function date(value) {
           <AppCard :title="t('webhook')" :description="t('webhookHint')">
             <fieldset :disabled="panel.disabled">
               <div><AppInput v-model="webhookUrl" :label="t('webhookUrl')" type="url" /></div>
-              <div><AppInput v-model="webhookSecret" :label="t('secret')" type="password" autocomplete="off" /></div>
+              <div class="space-y-2">
+                <AppInput v-if="!webhookCredential" v-model="webhookSecret" :label="t('secret')" type="password" autocomplete="off" />
+                <AppButton @click="sendPanelMessage('selectCredential', { id: 1, action: 'set_webhook', field: 'secret_token' })">
+                  {{ t(webhookCredential ? 'credentialSelected' : 'selectCredential') }}
+                </AppButton>
+                <AppButton v-if="webhookCredential" @click="webhookCredential = ''">{{ t('clearCredential') }}</AppButton>
+              </div>
               <label><AppCheckbox v-model="dropUpdates" /> {{ t('dropUpdates') }}</label>
               <div class="source-actions">
                 <AppButton :disabled="panel.disabled" @click="getWebhook">{{ t('getWebhook') }}</AppButton>
