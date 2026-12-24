@@ -6,19 +6,20 @@ const {
   triggerChoice, selectTriggerDevice, matchingReadingSourceTypes, workflowIcon, triggerDevices, triggerName,
   triggerEvents, triggerEvent, sampledReading, selectedEvent, triggerSettings, setScheduleMode,
   scheduleAmount, scheduleUnits, scheduleUnit, weekdays, thresholdSourceTypes, thresholdDevice,
-  numericDevices, sourceScopeLabel, thresholdPorts, webhookTrigger, webhookDetailsOpen, chosenTriggerSource,
+  thresholdDevices, sourceScopeLabel, thresholdPorts, selectedThresholdPort, thresholdInterface, continuousThresholdInterval, webhookTrigger, webhookDetailsOpen, chosenTriggerSource,
   isSharedSource, copyTriggerSource, triggerSourceChanged, triggerChoiceReady, triggerConsumers, triggerReady,
   manualTrigger, subworkflowDefaultsText, triggerChanged, showSampleEditor, specialTriggerSet, applyTrigger, pickerCategoryId,
   addBranches, newRoute, insertStep, visiblePickerSections, openPickerCategory, pickerHeading,
   pickerInput
 } = useWorkflowEditorContext()
+const { openEdit: editThresholdInterface, deviceModalOpen: hardwareDialogOpen } = useHardwareEditor({ followRoute: false })
 </script>
 
 <template>
   <template v-if="draft && current">
     <Teleport to="body">
       <Transition name="menu" @before-leave="element => element.setAttribute('inert', '')">
-        <aside v-if="pickerOpen" class="workflow-picker" data-select-overlay aria-labelledby="workflow-picker-title" :inert="!!triggerSourceToCreate"
+        <aside v-if="pickerOpen" class="workflow-picker" data-select-overlay aria-labelledby="workflow-picker-title" :inert="!!triggerSourceToCreate || hardwareDialogOpen"
           @keydown.esc.stop="stage === 'pick' && pickerCategory ? backToPickerCategories() : dismissWorkflowDialog()">
           <header class="workflow-picker-header">
             <div class="min-w-0">
@@ -106,23 +107,36 @@ const {
                     :options="thresholdSourceTypes.map(source => ({ value: source.kind, label: source.name }))"
                     @update:model-value="triggerSourceToCreate = thresholdSourceTypes.find(source => source.kind === $event)" />
                   <div class="grid gap-3 sm:grid-cols-2">
-                    <div class="field-label">{{ $t('device') }}
+                    <div class="field-label" :class="!thresholdPorts.length && 'sm:col-span-2'">{{ $t('device') }}
                       <AppSelect :label="$t('device')" :model-value="thresholdDevice"
-                        :options="numericDevices.map(device => ({ value: device.id, label: [device.name, sourceScopeLabel(device)].filter(Boolean).join(' · ') }))"
+                        :options="thresholdDevices.map(device => ({ value: device.id, label: [device.name, sourceScopeLabel(device)].filter(Boolean).join(' · ') }))"
                         @update:model-value="thresholdDevice = $event; triggerSettings.port = ''" />
                     </div>
-                    <div class="field-label">{{ $t('numericPort') }}
+                    <div v-if="thresholdPorts.length" class="field-label">{{ $t('numericPort') }}
                       <AppSelect v-model="triggerSettings.port" :label="$t('numericPort')"
                         :options="thresholdPorts.map(port => ({ value: port.name, label: port.label || port.name }))" />
                     </div>
-                    <div class="field-label">{{ $t('thresholdTrigger') }}
-                      <AppSelect v-model="triggerSettings.direction" :label="$t('thresholdTrigger')"
-                        :options="[{ value: 'above', label: $t('crossesAbove') }, { value: 'below', label: $t('crossesBelow') }]" />
+                    <div v-if="thresholdInterface" class="space-y-2 sm:col-span-2">
+                      <AppText variant="plain" v-if="!thresholdPorts.length" class="text-xs text-slate-400">{{ $t('thresholdInterfaceNeedsAnalogInputs') }}</AppText>
+                      <AppButton variant="plain" type="button" class="device-action" aria-haspopup="dialog"
+                        @click="editThresholdInterface(thresholdInterface)">{{ $t('configureAnalogInputs') }}</AppButton>
                     </div>
-                    <AppText variant="plain" as="label" class="field-label">{{ $t('thresholdValue') }}<AppInput variant="plain" v-model.number="triggerSettings.value" type="number" step="any" class="field-control" /></AppText>
-                    <AppText variant="plain" as="label" class="field-label">{{ $t('thresholdReset') }}<AppInput variant="plain" v-model.number="triggerSettings.reset" type="number" step="any" class="field-control" /></AppText>
-                    <AppText variant="plain" as="label" class="field-label">{{ $t('thresholdSampleInterval') }}<AppInput variant="plain"  :value="triggerSettings.sample_seconds ?? 1" @input="triggerSettings.sample_seconds = ($event.target as HTMLInputElement).valueAsNumber" class="field-control" type="number" min="1" max="3600" /></AppText>
-                    <AppText variant="plain" as="label" class="field-label">{{ $t('thresholdDuration') }}<AppInput variant="plain" v-model.number="triggerSettings.seconds" type="number" min="0" max="86400" step="any" class="field-control" /></AppText>
+                    <template v-if="selectedThresholdPort">
+                      <AppText v-if="selectedThresholdPort.min !== undefined && selectedThresholdPort.max !== undefined" variant="plain" class="text-xs text-slate-400 sm:col-span-2">
+                        {{ $t('thresholdPortRange', { min: selectedThresholdPort.min, max: selectedThresholdPort.max }) }}
+                      </AppText>
+                      <div class="field-label">{{ $t('thresholdTrigger') }}
+                        <AppSelect v-model="triggerSettings.direction" :label="$t('thresholdTrigger')"
+                          :options="[{ value: 'above', label: $t('crossesAbove') }, { value: 'below', label: $t('crossesBelow') }]" />
+                      </div>
+                      <AppText variant="plain" as="label" class="field-label">{{ $t('thresholdValue') }}<AppInput variant="plain" v-model.number="triggerSettings.value" type="number" step="any" class="field-control" /></AppText>
+                      <AppText variant="plain" as="label" class="field-label">{{ $t('thresholdReset') }}<AppInput variant="plain" v-model.number="triggerSettings.reset" type="number" step="any" class="field-control" /></AppText>
+                      <AppText v-if="continuousThresholdInterval !== undefined" variant="plain" class="text-xs text-slate-400 sm:col-span-2">
+                        {{ $t('thresholdContinuousSampling', { seconds: $n(continuousThresholdInterval) }) }}
+                      </AppText>
+                      <AppText v-else variant="plain" as="label" class="field-label">{{ $t('thresholdSampleInterval') }}<AppInput variant="plain" :value="triggerSettings.sample_seconds ?? 1" @input="triggerSettings.sample_seconds = ($event.target as HTMLInputElement).valueAsNumber" class="field-control" type="number" min="1" max="3600" /></AppText>
+                      <AppText variant="plain" as="label" class="field-label">{{ $t('thresholdDuration') }}<AppInput variant="plain" v-model.number="triggerSettings.seconds" type="number" min="0" max="86400" step="any" class="field-control" /></AppText>
+                    </template>
                   </div>
                 </template>
                 <template v-else-if="triggerChoice === '__mqtt_message'">
@@ -182,5 +196,6 @@ const {
         </aside>
       </Transition>
     </Teleport>
+    <HardwareDeviceDialog />
   </template>
 </template>

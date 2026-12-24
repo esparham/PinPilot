@@ -14,7 +14,7 @@ export interface Device {
   sensor_error?: string | null; waiting_for_data?: boolean
   /** Ports this configured device publishes, including mapped fields. */
   definition?: DeviceDefinition
-  configured_outputs?: Array<{ name: string; label?: string; type?: string; unit?: string }>
+  configured_outputs?: Array<{ name: string; label?: string; type?: string; unit?: string; min?: number; max?: number }>
 }
 export interface WorkflowWebhookReceipt {
   workflow_id: string
@@ -27,7 +27,7 @@ export interface ActivityEntry {
   detail: Record<string, any>
 }
 export interface PortDefinition {
-  name: string; label: string; type: string; unit?: string; hidden?: boolean; workflow_only?: boolean; nullable?: boolean
+  name: string; label: string; type: string; unit?: string; min?: number; max?: number; hidden?: boolean; workflow_only?: boolean; nullable?: boolean
 }
 export interface StatusOutput {
   output: string

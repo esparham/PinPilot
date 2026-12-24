@@ -133,6 +133,16 @@
           }
         ]
       },
+      "events": [
+        {
+          "name": "movement_completed",
+          "label": "label.movement_completed",
+          "payload": [
+            {"name": "steps", "label": "label.steps", "type": "integer", "required": true},
+            {"name": "position", "label": "label.position", "type": "integer", "required": true}
+          ]
+        }
+      ],
       "actions": [
         {
           "name": "__read_state",

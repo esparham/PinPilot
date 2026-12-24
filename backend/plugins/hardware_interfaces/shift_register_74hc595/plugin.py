@@ -2,8 +2,9 @@ from gpiozero import DigitalOutputDevice
 
 
 class ShiftRegister:
-    def __init__(self, pins, access=None):
+    def __init__(self, pins, access=None, emit=None):
         self.access = access
+        self.emit = emit
         self.lines = []
         self.bits = [False] * 8
         try:
@@ -37,7 +38,12 @@ class ShiftRegister:
         for pin, value in values.items():
             bits[int(pin[1:])] = value
         self.shift(bits)
+        previous = self.bits
         self.bits = bits
+        if self.emit:
+            for i, (old, new) in enumerate(zip(previous, bits)):
+                if old != new:
+                    self.emit("output_changed", {"pin": f"Q{i}", "previous": old, "value": new})
 
     def read_pin_states(self):
         return {"source": "commanded", "pins": {f"Q{i}": {"level": value} for i, value in enumerate(self.bits)}}
@@ -51,4 +57,4 @@ class ShiftRegister:
 
 
 def open_device(kind, options, context):
-    return ShiftRegister(context.pins, context.access)
+    return ShiftRegister(context.pins, context.access, context.emit)

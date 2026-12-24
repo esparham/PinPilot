@@ -23,6 +23,27 @@ For a **ULN2003 stepper motor driver** board, map IN1–IN4 to four free GPIOs, 
 
 See the [Pico installation and connection instructions](../backend/plugins/hardware_interfaces/pico_interface/downloads/README.md) for the updated firmware.
 
+## Interface workflow triggers
+
+In a workflow, select an interface under **Device events** to trigger on its own events. The payload identifies the affected pin, channel or bridge. Use a condition to match a specific endpoint when needed.
+
+| Interface | Events |
+|---|---|
+| 74HC595 | Output changed (pin, previous and current boolean values) |
+| PCA9685 | Channel output changed (pin, previous and current duty cycle from 0 to 1) |
+| MCP3008 | Sensor threshold on any of CH0–CH7 |
+| Raspberry Pi Pico | GPIO rising or falling edge, Sensor threshold on monitored analog pins |
+| L293D | Motor started, stopped or changed direction (bridge and commanded direction) |
+| ULN2003 | Stepper movement completed (signed half-step count and commanded position) |
+
+For analog workflows, select **Sensor threshold** under **Time and thresholds**, choose the interface and a numeric channel, and enter the threshold, reset value, sampling interval and minimum duration. MCP3008 publishes CH0–CH7 as separate normalized readings from 0 to 1. Each workflow has independent threshold and reset settings and shares measurements from the interface.
+
+The Pico can monitor one unassigned GPIO with an internal pull-up and any combination of GP26, GP27 and GP28. From the workflow trigger, select the Pico and choose **Configure analog inputs**. Add the desired pins under **Monitor analog inputs**, save, then select a numeric port in the trigger. Each selected analog pin becomes a numeric port, and monitored pins are reserved to avoid conflicting device assignments. The Pico drains captured GPIO edges and samples monitored analog pins every 500 ms, including when a threshold workflow requests a slower interval. Input edge events do not report an initial reading as a transition.
+
+Existing workflows using the shared analog threshold events continue to use the interface's shared threshold setting. Use the per-workflow Sensor threshold trigger for independent thresholds on the same channel.
+
+Output and motor events describe successful commands. A completed stepper movement reports its commanded position in half-steps.
+
 ## Stack interfaces
 
 Add a **Raspberry Pi Pico** running the current PinPilot firmware. In **Add hardware interface**, choose the **74HC595**, select the Pico under **Connected through**, and map SER, SRCLK, and RCLK to three free Pico GPIOs. The Pico shifts and latches each byte locally. You can attach an **MCP3008** to four free Pico pins for MOSI, MISO, SCLK, and CS, or a **PCA9685** to two free Pico pins for SDA and SCL. Use external I²C pull-ups to the Pico's 3.3 V rail and share ground. Each remote PCA9685 currently reserves its own SDA/SCL pair.

@@ -329,8 +329,23 @@ export function useWorkflowEditor() {
     ])
     return store.devices.filter(device => !device.workflow_only || used.has(device.id) || createdDeviceIds.has(device.id))
   })
-  const numericDevices = computed(() => workflowDevices.value.filter(device => numericPorts(device).length))
-  const thresholdPorts = computed(() => numericPorts(numericDevices.value.find(device => device.id === thresholdDevice.value)))
+  function analogEndpoints(device: Device) {
+    const hardware = store.board?.devices.find(definition => definition.kind === device.kind)?.hardware_interface
+      ?? definitionFor(store.board, device)?.hardware_interface
+    return hardware?.endpoints.filter(endpoint => endpoint.capabilities.includes('analog_read')) ?? []
+  }
+  const thresholdDevices = computed(() => workflowDevices.value.filter(device => numericPorts(device).length || analogEndpoints(device).length))
+  const thresholdTarget = computed(() => thresholdDevices.value.find(device => device.id === thresholdDevice.value))
+  const thresholdPorts = computed(() => numericPorts(thresholdTarget.value))
+  const selectedThresholdPort = computed(() => thresholdPorts.value.find(port => port.name === triggerSettings.value.port))
+  const thresholdInterface = computed(() => {
+    const device = thresholdTarget.value
+    if (device && analogEndpoints(device).some(endpoint => !thresholdPorts.value.some(port => port.name === endpoint.id))) return device
+  })
+  const continuousThresholdInterval = computed(() => {
+    const measurement = definitionFor(store.board, thresholdTarget.value)?.actions?.find(action => action.always_sample && action.sample_interval_ms)
+    return measurement?.sample_interval_ms ? measurement.sample_interval_ms / 1000 : undefined
+  })
   const triggerDevices = computed(() => workflowDevices.value.filter(device => definitionFor(store.board, device)?.events?.length))
   const chosenTriggerSource = computed(() => workflowDevices.value.find(device => device.id ===
     (triggerChoice.value === '__threshold' ? thresholdDevice.value : triggerChoice.value)
@@ -491,7 +506,7 @@ export function useWorkflowEditor() {
         || (settings.mode === 'monthly' && Number.isInteger(settings.day) && settings.day >= 1 && settings.day <= 31)
         || (settings.mode === 'weekly' && Number.isInteger(settings.weekday) && settings.weekday >= 0 && settings.weekday <= 6))
     }
-    if (triggerChoice.value === '__threshold') return thresholdPorts.value.some(port => port.name === settings.port)
+    if (triggerChoice.value === '__threshold') return !!selectedThresholdPort.value
       && [settings.value, settings.reset, settings.seconds].every(Number.isFinite)
       && settings.seconds >= 0 && settings.seconds <= 86400
       && (settings.direction === 'above' ? settings.reset < settings.value : settings.reset > settings.value)
@@ -672,7 +687,7 @@ export function useWorkflowEditor() {
       ?? (triggerEvents.value.length === 1 ? triggerEvents.value[0]!.name : '')
     triggerSettings.value = value === '__schedule'
       ? { mode: 'interval', amount: 5, unit: 'minutes' }
-      : value === '__threshold' ? { port: '', direction: 'above', value: 30, reset: 28, seconds: 120, sample_seconds: 1 }
+      : value === '__threshold' ? { port: '', direction: 'above', value: '', reset: '', seconds: 0, sample_seconds: 1 }
         : value === '__mqtt_message' ? { topic: '', retained: false } : {}
     thresholdDevice.value = ''
   }
@@ -1438,7 +1453,7 @@ export function useWorkflowEditor() {
     triggerChoiceLabel, pickerSearch, triggerGroups, triggerChoice, selectTriggerDevice, matchingReadingSourceTypes,
     workflowIcon, triggerDevices, triggerName, triggerEvents, triggerEvent, sampledReading,
     selectedEvent, triggerSettings, setScheduleMode, scheduleAmount, scheduleUnits, scheduleUnit,
-    weekdays, thresholdSourceTypes, thresholdDevice, numericDevices, sourceScopeLabel, thresholdPorts,
+    weekdays, thresholdSourceTypes, thresholdDevice, thresholdDevices, sourceScopeLabel, thresholdPorts, selectedThresholdPort, thresholdInterface, continuousThresholdInterval,
     webhookTrigger, webhookDetailsOpen, chosenTriggerSource, isSharedSource, copyTriggerSource, triggerSourceChanged,
     triggerChoiceReady, triggerConsumers, triggerChanged, showSampleEditor, specialTriggerSet, applyTrigger, subworkflowDefaultsText,
     pickerCategoryId, addBranches, newRoute, insertStep, visiblePickerSections, openPickerCategory,

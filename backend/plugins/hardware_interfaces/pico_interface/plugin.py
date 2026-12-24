@@ -33,10 +33,18 @@ def resolve(kind, options):
     else:
         claim = {"type": "mqtt", "broker": options["broker"], "port": options["port"],
                  "topic": f"pinpilot/pico/{options['board_id']}"}
+    analog_pins = options.get("monitor_analog", [])
+    gpio_pin = options.get("monitor_gpio", "none")
+    monitors = [*analog_pins, *([gpio_pin] if gpio_pin != "none" else [])]
+    if len(set(monitors)) != len(monitors) or set(monitors).intersection(disabled_endpoints):
+        raise ValueError("Monitor pins must be distinct and available")
+    disabled_endpoints.extend(monitors)
     resources = [claim]
     if transport != "serial" and (path := options.get("firmware_usb_path")):
         resources.append({"type": "os", "path": path})
-    return {"resources": resources, "disabled_endpoints": disabled_endpoints}
+    outputs = [{"name": pin, "label": pin, "type": "number", "unit": "ratio",
+                "min": 0, "max": 1, "required": True} for pin in analog_pins]
+    return {"resources": resources, "disabled_endpoints": disabled_endpoints, "outputs": outputs}
 
 
 def firmware_settings(options):
@@ -55,6 +63,10 @@ class Pico:
         self.options = options
         self.context = context
         self.pin_states = {}
+        self.analog_above = {}
+        self.edge_sessions = {}
+        self.monitor_request = {"pull": "up", "debounce_us": 0, "subscription": uuid4().hex}
+        self.last_connection_check = -float("inf")
         self.connection_status = None
         self.registers = {}
         self.fd = None
@@ -159,6 +171,41 @@ class Pico:
             self.connection_status = status
 
     def exchange(self, capability, values):
+        try:
+            result = self.transfer(capability, values)
+        except (ValueError, RuntimeError, OSError):
+            self.analog_above.clear()
+            self.edge_sessions.clear()
+            raise
+        if capability == "analog_read":
+            threshold = self.options.get("threshold", 0.5)
+            for pin, value in result.items():
+                self.edge_sessions.pop(pin, None)
+                above = value >= threshold
+                if pin in self.analog_above and above != self.analog_above[pin]:
+                    self.context.emit("above_threshold" if above else "below_threshold", {"pin": pin, "value": value, "threshold": threshold})
+                self.analog_above[pin] = above
+        elif capability in {"digital_edges", "gpio_edges"}:
+            edges = []
+            for pin, state in result.items():
+                self.analog_above.pop(pin, None)
+                session = (capability, state.get("session"), values[pin])
+                if self.edge_sessions.get(pin) == session and not state.get("overflow"):
+                    for edge in state["edges"]:
+                        if capability == "gpio_edges":
+                            edges.append((edge[0], pin, bool(edge[2])))
+                        else:
+                            edges.append((len(edges), pin, not edge))
+                self.edge_sessions[pin] = session
+            for _, pin, level in sorted(edges):
+                self.context.emit("rising_edge" if level else "falling_edge", {"pin": pin, "value": level})
+        else:
+            for pin in values:
+                self.analog_above.pop(pin, None)
+                self.edge_sessions.pop(pin, None)
+        return result
+
+    def transfer(self, capability, values):
         if capability in EXTENDED_CAPABILITIES:
             key, peer, _ = transaction(capability, values)
             if capability == "uart_transfer":
@@ -293,6 +340,21 @@ class Pico:
         return {"pins": pins}
 
     def run(self, operation, inputs):
+        if operation == "check_connection":
+            try:
+                gpio_pin = self.options.get("monitor_gpio", "none")
+                if gpio_pin != "none":
+                    self.exchange("gpio_edges", {gpio_pin: self.monitor_request})
+                analog_pins = self.options.get("monitor_analog", [])
+                if analog_pins:
+                    readings = self.exchange("analog_read", dict.fromkeys(analog_pins))
+                    self.context.publish(readings)
+            except (ValueError, RuntimeError, OSError) as exc:
+                self.publish_connection(str(exc))
+                return
+            if time.monotonic() - self.last_connection_check < 5:
+                return
+            self.last_connection_check = time.monotonic()
         if operation == "install_firmware":
             return self.install_firmware()
         state = {"board_id": self.options["board_id"], "transport": self.options["transport"]}

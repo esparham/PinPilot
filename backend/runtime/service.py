@@ -283,7 +283,7 @@ async def telemetry_loop(stopping: asyncio.Event) -> None:
                     continue
                 sampling.add(ident)
                 cadence = max(measurement["sample_interval_ms"] / 1000, 0.2)
-                if ident not in recording and ident not in dashboard_devices:
+                if not measurement.get("always_sample") and ident not in recording and ident not in dashboard_devices:
                     cadence = max(cadence, watched.get(ident, 0))
                 device["threshold_cadence"] = cadence
                 due = last_read_started.get(ident, -cadence) + cadence

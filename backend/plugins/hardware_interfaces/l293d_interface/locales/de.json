@@ -13,5 +13,10 @@
   "label.reverse": "Richtung umkehren",
   "label.stop": "Stoppen",
   "label.vcc2_motor": "VCC2 (Motor)",
-  "label.vcc1_5_v_logic": "VCC1 (5-V-Logik)"
+  "label.vcc1_5_v_logic": "VCC1 (5-V-Logik)",
+  "label.bridge": "Brücke",
+  "label.direction": "Richtung",
+  "label.motor_direction_changed": "Motorrichtung geändert",
+  "label.motor_started": "Motor gestartet",
+  "label.motor_stopped": "Motor gestoppt"
 }

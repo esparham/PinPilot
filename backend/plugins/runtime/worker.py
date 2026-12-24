@@ -67,7 +67,8 @@ def main():
         with pending_lock:
             pending[ident] = response
         try:
-            send(instance=instance, interface_request=ident, capability=capability, values=values)
+            send(instance=instance, interface_request=ident, request_id=getattr(local, "request_id", None),
+                 capability=capability, values=values)
             try:
                 reply = response.get(timeout=10)
             except queue.Empty:
@@ -128,7 +129,15 @@ def main():
             read = getattr(instances[ident], "read_pin_states", None)
             return read() if callable(read) else None
         elif method == "exchange":
-            return instances[ident].exchange(args["capability"], args["values"])
+            local.notifications = []
+            try:
+                value = instances[ident].exchange(args["capability"], args["values"])
+                return {"value": value, "notifications": local.notifications}
+            except Exception as exc:
+                return {"error": error_message(exc)[:4096],
+                        "notifications": [item for item in local.notifications if "status" in item]}
+            finally:
+                del local.notifications
         elif method == "close":
             close = getattr(instances.pop(ident, None), "close", None)
             if close:
@@ -152,6 +161,7 @@ def main():
             raise ValueError(f"Unknown worker method {method}")
 
     def respond(request):
+        local.request_id = request["id"]
         diagnostics = []
         token = script_output.set(diagnostics if request.get("method") == "run" else None)
         draft_token = draft_action.set(draft or request.get("args", {}).get("draft", False))

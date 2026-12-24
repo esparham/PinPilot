@@ -7,7 +7,8 @@ PAIRS = (OUTPUTS[:2], OUTPUTS[2:])
 
 
 class L293D:
-    def __init__(self, pins):
+    def __init__(self, pins, emit=None):
+        self.emit = emit
         self.enables = []
         self.outputs = {}
         try:
@@ -28,9 +29,11 @@ class L293D:
             valid = False
         if not valid or not values.keys() <= self.outputs.keys():
             raise ValueError("Expected digital or PWM output values")
+        changes = []
         for pair, enable in zip(PAIRS, self.enables):
             if not any(name in values for name in pair):
                 continue
+            previous = self.direction(pair)
             # Disable the bridge during direction changes and coast when stopped.
             enable.off()
             for name in pair:
@@ -38,6 +41,19 @@ class L293D:
                     self.outputs[name].value = float(values[name])
             if any(self.outputs[name].value for name in pair):
                 enable.on()
+            direction = self.direction(pair)
+            if previous != direction:
+                event = "motor_started" if previous == "stopped" else "motor_stopped" if direction == "stopped" else "motor_direction_changed"
+                changes.append((event, {"bridge": f"{pair[0]}-{pair[1]}", "direction": direction}))
+        if self.emit:
+            for event, payload in changes:
+                self.emit(event, payload)
+
+    def direction(self, pair):
+        forward, backward = (self.outputs[name].value for name in pair)
+        if forward == backward:
+            return "stopped"
+        return "forward" if forward > backward else "backward"
 
     def read_pin_states(self):
         pins = {}
@@ -68,4 +84,4 @@ def open_device(kind, options, context):
         if not context.access:
             raise ValueError("Connect this motor through a compatible H-bridge hardware interface")
         return InterfaceOutput("motor", options, context)
-    return L293D(context.pins)
+    return L293D(context.pins, context.emit)

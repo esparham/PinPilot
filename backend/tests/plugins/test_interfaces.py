@@ -21,11 +21,188 @@ class HardwareInterfaceTests(unittest.TestCase):
             self.addCleanup(KINDS[kind].close)
         self.addCleanup(self.manager.close)
 
+    def test_interface_events_reach_host_with_action_context(self):
+        from backend.plugins.core.state import ACTION_TRACE, DRAFT_ACTION
+
+        hardware = self.manager
+        events = Mock()
+        hardware.add_device("register", "shift_register_74hc595", {"pins": [17, 22, 27]},
+                            on_event=lambda name: lambda payload=None, **context: events(name, payload, context))
+        hardware.add_device("led", "led", {"connection": {"interface_id": "register", "terminals": {"SIGNAL": "Q0"}}})
+        events.reset_mock()
+        trace = ACTION_TRACE.set(("chain", ("workflow",)))
+        draft = DRAFT_ACTION.set(True)
+        try:
+            hardware.execute_action("led", "on")
+            hardware.execute_action("led", "on")
+        finally:
+            DRAFT_ACTION.reset(draft)
+            ACTION_TRACE.reset(trace)
+        events.assert_called_once_with("output_changed", {"pin": "Q0", "previous": False, "value": True},
+                                       {"_pinpilot_trace": ("chain", ("workflow",)), "_pinpilot_draft": True})
+
+    def test_interface_event_runs_a_published_workflow(self):
+        import asyncio
+        from fastapi import BackgroundTasks
+        from backend.automation.models import Draft, Publish
+        from backend.automation.workflows import Workflows
+        from backend.storage.db import connect, initialize_database
+
+        hardware = self.manager
+        events = []
+        hardware.add_device("register", "shift_register_74hc595", {"pins": [17, 22, 27]},
+                            on_event=lambda name: lambda payload=None, **_: events.append((name, payload)))
+        hardware.add_device("led", "led", {"connection": {"interface_id": "register", "terminals": {"SIGNAL": "Q0"}}})
+        hardware.add_device("other", "led", {"connection": {"interface_id": "register", "terminals": {"SIGNAL": "Q1"}}})
+        workflows = Workflows(hardware.definition, None, Mock())
+        draft = Draft.model_validate({"name": "Register event", "steps": [
+            {"id": "start", "kind": "trigger", "device_id": "register", "capability": "output_changed"},
+            {"id": "gate", "kind": "if", "after": "start", "comparison": "eq",
+             "inputs": {"left": {"$ref": {"step": "start", "path": ["payload", "pin"]}}, "right": "Q0"}},
+            {"id": "finish", "kind": "fields", "after": "gate", "route": "true",
+             "inputs": {"pin": {"$ref": {"step": "start", "path": ["payload", "pin"]}}}},
+        ]})
+        with tempfile.TemporaryDirectory() as directory, patch.dict("os.environ", {"PINPILOT_DB_PATH": str(Path(directory) / "test.db")}):
+            initialize_database()
+            ident = workflows.create(draft)["id"]
+            workflows.publish(ident, Publish(revision=1), BackgroundTasks())
+            events.clear()
+            hardware.execute_action("led", "on")
+            self.assertEqual(len(events), 1)
+            name, payload = events[0]
+            with connect() as db:
+                rows = workflows.triggered(db, "register", name)
+            asyncio.run(workflows.dispatch(rows, payload, "event-chain", ()))
+            runs = workflows.runs(ident, 10)
+            self.assertEqual(len(runs), 1)
+            self.assertEqual(runs[0]["status"], "succeeded")
+            self.assertEqual(runs[0]["steps"]["finish"]["output"]["result"], {"pin": "Q0"})
+            events.clear()
+            hardware.execute_action("other", "on")
+            name, payload = events[0]
+            asyncio.run(workflows.dispatch(rows, payload, "second-event-chain", ()))
+            runs = workflows.runs(ident, 10)
+            self.assertEqual(len(runs), 2)
+            self.assertEqual(runs[0]["steps"]["finish"]["status"], "skipped")
+
+    def test_analog_interface_ports_support_independent_workflow_thresholds(self):
+        from fastapi import BackgroundTasks
+        from backend.automation.models import Draft, Publish
+        from backend.automation.timed_triggers import TimedTriggers
+        from backend.automation.workflows import Workflows
+        from backend.storage.db import initialize_database
+
+        hardware = self.manager
+        hardware.add_device("adc", "mcp3008_interface", {})
+        sample = hardware.execute_action("adc", "sample_channels")
+        self.assertEqual(set(sample["ports"]), {f"CH{i}" for i in range(8)})
+        self.assertTrue(all(0 <= value <= 1 for value in sample["ports"].values()))
+        hardware.add_device("pico", "pico_interface", {"options": {"monitor_analog": ["GP26", "GP28"]}})
+        pico = hardware.execute_action("pico", "check_connection")
+        self.assertEqual(pico["ports"], {"GP26": 0.0, "GP28": 0.0})
+        self.assertEqual({field["name"] for field in pico["configured_outputs"]}, {"GP26", "GP28"})
+        with self.assertRaisesRegex(ValueError, "distinct"):
+            hardware.add_device("other", "pico_interface", {"options": {"monitor_analog": ["GP26", "GP26"]}})
+
+        workflows = Workflows(hardware.definition, None, Mock())
+        with tempfile.TemporaryDirectory() as directory, patch.dict(
+            "os.environ", {"PINPILOT_DB_PATH": str(Path(directory) / "test.db")},
+        ):
+            initialize_database()
+
+            def threshold(device, port, value, reset, seconds=0, cadence=1):
+                draft = Draft.model_validate({"name": f"{device} {port} above {value}", "steps": [
+                    {"id": "start", "kind": "trigger", "device_id": device, "capability": "__threshold",
+                     "inputs": {"port": port, "direction": "above", "value": value, "reset": reset,
+                                "seconds": seconds, "sample_seconds": cadence}},
+                    {"id": "finish", "kind": "fields", "after": "start", "inputs": {"matched": True}},
+                ]})
+                ident = workflows.create(draft)["id"]
+                workflows.publish(ident, Publish(revision=1), BackgroundTasks())
+                return ident
+
+            low = threshold("adc", "CH0", 0.2, 0.1)
+            high = threshold("adc", "CH0", 0.7, 0.6, seconds=2, cadence=3)
+            remote = threshold("pico", "GP28", 0.4, 0.3)
+            triggers = TimedTriggers()
+            self.assertEqual(triggers.measurement_devices()[0], {"adc": 1, "pico": 1})
+
+            def readings(at, value, remote_value=0):
+                adc_state = {**sample, "reading_at": at, "ports": {**sample["ports"], "CH0": value}}
+                pico_state = {**pico, "reading_at": at, "ports": {**pico["ports"], "GP28": remote_value}}
+                return {row["id"]: payload for row, payload in triggers.sensor_events([adc_state, pico_state], at)}
+
+            self.assertEqual(set(readings(1, 0.3)), {low})
+            self.assertEqual(readings(2, 0.8), {})
+            self.assertEqual(set(readings(3, 0.8, 0.5)), {remote})
+            self.assertEqual(set(readings(4, 0.8, 0.5)), {high})
+            self.assertEqual(readings(5, 0.05, 0.2), {})
+            self.assertEqual(set(readings(6, 0.3, 0.5)), {low, remote})
+
+    def test_input_interface_events_only_fire_on_transitions(self):
+        from backend.plugins.hardware_interfaces.mcp3008_interface.plugin import Converter
+        from backend.plugins.hardware_interfaces.pico_interface.plugin import Pico
+
+        context = Mock(access=None, mock=True)
+        adc = Converter(0, context, 0.5)
+        with patch.object(adc, "exchange", side_effect=[{"CH0": 0.2}, {"CH0": 0.8}, {"CH0": 0.9}, {"CH0": 0.1}]):
+            for _ in range(4):
+                adc.run("sample_channels", {})
+        self.assertEqual(context.emit.call_args_list, [
+            call("above_threshold", {"pin": "CH0", "value": 0.8, "threshold": 0.5}),
+            call("below_threshold", {"pin": "CH0", "value": 0.1, "threshold": 0.5}),
+        ])
+        context.emit.reset_mock()
+        pico = Pico({"board_id": "mock", "transport": "serial"}, context)
+        with patch.object(pico, "transfer", side_effect=[
+            {"GP2": {"session": "one", "edges": []}},
+            {"GP2": {"session": "one", "edges": [True, False]}},
+            {"GP2": {"session": "two", "edges": [True]}},
+        ]):
+            for _ in range(3):
+                pico.exchange("digital_edges", {"GP2": None})
+        self.assertEqual(context.emit.call_args_list, [
+            call("falling_edge", {"pin": "GP2", "value": False}),
+            call("rising_edge", {"pin": "GP2", "value": True}),
+        ])
+        context.emit.reset_mock()
+        with patch.object(pico, "transfer", side_effect=[{"GP26": 0.1}, {"GP26": 0.8}, {"GP26": 0.3}]):
+            for _ in range(3):
+                pico.exchange("analog_read", {"GP26": None})
+        self.assertEqual(context.emit.call_args_list, [
+            call("above_threshold", {"pin": "GP26", "value": 0.8, "threshold": 0.5}),
+            call("below_threshold", {"pin": "GP26", "value": 0.3, "threshold": 0.5}),
+        ])
+
+        context.emit.reset_mock()
+        request = dict.fromkeys(("GP2", "GP3"), {"pull": "up", "debounce_us": 0})
+        with patch.object(pico, "transfer", side_effect=[
+            {"GP2": {"session": "three", "edges": []}, "GP3": {"session": "three", "edges": []}},
+            {"GP2": {"session": "three", "edges": [[2, 20, True]]},
+             "GP3": {"session": "three", "edges": [[1, 10, False]]}},
+        ]):
+            pico.exchange("gpio_edges", request)
+            pico.exchange("gpio_edges", request)
+        self.assertEqual(context.emit.call_args_list, [
+            call("falling_edge", {"pin": "GP3", "value": False}),
+            call("rising_edge", {"pin": "GP2", "value": True}),
+        ])
+
+        hardware = self.manager
+        hardware.add_device("monitor", "pico_interface", {"options": {"monitor_gpio": "GP2", "monitor_analog": "GP26"}})
+        definition = hardware.definition("monitor")
+        self.assertEqual({event["name"] for event in definition.events},
+                         {"rising_edge", "falling_edge", "above_threshold", "below_threshold", "value_changed"})
+        self.assertFalse({"GP2", "GP26"} & {endpoint["id"] for endpoint in definition.hardware_interface["endpoints"]})
+        self.assertEqual(hardware.execute_action("monitor", "check_connection")["ports"], {"GP26": 0.0})
+
     def test_motor_drivers_expose_outputs_to_connected_motors(self):
         hardware = self.manager
         for kind in ("l293d_interface", "dc_motor", "uln2003_interface", "unipolar_stepper"):
             self.addCleanup(KINDS[kind].close)
-        hardware.add_device("bridge", "l293d_interface", {"pins": [5, 6, 12, 13, 16, 17]})
+        events = Mock()
+        hardware.add_device("bridge", "l293d_interface", {"pins": [5, 6, 12, 13, 16, 17]},
+                            on_event=lambda name: lambda payload=None, **_: events(name, payload))
         with self.assertRaisesRegex(ValueError, "compatible H-bridge hardware interface"):
             hardware.add_device("direct", "dc_motor", {})
         for motor, pair in (("left", ("OUT1", "OUT2")), ("right", ("OUT3", "OUT4"))):
@@ -46,11 +223,19 @@ class HardwareInterfaceTests(unittest.TestCase):
         self.assertEqual(hardware.execute_action("bridge", READ_STATE)["action_result"]["outputs"], {
             "OUT1": 0, "OUT2": 1, "OUT3": 0, "OUT4": 0,
         })
+        self.assertEqual(events.call_args_list, [
+            call("motor_started", {"bridge": "OUT1-OUT2", "direction": "forward"}),
+            call("motor_started", {"bridge": "OUT3-OUT4", "direction": "backward"}),
+            call("motor_direction_changed", {"bridge": "OUT1-OUT2", "direction": "backward"}),
+            call("motor_stopped", {"bridge": "OUT3-OUT4", "direction": "stopped"}),
+        ])
         pins = hardware.pin_states("bridge")["pins"]
         self.assertEqual(pins["EN34"], {"level": False})
         self.assertEqual(pins["OUT3"], {"high_impedance": True})
         self.assertEqual(pins["OUT2"], {"duty_cycle": 1.0})
-        hardware.add_device("coils", "uln2003_interface", {"pins": [18, 19, 20, 21]})
+        events.reset_mock()
+        hardware.add_device("coils", "uln2003_interface", {"pins": [18, 19, 20, 21]},
+                            on_event=lambda name: lambda payload=None, **_: events(name, payload))
         hardware.add_device("stepper", "unipolar_stepper", {"options": {"hold": True}, "connection": {
             "interface_id": "coils", "terminals": {f"COIL{i}": f"OUT{i}" for i in range(1, 5)},
         }})
@@ -63,6 +248,10 @@ class HardwareInterfaceTests(unittest.TestCase):
         self.assertEqual(pins["OUT3"], {"active": False})
         self.assertEqual(pins["IN2"], {"level": True})
         self.assertEqual(hardware.execute_action("stepper", "move", {"steps": -1})["ports"], {"position": 1})
+        self.assertEqual(events.call_args_list, [
+            call("movement_completed", {"steps": 2, "position": 2}),
+            call("movement_completed", {"steps": -1, "position": 1}),
+        ])
         hardware.execute_action("stepper", "release")
         self.assertEqual(hardware.execute_action("coils", READ_STATE)["action_result"]["outputs"], {
             f"OUT{i}": False for i in range(1, 5)
@@ -892,3 +1081,8 @@ def open_device(kind, options, context):
         with self.assertRaises(OSError):
             controller.exchange("pwm_write", {"LED8": 0.75})
         self.assertEqual(controller.run(READ_STATE, {})["last_written_duty_cycles"]["LED8"], 1.0)
+        self.assertEqual(context.emit.call_args_list, [
+            call("channel_changed", {"pin": "LED3", "previous": 0.0, "value": 0.5}),
+            call("channel_changed", {"pin": "LED8", "previous": 0.0, "value": 1.0}),
+            call("channel_changed", {"pin": "LED3", "previous": 0.5, "value": 0.0}),
+        ])

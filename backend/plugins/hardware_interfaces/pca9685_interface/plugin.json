@@ -12,6 +12,17 @@
       "direction": "bus",
       "interface": "i2c",
       "description": "pca9685_interface.description",
+      "events": [
+        {
+          "name": "channel_changed",
+          "label": "label.channel_changed",
+          "payload": [
+            {"name": "pin", "label": "label.pin", "type": "string", "required": true},
+            {"name": "previous", "label": "label.previous", "type": "number", "required": true},
+            {"name": "value", "label": "label.value", "type": "number", "required": true}
+          ]
+        }
+      ],
       "actions": [
         {
           "name": "__read_state",

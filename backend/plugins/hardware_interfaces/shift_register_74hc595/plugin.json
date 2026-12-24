@@ -192,6 +192,17 @@
           "RCLK"
         ]
       },
+      "events": [
+        {
+          "name": "output_changed",
+          "label": "label.output_changed",
+          "payload": [
+            {"name": "pin", "label": "label.pin", "type": "string", "required": true},
+            {"name": "previous", "label": "label.previous", "type": "boolean", "required": true},
+            {"name": "value", "label": "label.value", "type": "boolean", "required": true}
+          ]
+        }
+      ],
       "actions": [
         {
           "name": "__read_state",

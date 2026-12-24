@@ -15,5 +15,8 @@
   "label.coil_1": "Coil 1",
   "label.coil_2": "Coil 2",
   "label.coil_3": "Coil 3",
-  "label.coil_4": "Coil 4"
+  "label.coil_4": "Coil 4",
+  "label.movement_completed": "Stepper movement completed",
+  "label.position": "Position",
+  "label.steps": "Steps"
 }

@@ -16,6 +16,7 @@
       "name": "pico_interface.name",
       "category": "hardware",
       "direction": "bus",
+      "dynamic_outputs": true,
       "description": "pico_interface.description",
       "setup_help": {
         "title": "setup.title",
@@ -1098,6 +1099,95 @@
             "field": "transport",
             "equals": "mqtt"
           }
+        },
+        {"name": "threshold", "label": "label.threshold", "type": "number", "default": 0.5, "min": 0, "max": 1, "help": "label.shared_threshold_help"},
+        {
+          "name": "monitor_gpio",
+          "label": "label.monitor_gpio",
+          "type": "string",
+          "default": "none",
+          "options": [
+            {"value": "none", "label": "label.none"},
+            {"value": "GP0", "label": "GP0"},
+            {"value": "GP1", "label": "GP1"},
+            {"value": "GP2", "label": "GP2"},
+            {"value": "GP3", "label": "GP3"},
+            {"value": "GP4", "label": "GP4"},
+            {"value": "GP5", "label": "GP5"},
+            {"value": "GP6", "label": "GP6"},
+            {"value": "GP7", "label": "GP7"},
+            {"value": "GP8", "label": "GP8"},
+            {"value": "GP9", "label": "GP9"},
+            {"value": "GP10", "label": "GP10"},
+            {"value": "GP11", "label": "GP11"},
+            {"value": "GP12", "label": "GP12"},
+            {"value": "GP13", "label": "GP13"},
+            {"value": "GP14", "label": "GP14"},
+            {"value": "GP15", "label": "GP15"},
+            {"value": "GP16", "label": "GP16"},
+            {"value": "GP17", "label": "GP17"},
+            {"value": "GP18", "label": "GP18"},
+            {"value": "GP19", "label": "GP19"},
+            {"value": "GP20", "label": "GP20"},
+            {"value": "GP21", "label": "GP21"},
+            {"value": "GP22", "label": "GP22"},
+            {"value": "GP26", "label": "GP26"},
+            {"value": "GP27", "label": "GP27"},
+            {"value": "GP28", "label": "GP28"}
+          ]
+        },
+        {
+          "name": "monitor_analog",
+          "label": "label.monitor_analog",
+          "help": "label.monitor_analog_help",
+          "type": "array",
+          "default": [],
+          "items": {
+            "type": "string",
+            "label": "label.pin",
+            "default": "GP26",
+            "options": [
+              {"value": "GP26", "label": "GP26"},
+              {"value": "GP27", "label": "GP27"},
+              {"value": "GP28", "label": "GP28"}
+            ]
+          }
+        }
+      ],
+      "events": [
+        {
+          "name": "above_threshold",
+          "label": "label.above_threshold",
+          "payload": [
+            {"name": "pin", "label": "label.pin", "type": "string", "required": true},
+            {"name": "value", "label": "label.value", "type": "number", "required": true},
+            {"name": "threshold", "label": "label.threshold", "type": "number", "required": true}
+          ]
+        },
+        {
+          "name": "below_threshold",
+          "label": "label.below_threshold",
+          "payload": [
+            {"name": "pin", "label": "label.pin", "type": "string", "required": true},
+            {"name": "value", "label": "label.value", "type": "number", "required": true},
+            {"name": "threshold", "label": "label.threshold", "type": "number", "required": true}
+          ]
+        },
+        {
+          "name": "rising_edge",
+          "label": "label.rising_edge",
+          "payload": [
+            {"name": "pin", "label": "label.pin", "type": "string", "required": true},
+            {"name": "value", "label": "label.value", "type": "boolean", "required": true}
+          ]
+        },
+        {
+          "name": "falling_edge",
+          "label": "label.falling_edge",
+          "payload": [
+            {"name": "pin", "label": "label.pin", "type": "string", "required": true},
+            {"name": "value", "label": "label.value", "type": "boolean", "required": true}
+          ]
         }
       ],
       "actions": [
@@ -1111,7 +1201,8 @@
           "name": "check_connection",
           "label": "label.check_connection",
           "hidden": true,
-          "sample_interval_ms": 5000
+          "sample_interval_ms": 500,
+          "always_sample": true
         },
         {
           "name": "__read_state",

@@ -116,6 +116,9 @@ def merge_options(schema, saved, draft):
 
 
 def configuration_options(kind, options):
+    if kind == "pico_interface" and isinstance(options, dict) and isinstance(options.get("monitor_analog"), str):
+        pin = options["monitor_analog"]
+        return {**options, "monitor_analog": [] if pin == "none" else [pin]}
     retired = {"script_source": "input", "http_json_source": "interval_seconds", "file_reader_v2": "poll_interval_ms"}
     name = retired.get(kind)
     if name and isinstance(options, dict) and name in options:

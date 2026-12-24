@@ -11,7 +11,7 @@ export function useHardwareEditorContext() {
   return editor
 }
 
-export function useHardwareEditor() {
+export function useHardwareEditor({ followRoute = true } = {}) {
   const { locale, t } = useI18n()
   const { ask } = useAppConfirm()
 
@@ -416,7 +416,7 @@ export function useHardwareEditor() {
     pinText.value = compatiblePins.join(', ')
     pluginOptions.value = defaultsFor(next)
   }
-  watch([() => route.query.add, componentTypes], ([requested, types]) => {
+  if (followRoute) watch([() => route.query.add, componentTypes], ([requested]) => {
     if (typeof requested !== 'string' || !deviceKinds.value.some(item => item.kind === requested)) return
     if (deviceModalOpen.value) return
     closeDeviceModal()
