@@ -2,6 +2,8 @@
 import { definitionFor, usesDataSourcesPage, standaloneSources, usePinpilot, type Device } from '~/composables/usePinpilot'
 import type { Workflow } from '~/utils/workflow'
 
+definePageMeta({ alias: '/overview' })
+
 const { t, locale } = useI18n()
 const { gpioModeLabel } = useGpioModeLabel()
 const store = usePinpilot()

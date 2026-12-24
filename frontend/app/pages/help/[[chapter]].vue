@@ -44,7 +44,7 @@ useHead(() => ({ title: `${chapter.value?.title || t('helpGuide.title')} · PinP
         <img :src="appMark" alt="" class="size-8">
         {{ $t('helpGuide.title') }}
       </NuxtLink>
-      <NuxtLink to="/" class="help-open-app">{{ $t('helpGuide.openApp') }}</NuxtLink>
+      <NuxtLink to="/overview" class="help-open-app">{{ $t('helpGuide.openApp') }}</NuxtLink>
     </header>
 
     <div class="grid min-w-0 items-start gap-6 pt-6 sm:pt-8 lg:grid-cols-[14rem_minmax(0,1fr)] lg:gap-10">

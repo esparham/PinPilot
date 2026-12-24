@@ -8,6 +8,7 @@ const { gpioModeLabel } = useGpioModeLabel()
 
 const tabs = [
   { id: 'appearance', label: 'appearance' },
+  { id: 'customization', label: 'customization' },
   { id: 'board', label: 'boardProfile' },
   { id: 'account', label: 'account' },
   { id: 'credentials', label: 'credentials' },
@@ -95,6 +96,9 @@ function selectLanguage(value: string) {
       </div>
     </div>
   </AppCard>
+  <section v-show="activeTab === 'customization'" id="settings-panel-customization" role="tabpanel" aria-labelledby="settings-tab-customization" tabindex="0">
+    <WorkspaceCustomization v-if="activeTab === 'customization'" />
+  </section>
   <AppCard variant="plain" as="section" v-show="activeTab === 'board'" id="settings-panel-board" role="tabpanel" aria-labelledby="settings-tab-board" tabindex="0" class="panel"><AppText variant="plain" class="eyebrow">{{ $t('boardProfile') }}</AppText><AppText variant="plain" as="h2" class="section-title mt-1">{{ store.board?.name || $t('board') }}</AppText><AppText variant="plain" class="mt-2 text-sm leading-relaxed text-slate-400">{{ store.board?.detected ? $t('detectedAutomaticallyFromTheDeviceTreeValue', [store.board.detected_model]) : $t('thisHostCouldNotBeIdentifiedAutomatically') }}</AppText><div class="field-label mt-6">{{ $t('raspberryPiModel') }}<AppSelect v-if="store.board" :model-value="store.board.model" :options="boardModelOptions" @change="selectBoard($event)" /></div><div class="mt-5 grid grid-cols-2 gap-3"><div class="rounded-xl border border-white/[.07] bg-white/[.025] p-4"><AppText variant="plain" class="text-[10px] uppercase tracking-wider text-slate-500">{{ $t('headerSize') }}</AppText><AppText variant="plain" class="mt-2 text-xl font-semibold">{{ store.board?.header_size }} <span class="text-sm font-normal text-slate-500">{{ $t('pins') }}</span></AppText></div><div class="rounded-xl border border-white/[.07] bg-white/[.025] p-4"><AppText variant="plain" class="text-[10px] uppercase tracking-wider text-slate-500">{{ $t('gpioAccess') }}</AppText><AppText variant="plain" class="mt-2 text-xl font-semibold capitalize">{{ gpioModeLabel(gpioMode) }}</AppText></div></div><AppText variant="plain" class="mt-4 rounded-xl border border-amber-300/10 bg-amber-300/[.04] p-3 text-xs leading-relaxed text-amber-100/60">{{ $t('changingTheBoardProfileRequiresRemovingConfigured') }}</AppText></AppCard>
   <AppCard variant="plain" as="section" v-show="activeTab === 'account'" id="settings-panel-account" role="tabpanel" aria-labelledby="settings-tab-account" tabindex="0" class="panel">
     <div class="flex flex-wrap items-center justify-between gap-4">

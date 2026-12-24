@@ -29,20 +29,30 @@ const recordingCount = computed(() => {
   ).length ?? 0
 })
 
-const nav = computed(() => [
-  { id: 'overview', label: t('overview'), icon: 'M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z', to: '/' },
-  { id: 'dashboards', label: t('dashboards.title'), icon: 'M3 3h11v7H3z M17 3h4v11h-4z M3 13h7v8H3z M13 17h8v4h-8z', to: '/dashboards' },
-  { id: 'hardware', label: t('hardware'), icon: 'M6 6h12v12H6z M9 9h6v6H9z M9 3v3m6-3v3m-6 12v3m6-3v3M3 9h3m-3 6h3m12-6h3m-3 6h3', to: '/hardware', count: hardwareCount.value },
-  { id: 'sources', label: t('dataSources'), icon: 'M4 8h16m-4-4 4 4-4 4m4 4H4m4-4-4 4 4 4', to: '/sources', count: sourceCount.value },
-  { id: 'history', label: t('outputHistory'), icon: 'M3 3v18h18M7 15l4-5 4 3 5-6', to: '/history',
-    count: recordingCount.value, countLabel: t('historyRunningCount', recordingCount.value) },
-  { id: 'automations', label: t('automations'), icon: 'm13 2-9 12h7l-1 8 10-12h-7z', to: '/automations', count: workflowCount.value },
-  { id: 'starter-projects', label: t('starterProjects'), icon: 'M4 7h6l2 2h8v11H4z M12 12v5m-2.5-2.5h5', to: '/starter-projects' },
-  { id: 'plugins', label: t('plugins'), icon: 'M9 4a3 3 0 0 1 6 0h5v5a3 3 0 0 0 0 6v5h-5a3 3 0 0 0-6 0H4v-5a3 3 0 0 0 0-6V4z', to: '/plugins' },
-  { id: 'settings', label: t('settings'), icon: 'M4 6h5m4 0h7M4 12h9m4 0h3M4 18h3m4 0h9M9 4v4m4 2v4m-6 2v4', to: '/settings' },
-  { id: 'diagnostics', label: t('diagnostics'), icon: 'M6 3h9l4 4v14H5V3z M14 3v5h5M8 12h8m-8 4h8', to: '/diagnostics' },
-  { id: 'help', label: t('helpGuide.title'), icon: 'M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20zM9 9a3 3 0 1 1 4.3 2.7c-.8.4-1.3 1-1.3 2.3m0 3h.01', to: '/help' },
-])
+const { orderedLinks, preferences, loadNavigation, homePath, homeDestination } = useWorkspaceNavigation()
+const navCounts = computed<Record<string, number>>(() => ({
+  hardware: hardwareCount.value,
+  sources: sourceCount.value,
+  history: recordingCount.value,
+  automations: workflowCount.value,
+}))
+const nav = computed(() => workspaceLinks.map(link => ({
+  ...link,
+  label: t(link.labelKey),
+  to: link.id === 'overview' && homePath.value === '/' ? '/' : link.to,
+  count: preferences.value.showCounts ? navCounts.value[link.id] : undefined,
+  countLabel: preferences.value.showCounts && link.id === 'history' ? t('historyRunningCount', recordingCount.value) : undefined,
+})))
+const sidebarLinks = computed(() => orderedLinks.value
+  .filter(link => !preferences.value.hidden.includes(link.id))
+  .map(link => nav.value.find(item => item.id === link.id)!))
+
+function openHomePage() {
+  if (route.path === '/' && homePath.value !== '/') return navigateTo(homeDestination.value, { replace: true })
+}
+watch(() => route.path, () => {
+  if (ready.value && store.user) return openHomePage()
+})
 
 const activeId = computed(() => {
   const path = route.path.split('/').filter(Boolean)[0] || 'overview'
@@ -150,6 +160,8 @@ onMounted(async () => {
     const session = await store.checkSession()
     if (session.setup_required) { await navigateTo('/setup'); return }
     if (!session.authenticated) { await navigateTo('/login'); return }
+    loadNavigation()
+    await openHomePage()
     await store.load()
     store.connectLive()
     ready.value = true
@@ -185,7 +197,7 @@ const appMark = useAppMark()
       </div>
 
       <nav class="flex gap-1 overflow-x-auto px-3 pb-3 lg:block lg:flex-1 lg:space-y-1 lg:px-3">
-        <WorkspaceNavItem v-for="item in nav" :key="item.id" :item="item" :active="activeId === item.id"
+        <WorkspaceNavItem v-for="item in sidebarLinks" :key="item.id" :item="item" :active="activeId === item.id"
           :sidebar-collapsed="sidebarCollapsed" />
       </nav>
 
@@ -219,6 +231,11 @@ const appMark = useAppMark()
       <header class="sticky top-0 z-10 flex min-h-14 items-center justify-between gap-4 border-b border-white/[.08] bg-canvas/90 px-3 py-2 backdrop-blur-xl md:px-4 xl:px-5">
         <AppText variant="plain" as="h1" class="text-lg font-semibold tracking-tight">{{ title }}</AppText>
         <div class="flex items-center gap-2 md:gap-3">
+          <NuxtLink v-if="preferences.hidden.includes('settings')" to="/settings#customization"
+            :aria-label="$t('settings')" :title="$t('settings')"
+            class="grid size-9 shrink-0 place-items-center rounded-full text-slate-400 hover:bg-white/[.06] hover:text-slate-100">
+            <AppIcon name="settings" />
+          </NuxtLink>
           <NuxtLink :to="pageHelp" :aria-label="$t('helpGuide.page')" :title="$t('helpGuide.page')"
             class="grid size-9 shrink-0 place-items-center rounded-full text-slate-400 hover:bg-white/[.06] hover:text-slate-100">
             <svg aria-hidden="true" class="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor"

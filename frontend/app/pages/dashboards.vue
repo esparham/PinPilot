@@ -9,7 +9,15 @@ const { t, locale } = useI18n()
 const store = usePinpilot()
 const { ask } = useAppConfirm()
 const dashboards = ref<Dashboard[]>([])
-const selected = ref('')
+const route = useRoute()
+const router = useRouter()
+const selected = computed(() =>
+  dashboards.value.find(item => item.id === route.query.dashboard)?.id ?? dashboards.value[0]?.id ?? '',
+)
+
+function selectDashboard(id: string) {
+  return router.replace({ query: { ...route.query, dashboard: id || undefined }, hash: route.hash })
+}
 const draft = ref<Dashboard>()
 const loading = ref(true)
 const saving = ref(false)
@@ -26,7 +34,6 @@ onBeforeUnmount(() => watchDashboardDevices([]))
 async function loadDashboards() {
   try {
     dashboards.value = await $fetch<Dashboard[]>('/api/dashboards')
-    selected.value = dashboards.value[0]?.id ?? ''
   } catch (failure: any) { error.value = apiErrorMessage(failure, t('operationFailed')) }
   finally { loading.value = false }
 }
@@ -53,7 +60,7 @@ async function save() {
     })
     if (id) dashboards.value = dashboards.value.map(entry => entry.id === id ? item : entry)
     else dashboards.value.push(item)
-    selected.value = item.id!
+    await selectDashboard(item.id!)
     draft.value = undefined
   } catch (failure: any) { error.value = apiErrorMessage(failure, t('operationFailed')) }
   finally { saving.value = false }
@@ -66,7 +73,7 @@ async function removeDashboard() {
   try {
     await $fetch(`/api/dashboards/${item.id}`, { method: 'DELETE' })
     dashboards.value = dashboards.value.filter(entry => entry.id !== item.id)
-    selected.value = dashboards.value[0]?.id ?? ''
+    await selectDashboard('')
   } catch (failure: any) { error.value = apiErrorMessage(failure, t('operationFailed')) }
   finally { saving.value = false }
 }
@@ -176,7 +183,8 @@ const ranges = computed(() => [{ value: String(5 / 60), label: t('historyLastFiv
         <AppInput v-if="draft" v-model="draft.name" :label="$t('dashboards.name')" maxlength="120" :disabled="saving" />
         <template v-else-if="choices.length">
           <label class="field-label">{{ $t('dashboards.title') }}</label>
-          <AppSelect v-model="selected" :label="$t('dashboards.title')" :options="choices" :disabled="saving" />
+          <AppSelect :model-value="selected" :label="$t('dashboards.title')" :options="choices" :disabled="saving"
+            @update:model-value="selectDashboard" />
         </template>
         <h2 v-else class="text-xl font-semibold">{{ $t('dashboards.title') }}</h2>
       </div>
