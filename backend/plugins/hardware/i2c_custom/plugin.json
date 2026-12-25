@@ -1,0 +1,126 @@
+{
+  "protocol": 2,
+  "plugin_id": "gpiozero-i2c_custom",
+  "name": "Custom I²C device",
+  "version": "2.0.0",
+  "entry": "plugin.py",
+  "devices": [
+    {
+      "kind": "i2c_custom",
+      "controls": [
+        {
+          "action": "read_register"
+        },
+        {
+          "action": "write_register"
+        }
+      ],
+      "icon": "⇄",
+      "name": "i2c_custom.name",
+      "category": "hardware",
+      "description": "i2c_custom.description",
+      "direction": "bus",
+      "interface": "i2c",
+      "pin_roles": [
+        "i2c_sda",
+        "i2c_scl"
+      ],
+      "pin_constraints": {
+        "fixed_bcm": [
+          2,
+          3
+        ]
+      },
+      "options": [
+        {
+          "name": "bus",
+          "label": "label.i_c_bus",
+          "type": "integer",
+          "default": 1,
+          "min": 0
+        },
+        {
+          "name": "address",
+          "label": "label.7_bit_address",
+          "type": "integer",
+          "default": 72,
+          "min": 3,
+          "max": 119
+        }
+      ],
+      "events": [],
+      "actions": [
+        {
+          "name": "read_register",
+          "label": "label.read_register",
+          "parameters": [
+            {
+              "name": "register",
+              "label": "label.register",
+              "type": "integer",
+              "default": 0,
+              "min": 0,
+              "max": 255
+            },
+            {
+              "name": "length",
+              "label": "label.length",
+              "type": "integer",
+              "default": 1,
+              "min": 1,
+              "max": 32
+            }
+          ],
+          "result": [
+            {
+              "name": "data",
+              "label": "label.data",
+              "type": "array"
+            }
+          ]
+        },
+        {
+          "name": "write_register",
+          "label": "label.write_register",
+          "parameters": [
+            {
+              "name": "register",
+              "label": "label.register",
+              "type": "integer",
+              "default": 0,
+              "min": 0,
+              "max": 255
+            },
+            {
+              "name": "value",
+              "label": "label.value",
+              "type": "integer",
+              "default": 0,
+              "min": 0,
+              "max": 255
+            }
+          ],
+          "result": [
+            {
+              "name": "written",
+              "label": "label.written",
+              "type": "integer"
+            }
+          ]
+        }
+      ],
+      "terminals": [
+        {
+          "id": "SDA",
+          "label": "SDA",
+          "capability": "i2c_transfer"
+        },
+        {
+          "id": "SCL",
+          "label": "SCL",
+          "capability": "i2c_transfer"
+        }
+      ]
+    }
+  ]
+}

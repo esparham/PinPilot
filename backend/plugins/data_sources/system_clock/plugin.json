@@ -1,0 +1,122 @@
+{
+  "protocol": 2,
+  "plugin_id": "pinpilot-system-clock",
+  "name": "System clock source",
+  "version": "2.0.0",
+  "entry": "plugin.py",
+  "devices": [
+    {
+      "kind": "system_clock",
+      "name": "System clock",
+      "category": "source",
+      "description": "Publishes the host's local or UTC clock as typed data outputs.",
+      "direction": "source",
+      "interface": "virtual",
+      "outputs": [
+        {
+          "name": "iso_time",
+          "label": "ISO timestamp",
+          "type": "text",
+          "nullable": true
+        },
+        {
+          "name": "time",
+          "label": "Time (HH:MM:SS)",
+          "type": "text",
+          "nullable": true
+        },
+        {
+          "name": "date",
+          "label": "Date",
+          "type": "text",
+          "nullable": true
+        },
+        {
+          "name": "hour",
+          "label": "Hour",
+          "type": "integer",
+          "nullable": true
+        },
+        {
+          "name": "minute",
+          "label": "Minute",
+          "type": "integer",
+          "nullable": true
+        },
+        {
+          "name": "weekday",
+          "label": "Weekday",
+          "type": "text",
+          "nullable": true
+        },
+        {
+          "name": "timestamp",
+          "label": "Unix timestamp",
+          "type": "number",
+          "unit": "s",
+          "nullable": true
+        }
+      ],
+      "icon": "◷",
+      "preview": true,
+      "options": [
+        {
+          "name": "timezone",
+          "label": "Timezone",
+          "type": "text",
+          "default": "local"
+        }
+      ],
+      "events": [],
+      "actions": [
+        {
+          "name": "read",
+          "label": "Read time",
+          "parameters": [],
+          "result": [
+            {
+              "name": "iso_time",
+              "label": "ISO timestamp",
+              "type": "text"
+            },
+            {
+              "name": "time",
+              "label": "Time (HH:MM:SS)",
+              "type": "text"
+            },
+            {
+              "name": "date",
+              "label": "Date",
+              "type": "text"
+            },
+            {
+              "name": "hour",
+              "label": "Hour",
+              "type": "integer"
+            },
+            {
+              "name": "minute",
+              "label": "Minute",
+              "type": "integer"
+            },
+            {
+              "name": "weekday",
+              "label": "Weekday",
+              "type": "text"
+            },
+            {
+              "name": "timestamp",
+              "label": "Unix timestamp",
+              "type": "number",
+              "unit": "s"
+            }
+          ],
+          "sample_interval_ms": 1000
+        }
+      ],
+      "panels": {
+        "source": "index.html"
+      }
+    }
+  ]
+}

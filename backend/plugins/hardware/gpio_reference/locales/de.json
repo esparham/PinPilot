@@ -1,0 +1,16 @@
+{
+  "pressed": "Gedrückt",
+  "released": "Losgelassen",
+  "on": "Ein",
+  "off": "Aus",
+  "button_v2.name": "Taster (v2)",
+  "label.pull_up": "Pull-up",
+  "label.pressed": "Gedrückt",
+  "label.released": "Losgelassen",
+  "label.simulate_mock_gpio": "Simulieren (Mock-GPIO)",
+  "label.enabled": "Aktiviert",
+  "label.poll_interface": "Schnittstelle abfragen",
+  "led_v2.name": "LED (v2)",
+  "label.initial": "Anfangswert",
+  "label.set_led": "LED einstellen"
+}

@@ -1,0 +1,19 @@
+{
+  "readerTitle": "File reader",
+  "readerDescription": "Read the configured file and inspect its decoded contents.",
+  "working": "Working…",
+  "ready": "Ready",
+  "unavailable": "Unavailable",
+  "sourceUnavailable": "This source is unavailable. Check its configuration or try the action again.",
+  "operationFailed": "The operation did not complete. Try again.",
+  "read": "Read now",
+  "path": "File path",
+  "decode": "Decode as",
+  "contents": "File contents",
+  "enabled": "Enabled value",
+  "noReading": "Read the source to see a value here.",
+  "text": "Text",
+  "json": "JSON",
+  "success": "Action completed.",
+  "dismiss": "Dismiss"
+}

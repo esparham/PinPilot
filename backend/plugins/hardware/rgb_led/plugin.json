@@ -1,0 +1,179 @@
+{
+  "protocol": 2,
+  "plugin_id": "gpiozero-rgb_led",
+  "name": "RGB LED",
+  "version": "2.0.0",
+  "entry": "plugin.py",
+  "devices": [
+    {
+      "kind": "rgb_led",
+      "controls": [
+        {
+          "type": "toggle",
+          "action": "on",
+          "off_action": "off",
+          "output": "value",
+          "label": "on",
+          "off_label": "off"
+        },
+        {
+          "type": "color",
+          "action": "set_color",
+          "parameter": "color",
+          "output": "value",
+          "label": "setRgbColor"
+        },
+        {
+          "action": "hue_up"
+        },
+        {
+          "action": "hue_down"
+        }
+      ],
+      "pin_ui": {
+        "labels": [
+          "red",
+          "green",
+          "blue"
+        ],
+        "hint": "selectRgbPinsInOrder"
+      },
+      "status": {
+        "output": "value",
+        "format": "rgb",
+        "message": "colorValue"
+      },
+      "icon": "◒",
+      "name": "rgb_led.name",
+      "category": "hardware",
+      "description": "rgb_led.description",
+      "direction": "output",
+      "interface": "gpio",
+      "pin_roles": [
+        "software_pwm",
+        "software_pwm",
+        "software_pwm"
+      ],
+      "outputs": [
+        {
+          "name": "value",
+          "label": "label.value",
+          "type": "array",
+          "nullable": true
+        }
+      ],
+      "options": [
+        {
+          "name": "active_high",
+          "label": "label.active_high",
+          "type": "boolean",
+          "default": true,
+          "help": "help.active_high"
+        },
+        {
+          "name": "initial_value",
+          "label": "label.initial_rgb_values",
+          "type": "json",
+          "default": [
+            0,
+            0,
+            0
+          ],
+          "help": "help.rgb_values"
+        }
+      ],
+      "events": [],
+      "actions": [
+        {
+          "name": "on",
+          "label": "label.turn_on",
+          "parameters": []
+        },
+        {
+          "name": "off",
+          "label": "label.turn_off",
+          "parameters": []
+        },
+        {
+          "name": "toggle",
+          "label": "label.toggle",
+          "parameters": []
+        },
+        {
+          "name": "hue_up",
+          "label": "label.shift_hue_forward",
+          "parameters": [],
+          "interface_capability": "pwm_write"
+        },
+        {
+          "name": "hue_down",
+          "label": "label.shift_hue_backward",
+          "parameters": [],
+          "interface_capability": "pwm_write"
+        },
+        {
+          "name": "set_color",
+          "label": "label.set_color",
+          "parameters": [
+            {
+              "name": "color",
+              "label": "label.color_hex",
+              "type": "text",
+              "default": "#ffffff"
+            }
+          ]
+        },
+        {
+          "name": "_power",
+          "label": "label.set_power",
+          "parameters": [
+            {
+              "name": "enabled",
+              "label": "label.enabled",
+              "type": "boolean",
+              "default": false
+            }
+          ],
+          "hidden": true
+        },
+        {
+          "name": "_rgb",
+          "label": "label.set_color_channels",
+          "parameters": [
+            {
+              "name": "value",
+              "type": "array"
+            }
+          ],
+          "hidden": true
+        }
+      ],
+      "terminals": [
+        {
+          "id": "R",
+          "label": "R",
+          "capability": "digital_write",
+          "optional_capabilities": [
+            "pwm_write"
+          ]
+        },
+        {
+          "id": "G",
+          "label": "G",
+          "capability": "digital_write",
+          "optional_capabilities": [
+            "pwm_write"
+          ]
+        },
+        {
+          "id": "B",
+          "label": "B",
+          "capability": "digital_write",
+          "optional_capabilities": [
+            "pwm_write"
+          ]
+        }
+      ]
+    }
+  ]
+}

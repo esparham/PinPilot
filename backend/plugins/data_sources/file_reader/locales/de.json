@@ -1,0 +1,19 @@
+{
+  "readerTitle": "Dateileser",
+  "readerDescription": "Lies die konfigurierte Datei und prüfe ihren dekodierten Inhalt.",
+  "working": "Wird ausgeführt…",
+  "ready": "Bereit",
+  "unavailable": "Nicht verfügbar",
+  "sourceUnavailable": "Diese Quelle ist nicht verfügbar. Prüfe ihre Konfiguration oder versuche die Aktion erneut.",
+  "operationFailed": "Der Vorgang wurde nicht abgeschlossen. Versuche es erneut.",
+  "read": "Jetzt lesen",
+  "path": "Dateipfad",
+  "decode": "Dekodieren als",
+  "contents": "Dateiinhalt",
+  "enabled": "Aktivierungswert",
+  "noReading": "Lies die Quelle, um hier einen Wert zu sehen.",
+  "text": "Text",
+  "json": "JSON",
+  "success": "Aktion abgeschlossen.",
+  "dismiss": "Schließen"
+}

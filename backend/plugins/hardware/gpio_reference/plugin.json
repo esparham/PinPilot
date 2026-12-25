@@ -1,0 +1,136 @@
+{
+  "protocol": 2,
+  "plugin_id": "pinpilot-gpio-v2",
+  "name": "GPIO reference",
+  "version": "2.0.0",
+  "entry": "plugin.py",
+  "devices": [
+    {
+      "kind": "button_v2",
+      "status": {
+        "output": "pressed",
+        "labels": {
+          "true": "pressed",
+          "false": "released"
+        }
+      },
+      "icon": "↯",
+      "category": "hardware",
+      "direction": "input",
+      "name": "button_v2.name",
+      "pin_roles": [
+        "digital_in"
+      ],
+      "options": [
+        {
+          "name": "pull_up",
+          "type": "boolean",
+          "label": "label.pull_up",
+          "default": true
+        }
+      ],
+      "outputs": [
+        {
+          "name": "pressed",
+          "type": "boolean",
+          "label": "label.pressed"
+        }
+      ],
+      "events": [
+        {
+          "name": "pressed",
+          "label": "label.pressed"
+        },
+        {
+          "name": "released",
+          "label": "label.released"
+        }
+      ],
+      "actions": [
+        {
+          "name": "simulate",
+          "label": "label.simulate_mock_gpio",
+          "parameters": [
+            {
+              "name": "enabled",
+              "type": "boolean",
+              "label": "label.enabled",
+              "required": true,
+              "default": false
+            }
+          ],
+          "local_only": true
+        },
+        {
+          "name": "_poll_interface",
+          "label": "label.poll_interface",
+          "hidden": true,
+          "interface_only": true,
+          "sample_interval_ms": 200
+        }
+      ],
+      "terminals": [
+        {
+          "id": "SW",
+          "label": "SW",
+          "capability": "gpio_edges"
+        }
+      ]
+    },
+    {
+      "kind": "led_v2",
+      "status": {
+        "output": "enabled",
+        "labels": {
+          "true": "on",
+          "false": "off"
+        }
+      },
+      "icon": "↯",
+      "category": "hardware",
+      "direction": "output",
+      "name": "led_v2.name",
+      "pin_roles": [
+        "digital_out"
+      ],
+      "options": [
+        {
+          "name": "initial",
+          "type": "boolean",
+          "label": "label.initial",
+          "default": false
+        }
+      ],
+      "outputs": [
+        {
+          "name": "enabled",
+          "type": "boolean",
+          "label": "label.enabled",
+          "required": true
+        }
+      ],
+      "actions": [
+        {
+          "name": "set_enabled",
+          "label": "label.set_led",
+          "parameters": [
+            {
+              "name": "enabled",
+              "type": "boolean",
+              "label": "label.enabled",
+              "required": true,
+              "default": false
+            }
+          ]
+        }
+      ],
+      "terminals": [
+        {
+          "id": "SIGNAL",
+          "label": "SIGNAL",
+          "capability": "digital_write"
+        }
+      ]
+    }
+  ]
+}

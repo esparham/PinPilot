@@ -1,0 +1,27 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+arguments=("$@")
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --db|--url|--username|--timeout) shift; if [[ $# -gt 0 ]]; then shift; fi ;;
+    --*=*|--password-stdin|--code-stdin) shift ;;
+    *) break ;;
+  esac
+done
+
+if [[ "${1:-}" != admin ]]; then
+  export PYTHONPATH="/opt/pinpilot${PYTHONPATH:+:$PYTHONPATH}"
+  exec /opt/pinpilot/.venv/bin/python -m backend.cli "${arguments[@]}"
+fi
+
+if [[ "${EUID}" -ne 0 ]]; then
+  echo "Run PinPilot administrator commands with sudo." >&2
+  exit 1
+fi
+
+cd /opt/pinpilot
+umask 077
+runuser_options=()
+if [[ -t 0 && -t 1 ]]; then runuser_options+=(--pty); fi
+exec runuser "${runuser_options[@]}" -u pinpilot -- env PINPILOT_DB_PATH=/var/lib/pinpilot/pinpilot.db /opt/pinpilot/.venv/bin/python -m backend.cli "${arguments[@]}"

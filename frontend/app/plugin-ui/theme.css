@@ -1,0 +1,193 @@
+:root {
+  color-scheme: dark;
+  --pp-canvas: #10202e;
+  --pp-panel: #132635;
+  --pp-dialog: #172e41;
+  --pp-control: #244055;
+  --pp-input: #10202e;
+  --pp-text: #e8eef5;
+  --pp-mutedText: #a5b3c2;
+  --pp-accent: #6ee7b7;
+  --pp-accentText: #062b1e;
+  --pp-brand: var(--pp-accent);
+  --pp-font: system-ui, sans-serif;
+  --pp-line: color-mix(in srgb, var(--pp-text) 16%, transparent);
+  --pp-overlay: 255 255 255;
+  --overlay-rgb: var(--pp-overlay);
+  --brand-rgb: from var(--pp-brand) r g b;
+  --accent-rgb: from var(--pp-accent) r g b;
+  --accent-deep-rgb: var(--accent-rgb);
+  --color-control: var(--pp-control);
+  --color-dialog: var(--pp-dialog);
+  --primary-ink: var(--pp-accentText);
+  --field-ink: var(--pp-text);
+  --field-label: var(--pp-mutedText);
+  --placeholder-ink: var(--pp-mutedText);
+  --select-menu: var(--pp-dialog);
+  --color-slate-50: var(--pp-text);
+  --color-slate-100: var(--pp-text);
+  --color-slate-300: var(--pp-text);
+  --color-slate-400: var(--pp-mutedText);
+  --color-slate-500: var(--pp-mutedText);
+  --color-emerald-200: var(--pp-accent);
+  --color-emerald-300: var(--pp-accent);
+  --brand: var(--pp-accent);
+  --action-ink: var(--pp-text);
+  font: 87.5% var(--pp-font);
+  color: var(--pp-text);
+  background: var(--pp-dialog);
+}
+:root[data-color-scheme='light'] {
+  --pp-overlay: 0 0 0;
+}
+:root[data-ui-size='large'] {
+  font-size: 98.5%;
+}
+:root[data-ui-size='extra-large'] {
+  font-size: 109.375%;
+}
+:root[data-contrast='higher'] {
+  --pp-line: color-mix(in srgb, var(--pp-text) 35%, transparent);
+}
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+}
+:where(button, input, select, textarea) {
+  font: inherit;
+}
+:where(button, input[type='radio'], summary):not(:disabled) {
+  cursor: pointer;
+}
+:where(:focus-visible) {
+  outline: 2px solid var(--pp-accent);
+  outline-offset: 2px;
+}
+[data-density='compact']
+  :is(.field-control, .app-select-trigger, .app-select-option) {
+  padding-block: 0.4rem;
+}
+:root[data-motion='reduced'] *,
+:root[data-motion='reduced'] *::before,
+:root[data-motion='reduced'] *::after {
+  transition: none !important;
+  animation: none !important;
+  scroll-behavior: auto !important;
+}
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition: none !important;
+    animation: none !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* Layout primitives for built-in source workspaces. */
+.source-workspace {
+  display: grid;
+  align-content: start;
+  gap: 1rem;
+  padding: 1rem;
+  max-width: 90rem;
+  margin-inline: auto;
+}
+.source-workspace h1,
+.source-workspace h2,
+.source-workspace p {
+  margin: 0;
+}
+.source-workspace
+  :is(.app-card, .app-stat, fieldset, form, section, article, .app-tabs) {
+  min-width: 0;
+}
+.source-header,
+.source-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+.source-header > div,
+.source-stack,
+.source-field {
+  display: grid;
+  gap: 0.65rem;
+  min-width: 0;
+}
+.source-header > div {
+  gap: 0.25rem;
+}
+.source-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
+  gap: 0.8rem;
+}
+.source-split {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr));
+  gap: 1rem;
+  align-items: start;
+}
+.source-workspace fieldset {
+  display: grid;
+  gap: 0.85rem;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.source-workspace textarea {
+  resize: vertical;
+  max-width: 100%;
+}
+.source-workspace :is(p, dd, dt, td, code, .app-item-description) {
+  overflow-wrap: anywhere;
+}
+.source-output {
+  margin: 0;
+  padding: 0.8rem;
+  overflow: auto;
+  max-height: 28rem;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  background: var(--pp-input);
+  border: 1px solid var(--pp-line);
+  border-radius: 0.55rem;
+  font:
+    0.9rem/1.6 ui-monospace,
+    monospace;
+}
+.source-list {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: grid;
+  gap: 0.6rem;
+}
+.source-list strong {
+  overflow-wrap: anywhere;
+}
+.source-list > li {
+  padding: 0.7rem;
+  border: 1px solid var(--pp-line);
+  border-radius: 0.5rem;
+  min-width: 0;
+}
+.source-number {
+  font-variant-numeric: tabular-nums;
+}
+.source-workspace .app-progress {
+  width: 100%;
+}
+.source-workspace .app-stat dd {
+  overflow-wrap: anywhere;
+}
+@media (max-width: 30rem) {
+  .source-workspace {
+    padding: 0.65rem;
+  }
+}

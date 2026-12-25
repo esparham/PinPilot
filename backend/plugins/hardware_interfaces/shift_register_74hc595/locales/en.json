@@ -1,0 +1,10 @@
+{
+  "shift_register_74hc595.name": "74HC595",
+  "label.read_current_state": "Read current state",
+  "label.last_latched_outputs": "Last latched outputs",
+  "shift_register_74hc595.description": "Eight latched digital outputs. Tie SRCLR high and OE low for always-enabled operation.",
+  "label.output_changed": "Output changed",
+  "label.pin": "Pin",
+  "label.previous": "Previous value",
+  "label.value": "Value"
+}

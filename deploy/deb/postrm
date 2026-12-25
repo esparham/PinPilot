@@ -1,0 +1,17 @@
+#!/bin/sh
+set -eu
+
+case "$1" in
+    remove)
+        deb-systemd-helper mask pinpilot.service >/dev/null
+        if [ -d /run/systemd/system ]; then
+            systemctl daemon-reload
+        fi
+        ;;
+    purge)
+        if command -v deb-systemd-helper >/dev/null; then
+            deb-systemd-helper purge pinpilot.service >/dev/null
+            deb-systemd-helper unmask pinpilot.service >/dev/null
+        fi
+        ;;
+esac

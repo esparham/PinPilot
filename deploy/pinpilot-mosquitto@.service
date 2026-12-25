@@ -1,0 +1,9 @@
+[Unit]
+Description=PinPilot Mosquitto setup request
+
+[Service]
+ExecStart=/usr/bin/python3 -I /opt/pinpilot/backend/plugins/hardware_interfaces/pico_interface/linux_broker.py
+StandardInput=socket
+StandardOutput=socket
+StandardError=journal
+PrivateTmp=true

@@ -1,0 +1,269 @@
+{
+  "protocol": 2,
+  "plugin_id": "pinpilot-http-json",
+  "name": "HTTP request source",
+  "version": "4.2.0",
+  "entry": "plugin.py",
+  "devices": [
+    {
+      "kind": "http_json_source",
+      "name": "HTTP request",
+      "category": "source",
+      "description": "Call an HTTP endpoint on an interval and publish named values from the response. Map fields from a clickable response tree, or write a custom JavaScript transform for anything the mapper cannot express.",
+      "direction": "source",
+      "interface": "virtual",
+      "outputs": [
+        {
+          "name": "selected_value",
+          "label": "Selected / transformed value",
+          "type": "json",
+          "history_mode": "published",
+          "nullable": true
+        },
+        {
+          "name": "status_code",
+          "label": "HTTP status code",
+          "type": "integer",
+          "history_mode": "published",
+          "nullable": true
+        },
+        {
+          "name": "ok",
+          "label": "Request succeeded",
+          "type": "boolean",
+          "history_mode": "published",
+          "nullable": true
+        },
+        {
+          "name": "error",
+          "label": "Error",
+          "type": "text",
+          "history_mode": "published",
+          "nullable": true
+        }
+      ],
+      "icon": "⇄",
+      "preview": true,
+      "setup_editor": "http",
+      "options": [
+        {
+          "name": "url",
+          "label": "Request URL",
+          "type": "text",
+          "default": "https://example.com/api/status"
+        },
+        {
+          "name": "method",
+          "label": "Method",
+          "type": "text",
+          "default": "GET"
+        },
+        {
+          "name": "auth_type",
+          "label": "Authentication",
+          "type": "text",
+          "default": "none"
+        },
+        {
+          "name": "credential_id",
+          "label": "Saved credential",
+          "type": "text",
+          "default": ""
+        },
+        {
+          "name": "username",
+          "label": "Username",
+          "type": "text",
+          "default": ""
+        },
+        {
+          "name": "password",
+          "label": "Password",
+          "type": "secret"
+        },
+        {
+          "name": "token",
+          "label": "Bearer token",
+          "type": "secret"
+        },
+        {
+          "name": "api_key_name",
+          "label": "API key header",
+          "type": "text",
+          "default": "X-API-Key"
+        },
+        {
+          "name": "api_key_value",
+          "label": "API key",
+          "type": "secret"
+        },
+        {
+          "name": "headers_json",
+          "label": "Headers (JSON)",
+          "type": "text",
+          "default": "{}"
+        },
+        {
+          "name": "query_json",
+          "label": "Query parameters (JSON)",
+          "type": "text",
+          "default": "{}"
+        },
+        {
+          "name": "body_format",
+          "label": "Request body format",
+          "type": "text",
+          "default": "json"
+        },
+        {
+          "name": "body_json",
+          "label": "Request body",
+          "type": "text",
+          "default": "{}"
+        },
+        {
+          "name": "fields",
+          "label": "Response fields",
+          "type": "json",
+          "default": []
+        },
+        {
+          "name": "js_transform",
+          "label": "Custom JavaScript transform",
+          "type": "text",
+          "default": ""
+        },
+        {
+          "name": "js_output_names",
+          "label": "JavaScript output names",
+          "type": "json",
+          "default": {}
+        },
+        {
+          "name": "json_path",
+          "label": "Selected JSON path (legacy)",
+          "type": "text",
+          "default": ""
+        },
+        {
+          "name": "transform",
+          "label": "Transform (legacy)",
+          "type": "text",
+          "default": "raw"
+        },
+        {
+          "name": "timeout_seconds",
+          "label": "Timeout (seconds)",
+          "type": "number",
+          "default": 5,
+          "min": 1,
+          "max": 60
+        },
+        {
+          "name": "_reference_response",
+          "type": "boolean",
+          "default": false,
+          "hidden": true
+        }
+      ],
+      "events": [],
+      "actions": [
+        {
+          "name": "request",
+          "label": "Send request",
+          "parameters": [
+            {
+              "name": "method",
+              "label": "Method",
+              "type": "text",
+              "required": false,
+              "options": [
+                {
+                  "value": "GET",
+                  "label": "GET"
+                },
+                {
+                  "value": "HEAD",
+                  "label": "HEAD"
+                },
+                {
+                  "value": "POST",
+                  "label": "POST"
+                },
+                {
+                  "value": "PUT",
+                  "label": "PUT"
+                },
+                {
+                  "value": "PATCH",
+                  "label": "PATCH"
+                },
+                {
+                  "value": "DELETE",
+                  "label": "DELETE"
+                }
+              ]
+            },
+            {
+              "name": "url",
+              "label": "Request URL",
+              "type": "text",
+              "required": false,
+              "help": "Leave empty to use the saved URL."
+            },
+            {
+              "name": "bearer_token",
+              "label": "Bearer token",
+              "type": "secret",
+              "required": false,
+              "help": "Bind a token from an earlier step to use it for this request."
+            },
+            {
+              "name": "body",
+              "label": "Body",
+              "type": "json",
+              "required": false,
+              "nullable": true,
+              "raw_text": true,
+              "bind_entries": true,
+              "entry_label": "body field",
+              "help": "Use text, JSON, or named fields. Leave empty to use the saved body."
+            },
+            {
+              "name": "query",
+              "label": "Query parameters",
+              "type": "object",
+              "required": false,
+              "bind_entries": true,
+              "entry_label": "query parameter",
+              "help": "Add or replace query parameters for this request."
+            },
+            {
+              "name": "headers",
+              "label": "Headers",
+              "type": "object",
+              "required": false,
+              "bind_entries": true,
+              "entry_label": "header",
+              "help": "Add or replace headers for this request."
+            }
+          ],
+          "result": [
+            {
+              "name": "response_body",
+              "label": "Response body",
+              "type": "json",
+              "workflow_only": true
+            }
+          ],
+          "dynamic_result": true
+        }
+      ],
+      "dynamic_outputs": true,
+      "timeout_option": "timeout_seconds",
+      "panels": {
+        "source": "index.html"
+      }
+    }
+  ]
+}

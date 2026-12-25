@@ -1,0 +1,140 @@
+{
+  "protocol": 2,
+  "plugin_id": "gpiozero-led",
+  "name": "LED",
+  "version": "2.0.0",
+  "entry": "plugin.py",
+  "devices": [
+    {
+      "kind": "led",
+      "controls": [
+        {
+          "type": "toggle",
+          "action": "on",
+          "off_action": "off",
+          "output": "value",
+          "label": "on",
+          "off_label": "off"
+        },
+        {
+          "type": "range",
+          "action": "set_brightness",
+          "parameter": "brightness",
+          "output": "value",
+          "label": "valueBrightness"
+        }
+      ],
+      "pin_ui": {
+        "warnings": {
+          "2": "ledFixedPullUp",
+          "3": "ledFixedPullUp"
+        }
+      },
+      "status": {
+        "output": "value",
+        "format": "percent",
+        "message": "brightnessValue"
+      },
+      "icon": "◈",
+      "name": "led.name",
+      "category": "hardware",
+      "description": "led.description",
+      "direction": "output",
+      "interface": "gpio",
+      "pin_roles": [
+        "software_pwm"
+      ],
+      "terminals": [
+        {
+          "id": "SIGNAL",
+          "label": "label.signal",
+          "capability": "digital_write",
+          "optional_capabilities": ["pwm_write"]
+        }
+      ],
+      "outputs": [
+        {
+          "name": "value",
+          "label": "label.value",
+          "type": "number",
+          "nullable": true
+        }
+      ],
+      "options": [
+        {
+          "name": "active_high",
+          "label": "label.active_high",
+          "type": "boolean",
+          "default": true
+        },
+        {
+          "name": "initial_value",
+          "label": "label.initial_brightness",
+          "type": "number",
+          "default": 0,
+          "min": 0,
+          "max": 1
+        }
+      ],
+      "events": [],
+      "actions": [
+        {
+          "name": "on",
+          "label": "label.turn_on",
+          "parameters": []
+        },
+        {
+          "name": "off",
+          "label": "label.turn_off",
+          "parameters": []
+        },
+        {
+          "name": "toggle",
+          "label": "label.toggle",
+          "parameters": []
+        },
+        {
+          "name": "brightness_up",
+          "interface_capability": "pwm_write",
+          "label": "label.increase_brightness",
+          "parameters": []
+        },
+        {
+          "name": "brightness_down",
+          "interface_capability": "pwm_write",
+          "label": "label.decrease_brightness",
+          "parameters": []
+        },
+        {
+          "name": "set_brightness",
+          "interface_capability": "pwm_write",
+          "label": "label.set_brightness",
+          "parameters": [
+            {
+              "name": "brightness",
+              "label": "label.brightness",
+              "type": "number",
+              "default": 0.5,
+              "min": 0,
+              "max": 1,
+              "step": 0.05
+            }
+          ]
+        },
+        {
+          "name": "_power",
+          "label": "label.set_power",
+          "parameters": [
+            {
+              "name": "enabled",
+              "label": "label.enabled",
+              "type": "boolean",
+              "default": false
+            }
+          ],
+          "hidden": true
+        }
+      ]
+    }
+  ]
+}

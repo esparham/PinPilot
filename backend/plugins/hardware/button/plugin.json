@@ -1,0 +1,115 @@
+{
+  "protocol": 2,
+  "plugin_id": "gpiozero-button",
+  "name": "Push button",
+  "version": "2.0.0",
+  "entry": "plugin.py",
+  "devices": [
+    {
+      "kind": "button",
+      "controls": [
+        {
+          "type": "hold",
+          "action": "_simulate",
+          "parameter": "pressed",
+          "label": "test",
+          "mock_only": true
+        }
+      ],
+      "status": {
+        "output": "value",
+        "labels": {
+          "true": "pressed",
+          "false": "released"
+        }
+      },
+      "icon": "⊙",
+      "name": "button.name",
+      "category": "hardware",
+      "description": "button.description",
+      "direction": "input",
+      "interface": "gpio",
+      "pin_roles": [
+        "digital"
+      ],
+      "outputs": [
+        {
+          "name": "value",
+          "label": "label.value",
+          "type": "boolean",
+          "nullable": true
+        }
+      ],
+      "options": [
+        {
+          "name": "pull_up",
+          "label": "label.internal_pull_up",
+          "type": "boolean",
+          "default": true
+        },
+        {
+          "name": "bounce_time",
+          "label": "label.debounce_seconds",
+          "type": "number",
+          "default": 0.05,
+          "min": 0,
+          "max": 1
+        }
+      ],
+      "events": [
+        {
+          "name": "pressed",
+          "label": "label.pressed",
+          "payload": [
+            {
+              "name": "value",
+              "label": "label.value",
+              "type": "boolean",
+              "nullable": true
+            }
+          ]
+        },
+        {
+          "name": "released",
+          "label": "label.released",
+          "payload": [
+            {
+              "name": "value",
+              "label": "label.value",
+              "type": "boolean",
+              "nullable": true
+            }
+          ]
+        }
+      ],
+      "actions": [
+        {
+          "name": "_simulate",
+          "label": "label.simulate_input",
+          "parameters": [
+            {
+              "name": "pressed",
+              "type": "boolean"
+            }
+          ],
+          "hidden": true,
+          "local_only": true
+        },
+        {
+          "name": "_poll_interface",
+          "label": "label.poll_interface",
+          "hidden": true,
+          "interface_only": true,
+          "sample_interval_ms": 200
+        }
+      ],
+      "terminals": [
+        {
+          "id": "SW",
+          "label": "SW",
+          "capability": "gpio_edges"
+        }
+      ]
+    }
+  ]
+}

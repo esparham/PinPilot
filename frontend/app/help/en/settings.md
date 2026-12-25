@@ -1,0 +1,66 @@
+# Settings
+
+Settings groups browser preferences, the host board, account details, credentials, project transfer, and version information.
+
+![Settings open to Appearance with theme, accent, and language controls](../../../public/help-images/settings.png)
+
+*Appearance preferences apply to the current browser.*
+
+## Appearance and board profile
+
+Open **Appearance** to change the theme, accent, UI size, density, motion, contrast, or language. The browser remembers the choices. Help articles are currently written in English.
+
+Open **Board profile** to see the selected Raspberry Pi model, header size, and GPIO access mode. If the detected model is wrong or you are working in mock mode, select the intended profile. PinPilot requires existing configured devices to be removed before changing the board profile. Review your device assignments and export the project first if you need to move the configuration.
+
+## Account
+
+The **Account** tab shows the administrator account and provides **Sign out**. On a service installation, reset a forgotten password on the host.
+
+```sh
+sudo pinpilot admin list
+sudo pinpilot admin reset-password
+```
+
+For a development checkout, use `.venv/bin/python -m backend.cli admin reset-password` with the same environment and database as the backend. On an installation with a non-default database, pass the path using `sudo pinpilot --db /absolute/path/to/pinpilot.db admin reset-password`. Resetting revokes saved sessions. Connected live dashboards are disconnected when the service next checks their sessions. Resetting the password preserves enabled two-factor authentication; see below for lost-authenticator recovery.
+
+## Credentials
+
+Open **Credentials**, create a named credential for the intended service, and fill in the fields for its type. In a source or workflow input that supports it, select the saved credential instead of copying the value into code. If an action cannot authenticate, confirm the credential type, saved value, and service URL. Update a rotated credential and retest its dependent workflows.
+
+## Project transfer
+
+1. Use **Export project** to download device, workflow and state machine configuration. Review the file before sharing it because inline scripts and free-form text can contain sensitive values.
+2. On the destination, choose the export file and preview the import. Resolve device, name, or pin conflicts and choose the desired mappings.
+3. Import the project and re-enter or remap credentials as needed. Published workflows and state machines arrive paused. Verify the target hardware and test drafts before starting them.
+
+Project transfer handles configuration, including references between workflows and their [subworkflows](automations.md#reuse-a-workflow), and [state machines](state-machines.md). After importing, start published subworkflows before starting the workflows that call them. Keep a separate host-level backup if you also need runtime state such as history or installed packages.
+
+## About PinPilot
+
+Open **About PinPilot** to check the installed version, license, and repository link when available. Include the version and relevant redacted logs when reporting a problem.
+
+## Two-factor authentication
+
+In **Settings → Account**, choose **Set up authenticator** and enter your password. Scan the QR code in Google Authenticator, Microsoft Authenticator, Apple Passwords, or another TOTP app. You can also enter the **Manual setup key**. Enter the app's six-digit code and choose **Enable two-factor authentication**. Setup expires after 10 minutes; restart setup if it expires.
+
+- **Google Authenticator:** add an account, then scan the QR code or enter the setup key.
+- **Microsoft Authenticator:** add **Other account**, then scan the QR code.
+- **Apple Passwords:** open the password entry for your PinPilot address, choose the option to set up a verification code, then scan the QR code or enter the setup key.
+
+PinPilot uses SHA-1 TOTP with six digits and a 30-second interval, carried in a standard `otpauth://totp` QR code. No cloud account or email/SMS delivery is required. The Pi and phone must have accurate clocks. If a freshly generated code is rejected, check time synchronization and use the next unused code; a successfully used code cannot be reused, including the code used to finish enrollment.
+
+After enabling, save the ten recovery codes using **Download recovery codes** or copy them from the screen, then choose **I saved these codes**. Each code works once instead of an authenticator code. They are shown only when created. Keep them somewhere safe, separate from the PinPilot server. The downloaded text file is sensitive.
+
+Sign-in now asks for your password and then an **Authenticator or recovery code**. CLI service commands also prompt for the code. See [Command-line tools](cli.md) for scripting.
+
+To replace recovery codes or disable 2FA, use the controls in **Settings → Account** and provide your password plus an unused authenticator or recovery code. Replacing codes invalidates all previous recovery codes. Enabling, disabling, and replacing recovery codes revoke other sessions and disconnect their live dashboards. The current browser receives a new session.
+
+If you lose the authenticator, sign in with a recovery code. To enroll a replacement authenticator, disable 2FA using an unused recovery code, then set it up again. If no recovery codes remain, recover locally on the server:
+
+```sh
+sudo pinpilot admin reset-2fa --yes
+```
+
+This removes the authenticator and recovery codes and revokes all sessions. It does not change the password. For a source checkout, use `.venv/bin/python -m backend.cli admin reset-2fa --yes` with the backend's environment and database. Add a username after `reset-2fa` if needed. Password reset preserves enabled 2FA; use the separate recovery command when the authenticator is lost.
+
+Authenticator keys are encrypted using PinPilot's server secret and recovery codes are stored as hashes. Keep the server secret with any full database backup. Project exports do not include account authentication data. Authentication failures are limited per account and source address for five minutes, and this limit survives service restarts.

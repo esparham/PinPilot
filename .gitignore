@@ -1,0 +1,24 @@
+.venv/
+__pycache__/
+*.py[cod]
+backend/data/
+frontend/node_modules/
+frontend/.nuxt/
+frontend/.output/
+/frontend/dist
+.env
+.DS_Store
+/pinpilot_*.deb
+/firmware/pico/settings.py
+
+# Graphify generated artifacts (keep GRAPH_REPORT.md tracked)
+graphify-out/*
+!graphify-out/GRAPH_REPORT.md
+
+/frontend/public/plugin-ui/
+/vscode-extension/node_modules/
+/vscode-extension/out/
+/vscode-extension/media/
+/vscode-extension/*.vsix
+/vscode-extension/.generated/
+.env.bak

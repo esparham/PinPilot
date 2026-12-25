@@ -1,0 +1,78 @@
+{
+  "protocol": 2,
+  "plugin_id": "pinpilot-file-v2",
+  "name": "FILE reference",
+  "version": "2.0.0",
+  "entry": "plugin.py",
+  "devices": [
+    {
+      "kind": "file_reader_v2",
+      "icon": "▤",
+      "category": "source",
+      "preview": true,
+      "name": "File reader",
+      "description": "Read a local file as JSON or plain text and use its contents in a workflow.",
+      "options": [
+        {
+          "name": "path",
+          "type": "text",
+          "label": "Path",
+          "required": true
+        },
+        {
+          "name": "decode",
+          "type": "text",
+          "label": "Decode",
+          "default": "json",
+          "options": [
+            {
+              "value": "json",
+              "label": "JSON"
+            },
+            {
+              "value": "text",
+              "label": "TEXT"
+            }
+          ]
+        }
+      ],
+      "outputs": [
+        {
+          "name": "contents",
+          "type": "json",
+          "label": "Contents",
+          "required": true
+        },
+        {
+          "name": "enabled",
+          "type": "boolean",
+          "label": "Enabled",
+          "required": true
+        }
+      ],
+      "actions": [
+        {
+          "name": "read",
+          "label": "Read file",
+          "result": [
+            {
+              "name": "contents",
+              "type": "json",
+              "label": "Contents",
+              "required": true
+            },
+            {
+              "name": "enabled",
+              "type": "boolean",
+              "label": "Enabled",
+              "required": true
+            }
+          ]
+        }
+      ],
+      "panels": {
+        "source": "index.html"
+      }
+    }
+  ]
+}

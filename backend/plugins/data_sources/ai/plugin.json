@@ -1,0 +1,171 @@
+{
+  "protocol": 2,
+  "plugin_id": "pinpilot-ai",
+  "name": "AI generation source",
+  "version": "1.0.0",
+  "entry": "plugin.py",
+  "devices": [
+    {
+      "kind": "ai_source",
+      "name": "AI generation",
+      "category": "source",
+      "description": "Generate text on demand with a cloud or local model. Use the result in later workflow steps.",
+      "direction": "source",
+      "interface": "virtual",
+      "outputs": [
+        {
+          "name": "text",
+          "label": "Generated text",
+          "type": "text",
+          "nullable": true
+        },
+        {
+          "name": "json",
+          "label": "Parsed JSON",
+          "type": "json",
+          "nullable": true
+        },
+        {
+          "name": "model",
+          "label": "Model",
+          "type": "text",
+          "nullable": true
+        }
+      ],
+      "icon": "✦",
+      "preview": true,
+      "options": [
+        {
+          "name": "provider",
+          "label": "Provider",
+          "type": "text",
+          "default": "openai",
+          "options": [
+            {
+              "value": "openai",
+              "label": "OpenAI"
+            },
+            {
+              "value": "anthropic",
+              "label": "Anthropic"
+            },
+            {
+              "value": "google",
+              "label": "Google Gemini"
+            },
+            {
+              "value": "openrouter",
+              "label": "OpenRouter"
+            },
+            {
+              "value": "local",
+              "label": "Local (OpenAI-compatible)"
+            }
+          ]
+        },
+        {
+          "name": "base_url",
+          "label": "API base URL",
+          "type": "text",
+          "default": "http://127.0.0.1:11434/v1",
+          "show_if": {
+            "field": "provider",
+            "equals": "local"
+          }
+        },
+        {
+          "name": "credential_id",
+          "label": "API key",
+          "type": "text",
+          "default": "",
+          "saved_credential": true
+        },
+        {
+          "name": "model",
+          "label": "Model ID",
+          "type": "text",
+          "default": "",
+          "required": true
+        },
+        {
+          "name": "system_prompt",
+          "label": "System instructions",
+          "type": "text",
+          "default": "",
+          "multiline": true
+        },
+        {
+          "name": "prompt",
+          "label": "Default prompt",
+          "type": "text",
+          "default": "",
+          "multiline": true,
+          "help": "Used when a workflow step or preview supplies no prompt."
+        },
+        {
+          "name": "max_tokens",
+          "label": "Maximum output tokens",
+          "type": "integer",
+          "default": 1024,
+          "min": 1,
+          "max": 32768
+        },
+        {
+          "name": "timeout_seconds",
+          "label": "Timeout (seconds)",
+          "type": "integer",
+          "default": 30,
+          "min": 1,
+          "max": 60
+        }
+      ],
+      "events": [],
+      "actions": [
+        {
+          "name": "generate",
+          "label": "Generate with AI",
+          "parameters": [
+            {
+              "name": "prompt",
+              "label": "Prompt",
+              "type": "text",
+              "required": false,
+              "multiline": true
+            },
+            {
+              "name": "context",
+              "label": "Context for the prompt",
+              "type": "json",
+              "required": false,
+              "nullable": true,
+              "raw_text": true,
+              "bind_entries": true
+            }
+          ],
+          "result": [
+            {
+              "name": "text",
+              "label": "Generated text",
+              "type": "text"
+            },
+            {
+              "name": "json",
+              "label": "Parsed JSON",
+              "type": "json"
+            },
+            {
+              "name": "model",
+              "label": "Model",
+              "type": "text"
+            }
+          ],
+          "publish_result": true
+        }
+      ],
+      "timeout_option": "timeout_seconds",
+      "panels": {
+        "source": "index.html"
+      }
+    }
+  ]
+}

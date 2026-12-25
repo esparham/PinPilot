@@ -1,0 +1,10 @@
+{
+  "shift_register_74hc595.name": "74HC595",
+  "label.read_current_state": "Aktuellen Zustand lesen",
+  "label.last_latched_outputs": "Zuletzt gespeicherte Ausgangswerte",
+  "shift_register_74hc595.description": "Acht gespeicherte Digitalausgänge. Lege SRCLR auf High und OE auf Low für dauerhaft aktivierte Ausgänge.",
+  "label.output_changed": "Ausgang geändert",
+  "label.pin": "Pin",
+  "label.previous": "Vorheriger Wert",
+  "label.value": "Wert"
+}

@@ -1,0 +1,56 @@
+{
+  "protocol": 2,
+  "plugin_id": "pinpilot-result-viewer",
+  "name": "Result Viewer",
+  "version": "1.1.0",
+  "entry": "plugin.py",
+  "devices": [
+    {
+      "kind": "result_viewer",
+      "icon": "▣",
+      "name": "Result Viewer",
+      "category": "source",
+      "description": "Publish the latest value sent by a live automation and show it in the step result and run history.",
+      "direction": "source",
+      "interface": "virtual",
+      "outputs": [
+        {
+          "name": "value",
+          "label": "Latest result",
+          "type": "json",
+          "nullable": true
+        }
+      ],
+      "options": [],
+      "events": [],
+      "actions": [
+        {
+          "name": "show_result",
+          "label": "Show result",
+          "parameters": [
+            {
+              "name": "value",
+              "label": "Output to show",
+              "type": "json",
+              "nullable": true,
+              "raw_text": true
+            }
+          ],
+          "result": [
+            {
+              "name": "value",
+              "label": "Latest result",
+              "type": "json",
+              "nullable": true
+            }
+          ],
+          "inspection_only": true,
+          "publish_result": true
+        }
+      ],
+      "panels": {
+        "source": "index.html"
+      }
+    }
+  ]
+}

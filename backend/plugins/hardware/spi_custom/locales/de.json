@@ -1,0 +1,14 @@
+{
+  "spi_custom.name": "Benutzerdefiniertes SPI-Gerät",
+  "spi_custom.description": "Standard-SPI0-Anschluss MOSI/MISO/SCLK/CE0.",
+  "label.spi_bus": "SPI-Bus",
+  "label.chip_select": "Chip-Auswahl",
+  "label.maximum_clock_speed_hz": "Maximale Taktfrequenz (Hz)",
+  "label.spi_mode": "SPI-Modus",
+  "label.transfer_bytes": "Bytes übertragen",
+  "label.register": "Register",
+  "label.value": "Wert",
+  "help.register_data": "Leer lassen, um nur das Registerbyte zu senden.",
+  "label.data": "Daten",
+  "completed_transfer_register": "Aktion „Bytes übertragen“ abgeschlossen"
+}

@@ -1,0 +1,75 @@
+{
+  "protocol": 2,
+  "plugin_id": "interface-button",
+  "name": "Interface push button",
+  "version": "1.0.0",
+  "entry": "plugin.py",
+  "devices": [
+    {
+      "kind": "interface_button",
+      "name": "interface_button.name",
+      "direction": "input",
+      "category": "hardware",
+      "description": "interface_button.description",
+      "terminals": [
+        {
+          "id": "SW",
+          "label": "label.switch",
+          "capability": "digital_edges"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "value",
+          "label": "label.pressed",
+          "type": "boolean"
+        }
+      ],
+      "events": [
+        {
+          "name": "pressed",
+          "label": "label.pressed",
+          "payload": [
+            {
+              "name": "value",
+              "label": "label.pressed",
+              "type": "boolean"
+            }
+          ]
+        },
+        {
+          "name": "released",
+          "label": "label.released",
+          "payload": [
+            {
+              "name": "value",
+              "label": "label.pressed",
+              "type": "boolean"
+            }
+          ]
+        }
+      ],
+      "actions": [
+        {
+          "name": "read",
+          "label": "label.read_button",
+          "result": [
+            {
+              "name": "value",
+              "label": "label.pressed",
+              "type": "boolean"
+            }
+          ],
+          "sample_interval_ms": 250
+        }
+      ],
+      "status": {
+        "output": "value",
+        "labels": {
+          "true": "pressed",
+          "false": "released"
+        }
+      }
+    }
+  ]
+}

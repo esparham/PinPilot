@@ -1,0 +1,84 @@
+{
+  "protocol": 2,
+  "plugin_id": "pinpilot-script-source",
+  "name": "Script source",
+  "version": "1.0.0",
+  "entry": "plugin.py",
+  "devices": [
+    {
+      "kind": "script_source",
+      "icon": "{ }",
+      "category": "source",
+      "name": "Script",
+      "description": "Run inline JavaScript or Python with JSON input and publish named outputs.",
+      "preview": true,
+      "options": [
+        {
+          "name": "runtime",
+          "type": "text",
+          "label": "Runtime",
+          "default": "quickjs",
+          "options": [
+            { "value": "quickjs", "label": "QuickJS (sandboxed)" },
+            { "value": "node", "label": "Node.js (trusted code)" },
+            { "value": "python", "label": "Python (trusted code)" }
+          ],
+          "help": "Node.js and Python require host opt-in and can import packages installed on the host."
+        },
+        {
+          "name": "helper_files",
+          "type": "object",
+          "hidden": true,
+          "default": {}
+        },
+        {
+          "name": "code",
+          "type": "text",
+          "label": "JavaScript",
+          "editor": "javascript",
+          "editor_runtime": "runtime",
+          "helper_files_field": "helper_files",
+          "inactive_code_field": "inactive_code",
+          "python_default": "def run(input):\n    return {\"value\": input}",
+          "max_length": 20000,
+          "required": true,
+          "default": "function run(input) {\n  return { value: input };\n}"
+        },
+        {
+          "name": "inactive_code",
+          "type": "text",
+          "hidden": true,
+          "max_length": 20000
+        },
+        {
+          "name": "output_names",
+          "type": "array",
+          "hidden": true,
+          "items": { "type": "text" }
+        }
+      ],
+      "actions": [
+        {
+          "name": "run",
+          "label": "Run script",
+          "publish_result": true,
+          "dynamic_result": true,
+          "result": [],
+          "parameters": [
+            {
+              "name": "input",
+              "label": "Script input",
+              "type": "json",
+              "required": false,
+              "nullable": true,
+              "bind_entries": true,
+              "entry_label": "input field",
+              "help": "Leave empty to pass null."
+            }
+          ]
+        }
+      ],
+      "events": [{ "name": "value_changed", "label": "Value changed", "payload": [] }]
+    }
+  ]
+}

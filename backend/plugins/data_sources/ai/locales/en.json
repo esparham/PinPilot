@@ -1,0 +1,21 @@
+{
+  "aiTitle": "AI generation",
+  "aiDescription": "Send a prompt and optional context using the saved provider and model.",
+  "working": "Working…",
+  "ready": "Ready",
+  "unavailable": "Unavailable",
+  "sourceUnavailable": "This source is unavailable. Check its configuration or try the action again.",
+  "operationFailed": "The operation did not complete. Try again.",
+  "invalidJson": "Enter valid JSON with finite numbers.",
+  "noResult": "No result yet. Run an action or send a value from a workflow.",
+  "provider": "Provider",
+  "model": "Model",
+  "prompt": "Prompt",
+  "defaultPrompt": "Leave empty to use the saved prompt.",
+  "context": "Context (JSON, optional)",
+  "generate": "Generate",
+  "generatedText": "Generated text",
+  "parsedJson": "Parsed JSON",
+  "success": "Action completed.",
+  "dismiss": "Dismiss"
+}

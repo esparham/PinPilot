@@ -1,0 +1,28 @@
+{
+  "protocol": 2,
+  "plugin_id": "example-message",
+  "name": "Example message",
+  "version": "1.0.0",
+  "entry": "plugin.py",
+  "devices": [{
+    "kind": "example_message",
+    "name": "Message",
+    "category": "source",
+    "panels": { "setup": "setup.html" },
+    "options": [
+      { "name": "message", "label": "Message", "type": "text", "default": "Hello", "required": true },
+      { "name": "ending", "label": "Punctuation", "type": "text", "default": "plain", "options": [
+        { "value": "plain", "label": "None" }, { "value": "exclamation", "label": "Exclamation mark" }
+      ] },
+      { "name": "casing", "label": "Letter case", "type": "text", "default": "original", "options": [
+        { "value": "original", "label": "As entered" }, { "value": "uppercase", "label": "Uppercase" }
+      ] }
+    ],
+    "outputs": [{ "name": "message", "type": "text" }],
+    "actions": [{
+      "name": "read",
+      "label": "Read message",
+      "result": [{ "name": "message", "type": "text", "required": true }]
+    }]
+  }]
+}

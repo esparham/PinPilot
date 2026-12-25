@@ -1,0 +1,124 @@
+{
+  "protocol": 2,
+  "plugin_id": "gpiozero-spi_custom",
+  "name": "Custom SPI device",
+  "version": "2.0.0",
+  "entry": "plugin.py",
+  "devices": [
+    {
+      "kind": "spi_custom",
+      "controls": [
+        {
+          "action": "transfer_register"
+        }
+      ],
+      "icon": "⇄",
+      "name": "spi_custom.name",
+      "category": "hardware",
+      "description": "spi_custom.description",
+      "direction": "bus",
+      "interface": "spi",
+      "pin_roles": [
+        "spi_mosi",
+        "spi_miso",
+        "spi_sclk",
+        "spi_ce0"
+      ],
+      "pin_constraints": {
+        "fixed_bcm": [
+          10,
+          9,
+          11,
+          8
+        ]
+      },
+      "options": [
+        {
+          "name": "bus",
+          "label": "label.spi_bus",
+          "type": "integer",
+          "default": 0,
+          "min": 0
+        },
+        {
+          "name": "device",
+          "label": "label.chip_select",
+          "type": "integer",
+          "default": 0,
+          "min": 0
+        },
+        {
+          "name": "max_speed_hz",
+          "label": "label.maximum_clock_speed_hz",
+          "type": "integer",
+          "default": 500000,
+          "min": 1
+        },
+        {
+          "name": "mode",
+          "label": "label.spi_mode",
+          "type": "integer",
+          "default": 0,
+          "min": 0,
+          "max": 3
+        }
+      ],
+      "events": [],
+      "actions": [
+        {
+          "name": "transfer_register",
+          "label": "label.transfer_bytes",
+          "parameters": [
+            {
+              "name": "register",
+              "label": "label.register",
+              "type": "integer",
+              "default": 0,
+              "min": 0,
+              "max": 255
+            },
+            {
+              "name": "value",
+              "label": "label.value",
+              "type": "integer",
+              "default": null,
+              "min": 0,
+              "max": 255,
+              "nullable": true,
+              "help": "help.register_data"
+            }
+          ],
+          "result": [
+            {
+              "name": "data",
+              "label": "label.data",
+              "type": "array"
+            }
+          ]
+        }
+      ],
+      "terminals": [
+        {
+          "id": "MOSI",
+          "label": "MOSI",
+          "capability": "spi_transfer"
+        },
+        {
+          "id": "MISO",
+          "label": "MISO",
+          "capability": "spi_transfer"
+        },
+        {
+          "id": "SCLK",
+          "label": "SCLK",
+          "capability": "spi_transfer"
+        },
+        {
+          "id": "CS",
+          "label": "CS",
+          "capability": "spi_transfer"
+        }
+      ]
+    }
+  ]
+}

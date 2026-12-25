@@ -1,0 +1,93 @@
+{
+  "protocol": 2,
+  "plugin_id": "gpiozero-motor",
+  "name": "DC motor driver",
+  "version": "2.0.0",
+  "entry": "plugin.py",
+  "devices": [
+    {
+      "kind": "motor",
+      "controls": [
+        {
+          "action": "forward"
+        },
+        {
+          "action": "backward"
+        },
+        {
+          "action": "reverse"
+        },
+        {
+          "action": "stop"
+        }
+      ],
+      "icon": "⛭",
+      "name": "motor.name",
+      "category": "hardware",
+      "description": "motor.description",
+      "direction": "output",
+      "interface": "gpio",
+      "pin_roles": [
+        "digital",
+        "digital"
+      ],
+      "outputs": [
+        {
+          "name": "value",
+          "label": "label.value",
+          "type": "object",
+          "nullable": true
+        }
+      ],
+      "options": [
+        {
+          "name": "pwm",
+          "label": "label.pwm_speed_control",
+          "type": "boolean",
+          "default": true
+        }
+      ],
+      "events": [],
+      "actions": [
+        {
+          "name": "forward",
+          "label": "label.forward",
+          "parameters": []
+        },
+        {
+          "name": "backward",
+          "label": "label.backward",
+          "parameters": []
+        },
+        {
+          "name": "reverse",
+          "label": "label.reverse",
+          "parameters": []
+        },
+        {
+          "name": "stop",
+          "label": "label.stop",
+          "parameters": []
+        }
+      ],
+      "terminals": [
+        {
+          "id": "FORWARD",
+          "label": "FORWARD",
+          "capability": "digital_write",
+          "optional_capabilities": [
+            "pwm_write"
+          ]
+        },
+        {
+          "id": "BACKWARD",
+          "label": "BACKWARD",
+          "capability": "digital_write",
+          "optional_capabilities": [
+            "pwm_write"
+          ]
+        }
+      ]
+    }
+  ]
+}
