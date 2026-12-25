@@ -7,13 +7,12 @@ const {
   pluginSearch,
   searchQuery,
   activeCategory,
-  activeOrigin,
-  filteredPlugins,
-  groupedPlugins,
+  categoryOptions,
+  sections,
   uploadRevision,
   installPlugin,
   uninstallPlugin,
-} = usePluginCatalog();
+} = usePluginCatalog()
 const view = ref('installed')
 </script>
 
@@ -26,21 +25,9 @@ const view = ref('installed')
     >
       {{ flash }}
     </AppText>
-    <div class="mb-6 flex flex-wrap items-end justify-between gap-3">
-      <div>
-        <AppText class="eyebrow">{{ $t('extendPinpilot') }}</AppText>
-        <AppText as="h2" variant="heading" class="mt-1 text-2xl font-semibold">
-          {{ $t('devicePlugins') }}
-          <span v-if="view === 'installed'" class="ml-2 text-base font-normal text-slate-500">
-            {{ filteredPlugins.length }}
-            <span class="text-slate-600">/ {{ store.plugins.length }}</span>
-          </span>
-        </AppText>
-        <AppText class="mt-2 max-w-2xl text-sm text-slate-400">
-          {{ $t('browseDeviceIntegrationsConfigureTheirSetupFields') }}
-        </AppText>
-      </div>
-    </div>
+    <AppText as="h2" variant="heading" class="mb-6 text-2xl font-semibold">
+      {{ $t('devicePlugins') }}
+    </AppText>
     <AppTabs
       v-model="view"
       :label="$t('devicePlugins')"
@@ -53,80 +40,43 @@ const view = ref('installed')
       <template #installed>
         <div class="mt-4 grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_320px]">
           <AppCard class="panel border-white/[.12] bg-popover/90">
-            <AppText as="label" class="relative mb-4 block">
-              <span
-                aria-hidden="true"
-                class="pointer-events-none absolute start-3 top-1/2 -translate-y-1/2 text-slate-500"
-              >
-                ⌕
-              </span>
+            <div class="mb-6 grid items-center gap-3 sm:grid-cols-[minmax(0,1fr)_13rem]">
               <AppInput
                 v-model="pluginSearch"
                 type="search"
-                class="field-control mt-0! ps-9!"
+                class="mt-0! min-h-[2.7rem]"
                 :placeholder="$t('searchPluginsDevicesInterfaces')"
                 :aria-label="$t('searchPlugins')"
               />
-            </AppText>
-            <AppTabs
-              v-model="activeCategory"
-              :label="$t('pluginCategory')"
-              :tabs="
-                groupedPlugins.map((category) => ({
-                  value: category.id,
-                  label:
-                    category.label + (searchQuery ? ` (${category.count})` : ''),
-                }))
-              "
+              <AppSelect
+                v-model="activeCategory"
+                class="mt-0!"
+                :label="$t('pluginCategory')"
+                :options="categoryOptions"
+              />
+            </div>
+            <section
+              v-for="section in sections"
+              :key="section.id"
+              :aria-labelledby="`plugin-section-${section.id}`"
+              class="space-y-5"
+              :class="{ 'mt-6 border-t border-white/10 pt-6': !section.builtin }"
             >
-              <template
-                v-for="category in groupedPlugins"
-                :key="category.id"
-                #[category.id]
-              >
-                <AppTabs
-                  v-if="activeCategory === category.id"
-                  v-model="activeOrigin"
-                  class="mt-4"
-                  :label="$t('pluginOrigin')"
-                  :tabs="
-                    category.sections.map((section) => ({
-                      value: section.id,
-                      label:
-                        section.label +
-                        (searchQuery ? ` (${section.plugins.length})` : ''),
-                    }))
-                  "
-                >
-                  <template
-                    v-for="section in category.sections"
-                    :key="section.id"
-                    #[section.id]
-                  >
-                    <template v-if="activeOrigin === section.id">
-                      <AppText
-                        v-if="!section.plugins.length"
-                        class="empty-state py-8"
-                      >
-                        {{
-                          searchQuery
-                            ? $t('noPluginsInThisTabMatchValue', [
-                                pluginSearch.trim(),
-                              ])
-                            : $t('noPluginsInstalledInThisTab')
-                        }}
-                      </AppText>
-                      <PluginCatalogList
-                        v-else
-                        class="mt-4"
-                        :plugins="section.plugins"
-                        @select="selectedPlugin = $event"
-                      />
-                    </template>
-                  </template>
-                </AppTabs>
-              </template>
-            </AppTabs>
+              <AppText :id="`plugin-section-${section.id}`" as="h3" variant="heading" class="text-lg font-semibold">
+                {{ section.label }}
+              </AppText>
+              <AppText v-if="!section.groups.length" variant="muted" class="text-sm">
+                {{ searchQuery
+                  ? $t('noPluginsMatchValue', [pluginSearch.trim()])
+                  : $t(section.builtin ? 'noBuiltInPlugins' : 'noInstalledPluginPackages') }}
+              </AppText>
+              <div v-for="group in section.groups" :key="group.id" class="grid gap-3">
+                <AppText v-if="activeCategory === 'all'" as="h4" variant="muted" class="text-sm font-medium">
+                  {{ group.label }}
+                </AppText>
+                <PluginCatalogList :plugins="group.plugins" @select="selectedPlugin = $event" />
+              </div>
+            </section>
             <div
               v-if="store.pluginErrors.length"
               class="mt-4 rounded-xl border border-rose-300/20 bg-rose-300/[.05] p-4"
