@@ -101,3 +101,10 @@ class Context:
     terminals: tuple[str, ...] = ()
     access: Callable[[str, dict[str, Any]], Any] | None = None
     terminal_capabilities: dict[str, list[str]] = field(default_factory=dict)
+
+
+def gpio_hooks(entry):
+    """Use PinPilot's stock GPIO and remote interface drivers for a supported kind."""
+    from backend.plugins.runtime.driver_runtime import gpio_hooks as hooks
+
+    return hooks(entry)

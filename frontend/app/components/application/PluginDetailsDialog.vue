@@ -71,7 +71,7 @@ const isSharedI2c = computed(
           <AppText as="h2" variant="heading">{{ plugin.name }}</AppText>
           <AppText variant="muted">
             v{{ plugin.version }} ·
-            {{ $t(plugin.builtin ? 'builtIn' : 'thirdParty') }}
+            {{ $t(plugin.builtin ? 'builtIn' : 'market.external') }}
           </AppText>
           <div
             v-if="plugin.author || plugin.author_url || plugin.repository_url"

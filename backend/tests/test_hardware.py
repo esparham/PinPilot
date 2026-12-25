@@ -20,7 +20,7 @@ from backend.plugins import device_catalog
 from backend.plugins.base import FieldType, PinRole, option, output
 from backend.plugins.data_sources.http_json.plugin import HttpJsonSource
 from backend.plugins.runtime.gpiozero_factory import LGPIOLightSensor, create_driver
-from backend.plugins.hardware.dht22.plugin import open_device as open_dht
+from backend.plugins.v2 import KINDS
 from backend.plugins.hardware.mpu6050.plugin import MPU6050
 from backend.plugins.hardware.rc522.plugin import RC522
 
@@ -77,27 +77,6 @@ class PluginDeclarationTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "does not support spi_mosi"):
             validate_pin_use(board, 17, PinRole.SPI_MOSI)
         validate_pin_use(board, 17, "signal")
-
-
-class DHTTests(unittest.TestCase):
-    def test_selected_model_reads_bcm_pin_and_releases_driver(self):
-        pin = object()
-        for model in ("DHT11", "DHT22"):
-            sensor = Mock(temperature=21.5, humidity=48.0)
-            drivers = SimpleNamespace(DHT11=Mock(return_value=sensor), DHT22=Mock(return_value=sensor))
-            context = Mock(mock=False, pins=[22], access=None)
-            with self.subTest(model=model), patch.dict("sys.modules", {
-                "adafruit_dht": drivers,
-                "board": SimpleNamespace(D22=pin),
-            }):
-                device = open_dht("dht22", {"model": model}, context)
-                getattr(drivers, model).assert_called_once_with(pin, use_pulseio=False)
-                reading = {"temperature_c": 21.5, "humidity_percent": 48.0}
-                self.assertEqual(device.run("read", {}), reading)
-                context.publish.assert_called_once_with(reading)
-                context.publish_status.assert_called_once_with({"value": reading})
-                device.close()
-                sensor.exit.assert_called_once_with()
 
 
 class MPU6050Tests(unittest.TestCase):
@@ -300,7 +279,8 @@ class RotaryEncoderTests(unittest.TestCase):
 
 
 class MotionSensorTests(unittest.TestCase):
-    def test_bundled_pir_reports_motion_and_clear(self) -> None:
+    @unittest.skipUnless("pir" in KINDS, "Requires official PIR plugin")
+    def test_pir_reports_motion_and_clear(self) -> None:
         definition = next(device for device in device_catalog() if device["kind"] == "pir")
         self.assertEqual(definition["name"], {"en": "Motion sensor (PIR)", "de": "Bewegungsmelder (PIR)"})
         events = Queue()

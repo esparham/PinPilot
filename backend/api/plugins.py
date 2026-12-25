@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from backend.sql import statement
 import asyncio
+import httpx
 import logging
 import zipfile
 import json
@@ -16,7 +17,7 @@ from backend.storage.db import connect
 from backend.plugins import plugin_errors, plugin_summaries
 from backend.plugins import REJECTED_PACKAGES, check_package, package_directory, refresh_plugins
 from backend.plugins import v2
-from backend.plugins import development
+from backend.plugins import development, marketplace
 from backend.automation.workflows import coerce_binding
 from fastapi import APIRouter
 from backend.runtime import service
@@ -92,6 +93,35 @@ async def install_package(request: Request):
             raise HTTPException(status_code=413, detail="Package exceeds 10 MB")
         archive.extend(chunk)
 
+    return await install_archive(archive)
+
+
+@router.get("/api/marketplace", dependencies=[Depends(require_user)])
+async def marketplace_plugins(refresh: bool = False):
+    try:
+        index = await marketplace.catalog(refresh)
+    except (httpx.HTTPError, ValueError) as exc:
+        raise HTTPException(502, "Cannot retrieve a verified marketplace catalog") from exc
+    return [dict(entry.model_dump(), status=entry.status()) for entry in index.plugins]
+
+
+@router.post("/api/marketplace/{plugin_id}/install", dependencies=[Depends(require_user)])
+async def marketplace_install(plugin_id: str, sha256: str):
+    try:
+        entry, archive = await marketplace.package(plugin_id, sha256)
+    except httpx.HTTPError as exc:
+        raise HTTPException(502, "Cannot download plugin from GitHub") from exc
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
+    return await install_archive(archive, entry)
+
+
+async def install_archive(archive, entry=None):
+    def check(candidate):
+        if entry:
+            entry.check(candidate)
+        check_package(candidate)
+
     def activate(candidate, commit):
         previous = v2.PACKAGES.get(candidate.id)
         kinds = previous.devices if previous else candidate.devices
@@ -131,7 +161,7 @@ async def install_package(request: Request):
 
     async with service.package_lock:
         try:
-            package = await asyncio.to_thread(v2.install, package_directory(), archive, check_package, activate)
+            package = await asyncio.to_thread(v2.install, package_directory(), archive, check, activate)
             previous = v2.PACKAGES.get(package.id)
             v2.register(package)
             REJECTED_PACKAGES.pop(package.id, None)

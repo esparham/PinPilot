@@ -1,4 +1,22 @@
 {
+  "market": {
+    "installed": "Installiert",
+    "catalog": "Marktplatz",
+    "updates": "Updates",
+    "refresh": "Aktualisieren",
+    "official": "Offizielle Plugins",
+    "all": "Alle Kategorien",
+    "available": "Installieren",
+    "update": "Aktualisieren",
+    "incompatible": "Inkompatibel",
+    "empty": "Keine passenden Plugins",
+    "current": "Alle Plugins sind aktuell.",
+    "failed": "Der Katalog konnte nicht geprüft werden. Prüfe das GitHub-Release und deine Verbindung.",
+    "confirm": "{0} · v{1}",
+    "warning": "Dieses Plugin hat dieselben Zugriffsrechte auf Dateien, Geräte und Netzwerk wie PinPilot. Trenne vor dem Update die Verbindung zu seinen Geräten.",
+    "done": "{0} v{1} wurde installiert.",
+    "external": "Installierbar"
+  },
   "picoCommands": {
     "warning": "Nur vertrauenswürdigen Code ausführen. Er kann Zugangsdaten lesen und Geräte unterbrechen. Zuerst Python-Fernzugriff aktivieren und Firmware neu installieren.",
     "run": "Python-Datei laden",

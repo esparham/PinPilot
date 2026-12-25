@@ -355,6 +355,10 @@ class HardwareInterfaceTests(unittest.TestCase):
                 "interface_id": "pico", "terminals": {"OUT": "GP0"},
             }})
 
+    @unittest.skipUnless("dht22" in KINDS, "Requires official DHT plugin")
+    def test_dht_over_pico(self):
+        hardware = self.manager
+        hardware.add_device("pico", "pico_interface", {})
         hardware.add_device("temperature", "dht22", {"connection": {
             "interface_id": "pico", "terminals": {"DATA": "GP12"},
         }})
@@ -390,6 +394,8 @@ class HardwareInterfaceTests(unittest.TestCase):
         }
         for kind, (action, params, port, expected) in cases.items():
             with self.subTest(kind=kind):
+                if kind in {"pir", "distance", "mcp3008"} and kind not in KINDS:
+                    self.skipTest(f"Requires official {kind} plugin")
                 package = KINDS[kind]
                 self.addCleanup(package.close)
                 terminals = package.contract(kind).terminals

@@ -21,6 +21,7 @@ from backend.storage.db import connect, initialize_database
 from backend.runtime.diagnostics import MAX_ENTRIES, RETENTION_SECONDS
 from backend.devices.hardware import HardwareManager
 from backend.plugins.base import SAMPLED_READING
+from backend.plugins.v2 import KINDS
 from backend.storage.sensor_history import SensorHistory
 from backend.automation.timed_triggers import TimedTriggers, next_occurrence, validate_schedule
 
@@ -252,6 +253,7 @@ class RoadmapTests(unittest.TestCase):
         self.assertIsNotNone(state["reading_at"])
         self.assertGreater(state["ports"]["uptime_seconds"], 0)
 
+    @unittest.skipUnless("dht22" in KINDS, "Requires official DHT plugin")
     def test_hardware_samples_without_a_workflow_and_shares_reads_with_thresholds(self):
         led = self.request("POST", "/api/devices", {"kind": "led", "name": "Alert", "pin": 18})
         action = {"device_id": led["id"], "capability": "on"}

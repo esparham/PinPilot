@@ -142,6 +142,7 @@ class PluginV2Tests(unittest.TestCase):
         self.assertTrue(configs[copied["id"]]["workflow_only"])
         self.assertNotIn("test-token", json.dumps(self.request("GET", "devices")))
 
+    @unittest.skipUnless("pir" in v2.KINDS, "Requires official PIR plugin")
     def test_device_status_uses_a_declared_output_and_is_exposed_to_the_ui(self):
         device = self.request("POST", "devices", json={"name": "Motion", "kind": "pir", "pin": 17})
         self.assertEqual(device["definition"]["status"], {
@@ -153,6 +154,7 @@ class PluginV2Tests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "must name a visible output"):
             v2._status_spec({"output": "unknown"}, list(package.outputs), "pir.status")
 
+    @unittest.skipUnless("dht22" in v2.KINDS, "Requires official DHT plugin")
     def test_device_status_can_select_multiple_outputs_in_display_order(self):
         device_id = self.device("dht22", pin=22)
         device = self.action(device_id, "read")
@@ -585,6 +587,13 @@ def open_device(kind, options, context):
         self.assertEqual(self.action(bus, "read_register", register=1)["action_result"], {"data": [42]})
         self.assertEqual(self.action(second, "read_register", register=1)["action_result"], {"data": [0]})
 
+        path = self.folder / "log.txt"
+        logger = self.device("file_logger", options={"path": str(path), "template": "{message}"})
+        self.action(logger, "log", message="worker snapshot")
+        self.assertIn("worker snapshot", path.read_text())
+
+    @unittest.skipUnless({"mcp3008", "dht22"} <= v2.KINDS.keys(), "Requires official ADC and DHT plugins")
+    def test_official_sensors(self):
         adc = self.device("mcp3008", pins=[10, 9, 11, 8], options={"channel": 2})
         sensor = self.device("dht22", pins=[22])
         self.wait_for(lambda: main.manager.describe(adc)["ports"].get("channel") == 2)
@@ -596,11 +605,6 @@ def open_device(kind, options, context):
             self.assertEqual(reading["action_result"], {"temperature_c": 22.0, "humidity_percent": 50.0})
         devices = {device["id"]: device for device in self.request("GET", "devices")}
         self.assertEqual(devices[dht11]["options"]["model"], "DHT11")
-
-        path = self.folder / "log.txt"
-        logger = self.device("file_logger", options={"path": str(path), "template": "{message}"})
-        self.action(logger, "log", message="worker snapshot")
-        self.assertIn("worker snapshot", path.read_text())
 
     def test_original_http_retains_configuration_and_publishes_results(self):
         with ThreadingHTTPServer(("127.0.0.1", 0), FixtureHTTP) as server:
@@ -850,6 +854,7 @@ def open_device(kind, options, context):
         explicit = self.request("POST", "workflows/test", json={**draft_test, "sample": {"code": "0x1234"}})
         self.assertEqual(explicit["steps"]["action"]["output"]["result"], {"value": "0x1234"})
 
+    @unittest.skipUnless("pir" in v2.KINDS, "Requires official PIR plugin")
     def test_motion_trigger_draft_uses_the_last_matching_sensor_event(self):
         sensor = self.device("pir", pin=17)
         viewer = self.request("POST", "devices/result-viewer")["id"]

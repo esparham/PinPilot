@@ -1,4 +1,22 @@
 {
+  "market": {
+    "installed": "Installed",
+    "catalog": "Marketplace",
+    "updates": "Updates",
+    "refresh": "Refresh",
+    "official": "Official plugins",
+    "all": "All categories",
+    "available": "Install",
+    "update": "Update",
+    "incompatible": "Incompatible",
+    "empty": "No matching plugins",
+    "current": "All plugins are up to date.",
+    "failed": "Could not verify the catalog. Check the GitHub release and your connection.",
+    "confirm": "{0} · v{1}",
+    "warning": "This plugin will run with PinPilot’s access to files, devices and the network. Disconnect its devices before updating.",
+    "done": "Installed {0} v{1}.",
+    "external": "Installable"
+  },
   "picoCommands": {
     "warning": "Only run trusted code. It can read credentials and interrupt connected devices. Enable remote Python and reinstall firmware first.",
     "run": "Load a Python file",

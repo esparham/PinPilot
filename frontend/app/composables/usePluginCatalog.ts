@@ -29,7 +29,7 @@ export function usePluginCatalog() {
   ]);
   const pluginOrigins = computed(() => [
     { id: 'builtin', builtin: true, label: t('builtIn') },
-    { id: 'third-party', builtin: false, label: t('thirdParty') },
+    { id: 'third-party', builtin: false, label: t('market.external') },
   ]);
   function selectTabs(category: string, origin: string) {
     return router.replace({

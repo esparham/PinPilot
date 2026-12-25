@@ -457,7 +457,8 @@ class HardwareManager:
             item = self._devices.get(device_id)
             if not self.mock: raise RuntimeError("Simulation is only available in mock mode")
             if not item or item["kind"] not in {"button", "pir"}: raise KeyError("Button or motion sensor not found")
-            return self.bundled_command(device_id, "_simulate", {"pressed": pressed})
+            item["object"].pinpilot_action("_simulate", {"pressed": pressed})
+            return self.describe(device_id)
 
     def remove(self, device_id: str) -> None:
         with self._lock:

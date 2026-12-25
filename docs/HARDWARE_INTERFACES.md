@@ -13,7 +13,7 @@ In **Hardware → Add hardware interface**, add the physical board or chip and c
 
 The **74HC595** provides eight digital outputs, Q0–Q7. Configure SER, SRCLK, and RCLK, and keep SRCLR high and OE low for always-enabled operation. Use current-limiting resistors for LEDs and logic-level inputs for relay modules and H-bridges.
 
-For a **rotary potentiometer**, connect the middle wiper to an ADC channel. Connect the outer terminals to ground and the ADC reference voltage. The plugin publishes a position from 0 to 1 and emits threshold-crossing events. The Pico uses 3.3 V. With an MCP3008, keep the input within the converter's reference range. The existing **Analog input (MCP3008)** device remains available for single-channel setups.
+For a **rotary potentiometer**, connect the middle wiper to an ADC channel. Connect the outer terminals to ground and the ADC reference voltage. The plugin publishes a position from 0 to 1 and emits threshold-crossing events. The Pico uses 3.3 V. With an MCP3008, keep the input within the converter's reference range. The existing **Analog input (MCP3008)** device is available in **Plugins → Marketplace** for single-channel setups.
 
 The **PCA9685** defaults to I²C address 64 (0x40) on the Pi's I²C1 bus. Connect SDA to GPIO2 and SCL to GPIO3, share ground, and hold OE low to enable the outputs. Power the logic and bus pull-ups at 3.3 V when they connect directly to a Pi or Pico. [NXP data sheet](https://www.nxp.com/docs/en/data-sheet/PCA9685.pdf)
 

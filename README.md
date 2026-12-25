@@ -188,14 +188,25 @@ first visit.
 
 The control panel includes a selectable/detected board profile and BCM-to-
 physical-header map. The current GPIO driver catalog supports LEDs, RGB LEDs,
-buttons, relay modules, active buzzers, PIR motion sensors, DHT11/DHT22, HC-SR04,
+buttons, relay modules, active buzzers,
 servos, custom I²C register reads/writes, and custom SPI transfers. Digital
 pin ownership is exclusive. The I²C custom driver requires BCM2/3, and the SPI
 driver uses the standard SPI0 MOSI/MISO/SCLK/CE0 route; unsupported pin/bus
 choices are rejected. Sensors publish live Socket.IO state. Button and PIR
 events can start workflows that drive outputs or send webhooks.
 
-The **Plugins** page installs third-party `.pinpilot.zip` packages. Select a
+Install PIR motion, DHT11/DHT22, HC-SR04 and single-channel MCP3008 from
+**Plugins → Marketplace**. The multi-channel MCP3008 interface stays built in.
+If upgrading from a version that bundled these sensors, install the matching
+packages manually and restart PinPilot to reload your saved devices.
+
+The backend reads the [official release catalog](https://github.com/esparham/PinPilot-Plugins/releases/latest)
+on demand, caches it for 15 minutes and verifies the signature and package
+checksums. Use **Refresh** to fetch it sooner. **Updates** lists newer compatible
+versions. Disconnect affected devices before confirming an update. Plugins run
+as the service account. Installation may download Python dependencies from PyPI.
+
+**Plugins → Installed** also accepts trusted `.pinpilot.zip` files. Select a
 plugin to see its setup options, actions, workflow triggers, and outputs.
 Select a configured device in the dialog to see its resolved capabilities.
 Configure individual devices in **Hardware** or **Data sources**.

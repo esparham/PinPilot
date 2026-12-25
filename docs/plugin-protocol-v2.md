@@ -19,7 +19,7 @@ Add `--check-runtime` to install the archive's optional `requirements.txt` into 
 
 All shipped hardware and data source plugins run through v2 workers. Their existing device kinds, pin settings, HTTP mappings, stock controls, and automation connections carry over. The built-in HTTP source exposes **Send request completed** with its configured outputs. Built-in I²C and SPI tools also expose typed register actions and completion events. I²C instances can share the standard bus at distinct addresses.
 
-The DHT11 / DHT22 plugin uses the Adafruit CircuitPython DHT driver on Linux. Choose DHT11 or DHT22 in the device's **Sensor model** setting. Saved devices with no model setting default to DHT22. Mock mode supplies fixed readings for development. [Adafruit DHT documentation](https://docs.circuitpython.org/projects/dht/en/latest/)
+Install DHT11 / DHT22 from **Plugins → Marketplace**. The plugin uses the Adafruit CircuitPython DHT driver on Linux. Choose DHT11 or DHT22 in the device's **Sensor model** setting. Saved devices with no model setting default to DHT22. Mock mode supplies fixed readings for development. [Adafruit DHT documentation](https://docs.circuitpython.org/projects/dht/en/latest/)
 
 PinPilot installs third-party plugins as v2 ZIP packages. Devices using retired single-file plugins need a v2 package that exposes the same device kind and accepts their saved options. Replacing a v2 package preserves IDs and validates saved device configurations. The host validates the candidate before swapping device instances. If opening a candidate instance fails, it reopens the previous package's instances with their saved settings.
 
