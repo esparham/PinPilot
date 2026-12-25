@@ -27,30 +27,24 @@ export function usePluginCatalog() {
     { id: 'hardware_interfaces', label: t('hardwareInterfaces') },
     { id: 'data_sources', label: t('dataSources') },
   ]);
-  const pluginOrigins = computed(() => [
-    { id: 'builtin', builtin: true, label: t('builtIn') },
-    { id: 'third-party', builtin: false, label: t('market.external') },
+  const categoryOptions = computed(() => [
+    { value: 'all', label: t('market.all') },
+    ...pluginCategories.value.map(({ id, label }) => ({ value: id, label })),
   ]);
-  function selectTabs(category: string, origin: string) {
-    return router.replace({
-      query: { ...route.query, category, origin },
-      hash: route.hash,
-    });
-  }
   const activeCategory = computed<string>({
     get: () =>
       pluginCategories.value.find(
         (category) => category.id === route.query.category,
-      )?.id || 'hardware',
+      )?.id || 'all',
     set: (category) => {
-      void selectTabs(category, activeOrigin.value);
-    },
-  });
-  const activeOrigin = computed<string>({
-    get: () =>
-      route.query.origin === 'third-party' ? 'third-party' : 'builtin',
-    set: (origin) => {
-      void selectTabs(activeCategory.value, origin);
+      void router.replace({
+        query: {
+          ...route.query,
+          category: category === 'all' ? undefined : category,
+          origin: undefined,
+        },
+        hash: route.hash,
+      });
     },
   });
 
@@ -85,22 +79,21 @@ export function usePluginCatalog() {
     );
   });
 
-  const groupedPlugins = computed(() =>
-    pluginCategories.value.map((category) => {
-      const plugins = filteredPlugins.value.filter(
-        (plugin) => plugin.group === category.id,
-      );
-      const sections = pluginOrigins.value.map((origin) => ({
-        ...origin,
-        plugins: plugins.filter((plugin) => plugin.builtin === origin.builtin),
-      }));
-      return {
+  const sections = computed(() => [
+    { id: 'builtin', builtin: true, label: t('builtIn') },
+    { id: 'installed', builtin: false, label: t('installedPluginPackages') },
+  ].map((section) => ({
+    ...section,
+    groups: pluginCategories.value
+      .filter(({ id }) => activeCategory.value === 'all' || id === activeCategory.value)
+      .map((category) => ({
         ...category,
-        count: plugins.length,
-        sections,
-      };
-    }),
-  );
+        plugins: filteredPlugins.value.filter(
+          (plugin) => plugin.group === category.id && plugin.builtin === section.builtin,
+        ),
+      }))
+      .filter(({ plugins }) => plugins.length > 0),
+  })));
 
   async function installPlugin(file: File) {
     busy.value = true;
@@ -151,9 +144,8 @@ export function usePluginCatalog() {
     pluginSearch,
     searchQuery,
     activeCategory,
-    activeOrigin,
-    filteredPlugins,
-    groupedPlugins,
+    categoryOptions,
+    sections,
     uploadRevision,
     installPlugin,
     uninstallPlugin,
