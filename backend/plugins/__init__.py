@@ -42,6 +42,8 @@ def refresh_plugins() -> tuple[DevicePlugin, ...]:
         plugins.append(package.declaration())
         files[package.id] = {"path": str(package.root / "plugin.json"), "builtin": package.builtin,
                              "editable": True, "attribution": attribution(package.metadata)}
+        if package.requirement is not None:
+            files[package.id]["requires_pinpilot"] = package.metadata["requires_pinpilot"]
     DEVICE_DEFINITIONS.clear()
     DEVICE_DEFINITIONS.update({device.kind: device for plugin in plugins for device in plugin.devices})
     DEVICE_PLUGINS = tuple(plugins)
@@ -79,6 +81,8 @@ def plugin_summaries() -> list[dict[str, Any]]:
                    "group": group,
                    "format": "package", "editable": entry.get("editable", False), **entry.get("attribution", {}),
                    "devices": [device.public_dict() for device in plugin.devices]}
+        if "requires_pinpilot" in entry:
+            summary["requires_pinpilot"] = entry["requires_pinpilot"]
         summaries.append(summary)
     return summaries
 
@@ -140,6 +144,7 @@ def load_packages():
             continue
         try:
             package = Package(path.parent, builtin=builtin)
+            package.require_compatible()
             check_package(package)
             register(package)
         except Exception as exc:

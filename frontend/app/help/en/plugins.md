@@ -12,6 +12,8 @@ A plugin defines a device type, its settings, and what it can do. PinPilot ships
 
 Use **Updates** to check for newer versions. Disconnect devices that use a plugin before updating it. Use **Refresh** to reload the official catalog.
 
+When a Marketplace listing declares a PinPilot version requirement, it displays **Requires PinPilot** followed by the supported versions. If your PinPilot version falls outside that range, the plugin is marked **Incompatible**.
+
 ## Inspect a plugin
 
 Open **Plugins**. Choose a card to inspect the device category, configuration and pin roles, outputs, actions, and events it declares. Configuration can change the capabilities some plugins provide. Create the corresponding device on [Hardware](hardware.md) or [Data sources](sources.md).
@@ -22,6 +24,8 @@ Open **Plugins**. Choose a card to inspect the device category, configuration an
 2. Open **Installed**. Under **Install a plugin file**, choose the archive and select **Install plugin**. The plugin should appear in the catalog.
 3. Add a device of the new type. Verify its live values or actions before using it in a workflow.
 4. To update an installed package, upload the replacement with the same plugin ID. PinPilot validates the candidate and checks saved device configurations. If opening an instance fails during replacement, PinPilot restores the previous package's instances.
+
+If the package requires a different PinPilot version, the install error shows the requirement and the version running on your instance. A rejected update keeps the previous plugin active. If a PinPilot version change makes an installed plugin incompatible, the package errors on **Installed** explain why it could not load. PinPilot keeps the package and its saved device settings.
 
 Open **Develop plugins** to build your own data source or hardware integration. Follow [Plugin development](plugin-development.md) to test and package it in PinPilot. When an install fails, check the package errors on this page and [Backend logs](diagnostics.md#read-backend-logs). A missing host driver or permission may need to be fixed outside the app.
 

@@ -73,6 +73,9 @@ const isSharedI2c = computed(
             v{{ plugin.version }} ·
             {{ $t(plugin.builtin ? 'builtIn' : 'market.external') }}
           </AppText>
+          <AppText v-if="plugin.requires_pinpilot" variant="muted" class="mt-1 text-xs">
+            {{ $t('pluginRequiresPinpilot', [plugin.requires_pinpilot]) }}
+          </AppText>
           <div
             v-if="plugin.author || plugin.author_url || plugin.repository_url"
             class="mt-2 flex flex-wrap gap-x-4 gap-y-1 break-all text-xs"

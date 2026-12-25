@@ -14,11 +14,11 @@ from backend.api import auth, dashboards, devices, gpio, plugins, sources, syste
 from backend.api.static import PinPilotStaticFiles
 from backend.security.credentials import router as credentials_router
 from backend.runtime.diagnostics import router as diagnostics_router
+from backend.version import APP_VERSION
 
-version_file = Path(__file__).with_name("VERSION")
 api = FastAPI(
     title="PinPilot",
-    version=version_file.read_text(encoding="utf-8").strip() if version_file.is_file() else "0.2.0",
+    version=APP_VERSION,
     lifespan=service.lifespan,
 )
 

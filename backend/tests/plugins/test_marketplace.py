@@ -35,6 +35,17 @@ class MarketplaceTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(entry.status(), "available")
         self.assertEqual((await market.catalog(refresh=True)).plugins, [])
 
+    async def test_host_version_requirement_blocks_incompatible_downloads(self):
+        self.download.return_value = self.signed(dict(self.plugin, requires_pinpilot=">=2.10"))
+        with patch("backend.plugins.core.compatibility.APP_VERSION", "2.9"):
+            index = await market.catalog()
+            self.assertEqual(index.plugins[0].status(), "incompatible")
+            with self.assertRaisesRegex(ValueError, "Plugin requires PinPilot >=2.10"):
+                await market.package("sample", self.plugin["sha256"])
+            self.download.assert_awaited_once()
+        with patch("backend.plugins.core.compatibility.APP_VERSION", "2.10"):
+            self.assertEqual(index.plugins[0].status(), "available")
+
     async def test_tampering_and_duplicate_ids(self):
         signed = self.signed(self.plugin)
         for data in (signed.replace(b"sample", b"edited"), self.signed(self.plugin, self.plugin), b"{}"):

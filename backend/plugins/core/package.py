@@ -9,6 +9,7 @@ from backend.plugins.base import (
     SAMPLED_READING, VALUE_CHANGED, DeviceDefinition, DeviceDirection, DeviceInterface, DevicePlugin,
 )
 from backend.plugins.core.interfaces import declarations
+from backend.plugins.core.compatibility import compatibility_error, parse_requirement
 from backend.plugins.sdk import ResolveOverrides
 from backend.plugins.core.state import READ_STATE
 from backend.plugins.core.contracts import (
@@ -28,6 +29,7 @@ class Package:
         self.id = meta["plugin_id"]
         if meta["protocol"] != 2 or not ID.fullmatch(self.id):
             raise ValueError("Expected protocol 2 and a valid plugin ID")
+        self.requirement = parse_requirement(meta["requires_pinpilot"]) if "requires_pinpilot" in meta else None
         if not _path(root, meta["entry"]).is_file() or not meta["entry"].endswith(".py"):
             raise ValueError("Python entry point does not exist")
         self.translations = load_translations(root)
@@ -68,6 +70,10 @@ class Package:
             self.devices[kind] = spec
         if not self.devices:
             raise ValueError("A package must declare a device")
+
+    def require_compatible(self):
+        if error := compatibility_error(self.requirement):
+            raise ValueError(error)
 
     def download_path(self, filename):
         root = self.root.resolve() / "downloads"

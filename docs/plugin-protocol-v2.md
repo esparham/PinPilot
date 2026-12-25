@@ -29,6 +29,7 @@ PinPilot installs third-party plugins as v2 ZIP packages. Devices using retired 
 | --- | --- |
 | `protocol` | Integer `2` |
 | `plugin_id`, `name`, `version` | Stable identity, display name, package version |
+| `requires_pinpilot` | Optional host version constraint, for example `">=0.2.0,<1.0"` or `"==0.2.0"`. Uses PEP 440 version specifiers. |
 | `author`, `author_url`, `repository_url` | Optional author credit, author page, and project repository. The URLs use HTTPS. Plugin Details displays these values as supplied by the package. |
 | `entry` | Relative path to a Python module |
 | `downloads` | Optional package-level map from download filenames to files relative to `downloads/` |
@@ -47,6 +48,12 @@ PinPilot installs third-party plugins as v2 ZIP packages. Devices using retired 
 | `controls` | Optional Hardware card controls bound to declared actions and outputs |
 | `events` | Named occurrences with `label` and optional `payload` |
 | `preview`, `panels` | Enable the generated preview button and optionally set HTML paths relative to `web/`: `setup` and `source` for data sources; `setup` and `live` for hardware |
+
+PinPilot checks `requires_pinpilot` before installing plugin dependencies and whenever the service starts. A failed check during an update leaves the previous plugin active. A failed check at startup leaves the plugin and its device settings on disk. A compatible package or host version lets the devices load again.
+
+Plugins may omit the field to support any host version. Development packages built by the Debian CI compare as pre-releases below stable releases. A constraint must explicitly opt in to pre-releases to match them. Authors can validate a package targeting a different host version in Plugin Development or with the validation CLI and export it from Plugin Development. Running it locally requires a matching host version.
+
+Marketplace catalog entries can include the same `requires_pinpilot` value to show incompatibility before download. PinPilot checks the archive's requirement even when the catalog omits it.
 
 Hardware devices can declare `setup_help` with a `title`, `description`, and optional `links`. Each link has a `label` and either an HTTPS `url` or a `download` matching a filename in the package-level `downloads` map. Titles, descriptions, and link labels accept plain text or a map of locale codes to text with an `en` fallback. Downloads require sign-in and are served as attachments.
 
