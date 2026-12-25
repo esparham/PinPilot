@@ -1,5 +1,5 @@
 <script setup lang="ts">
-withDefaults(defineProps<{ lines?: number }>(), { lines: 1 })
+withDefaults(defineProps<{ lines?: number }>(), { lines: 1 });
 </script>
 
 <template>

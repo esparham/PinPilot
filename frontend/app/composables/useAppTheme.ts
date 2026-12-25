@@ -3,8 +3,8 @@ export const themeOptions = [
   { value: 'daylight', labelKey: 'themeDaylight' },
   { value: 'ocean', labelKey: 'themeOcean' },
   { value: 'dusk', labelKey: 'themeDusk' },
-]
+];
 
 export function useAppTheme() {
-  return useState('app-theme', () => 'emerald')
+  return useState('app-theme', () => 'emerald');
 }

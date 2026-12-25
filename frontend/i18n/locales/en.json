@@ -551,8 +551,16 @@
   "listeningForTriggerEvents": "Listening for trigger events",
   "livePins": "Live",
   "pinMonitorSimulated": "Simulated",
-  "pinMonitorSource": {"commanded": "Last commanded state", "measured": "Measured input", "cached": "Cached reading"},
-  "pinReadingSource": {"commanded": "Commanded", "measured": "Measured", "cached": "Cached"},
+  "pinMonitorSource": {
+    "commanded": "Last commanded state",
+    "measured": "Measured input",
+    "cached": "Cached reading"
+  },
+  "pinReadingSource": {
+    "commanded": "Commanded",
+    "measured": "Measured",
+    "cached": "Cached"
+  },
   "pinAddressableLed": "ALED",
   "pinHighImpedance": "Hi-Z",
   "pinActive": "Active",

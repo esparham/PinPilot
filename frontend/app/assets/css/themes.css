@@ -38,7 +38,7 @@
   --accent-deep-rgb: 16 185 129;
   --accent-pulse-rgb: 52 211 153;
   --brand: rgb(var(--brand-rgb));
-  --brand-glow: rgb(var(--brand-rgb) / .2);
+  --brand-glow: rgb(var(--brand-rgb) / 0.2);
   --primary-ink: #071812;
   --selection-ink: #07130f;
   --active-ink: #86efc1;
@@ -61,7 +61,7 @@
   --syntax-comment: #9aaabd;
 }
 
-:root[data-theme="daylight"] {
+:root[data-theme='daylight'] {
   color-scheme: light;
   --theme-canvas: #edf2f7;
   --theme-sidebar: #f9fbfc;
@@ -139,7 +139,7 @@
   --syntax-comment: var(--color-slate-500);
 }
 
-:root[data-theme="ocean"] {
+:root[data-theme='ocean'] {
   --theme-canvas: #071624;
   --theme-sidebar: #0b2133;
   --theme-panel: #102b40;
@@ -175,7 +175,7 @@
   --empty-ink: #90edf5;
 }
 
-:root[data-theme="dusk"] {
+:root[data-theme='dusk'] {
   --theme-canvas: #1b1321;
   --theme-sidebar: #25192e;
   --theme-panel: #2f2038;
@@ -218,41 +218,109 @@
   --accent-rgb: var(--chosen-accent-rgb);
   --accent-deep-rgb: var(--chosen-accent-rgb);
   --accent-pulse-rgb: var(--chosen-accent-rgb);
-  --color-emerald-100: color-mix(in srgb, rgb(var(--chosen-accent-rgb)) 50%, white);
-  --color-emerald-200: color-mix(in srgb, rgb(var(--chosen-accent-rgb)) 75%, white);
+  --color-emerald-100: color-mix(
+    in srgb,
+    rgb(var(--chosen-accent-rgb)) 50%,
+    white
+  );
+  --color-emerald-200: color-mix(
+    in srgb,
+    rgb(var(--chosen-accent-rgb)) 75%,
+    white
+  );
   --color-emerald-300: rgb(var(--chosen-accent-rgb));
-  --color-emerald-400: color-mix(in srgb, rgb(var(--chosen-accent-rgb)) 88%, black);
+  --color-emerald-400: color-mix(
+    in srgb,
+    rgb(var(--chosen-accent-rgb)) 88%,
+    black
+  );
   --active-ink: var(--color-emerald-200);
   --empty-ink: var(--active-ink);
 }
 
-:root[data-theme="daylight"][data-accent] {
-  --color-emerald-100: color-mix(in srgb, rgb(var(--chosen-accent-rgb)) 65%, black);
-  --color-emerald-200: color-mix(in srgb, rgb(var(--chosen-accent-rgb)) 82%, black);
-  --color-emerald-400: color-mix(in srgb, rgb(var(--chosen-accent-rgb)) 94%, white);
+:root[data-theme='daylight'][data-accent] {
+  --color-emerald-100: color-mix(
+    in srgb,
+    rgb(var(--chosen-accent-rgb)) 65%,
+    black
+  );
+  --color-emerald-200: color-mix(
+    in srgb,
+    rgb(var(--chosen-accent-rgb)) 82%,
+    black
+  );
+  --color-emerald-400: color-mix(
+    in srgb,
+    rgb(var(--chosen-accent-rgb)) 94%,
+    white
+  );
 }
 
-:root[data-contrast="lower"] {
-  --color-canvas: color-mix(in srgb, var(--theme-canvas) 95%, var(--theme-page-ink));
-  --color-sidebar: color-mix(in srgb, var(--theme-sidebar) 95%, var(--theme-page-ink));
-  --color-panel: color-mix(in srgb, var(--theme-panel) 95%, var(--theme-page-ink));
-  --color-control: color-mix(in srgb, var(--theme-control) 95%, var(--theme-page-ink));
-  --page-ink: color-mix(in srgb, var(--theme-page-ink) 88%, var(--theme-canvas));
+:root[data-contrast='lower'] {
+  --color-canvas: color-mix(
+    in srgb,
+    var(--theme-canvas) 95%,
+    var(--theme-page-ink)
+  );
+  --color-sidebar: color-mix(
+    in srgb,
+    var(--theme-sidebar) 95%,
+    var(--theme-page-ink)
+  );
+  --color-panel: color-mix(
+    in srgb,
+    var(--theme-panel) 95%,
+    var(--theme-page-ink)
+  );
+  --color-control: color-mix(
+    in srgb,
+    var(--theme-control) 95%,
+    var(--theme-page-ink)
+  );
+  --page-ink: color-mix(
+    in srgb,
+    var(--theme-page-ink) 88%,
+    var(--theme-canvas)
+  );
 }
 
-:root[data-contrast="higher"] {
+:root[data-contrast='higher'] {
   --contrast-surface: black;
   --contrast-ink: white;
-  --color-canvas: color-mix(in srgb, var(--theme-canvas) 60%, var(--contrast-surface));
-  --color-sidebar: color-mix(in srgb, var(--theme-sidebar) 70%, var(--contrast-surface));
-  --color-panel: color-mix(in srgb, var(--theme-panel) 75%, var(--contrast-surface));
-  --color-control: color-mix(in srgb, var(--theme-control) 70%, var(--contrast-surface));
+  --color-canvas: color-mix(
+    in srgb,
+    var(--theme-canvas) 60%,
+    var(--contrast-surface)
+  );
+  --color-sidebar: color-mix(
+    in srgb,
+    var(--theme-sidebar) 70%,
+    var(--contrast-surface)
+  );
+  --color-panel: color-mix(
+    in srgb,
+    var(--theme-panel) 75%,
+    var(--contrast-surface)
+  );
+  --color-control: color-mix(
+    in srgb,
+    var(--theme-control) 70%,
+    var(--contrast-surface)
+  );
   --page-ink: var(--contrast-ink);
-  --color-slate-400: color-mix(in srgb, var(--theme-page-ink) 85%, var(--theme-canvas));
-  --color-slate-500: color-mix(in srgb, var(--theme-page-ink) 72%, var(--theme-canvas));
+  --color-slate-400: color-mix(
+    in srgb,
+    var(--theme-page-ink) 85%,
+    var(--theme-canvas)
+  );
+  --color-slate-500: color-mix(
+    in srgb,
+    var(--theme-page-ink) 72%,
+    var(--theme-canvas)
+  );
 }
 
-:root[data-theme="daylight"][data-contrast="higher"] {
+:root[data-theme='daylight'][data-contrast='higher'] {
   --contrast-surface: white;
   --contrast-ink: black;
 }

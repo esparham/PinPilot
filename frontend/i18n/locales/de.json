@@ -551,8 +551,16 @@
   "listeningForTriggerEvents": "Wartet auf Auslöseereignisse",
   "livePins": "Live",
   "pinMonitorSimulated": "Simuliert",
-  "pinMonitorSource": {"commanded": "Zuletzt angeforderter Zustand", "measured": "Gemessener Eingang", "cached": "Zwischengespeicherter Messwert"},
-  "pinReadingSource": {"commanded": "Angefordert", "measured": "Gemessen", "cached": "Gespeichert"},
+  "pinMonitorSource": {
+    "commanded": "Zuletzt angeforderter Zustand",
+    "measured": "Gemessener Eingang",
+    "cached": "Zwischengespeicherter Messwert"
+  },
+  "pinReadingSource": {
+    "commanded": "Angefordert",
+    "measured": "Gemessen",
+    "cached": "Gespeichert"
+  },
   "pinAddressableLed": "ALED",
   "pinHighImpedance": "Hochohmig",
   "pinActive": "Aktiv",

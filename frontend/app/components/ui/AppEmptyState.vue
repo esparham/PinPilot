@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import AppText from './AppText.vue'
-defineProps<{ title?: string; description?: string }>()
+import AppText from './AppText.vue';
+defineProps<{ title?: string; description?: string }>();
 </script>
 
 <template>
@@ -8,7 +8,9 @@ defineProps<{ title?: string; description?: string }>()
     <slot name="icon" />
     <slot>
       <strong v-if="title">{{ title }}</strong>
-      <AppText variant="plain" v-if="description" class="app-item-description">{{ description }}</AppText>
+      <AppText variant="plain" v-if="description" class="app-item-description">
+        {{ description }}
+      </AppText>
     </slot>
     <slot name="actions" />
   </div>
