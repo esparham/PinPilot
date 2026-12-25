@@ -20,7 +20,7 @@ class InterfaceOutput:
             "pwm_write" in capabilities for capabilities in context.terminal_capabilities.values()
         )
         self.capability = "digital_write"
-        if kind in {"servo", "angular_servo"}:
+        if kind == "servo":
             self.capability = "servo_write"
         elif supports_pwm and (kind == "rgb_led" or options.get("pwm")):
             self.capability = "pwm_write"
@@ -46,7 +46,7 @@ class InterfaceOutput:
         self.context.access(self.capability, values)
         state = read_driver(self.kind, self.driver, self.options)
         self.context.publish_status(state)
-        self.context.publish({"value": state["value"]})
+        self.context.publish(state if self.kind == "servo" else {"value": state["value"]})
 
     def run(self, action, parameters):
         previous = self.driver.value
@@ -259,7 +259,7 @@ class InterfaceBusDevice:
 
 
 def open_gpio_interface(kind, options, context):
-    if kind in {"relay", "buzzer", "led_board", "led_bar_graph", "motor", "rgb_led", "servo", "angular_servo"}:
+    if kind in {"relay", "buzzer", "led_board", "led_bar_graph", "motor", "rgb_led", "servo"}:
         return InterfaceOutput(kind, options, context)
     if kind in {"i2c_custom", "spi_custom", "mcp3008"}:
         return InterfaceBusDevice(kind, options, context)

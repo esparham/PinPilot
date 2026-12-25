@@ -2,7 +2,7 @@
   "protocol": 2,
   "plugin_id": "pinpilot-gpio-v2",
   "name": "GPIO reference",
-  "version": "2.0.0",
+  "version": "0.1.0",
   "entry": "plugin.py",
   "devices": [
     {

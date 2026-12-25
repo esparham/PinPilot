@@ -195,10 +195,19 @@ driver uses the standard SPI0 MOSI/MISO/SCLK/CE0 route; unsupported pin/bus
 choices are rejected. Sensors publish live Socket.IO state. Button and PIR
 events can start workflows that drive outputs or send webhooks.
 
-Install PIR motion, DHT11/DHT22, HC-SR04 and single-channel MCP3008 from
-**Plugins → Marketplace**. The multi-channel MCP3008 interface stays built in.
-If upgrading from a version that bundled these sensors, install the matching
-packages manually and restart PinPilot to reload your saved devices.
+Install optional packages from **Plugins → Marketplace**.
+
+- Hardware includes PIR, DHT11/DHT22, HC-SR04, Servo (position and angle), buzzer, infrared receiver,
+  LCD1602, LED bar graph, LED board, seven-segment display, light sensor,
+  MPU6050, addressable LEDs, RC522, relay, rotary encoder and potentiometer.
+- Hardware interfaces include L293D, MCP3008, PCA9685 and ULN2003. For a single
+  MCP3008 channel, connect the built-in **Analog input** to CH0–CH7.
+- Data sources include Bluetooth LE, Email Client, FTP, Network Monitor,
+  Serial / USB, SSH and Telegram Bot.
+
+After upgrading from a version that bundled these plugins, install the matching
+packages and restart PinPilot to reload saved devices. The old single-channel
+MCP3008 and standalone DC motor driver have no automatic migration.
 
 The backend reads the [official release catalog](https://github.com/esparham/PinPilot-Plugins/releases/latest)
 on demand, caches it for 15 minutes and verifies the signature and package

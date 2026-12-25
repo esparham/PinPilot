@@ -2,7 +2,7 @@
   "protocol": 2,
   "plugin_id": "pinpilot-http-json",
   "name": "HTTP request source",
-  "version": "4.2.0",
+  "version": "0.1.0",
   "entry": "plugin.py",
   "devices": [
     {

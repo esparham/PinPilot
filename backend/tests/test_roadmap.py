@@ -287,6 +287,7 @@ class RoadmapTests(unittest.TestCase):
             self.assertGreater(main.manager.describe(ident)["reading_at"], initial)
             self.assertEqual(self.request("GET", f"/api/workflows/{completed['id']}/runs"), [])
 
+    @unittest.skipUnless("mcp3008_interface" in KINDS, "Requires MCP3008 interface")
     def test_analog_interfaces_publish_threshold_ports_and_keep_pico_sampling(self):
         adc = self.request("POST", "/api/devices", {"kind": "mcp3008_interface", "name": "ADC"})
         pico = self.request("POST", "/api/devices", {"kind": "pico_interface", "name": "Pico",
@@ -322,6 +323,7 @@ class RoadmapTests(unittest.TestCase):
         self.assertTrue(all(runs))
         self.assertGreater(main.manager.describe(pico["id"])["reading_at"], previous)
 
+    @unittest.skipUnless("rc522" in KINDS, "Requires official RC522 plugin")
     def test_rc522_polls_and_triggers_once_per_tag_presentation(self):
         reader = self.request("POST", "/api/devices", {
             "kind": "rc522", "name": "Reader", "pins": [10, 9, 11, 8, 25],
@@ -366,6 +368,7 @@ class RoadmapTests(unittest.TestCase):
             time.sleep(.025)
         self.assertEqual(len(self.request("GET", runs_path)), 2)
 
+    @unittest.skipUnless("rc522" in KINDS, "Requires official RC522 plugin")
     def test_rc522_block_actions_validate_target_and_skip_sector_trailers(self):
         reader = self.request("POST", "/api/devices", {
             "kind": "rc522", "name": "Reader", "pins": [10, 9, 11, 8, 25],

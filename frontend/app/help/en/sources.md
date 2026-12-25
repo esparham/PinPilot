@@ -2,6 +2,8 @@
 
 Data sources bring values into PinPilot or perform actions without a GPIO pin assignment. A source may publish outputs, emit events, accept actions, or expose several of these capabilities.
 
+Install optional data source plugins such as Email Client, FTP, or Telegram Bot from [Marketplace](plugins.md#install-from-marketplace) before adding a source of that type.
+
 ![Data sources with a configured system clock and live output fields](../../../public/help-images/sources.png)
 
 *The clock publishes values that workflows and Output history can use.*

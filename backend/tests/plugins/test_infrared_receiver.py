@@ -4,8 +4,10 @@ from unittest.mock import Mock, call, patch
 from gpiozero import Device
 from gpiozero.pins.mock import MockFactory
 
-from backend.plugins.hardware.infrared_receiver.plugin import open_device
 from backend.plugins.sdk import Context
+from backend.tests.plugins.optional import driver
+
+open_device = driver("infrared_receiver").open_device
 
 
 class InfraredReceiverTests(unittest.TestCase):

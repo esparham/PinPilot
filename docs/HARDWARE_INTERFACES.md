@@ -1,10 +1,12 @@
 # Hardware interface plugins
 
+Install MCP3008, ULN2003, L293D or PCA9685 from **Plugins → Marketplace** first if needed. The 74HC595 and Pico interfaces are built in.
+
 In **Hardware → Add hardware interface**, add the physical board or chip and configure its connection to the Raspberry Pi. Then add a device, select the interface under **Connected through**, and map each terminal to a pin or channel. The pinout highlights the assigned connections. Keep the device ID by editing an existing device. Its workflow actions and events stay available when it uses compatible hardware.
 
 | Hardware interface | Compatible devices |
 |---|---|
-| 74HC595 | LEDs, relay modules, buzzers, LED boards, bar graphs, single-digit seven-segment displays, RGB LEDs with each channel fully on or off, and fixed-speed H-bridge control |
+| 74HC595 | LEDs, relay modules, buzzers, LED boards, bar graphs, single-digit seven-segment displays and RGB LEDs with each channel fully on or off |
 | Raspberry Pi Pico and Pico W | GPIO outputs, digital inputs and event capture, PWM, servos, timed sensors, I²C devices, SPI devices, and analog inputs on GP26–GP28 |
 | MCP3008 | Analog inputs and rotary potentiometers on CH0–CH7 |
 | ULN2003 | Four-phase unipolar stepper motors, such as the 28BYJ-48 |
@@ -13,7 +15,7 @@ In **Hardware → Add hardware interface**, add the physical board or chip and c
 
 The **74HC595** provides eight digital outputs, Q0–Q7. Configure SER, SRCLK, and RCLK, and keep SRCLR high and OE low for always-enabled operation. Use current-limiting resistors for LEDs and logic-level inputs for relay modules and H-bridges.
 
-For a **rotary potentiometer**, connect the middle wiper to an ADC channel. Connect the outer terminals to ground and the ADC reference voltage. The plugin publishes a position from 0 to 1 and emits threshold-crossing events. The Pico uses 3.3 V. With an MCP3008, keep the input within the converter's reference range. The existing **Analog input (MCP3008)** device is available in **Plugins → Marketplace** for single-channel setups.
+For a **rotary potentiometer**, connect the middle wiper to an ADC channel. Connect the outer terminals to ground and the ADC reference voltage. The plugin publishes a position from 0 to 1 and emits threshold-crossing events. The Pico uses 3.3 V. With an MCP3008, keep the input within the converter's reference range. For a single channel, connect the built-in **Analog input** device to one of the MCP3008 channels.
 
 The **PCA9685** defaults to I²C address 64 (0x40) on the Pi's I²C1 bus. Connect SDA to GPIO2 and SCL to GPIO3, share ground, and hold OE low to enable the outputs. Power the logic and bus pull-ups at 3.3 V when they connect directly to a Pi or Pico. [NXP data sheet](https://www.nxp.com/docs/en/data-sheet/PCA9685.pdf)
 
@@ -77,7 +79,7 @@ Add `hardware_interface` to a device in the package's `devices` array. Use the e
 - Return an object implementing `exchange(capability, values)` from `open_device`. The keys in `values` are endpoint IDs. Handle the entire batch in one call. Reads return a JSON object keyed by endpoint and use `null` as the request value. Use `context.mock` to exercise the driver without hardware. The interface driver owns the state and serializes each physical instance's operations.
 - A `resolve` override can return `disabled_endpoints` or `disabled_capabilities` to omit connections and operations that are unavailable in the selected configuration.
 
-See the [74HC595 example](../backend/plugins/hardware_interfaces/shift_register_74hc595/plugin.json) and the [MCP3008 example](../backend/plugins/hardware_interfaces/mcp3008_interface/plugin.json).
+See the [74HC595 example](../backend/plugins/hardware_interfaces/shift_register_74hc595/plugin.json) and the [MCP3008 example](https://github.com/esparham/PinPilot-Plugins/blob/main/plugins/hardware_interfaces/mcp3008_interface/plugin.json).
 
 
 ## Live pin monitoring

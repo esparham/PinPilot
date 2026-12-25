@@ -2,7 +2,7 @@
   "protocol": 2,
   "plugin_id": "pico-interface",
   "name": "Raspberry Pi Pico and Pico W",
-  "version": "1.0.0",
+  "version": "0.1.0",
   "entry": "plugin.py",
   "downloads": {
     "main.py": "main.py",

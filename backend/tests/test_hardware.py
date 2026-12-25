@@ -21,8 +21,7 @@ from backend.plugins.base import FieldType, PinRole, option, output
 from backend.plugins.data_sources.http_json.plugin import HttpJsonSource
 from backend.plugins.runtime.gpiozero_factory import LGPIOLightSensor, create_driver
 from backend.plugins.v2 import KINDS
-from backend.plugins.hardware.mpu6050.plugin import MPU6050
-from backend.plugins.hardware.rc522.plugin import RC522
+from backend.tests.plugins.optional import driver, requires
 
 
 class PluginDeclarationTests(unittest.TestCase):
@@ -79,16 +78,17 @@ class PluginDeclarationTests(unittest.TestCase):
         validate_pin_use(board, 17, "signal")
 
 
+@requires("mpu6050")
 class MPU6050Tests(unittest.TestCase):
-    @patch("backend.plugins.hardware.mpu6050.plugin.sleep")
-    @patch("backend.plugins.hardware.mpu6050.plugin.SMBus")
+    @patch("time.sleep")
+    @patch("smbus2.SMBus")
     def test_reads_signed_axes_at_alternate_address_and_closes_bus(self, open_bus, _sleep):
         context = Mock(mock=False, access=None)
         bus = open_bus.return_value
         bus.read_byte_data.return_value = 0x68
         bus.read_i2c_block_data.return_value = list(pack(">7h", -16_384, 8_192, 16_384, -3_400, -164, 82, 328))
 
-        device = MPU6050(0x69, context)
+        device = driver("mpu6050").MPU6050(0x69, context)
         open_bus.assert_called_once_with(1)
         bus.read_byte_data.assert_called_once_with(0x69, 0x75)
         self.assertEqual(bus.write_byte_data.call_args_list, [
@@ -105,19 +105,20 @@ class MPU6050Tests(unittest.TestCase):
         device.close()
         bus.close.assert_called_once_with()
 
-    @patch("backend.plugins.hardware.mpu6050.plugin.SMBus")
+    @patch("smbus2.SMBus")
     def test_closes_bus_without_configuring_an_unrecognized_chip(self, open_bus):
         bus = open_bus.return_value
         bus.read_byte_data.return_value = 0x70
         with self.assertRaisesRegex(ValueError, "got device ID 0x70"):
-            MPU6050(0x68, Mock(mock=False, access=None))
+            driver("mpu6050").MPU6050(0x68, Mock(mock=False, access=None))
         bus.write_byte_data.assert_not_called()
         bus.close.assert_called_once_with()
 
 
+@requires("rc522")
 class RC522Tests(unittest.TestCase):
     def test_reads_cascade_uid_without_checksum_or_cascade_marker(self):
-        chip = object.__new__(RC522)
+        chip = object.__new__(driver("rc522").RC522)
         first = bytes.fromhex("88041234AA")
         second = bytes.fromhex("56789ABC08")
         chip.transceive = Mock(side_effect=[
@@ -135,7 +136,7 @@ class RC522Tests(unittest.TestCase):
         ])
 
     def test_write_sends_data_only_after_four_bit_acknowledgment(self):
-        chip = object.__new__(RC522)
+        chip = object.__new__(driver("rc522").RC522)
         chip.crc = Mock(return_value=b"\x00\x00")
         data = bytes(range(16))
         chip.transceive = Mock(side_effect=[b"\x0A", b"\x0A"])

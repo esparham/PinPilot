@@ -1,7 +1,8 @@
-"""Tests for the built-in Email Client data source plugin."""
+"""Tests for the marketplace Email Client data source plugin."""
 
 from __future__ import annotations
 
+from datetime import datetime
 from email.message import EmailMessage
 import os
 from pathlib import Path
@@ -16,9 +17,10 @@ from backend import main as application
 from backend.runtime import service as main
 from backend.security.auth import require_user
 from backend.devices.hardware import HardwareManager
-from backend.plugins.data_sources.email_client import plugin as email_plugin
-from backend.plugins.data_sources.email_client import mail
-from datetime import datetime
+from backend.tests.plugins.optional import driver
+
+email_plugin = driver("email_client")
+import mail
 
 
 class RecordingContext:
@@ -483,11 +485,13 @@ class EmailClientApiTests(unittest.TestCase):
         response = self.client.get(panel_url)
         self.assertEqual(response.status_code, 200)
         self.assertIn("sandbox allow-scripts", response.headers["Content-Security-Policy"])
-        self.assertIn('src="/plugin-ui/v1/panels/pinpilot-email-client/index.panel.js"', response.text)
+        self.assertIn('src="index.panel.js"', response.text)
         self.assertNotIn("<form", response.text)
         self.assertNotIn("autofocus", response.text)
-        bundle = Path("frontend/public/plugin-ui/v1/panels/pinpilot-email-client/index.panel.js")
-        self.assertTrue(bundle.is_file(), f"Missing compiled panel bundle: {bundle}")
+        for asset in ("index.panel.js", "index.panel.css"):
+            bundle = self.client.get(panel_url.rsplit("/", 1)[0] + "/" + asset)
+            self.assertEqual(bundle.status_code, 200)
+            self.assertTrue(bundle.content)
 
 
 if __name__ == "__main__":

@@ -2,7 +2,7 @@
   "protocol": 2,
   "plugin_id": "gpiozero-i2c_custom",
   "name": "Custom I²C device",
-  "version": "2.0.0",
+  "version": "0.1.0",
   "entry": "plugin.py",
   "devices": [
     {

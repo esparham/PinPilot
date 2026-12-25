@@ -1,11 +1,22 @@
 import assert from 'node:assert/strict'
 import { createServer } from 'node:http'
 import { readFile, readdir } from 'node:fs/promises'
+import { pathToFileURL } from 'node:url'
 import { test } from 'node:test'
 
 // Run after build:plugin-ui. Reuse an installed Playwright, as in ui-components.test.mjs.
 const { chromium } = await import(process.env.PINPILOT_PLAYWRIGHT_MODULE || 'playwright')
 const plugins = new URL('../../backend/plugins/data_sources/', import.meta.url)
+// Set PINPILOT_MARKETPLACE_SOURCES to the built marketplace plugins/data_sources folder.
+const marketplace = process.env.PINPILOT_MARKETPLACE_SOURCES
+const roots = [plugins]
+if (marketplace) roots.push(pathToFileURL(marketplace + '/'))
+const sources = new Map()
+for (const root of roots) {
+  for (const item of await readdir(root, { withFileTypes: true })) {
+    if (item.isDirectory()) sources.set(item.name, root)
+  }
+}
 const publicRoot = new URL('../public/', import.meta.url)
 const policy = (await readFile(new URL('../../backend/api/plugins.py', import.meta.url), 'utf8')).match(/"Content-Security-Policy": "([^"]+)"/)[1]
 const server = createServer(async (req, res) => {
@@ -15,9 +26,9 @@ const server = createServer(async (req, res) => {
       res.writeHead(200, { 'Content-Type': 'text/html' }).end('<!doctype html><html><body style="margin:0"><iframe title="Source" sandbox="allow-scripts" style="border:0;width:100%;height:100vh"></iframe></body></html>')
       return
     }
-    const panel = /^\/panels\/([a-z_]+)$/.exec(path)
-    const file = panel ? new URL(panel[1] + '/web/index.html', plugins) : new URL('.' + path, publicRoot)
-    if (!file.href.startsWith(panel ? plugins.href : publicRoot.href)) { res.writeHead(403).end(); return }
+    const panel = /^\/panels\/([a-z_]+)\/(index(?:\.panel)?\.(?:html|css|js))$/.exec(path)
+    const file = panel ? new URL(panel[1] + '/web/' + panel[2], sources.get(panel[1])) : new URL('.' + path, publicRoot)
+    if (!file.href.startsWith(panel ? sources.get(panel[1]).href : publicRoot.href)) { res.writeHead(403).end(); return }
     const content = await readFile(file)
     const type = file.pathname.endsWith('.css') ? 'text/css' : file.pathname.endsWith('.js') ? 'text/javascript' : 'text/html'
     res.writeHead(200, { 'Content-Type': type, ...(panel ? { 'Content-Security-Policy': policy } : {}) }).end(content)
@@ -34,7 +45,7 @@ async function open(name, { options = {}, ports = {}, replies = {}, autoReply = 
   page.on('pageerror', error => errors.push(`${name}: ${error.message}`))
   await page.goto(base)
   const translations = Object.fromEntries(await Promise.all(['en', 'de'].map(async locale => [locale,
-    JSON.parse(await readFile(new URL(`${name}/locales/${locale}.json`, plugins))),
+    JSON.parse(await readFile(new URL(`${name}/locales/${locale}.json`, sources.get(name)))),
   ])))
   await page.evaluate(({ name, options, ports, replies, autoReply, translations }) => {
     window.requests = []
@@ -53,7 +64,7 @@ async function open(name, { options = {}, ports = {}, replies = {}, autoReply = 
       send({ type: 'init', locale: 'en', translations, options, theme: { colorScheme: 'dark' } })
       send({ type: 'state', state: { available: true, ports } })
     }
-    frame.src = '/panels/' + name
+    frame.src = '/panels/' + name + '/index.html'
   }, { name, options, ports, replies, autoReply, translations })
   const frame = page.frameLocator('iframe')
   await frame.getByRole('heading', { level: 1 }).waitFor()
@@ -63,16 +74,16 @@ const lastRequest = page => page.evaluate(() => requests.at(-1))
 const send = (page, message) => page.evaluate(message => send(message), message)
 
 try {
-  await test('every built-in source has a Vue workspace that works in both locales and narrow viewports', async () => {
-    const names = (await readdir(plugins, { withFileTypes: true })).filter(item => item.isDirectory()).map(item => item.name)
+  await test('every included source has a Vue workspace that works in both locales and narrow viewports', async () => {
+    const names = sources.keys()
     let count = 0
     for (const name of names) {
       let manifest
-      try { manifest = JSON.parse(await readFile(new URL(name + '/plugin.json', plugins))) } catch { continue }
+      try { manifest = JSON.parse(await readFile(new URL(name + '/plugin.json', sources.get(name)))) } catch { continue }
       if (name === 'script_source') { assert.equal(manifest.devices[0].panels, undefined); continue }
       assert.equal(manifest.devices[0].panels.source, 'index.html', name)
       const labels = Object.fromEntries(await Promise.all(['en', 'de'].map(async locale => [locale,
-        JSON.parse(await readFile(new URL(`${name}/locales/${locale}.json`, plugins))),
+        JSON.parse(await readFile(new URL(`${name}/locales/${locale}.json`, sources.get(name)))),
       ])))
       assert.deepEqual(Object.keys(labels.en).sort(), Object.keys(labels.de).sort(), name)
       const { page, frame } = await open(name, {
@@ -93,7 +104,7 @@ try {
       await page.close()
       count++
     }
-    assert.equal(count, 15)
+    assert.equal(count, marketplace ? 16 : 9)
   })
 
   await test('monitor workspaces display live metrics and dispatch manual reads', async () => {
@@ -109,7 +120,9 @@ try {
     assert.equal((await lastRequest(system.page)).action, 'read')
     assert.equal(await system.frame.getByRole('progressbar', { name: 'CPU usage' }).getAttribute('value'), '55')
     await system.page.close()
+  })
 
+  await test('network monitor displays live status', { skip: !marketplace }, async () => {
     const network = await open('network_monitor', {
       options: { host: 'test.local', method: 'tcp', port: 443 },
       ports: { online: true, latency_ms: 12.5 },
@@ -123,7 +136,7 @@ try {
     await network.page.close()
   })
 
-  await test('serial console sends typed input and Bluetooth selects a GATT characteristic', async () => {
+  await test('serial console sends typed input and Bluetooth selects a GATT characteristic', { skip: !marketplace }, async () => {
     const serial = await open('serial_usb', {
       options: { port: '/dev/ttyUSB0', baud_rate: 115200 },
       replies: { exchange: { text: 'OK', hex: '4f4b', bytes_read: 2 } },
@@ -156,7 +169,7 @@ try {
     await ble.page.close()
   })
 
-  await test('SSH renders command results and Telegram composes messages and loads inbox', async () => {
+  await test('SSH renders command results and Telegram composes messages and loads inbox', { skip: !marketplace }, async () => {
     const ssh = await open('ssh', {
       options: { host: 'test.local', username: 'pi' },
       replies: { execute: { ok: false, exit_code: 1, stdout: '', stderr: 'Command failed' } },
@@ -338,7 +351,7 @@ try {
     await page.close()
   })
 
-  await test('Email prevents overlapping reads, validates compose, and confirms deleting contacts', async () => {
+  await test('Email prevents overlapping reads, validates compose, and confirms deleting contacts', { skip: !marketplace }, async () => {
     const { page, frame } = await open('email_client', {
       options: { email_address: 'test@example.com' },
       replies: {

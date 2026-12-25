@@ -5,8 +5,7 @@ from pathlib import Path
 from unittest.mock import Mock, call, patch
 
 from backend.plugins import development
-from backend.plugins.hardware.lcd1602 import plugin as lcd1602
-from backend.plugins.hardware.rotary_potentiometer.plugin import RotaryPotentiometer
+from backend.tests.plugins.optional import driver, requires
 from backend.plugins.hardware_interfaces.shift_register_74hc595 import plugin as shift_register
 from backend.plugins.v2 import READ_STATE, Package
 
@@ -18,7 +17,8 @@ class HardwareInterfaceTests(unittest.TestCase):
     def setUp(self):
         self.manager = HardwareManager("mock")
         for kind in ("shift_register_74hc595", "led", "led_char_display", "mcp3008_interface", "analog_input", "pico_interface", "pca9685_interface"):
-            self.addCleanup(KINDS[kind].close)
+            if kind in KINDS:
+                self.addCleanup(KINDS[kind].close)
         self.addCleanup(self.manager.close)
 
     def test_pico_models_share_pinout_but_only_wireless_supports_mqtt(self):
@@ -100,6 +100,7 @@ class HardwareInterfaceTests(unittest.TestCase):
             self.assertEqual(len(runs), 2)
             self.assertEqual(runs[0]["steps"]["finish"]["status"], "skipped")
 
+    @requires("mcp3008_interface")
     def test_analog_interface_ports_support_independent_workflow_thresholds(self):
         from fastapi import BackgroundTasks
         from backend.automation.models import Draft, Publish
@@ -155,7 +156,7 @@ class HardwareInterfaceTests(unittest.TestCase):
             self.assertEqual(set(readings(6, 0.3, 0.5)), {low, remote})
 
     def test_input_interface_events_only_fire_on_transitions(self):
-        from backend.plugins.hardware_interfaces.mcp3008_interface.plugin import Converter
+        Converter = driver("mcp3008_interface").Converter
         from backend.plugins.hardware_interfaces.pico_interface.plugin import Pico
 
         context = Mock(access=None, mock=True)
@@ -214,6 +215,7 @@ class HardwareInterfaceTests(unittest.TestCase):
         self.assertFalse({"GP2", "GP26"} & {endpoint["id"] for endpoint in definition.hardware_interface["endpoints"]})
         self.assertEqual(hardware.execute_action("monitor", "check_connection")["ports"], {"GP26": 0.0})
 
+    @requires("l293d_interface", "uln2003_interface")
     def test_motor_drivers_expose_outputs_to_connected_motors(self):
         hardware = self.manager
         for kind in ("l293d_interface", "dc_motor", "uln2003_interface", "unipolar_stepper"):
@@ -279,7 +281,7 @@ class HardwareInterfaceTests(unittest.TestCase):
         context = Mock()
         readings = [0.25, 0.253, 0.247, 0.27, 0.271]
         context.access.side_effect = [{"OUT": value} for value in readings]
-        dial = RotaryPotentiometer({"threshold": 0.5, "deadband": 0.01}, context)
+        dial = driver("rotary_potentiometer").RotaryPotentiometer({"threshold": 0.5, "deadband": 0.01}, context)
 
         self.assertEqual([dial.run("read", {})["level"] for _ in readings], readings)
         self.assertEqual(context.publish.call_args_list, [
@@ -288,6 +290,7 @@ class HardwareInterfaceTests(unittest.TestCase):
 
     def test_lcd1602_uses_configured_linux_i2c_bus_and_pins(self):
         kind = "lcd1602_pcf8574"
+        lcd1602 = driver(kind)
         self.addCleanup(KINDS[kind].close)
         default = self.manager.add_device("default-lcd", kind, {})
         self.assertEqual(default["shared_i2c_pins"], [2, 3])
@@ -319,6 +322,7 @@ class HardwareInterfaceTests(unittest.TestCase):
                 expected.extend([call.clock.off(), call.data.on() if bit else call.data.off(), call.clock.on()])
             self.assertEqual(lines.mock_calls, [*expected, call.latch.on()])
 
+    @requires("led_char_display")
     def test_move_display_and_claim_outputs(self):
         hardware = self.manager
         kind = "led_char_display"
@@ -332,6 +336,7 @@ class HardwareInterfaceTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "already assigned"):
             hardware.add_device("other", kind, config)
 
+    @requires("mcp3008_interface")
     def test_adc_channels_and_provider_compatibility(self):
         hardware = self.manager
         hardware.add_device("adc", "mcp3008_interface", {})
@@ -372,19 +377,14 @@ class HardwareInterfaceTests(unittest.TestCase):
             "buzzer": ("toggle", {}, "value", True),
             "led_board": ("on", {}, "value", [1] * 5),
             "led_bar_graph": ("on", {}, "value", 1),
-            "motor": ("forward", {}, "value", None),
             "rgb_led": ("set_color", {"color": "#807020"}, "value", [128 / 255, 112 / 255, 32 / 255]),
             "servo": ("set_position", {"position": 0.5}, "value", 0.5),
-            "angular_servo": ("servo_max", {}, "value", 1),
-            "led_v2": ("set_enabled", {"enabled": True}, "enabled", True),
             "button": ("_poll_interface", {}, "value", False),
-            "button_v2": ("_poll_interface", {}, "pressed", False),
             "pir": ("_poll_interface", {}, "value", False),
             "rotary_encoder": ("_poll_interface", {}, "value", 0),
             "infrared_receiver": ("_poll_interface", {}, "code", None),
             "distance": ("read", {}, "distance_m", 0.343),
             "light_sensor": ("read", {}, "level", 0.75),
-            "mcp3008": ("read", {}, "level", 0),
             "mpu6050": ("read", {}, "accel_z_g", 1),
             "lcd1602_pcf8574": ("read_state", {}, None, None),
             "rc522": ("scan_tag", {}, "uid", None),
@@ -394,7 +394,7 @@ class HardwareInterfaceTests(unittest.TestCase):
         }
         for kind, (action, params, port, expected) in cases.items():
             with self.subTest(kind=kind):
-                if kind in {"pir", "distance", "mcp3008"} and kind not in KINDS:
+                if kind not in KINDS:
                     self.skipTest(f"Requires official {kind} plugin")
                 package = KINDS[kind]
                 self.addCleanup(package.close)
@@ -404,22 +404,21 @@ class HardwareInterfaceTests(unittest.TestCase):
                     zip((terminal["id"] for terminal in terminals), endpoints))}})
                 try:
                     result = hardware.execute_action("stock", action, params)
-                    if port and kind == "motor":
-                        self.assertTrue(result["ports"][port]["active"])
-                    elif port:
+                    if port:
                         self.assertEqual(result["ports"][port], expected)
                 finally:
                     hardware.remove("stock")
 
-    def test_digital_devices_use_shift_register_and_adc_potentiometer(self):
+    def test_digital_devices_use_shift_register(self):
         hardware = self.manager
         hardware.add_device("register", "shift_register_74hc595", {"pins": [20, 21, 22]})
         for kind, action, params in (
             ("relay", "on", {}), ("buzzer", "on", {}), ("led_board", "on", {}),
             ("led_bar_graph", "on", {}), ("rgb_led", "set_color", {"color": "#ff00ff"}),
-            ("led_v2", "set_enabled", {"enabled": True}), ("motor", "backward", {}),
         ):
             with self.subTest(kind=kind):
+                if kind not in KINDS:
+                    self.skipTest(f"Requires official {kind} plugin")
                 package = KINDS[kind]
                 self.addCleanup(package.close)
                 terminals = package.contract(kind).terminals
@@ -435,6 +434,11 @@ class HardwareInterfaceTests(unittest.TestCase):
                             hardware.execute_action("digital", "set_color", {"color": "#aaaaaa"})
                 finally:
                     hardware.remove("digital")
+
+    @requires("rotary_potentiometer", "mcp3008_interface")
+    def test_adc_potentiometer(self):
+        hardware = self.manager
+        hardware.add_device("register", "shift_register_74hc595", {"pins": [20, 21, 22]})
         self.addCleanup(KINDS["rotary_potentiometer"].close)
         hardware.add_device("pico", "pico_interface", {})
         hardware.add_device("adc", "mcp3008_interface", {"connection": {
@@ -625,6 +629,7 @@ def open_device(kind, options, context):
         self.assertEqual(hardware.execute_action("test_led", "off")["ports"], {"value": 0.0})
         self.assertEqual(hardware.pin_states("register")["pins"], {f"Q{i}": {"level": False} for i in range(8)})
 
+    @requires("pca9685_interface")
     def test_pca9685_uses_pwm_channels_with_existing_led_actions(self):
         hardware = self.manager
         hardware.add_device("pico", "pico_interface", {})
@@ -665,6 +670,7 @@ def open_device(kind, options, context):
             exec(compile(firmware, str(source), "exec"), namespace)
         return namespace
 
+    @requires("neopixel")
     def test_addressable_leds_connected_to_pico(self):
         self.addCleanup(KINDS["neopixel"].close)
         self.manager.add_device("pico", "pico_interface", {})
@@ -686,6 +692,7 @@ def open_device(kind, options, context):
         result = self.manager.execute_action("pixels", "off")
         self.assertEqual(result["ports"]["shown_pixels"], [[0] * 4, [0] * 4])
 
+    @requires("neopixel")
     def test_addressable_led_direct_gpio_keeps_legacy_actions(self):
         self.addCleanup(KINDS["neopixel"].close)
         self.manager.add_device("pixels", "neopixel", {"pins": [18], "options": {"num_leds": 2}})
@@ -697,7 +704,7 @@ def open_device(kind, options, context):
         self.assertEqual(result["ports"]["shown_pixels"], [[0] * 3, [0] * 3])
 
     def test_addressable_led_driver_encodes_wire_order_and_batches_frames(self):
-        from backend.plugins.hardware.neopixel.plugin import NeoPixelDevice
+        NeoPixelDevice = driver("neopixel").NeoPixelDevice
         from backend.plugins.sdk import Context
 
         access = Mock()
@@ -715,7 +722,7 @@ def open_device(kind, options, context):
         self.assertEqual(pixels.state()["shown_pixels"], [[1, 2, 3, 4], [5, 6, 7, 8]])
 
     def test_addressable_led_brightness_resends_original_colors(self):
-        from backend.plugins.hardware.neopixel.plugin import NeoPixelDevice
+        NeoPixelDevice = driver("neopixel").NeoPixelDevice
         from backend.plugins.sdk import Context
 
         access = Mock()
@@ -894,6 +901,7 @@ def open_device(kind, options, context):
         self.assertEqual(state["connection"], {"serial_path": "/dev/ttyACM0", "baud_rate": 115200})
         self.assertIn("Simulated", state["diagnostics"]["pin_status_note"])
 
+    @requires("relay")
     def test_pico_pin_monitor_tracks_remote_output_changes(self):
         self.manager.add_device("pico", "pico_interface", {})
         self.manager.add_device("relay", "relay", {"connection": {
@@ -1121,6 +1129,22 @@ def open_device(kind, options, context):
         encoder.run("_poll_interface", {})
         self.assertEqual(emit.call_args_list, [call("clockwise", {"value": 1}), call("rotated", {"value": 1})])
 
+    @requires("servo")
+    def test_servo_angle_and_position_share_calibration(self):
+        self.addCleanup(KINDS["servo"].close)
+        hardware = self.manager
+        hardware.add_device("arm", "servo", {"pins": [18], "options": {
+            "min_angle": 0, "max_angle": 180, "min_pulse_width": 0.0006, "max_pulse_width": 0.0024,
+        }})
+        self.assertEqual(hardware.describe("arm")["ports"], {"value": 0, "angle": 90})
+        self.assertEqual(hardware.execute_action("arm", "set_angle", {"angle": 135})["ports"],
+                         {"value": 0.5, "angle": 135})
+        self.assertEqual(hardware.set_servo("arm", -1)["ports"],
+                         {"value": -1, "angle": 0})
+        with self.assertRaises(ValueError):
+            hardware.execute_action("arm", "set_angle", {"angle": 181})
+
+    @requires("pca9685_interface", "servo")
     def test_pca9685_servo_requires_50_hz(self):
         hardware = self.manager
         self.addCleanup(KINDS["servo"].close)
@@ -1130,10 +1154,12 @@ def open_device(kind, options, context):
             hardware.add_device("servo", "servo", config)
         hardware.add_device("pwm", "pca9685_interface", {"options": {"frequency": 50}})
         hardware.add_device("servo", "servo", config)
-        self.assertEqual(hardware.execute_action("servo", "servo_max")["ports"], {"value": 1})
+        self.assertEqual(hardware.execute_action("servo", "servo_max")["ports"], {"value": 1, "angle": 90})
+        self.assertEqual(hardware.execute_action("servo", "set_angle", {"angle": -45})["ports"],
+                         {"value": -0.5, "angle": -45})
 
     def test_pca9685_writes_only_the_addressed_channel(self):
-        from backend.plugins.hardware_interfaces.pca9685_interface import plugin
+        plugin = driver("pca9685_interface")
         from backend.plugins.sdk import Context
 
         with self.assertRaisesRegex(ValueError, "broadcast address"):

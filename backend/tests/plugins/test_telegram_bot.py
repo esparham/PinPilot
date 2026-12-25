@@ -1,11 +1,13 @@
-"""Tests for the built-in Telegram Bot data source plugin."""
+"""Tests for the marketplace Telegram Bot data source plugin."""
 
 from __future__ import annotations
 
 import unittest
 from unittest.mock import patch
 
-from backend.plugins.data_sources.telegram_bot.plugin import TelegramBot
+from backend.tests.plugins.optional import driver
+
+TelegramBot = driver("telegram_bot").TelegramBot
 
 
 class RecordingContext:

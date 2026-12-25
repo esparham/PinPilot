@@ -2,7 +2,7 @@
   "protocol": 2,
   "plugin_id": "shift-register-74hc595",
   "name": "74HC595",
-  "version": "1.0.0",
+  "version": "0.1.0",
   "entry": "plugin.py",
   "devices": [
     {

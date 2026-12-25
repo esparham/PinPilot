@@ -12,7 +12,7 @@ from gpiozero.pins.mock import MockChargingPin, MockFactory, MockTriggerPin
 from gpiozero import (
     Device, AngularServo, Button, Buzzer, DistanceSensor, DigitalOutputDevice, LEDBarGraph, LEDBoard,
     LEDCharDisplay, LightSensor, MCP3008, MotionSensor, Motor, PWMLED, RGBLED, Robot, RotaryEncoder,
-    Servo, TrafficLights,
+    TrafficLights,
 )
 from backend.plugins.core import gpio_identifiers as ids
 
@@ -226,8 +226,13 @@ def create_driver(kind: str, pins: list[int], options: dict[str, Any], on_event:
             factory.pin(pins[0], pin_class=MockTriggerPin, echo_pin=echo, echo_time=0.002)
         obj = DistanceSensor(echo=pins[1], trigger=pins[0], pin_factory=factory,
                              max_distance=float(options.get("max_distance", 4.0)), partial=True)
-    elif kind == "servo": obj = Servo(pins[0], min_pulse_width=float(options.get("min_pulse_width", 0.001)), max_pulse_width=float(options.get("max_pulse_width", 0.002)), pin_factory=pin_factory)
-    elif kind == "angular_servo": obj = AngularServo(pins[0], min_angle=float(options.get("min_angle", -90)), max_angle=float(options.get("max_angle", 90)), pin_factory=pin_factory)
+    elif kind == "servo":
+        minimum, maximum = options.get("min_angle", -90), options.get("max_angle", 90)
+        obj = AngularServo(
+            pins[0], min_angle=minimum, max_angle=maximum, initial_angle=(minimum + maximum) / 2,
+            min_pulse_width=options.get("min_pulse_width", 0.001),
+            max_pulse_width=options.get("max_pulse_width", 0.002), pin_factory=pin_factory,
+        )
     elif kind == "motor": obj = Motor(forward=pins[0], backward=pins[1], pwm=bool(options.get("pwm", True)), pin_factory=pin_factory)
     elif kind == "robot":
         left = Motor(forward=pins[0], backward=pins[1], pwm=bool(options.get("pwm", True)), pin_factory=pin_factory)
@@ -258,7 +263,7 @@ def read_driver(kind, obj, options):
     elif kind == "rotary_encoder": result.update(value=int(obj.steps), steps=int(obj.steps), event=None)
     elif kind == "pir": result.update(value=bool(obj.motion_detected), event=ids.MOTION if obj.motion_detected else ids.MOTION_CLEARED)
     elif kind == "distance": result.update(value=round(float(obj.distance), 3), unit="m")
-    elif kind in {"servo", "angular_servo"}: result.update(value=obj.value, angle=getattr(obj, "angle", None))
+    elif kind == "servo": result.update(value=obj.value, angle=obj.angle)
     elif kind == "rgb_led": result.update(value=list(obj.value))
     elif kind == "led": result.update(value=float(obj.value), brightness=float(obj.value))
     elif kind == "light_sensor": result.update(value=float(obj.value), light=bool(obj.light_detected))
@@ -313,6 +318,8 @@ def invoke_driver(kind, obj, options, mock, name, parameters):
     elif name in {ids.SERVO_UP, ids.SERVO_DOWN}:
         step = 0.1 if name == ids.SERVO_UP else -0.1
         obj.value = max(-1.0, min(1.0, (obj.value or 0.0) + step))
+    elif kind == "servo" and name == "set_angle":
+        obj.angle = parameters["angle"]
     elif name in {ids.SERVO_MIN, ids.SERVO_MID, ids.SERVO_MAX, ids.SET_POSITION}:
         obj.value = parameters["position"] if name == ids.SET_POSITION else {ids.SERVO_MIN: -1.0, ids.SERVO_MID: 0.0, ids.SERVO_MAX: 1.0}[name]
     elif name in {ids.HUE_UP, ids.HUE_DOWN}:

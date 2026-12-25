@@ -1,19 +1,13 @@
 import base64
-import importlib.util
 import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
 
-PLUGIN_DIR = Path(__file__).resolve().parents[2] / "plugins" / "data_sources" / "ftp"
+from backend.tests.plugins.optional import driver
 
-
-def _load_plugin_module():
-    spec = importlib.util.spec_from_file_location("ftp_plugin", PLUGIN_DIR / "plugin.py")
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
+PLUGIN_DIR = Path(driver("ftp").__file__).parent
 
 
 class _FakeContext:
@@ -119,7 +113,7 @@ class FTPPluginTests(unittest.TestCase):
             self.assertTrue(isinstance(de[key], str) and de[key])
 
     def test_path_sanitization_and_injection_guard(self):
-        mod = _load_plugin_module()
+        mod = driver("ftp")
         self.assertEqual(mod._sanitize_remote_path("", "/data"), "/data")
         self.assertEqual(mod._sanitize_remote_path("sub/file.txt", "/data"), "/data/sub/file.txt")
         self.assertEqual(mod._sanitize_remote_path("/abs/file.txt", "/data"), "/abs/file.txt")
@@ -129,7 +123,7 @@ class FTPPluginTests(unittest.TestCase):
             mod._sanitize_remote_path("ok", "/bad\npath")
 
     def test_actions_against_mocked_ftps_client(self):
-        mod = _load_plugin_module()
+        mod = driver("ftp")
         fake = _FakeFTP()
         context = _FakeContext()
         options = {
@@ -183,7 +177,7 @@ class FTPPluginTests(unittest.TestCase):
         self.assertEqual(len(context.published), 9)
 
     def test_download_file_to_custom_host_path(self):
-        mod = _load_plugin_module()
+        mod = driver("ftp")
         fake = _FakeFTP()
         context = _FakeContext()
         with TemporaryDirectory() as tmpdir:
@@ -206,7 +200,7 @@ class FTPPluginTests(unittest.TestCase):
                     client.run("download_file", {"remote_path": "/notes/readme.txt", "local_path": str(custom_dest), "overwrite": False})
 
     def test_list_fallback_to_unix_list(self):
-        mod = _load_plugin_module()
+        mod = driver("ftp")
         fake = _FakeFTP()
         fake.mlsd_error = mod.ftplib.error_perm("500 MLSD not supported")
         context = _FakeContext()

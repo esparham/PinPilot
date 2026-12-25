@@ -328,8 +328,8 @@ class HardwareManager:
         if not -1 <= value <= 1: raise ValueError("Servo position must be between -1 and 1")
         with self._lock:
             item = self._devices.get(device_id)
-            if not item or item["kind"] not in {"servo", "angular_servo"}: raise KeyError("Servo not found")
-            return self.bundled_command(device_id, "set_position", {"position": value})
+            if not item or item["kind"] != "servo": raise KeyError("Servo not found")
+        return self.execute_action(device_id, "set_position", {"position": value})
 
     def command_output(self, device_id: str, command: str) -> dict[str, Any]:
         with self._lock:

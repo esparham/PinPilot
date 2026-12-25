@@ -181,7 +181,7 @@ async def control_output(device_id: str, command: DeviceCommand) -> dict[str, An
     value = command.value
     try:
         kind = service.manager.definition(device_id).kind
-        if kind in {"servo", "angular_servo"}:
+        if kind == "servo":
             action, inputs = "set_position", {"position": float(value)}
         elif kind == "rgb_led" and not isinstance(value, bool):
             action, inputs = "_rgb", {"value": value}

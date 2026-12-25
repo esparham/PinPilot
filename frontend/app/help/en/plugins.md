@@ -2,9 +2,15 @@
 
 A plugin defines a device type, its settings, and what it can do. PinPilot ships hardware and data source plugins and accepts third-party Python packages in the v2 format.
 
-![Plugins catalog showing the Example message package under third-party data sources](../../../public/help-images/plugins.png)
+![Marketplace showing official hardware, hardware interface, and data source packages](../../../public/help-images/plugins.png)
 
-*Open a plugin to inspect its device types and capabilities.*
+## Install from Marketplace
+
+1. Open **Plugins → Marketplace**. Search by name or filter by **Hardware**, **Hardware interfaces**, or **Data sources**.
+2. Select **Install** on a package and confirm. A plugin runs as the PinPilot service user and can use resources that account can access. Installing may download Python dependencies.
+3. Check **Installed**, then add a device of the new type on [Hardware](hardware.md) or [Data sources](sources.md).
+
+Use **Updates** to check for newer versions. Disconnect devices that use a plugin before updating it. Use **Refresh** to reload the official catalog.
 
 ## Inspect a plugin
 
@@ -13,7 +19,7 @@ Open **Plugins**. Choose a card to inspect the device category, configuration an
 ## Install or replace a package
 
 1. Obtain a trusted `.pinpilot.zip` package. A plugin runs as the PinPilot service user and can use resources that account can access.
-2. Under **Install a plugin file**, choose the archive and select **Install plugin**. The plugin should appear in the catalog.
+2. Open **Installed**. Under **Install a plugin file**, choose the archive and select **Install plugin**. The plugin should appear in the catalog.
 3. Add a device of the new type. Verify its live values or actions before using it in a workflow.
 4. To update an installed package, upload the replacement with the same plugin ID. PinPilot validates the candidate and checks saved device configurations. If opening an instance fails during replacement, PinPilot restores the previous package's instances.
 

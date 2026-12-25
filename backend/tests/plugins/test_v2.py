@@ -47,6 +47,24 @@ class FixtureHTTP(BaseHTTPRequestHandler):
 
 
 class PluginV2Tests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        # Workflow fixtures exercise the example without shipping it in the device catalog.
+        example = v2.Package(v2.PROJECT / "docs/examples/gpio_reference")
+        if example.id in v2.PACKAGES:
+            return
+
+        def unregister():
+            example.close()
+            v2.PACKAGES.pop(example.id, None)
+            for kind in example.devices:
+                v2.KINDS.pop(kind, None)
+            refresh_plugins()
+
+        cls.addClassCleanup(unregister)
+        v2.register(example)
+        refresh_plugins()
+
     def setUp(self):
         folder = self.enterContext(tempfile.TemporaryDirectory())
         self.folder = Path(folder)
@@ -211,6 +229,7 @@ class PluginV2Tests(unittest.TestCase):
             self.assertEqual(response.headers["content-disposition"], 'attachment; filename="configure.txt"')
             self.assertEqual(self.client.get("/api/plugin-downloads/example/unlisted.txt").status_code, 404)
 
+    @unittest.skipUnless("mpu6050" in v2.KINDS, "Requires official mpu6050 plugin")
     def test_mpu6050_publishes_mock_readings_and_shares_i2c_pins_by_address(self):
         device = self.device("mpu6050", pins=[2, 3])
         self.device("i2c_custom", pins=[2, 3], options={"address": 0x69})
@@ -228,6 +247,7 @@ class PluginV2Tests(unittest.TestCase):
             "gyro_x_dps": 0.0, "gyro_y_dps": 0.0, "gyro_z_dps": 0.0, "temperature_c": 25.0,
         })
 
+    @unittest.skipUnless("mpu6050" in v2.KINDS, "Requires official mpu6050 plugin")
     def test_mpu6050_completed_read_sends_zero_acceleration_to_result_viewer(self):
         sensor = self.device("mpu6050", pins=[2, 3])
         viewer = self.device("result_viewer")
@@ -570,7 +590,7 @@ def open_device(kind, options, context):
         self.assertTrue(interface_plugins)
         self.assertTrue(all(plugin["group"] == "hardware_interfaces" for plugin in interface_plugins))
         builtins = [device for plugin in plugins if plugin["builtin"] for device in plugin["devices"]]
-        self.assertGreaterEqual(len(builtins), 25)
+        self.assertTrue(all(p["version"] == "0.1.0" for p in plugins if p["builtin"]))
         self.assertTrue(all(device["protocol"] == 2 for device in builtins))
         button = self.device("button", pins=[17])
         led = self.device("led", pins=[18])
@@ -592,13 +612,10 @@ def open_device(kind, options, context):
         self.action(logger, "log", message="worker snapshot")
         self.assertIn("worker snapshot", path.read_text())
 
-    @unittest.skipUnless({"mcp3008", "dht22"} <= v2.KINDS.keys(), "Requires official ADC and DHT plugins")
+    @unittest.skipUnless("dht22" in v2.KINDS, "Requires official DHT plugin")
     def test_official_sensors(self):
-        adc = self.device("mcp3008", pins=[10, 9, 11, 8], options={"channel": 2})
         sensor = self.device("dht22", pins=[22])
-        self.wait_for(lambda: main.manager.describe(adc)["ports"].get("channel") == 2)
         self.wait_for(lambda: main.manager.describe(sensor)["ports"].get("temperature_c") == 22.0)
-        self.assertEqual(self.action(adc, "read")["action_result"]["channel"], 2)
         dht11 = self.device("dht22", name="DHT11", pins=[23], options={"model": "DHT11"})
         for device_id in (sensor, dht11):
             reading = self.action(device_id, "read")
@@ -824,6 +841,7 @@ def open_device(kind, options, context):
             finally:
                 server.shutdown()
 
+    @unittest.skipUnless("infrared_receiver" in v2.KINDS, "Requires official infrared_receiver plugin")
     def test_infrared_code_reaches_result_viewer_in_draft_and_live_runs(self):
         receiver = self.device("infrared_receiver", pin=17)
         viewer = self.request("POST", "devices/result-viewer")["id"]

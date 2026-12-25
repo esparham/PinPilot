@@ -1,2 +1,0 @@
-gpiozero>=2.0,<3
-spidev>=3.6,<4; platform_system == "Linux"

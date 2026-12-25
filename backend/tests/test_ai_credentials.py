@@ -29,8 +29,17 @@ class AiCredentialTests(unittest.TestCase):
             ident = "ftp-credential"
             secret = "fixture-password"
             save_credential(ident, CredentialInput(name="FTP", secret=secret), creating=True)
-            package = Package(Path("backend/plugins/data_sources/ftp"), builtin=True)
-            raw = {"host": "ftp.example.test", "username": "fixture", "password": {"credential_id": ident}}
+            root = Path(folder)
+            (root / "plugin.py").touch()
+            (root / "plugin.json").write_text(json.dumps({
+                "protocol": 2, "plugin_id": "test-ftp", "name": "FTP", "version": "0.1.0",
+                "entry": "plugin.py", "devices": [{
+                    "kind": "ftp", "name": "FTP", "category": "source", "direction": "source",
+                    "options": [{"name": "password", "type": "secret", "label": "Password"}],
+                }],
+            }))
+            package = Package(root)
+            raw = {"password": {"credential_id": ident}}
             schema = package.public_schema("ftp")
             with patch.object(package, "call", return_value={}) as worker:
                 options, _, _ = package.resolve("ftp", raw)

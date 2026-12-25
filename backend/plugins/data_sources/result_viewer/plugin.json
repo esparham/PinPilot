@@ -2,7 +2,7 @@
   "protocol": 2,
   "plugin_id": "pinpilot-result-viewer",
   "name": "Result Viewer",
-  "version": "1.1.0",
+  "version": "0.1.0",
   "entry": "plugin.py",
   "devices": [
     {

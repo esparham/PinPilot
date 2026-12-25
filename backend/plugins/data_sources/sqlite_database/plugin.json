@@ -2,7 +2,7 @@
   "protocol": 2,
   "plugin_id": "pinpilot-sqlite-database",
   "name": "SQLite Database",
-  "version": "1.0.0",
+  "version": "0.1.0",
   "entry": "plugin.py",
   "devices": [
     {
