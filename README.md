@@ -606,6 +606,8 @@ Set `PINPILOT_COOKIE_SECURE=1` for the HTTPS UI and configure
 `PINPILOT_CORS_ORIGINS` if it uses a separate origin.
 
 For packaged Python drivers, custom browser panels, and typed automation chains, see the [plugin protocol v2 author guide](docs/plugin-protocol-v2.md).
+For guided USB provisioning, see [Pico MQTT setup](docs/PICO_MQTT.md).
+
 For pinout schemas, device bindings, and Pico setup, see [Hardware interface plugins](docs/HARDWARE_INTERFACES.md).
 
 ## Open source

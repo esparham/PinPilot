@@ -57,6 +57,8 @@ const {
   setupComplete,
   canSave,
   runningSetupAction,
+  picoStatus,
+  firmwareRequired,
   componentTypeField,
 } = useHardwareEditorContext();
 </script>
@@ -245,6 +247,9 @@ const {
               :schema="chosenDevice.options_schema || []"
               :configured-secrets="editingDevice?.configured_secret_options"
             />
+            <PicoMqttWizard
+              v-if="kind === 'pico_interface' && pluginOptions.transport === 'mqtt'"
+            />
             <details
               v-if="chosenDevice?.bundled"
               class="rounded-xl border border-white/[.08] p-3"
@@ -404,6 +409,10 @@ const {
           >
             {{ $t('hardwareSetupCompleted') }}
           </AppText>
+          <p v-if="picoStatus" role="status" class="text-sm"
+            :class="firmwareRequired ? 'text-amber-200' : 'text-slate-300'">
+            {{ $t('picoFirmware.' + picoStatus) }}
+          </p>
           <div class="flex flex-wrap justify-end gap-3">
             <AppButton
               variant="plain"
@@ -417,7 +426,7 @@ const {
             <AppButton
               variant="plain"
               type="submit"
-              :disabled="!canSave"
+              :disabled="!canSave || firmwareRequired"
               class="rounded-xl bg-emerald-300 px-5 py-3 text-sm font-bold text-slate-950 disabled:cursor-not-allowed disabled:opacity-40"
             >
               {{ editingDeviceId ? $t('saveChanges') : $t('addComponent') }}
@@ -434,7 +443,11 @@ const {
               {{
                 runningSetupAction === action.name
                   ? $t('running2')
-                  : pluginText(action.label)
+                  : action.name === 'install_firmware' && picoStatus === 'current'
+                    ? $t('picoFirmware.reinstall')
+                    : action.name === 'install_firmware' && picoStatus === 'required'
+                      ? $t('picoFirmware.update')
+                      : pluginText(action.label)
               }}
             </AppButton>
           </div>

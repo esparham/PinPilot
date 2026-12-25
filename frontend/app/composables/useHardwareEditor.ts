@@ -1,3 +1,4 @@
+import { isPicoInterface } from '~/utils/pinpilot/devices';
 import { apiErrorMessage } from '~/utils/errorHelp';
 import { translatePluginText } from '~/utils/pinpilot/pluginText';
 import {
@@ -617,6 +618,53 @@ export function useHardwareEditor({ followRoute = true } = {}) {
       connectionComplete.value,
   );
 
+  type FirmwareStatus = 'unknown' | 'current' | 'required' | 'checking' | 'unavailable'
+  const firmwareStatus = ref<FirmwareStatus>('unknown')
+  const mockPico = ref(false)
+  let statusRequest = 0
+
+  async function checkFirmware() {
+    const request = ++statusRequest
+    const id = editingDeviceId.value
+    mockPico.value = false
+    if (!deviceModalOpen.value || !isPicoInterface(kind.value) || !id) {
+      firmwareStatus.value = 'unknown'
+      return
+    }
+    firmwareStatus.value = 'checking'
+    try {
+      const result = await $fetch<{ status: FirmwareStatus, mock: boolean }>(
+        `/api/devices/${id}/pico-firmware`,
+      )
+      if (request !== statusRequest) return
+      firmwareStatus.value = result.status
+      mockPico.value = result.mock
+    } catch {
+      if (request === statusRequest) firmwareStatus.value = 'unavailable'
+    }
+  }
+
+  watch([kind, editingDeviceId, deviceModalOpen], checkFirmware)
+
+  const picoStatus = computed(() => {
+    if (!isPicoInterface(kind.value) || !editingDeviceId.value) return ''
+    if (mockPico.value) return 'mock'
+    if (firmwareStatus.value === 'checking') return 'checking'
+    const draft = pluginOptions.value
+    const saved = defaultsFor(kind.value, editingDevice.value?.options)
+    const keys = ['transport', 'board_id']
+    if (draft.transport === 'mqtt')
+      keys.push('wifi_ssid', 'wifi_password', 'broker', 'port', 'username', 'password')
+    for (const key of keys) {
+      if (key === 'port' && Number(saved[key]) === Number(draft[key])) continue
+      if (JSON.stringify(saved[key] ?? '') !== JSON.stringify(draft[key] ?? '')) return 'required'
+    }
+    return firmwareStatus.value
+  })
+  const firmwareRequired = computed(() =>
+    ['checking', 'required', 'unavailable'].includes(picoStatus.value),
+  )
+
   function submitDevice(event: SubmitEvent) {
     const action = chosenDevice.value?.setup_help?.actions?.find(
       (item) =>
@@ -625,8 +673,8 @@ export function useHardwareEditor({ followRoute = true } = {}) {
     return addDevice(action);
   }
 
-  async function addDevice(action?: PluginSetupAction) {
-    if (!canSave.value) return;
+  async function addDevice(action?: PluginSetupAction, provision?: (id: string) => Promise<void>) {
+    if (!canSave.value || (firmwareRequired.value && !action && !provision)) return;
     busy.value = true;
     saveError.value = '';
     setupComplete.value = false;
@@ -671,13 +719,14 @@ export function useHardwareEditor({ followRoute = true } = {}) {
         options,
       };
       const device = editingDeviceId.value
-        ? await store.updateDevice(editingDeviceId.value, payload)
+        ? await store.updateDevice(editingDeviceId.value, payload, isPicoInterface(kind.value) && (!!provision || action?.name === 'install_firmware'))
         : await store.createDevice(payload);
-      if (action) {
+      if (action || provision) {
         const saved = devices.value.find((item) => item.id === device.id);
         if (saved) openEdit(saved);
         else editingDeviceId.value = device.id;
-        await store.executeAction(device, action.name);
+        if (provision) return await provision(device.id);
+        if (action) await store.executeAction(device, action.name);
         setupComplete.value = true;
         return;
       }
@@ -685,6 +734,7 @@ export function useHardwareEditor({ followRoute = true } = {}) {
     } catch (error: any) {
       saveError.value = apiErrorMessage(error, t('actionFailed'));
     } finally {
+      if (isPicoInterface(kind.value)) await checkFirmware()
       runningSetupAction.value = '';
       busy.value = false;
     }
@@ -907,6 +957,10 @@ export function useHardwareEditor({ followRoute = true } = {}) {
     compatibleInterfaces,
     pluginText,
     pluginOptions,
+    addDevice,
+    picoStatus,
+    firmwareRequired,
+    checkFirmware,
     validPanel,
     editingDevice,
     optionsText,

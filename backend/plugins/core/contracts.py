@@ -6,6 +6,7 @@ import math
 from pathlib import PurePosixPath
 import re
 from urllib.parse import urlsplit
+from backend.plugins.hardware_interfaces.pico_interface import PICO_KINDS
 from backend.plugins.base import FieldSpec, FieldType, FieldValueSpec
 from backend.plugins.core.translations import english_text
 
@@ -144,7 +145,7 @@ def merge_options(schema, saved, draft):
 
 
 def configuration_options(kind, options):
-    if kind == "pico_interface" and isinstance(options, dict) and isinstance(options.get("monitor_analog"), str):
+    if kind in PICO_KINDS and isinstance(options, dict) and isinstance(options.get("monitor_analog"), str):
         pin = options["monitor_analog"]
         return {**options, "monitor_analog": [] if pin == "none" else [pin]}
     retired = {"script_source": "input", "http_json_source": "interval_seconds", "file_reader_v2": "poll_interval_ms"}

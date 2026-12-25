@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { isPicoInterface } from '~/utils/pinpilot/devices';
 import { apiErrorMessage } from '~/utils/errorHelp';
 import { usePinpilot, type Device } from '~/composables/usePinpilot';
 
@@ -48,6 +49,8 @@ watch(
 
 async function invoke() {
   if (!canRun.value) return;
+  if (isPicoInterface(props.device.kind) && ['reset', 'soft_reset', 'bootloader'].includes(operation.value)
+    && !window.confirm(t('picoCommands.restart'))) return
   busy.value = true;
   message.value = '';
   result.value = undefined;
@@ -123,7 +126,14 @@ defineExpose({ busy });
           class="min-w-0"
           :disabled="busy || unavailable"
         >
+          <PicoCommandInput
+            v-if="isPicoInterface(device.kind) && ['exec', 'eval', 'run', 'mount', 'repl'].includes(operation)"
+            :key="operation"
+            v-model="inputs"
+            :operation="operation"
+          />
           <PluginFields
+            v-else
             :key="operation"
             v-model="inputs"
             :schema="selected.parameters"

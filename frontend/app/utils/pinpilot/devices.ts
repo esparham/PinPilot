@@ -67,7 +67,7 @@ export function hardwarePinCapability(
   const role = definition?.pin_roles?.[gpioPins.indexOf(bcm)];
   if (role || !upstream) return role;
   if (definition?.interface === 'spi') return 'spi_transfer';
-  if (device.kind === 'pico_interface' && device.options?.transport === 'uart')
+  if (isPicoInterface(device.kind) && device.options?.transport === 'uart')
     return 'uart_serial';
 }
 
@@ -161,4 +161,8 @@ export function rgbHex(reading: unknown): string {
 export function controlActive(device: Device, control: DeviceControl): boolean {
   const value = control.output ? device.ports?.[control.output] : undefined;
   return Array.isArray(value) ? value.some(Boolean) : Boolean(value);
+}
+
+export function isPicoInterface(kind: string) {
+  return kind === 'pico_interface' || kind === 'pico_wired_interface'
 }

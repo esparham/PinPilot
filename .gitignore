@@ -21,3 +21,4 @@ graphify-out/*
 /vscode-extension/media/
 /vscode-extension/*.vsix
 /vscode-extension/.generated/
+.env.bak
