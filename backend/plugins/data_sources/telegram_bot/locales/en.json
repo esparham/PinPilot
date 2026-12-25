@@ -1,4 +1,7 @@
 {
+  "selectCredential": "Use saved credential",
+  "credentialSelected": "Change saved credential",
+  "clearCredential": "Clear saved credential",
   "ready": "Ready",
   "working": "Working…",
   "unavailable": "Unavailable",

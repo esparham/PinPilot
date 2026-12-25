@@ -2,6 +2,7 @@
 
 import json
 import gc
+from binascii import unhexlify
 import machine
 import os
 import select
@@ -18,11 +19,15 @@ outputs, buttons, analog, dht_cache = {}, {}, {}, {}
 session = os.urandom(4).hex()
 edge_inputs, pwm_outputs = {}, {}
 pin_modes = {}
+led_frequencies = {}
+pio_programs = None
 edge_order = 0
 EDGE_LIMIT = 128
+MAX_REQUEST_BYTES = 9216  # A 1024-pixel RGBW frame uses 8192 hex characters.
 CAPABILITIES = ("digital_write", "shift_write", "i2c_write", "digital_edges", "analog_read", "dht_read",
-                "pwm_write", "servo_write", "gpio_edges", "distance_read", "rc_read", "i2c_transfer", "spi_transfer")
-OUTPUT_WRITES = ("digital_write", "shift_write", "pwm_write", "servo_write", "i2c_write")
+                "pwm_write", "servo_write", "gpio_edges", "distance_read", "rc_read", "i2c_transfer", "spi_transfer", "addressable_led_write",
+                "uart_transfer", "onewire_transfer", "tone_write", "stepper_write", "encoder_read", "frequency_read", "ir_send")
+OUTPUT_WRITES = ("digital_write", "shift_write", "pwm_write", "servo_write", "i2c_write", "addressable_led_write", "tone_write", "stepper_write", "ir_send")
 try:
     status_led = Pin("LED", Pin.OUT, value=0)
 except (ValueError, OSError):
@@ -102,10 +107,11 @@ def prepare(pin):
     clear_pwm(pin)
     outputs.pop(pin, None)
     pin_modes.pop(pin, None)
+    led_frequencies.pop(pin, None)
 
 
-def pwm_write(numbers, values, servo):
-    frequency = 50 if servo else 1000
+def pwm_write(numbers, values, servo, frequency=None):
+    frequency = frequency or (50 if servo else 1000)
     if any((value is not None or not servo) and (type(value) not in (int, float) or not 0 <= value <= 1)
            for value in values.values()):
         raise ValueError("PWM duty must be between 0 and 1")
@@ -172,6 +178,8 @@ def diagnostics():
         state = {"mode": pin_modes.get(pin, "untracked"), "level": None}
         if TRANSPORT == "uart" and pin in (0, 1):
             state["mode"] = "transport_uart"
+        elif pin in led_frequencies:
+            state["frequency_hz"] = led_frequencies[pin]
         elif pin in outputs:
             state.update(mode="digital_output", level=bool(outputs[pin].value()))
         elif pin in pwm_outputs:
@@ -202,6 +210,204 @@ def diagnostics():
             "pin_status_note": "Snapshot only. Null levels are unknown. Untracked pins may be unused or used by buses or timed sensors. Analog and DHT values are cached; inspection does not configure pins or consume events."}
 
 
+def bounded_int(value, minimum, maximum):
+    if type(value) is not int or not minimum <= value <= maximum:
+        raise ValueError("Integer outside supported range")
+    return value
+
+
+def byte_data(value):
+    if not isinstance(value, list) or len(value) > 256:
+        raise ValueError("Expected up to 256 bytes")
+    return bytes(bounded_int(item, 0, 255) for item in value)
+
+
+def get_pio_programs():
+    global pio_programs
+    import rp2
+    if pio_programs is not None:
+        return pio_programs
+
+    @rp2.asm_pio()
+    def pulse_counter():
+        wrap_target()
+        wait(0, pin, 0)
+        wait(1, pin, 0)
+        jmp(x_dec, "next")
+        label("next")
+        wrap()
+
+    @rp2.asm_pio()
+    def quadrature_counter():
+        wrap_target()
+        wait(0, pin, 0)
+        wait(1, pin, 0)
+        jmp(pin, "forward")
+        mov(x, invert(x))
+        jmp(x_dec, "invert_back")
+        label("invert_back")
+        mov(x, invert(x))
+        jmp("next")
+        label("forward")
+        jmp(x_dec, "next")
+        label("next")
+        wrap()
+
+    @rp2.asm_pio(set_init=rp2.PIO.OUT_LOW)
+    def pulses():
+        pull(block)
+        mov(x, osr)
+        label("step")
+        set(pins, 1) [9]
+        set(pins, 0) [9]
+        jmp(x_dec, "step") [9]
+        label("done")
+        jmp("done")
+
+    pio_programs = pulse_counter, quadrature_counter, pulses
+    return pio_programs
+
+
+def timed_counter(pin, direction, window):
+    # PIO counts independently of Python and transport activity during the sample.
+    import rp2
+    pulse_counter, quadrature_counter, _ = get_pio_programs()
+    source = Pin(pin, Pin.IN)
+    kwargs = {"in_base": source}
+    if direction is not None:
+        kwargs["jmp_pin"] = Pin(direction, Pin.IN)
+    sm = rp2.StateMachine(0, pulse_counter if direction is None else quadrature_counter,
+                          freq=10_000_000, **kwargs)
+    sm.exec("set(x, 0)")
+    start = time.ticks_us()
+    sm.active(1)
+    try:
+        time.sleep_ms(window)
+    finally:
+        sm.active(0)
+    elapsed = time.ticks_diff(time.ticks_us(), start)
+    sm.exec("mov(isr, x)")
+    sm.exec("push()")
+    count = (-sm.get()) & 0xffffffff
+    if count >= 0x80000000:
+        count -= 0x100000000
+    return count, elapsed
+
+
+def step_pulses(pin, steps, frequency):
+    import rp2
+    _, _, pulses = get_pio_programs()
+
+    # Thirty PIO cycles per pulse.
+    sm = rp2.StateMachine(0, pulses, freq=frequency * 30, set_base=Pin(pin))
+    sm.put(steps - 1)
+    sm.active(1)
+    try:
+        time.sleep_us((steps * 1_000_000 + frequency - 1) // frequency + 100)
+    finally:
+        sm.active(0)
+        Pin(pin, Pin.OUT, value=0)
+
+
+def extended_exchange(capability, numbers, values):
+    requests = [key for key, value in values.items() if isinstance(value, dict)]
+    if len(requests) != 1:
+        raise ValueError("Expected one request object")
+    key = requests[0]
+    pin, request = numbers[key], values[key]
+    peers = [other for other in values if other != key]
+    needs_peer = capability in ("uart_transfer", "stepper_write", "encoder_read")
+    if len(peers) != int(needs_peer) or (peers and values[peers[0]] is not None):
+        raise ValueError("Invalid endpoint arrangement")
+    peer = numbers[peers[0]] if peers else None
+    if capability == "tone_write":
+        frequency = bounded_int(request["frequency"], 10, 100000)
+        pwm_write(numbers, {key: request["duty"]}, False, frequency)
+        return None
+    if capability == "uart_transfer":
+        rate = bounded_int(request["baudrate"], 1200, 1000000)
+        data = byte_data(request.get("data", []))
+        length = bounded_int(request.get("length", 0), 0, 256)
+        timeout = bounded_int(request.get("timeout_ms", 100), 1, 500)
+        uart_id = (pin // 4 + pin // 8) % 2
+        if pin % 4 != 0 or peer % 4 != 1 or (peer // 4 + peer // 8) % 2 != uart_id:
+            raise ValueError("Invalid hardware UART TX/RX pins")
+        if TRANSPORT == "uart" and uart_id == 0:
+            raise ValueError("UART0 is reserved for PinPilot transport")
+        if len(data) * 10000 > rate * 500:
+            raise ValueError("UART write exceeds 500 ms")
+        for number in numbers.values():
+            prepare(number)
+        uart = UART(uart_id, baudrate=rate, tx=Pin(pin), rx=Pin(peer), timeout=500, timeout_char=0)
+        try:
+            if data and uart.write(data) != len(data):
+                raise OSError("Incomplete UART write")
+            received = bytearray()
+            deadline = time.ticks_add(time.ticks_ms(), timeout)
+            while len(received) < length and time.ticks_diff(deadline, time.ticks_ms()) > 0:
+                available = uart.any()
+                if available:
+                    received.extend(uart.read(min(available, length - len(received))) or b"")
+                else:
+                    time.sleep_ms(1)
+            return {peers[0]: list(received)}
+        finally:
+            uart.deinit()
+    if capability == "onewire_transfer":
+        import onewire
+        data = byte_data(request.get("data", []))
+        length = bounded_int(request.get("length", 0), 0, 256)
+        if request.get("scan", False):
+            prepare(pin)
+            pin_modes[pin] = "onewire"
+            return {key: [list(rom) for rom in onewire.OneWire(Pin(pin)).scan()]}
+        prepare(pin)
+        pin_modes[pin] = "onewire"
+        bus = onewire.OneWire(Pin(pin))
+        if not bus.reset():
+            raise OSError("No 1-Wire presence pulse")
+        for byte in data:
+            bus.writebyte(byte)
+        return {key: [bus.readbyte() for _ in range(length)]}
+    if capability == "stepper_write":
+        steps = bounded_int(request["steps"], 1, 100000)
+        frequency = bounded_int(request["frequency"], 100, 100000)
+        direction = bounded_int(request["direction"], 0, 1)
+        if steps * 2 > frequency:
+            raise ValueError("Stepper batch exceeds 500 ms")
+        prepare(pin)
+        output(peer, direction)
+        time.sleep_us(10)
+        step_pulses(pin, steps, frequency)
+        pin_modes[pin] = "step_output"
+        return None
+    if capability in ("encoder_read", "frequency_read"):
+        window = bounded_int(request.get("window_ms", 100), 1, 500)
+        for number in numbers.values():
+            prepare(number)
+        count, elapsed = timed_counter(pin, peer, window)
+        pin_modes[pin] = "counter_input"
+        if peer is not None:
+            pin_modes[peer] = "counter_direction"
+        return {key: count if needs_peer else count * 1000000 / elapsed}
+    if capability == "ir_send":
+        durations = request["durations_us"]
+        if (not isinstance(durations, list) or not 1 <= len(durations) <= 256
+                or any(type(duration) is not int or not 1 <= duration <= 100000 for duration in durations)
+                or sum(durations) > 500000):
+            raise ValueError("Invalid IR pulse sequence")
+        pwm_write(numbers, {key: 1 / 3}, False, 38000)
+        pwm = pwm_outputs[pin][0]
+        try:
+            for index, duration in enumerate(durations):
+                pwm.duty_u16(21845 if index % 2 == 0 else 0)
+                time.sleep_us(duration)
+        finally:
+            output(pin, 0)
+        return None
+    raise ValueError("Unsupported capability")
+
+
 def exchange(capability, values):
     if capability == "hello":
         result = {"capabilities": CAPABILITIES}
@@ -211,6 +417,27 @@ def exchange(capability, values):
     numbers = {key: int(key[2:]) for key in values if key.startswith("GP")}
     if len(numbers) != len(values) or any(pin not in GPIO for pin in numbers.values()):
         raise ValueError("Unknown GPIO endpoint")
+    if capability in ("uart_transfer", "onewire_transfer", "tone_write", "stepper_write", "encoder_read", "frequency_read", "ir_send"):
+        return extended_exchange(capability, numbers, values)
+    if capability == "addressable_led_write":
+        if len(values) != 1:
+            raise ValueError("An addressable LED write needs one GPIO endpoint")
+        key = next(iter(values))
+        request = values[key]
+        frequency, data = request["frequency"], request["data"]
+        timings = {800000: (400, 850, 800, 450), 400000: (500, 2000, 1200, 1300)}
+        if (type(frequency) is not int or frequency not in timings or not isinstance(data, str)
+                or not 2 <= len(data) <= 8192 or len(data) % 2):
+            raise ValueError("Invalid addressable LED frame")
+        frame = unhexlify(data)
+        pin = numbers[key]
+        prepare(pin)
+        signal = Pin(pin, Pin.OUT, value=0)
+        machine.bitstream(signal, 0, timings[frequency], frame)
+        time.sleep_us(300)
+        pin_modes[pin] = "addressable_led_output"
+        led_frequencies[pin] = frequency
+        return None
     if capability == "shift_write":
         data_pins = [key for key, value in values.items() if type(value) is int and 0 <= value <= 255]
         clocks = [key for key, value in values.items() if value == "clock"]
@@ -415,10 +642,10 @@ def serial():
             if not data:
                 continue
             if data == b"\n":
-                if 0 < len(line) <= 4096 and (reply := response(line)):
+                if 0 < len(line) <= MAX_REQUEST_BYTES and (reply := response(line)):
                     sink.write(("\n" + reply + "\n").encode())
                 line = bytearray()
-            elif len(line) <= 4096:
+            elif len(line) <= MAX_REQUEST_BYTES:
                 line.extend(data)
 
 

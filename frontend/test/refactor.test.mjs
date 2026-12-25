@@ -345,6 +345,131 @@ test('extracted editor modules initialize together and retain workflow selection
 })
 
 
+test('threshold picker supports configuring an analog interface before choosing its port', async () => {
+  reset()
+  const { useWorkflowEditor } = await import('../app/composables/useWorkflowEditor.ts')
+  const { useHardwareEditor } = await import('../app/composables/useHardwareEditor.ts')
+  const definition = { kind: 'pico_interface', name: 'Raspberry Pi Pico', direction: 'bus', pins: 0,
+    hardware_interface: { pins: [], endpoints: [{ id: 'GP26', pin: 'GP26', capabilities: ['analog_read'] }] },
+    options_schema: [{ name: 'monitor_analog', type: 'array', default: [] }] }
+  const pico = { id: 'pico', name: 'Pico', kind: definition.kind, pin: null, pins: [], mock: true,
+    definition, options: { monitor_analog: [] }, configured_outputs: [] }
+  let editor, hardware
+  const { app } = mount(() => {
+    editor = useWorkflowEditor()
+    hardware = useHardwareEditor({ followRoute: false })
+    return () => null
+  })
+  const fetch = globalThis.$fetch
+  try {
+    await settle()
+    state.value.board.devices = [definition]
+    state.value.devices = [pico]
+    editor.openStep('trigger')
+    editor.selectTriggerDevice('__threshold')
+    assert.deepEqual(editor.thresholdDevices.value.map(device => device.id), ['pico'])
+    editor.thresholdDevice.value = 'pico'
+    assert.equal(editor.thresholdInterface.value.id, 'pico')
+    assert.deepEqual(editor.thresholdPorts.value, [])
+    assert.equal(editor.selectedThresholdPort.value, undefined)
+    assert.equal(editor.triggerChoiceReady.value, false)
+    assert.equal(editor.triggerSettings.value.value, '')
+    assert.equal(editor.triggerSettings.value.reset, '')
+    assert.equal(editor.triggerSettings.value.seconds, 0)
+
+    const port = { name: 'GP26', label: 'GP26', type: 'number', min: 0, max: 1 }
+    const configured = { ...pico, options: { monitor_analog: ['GP26'] }, configured_outputs: [port] }
+    globalThis.$fetch = async (url, options) => {
+      if (url === '/api/devices/pico') {
+        assert.deepEqual(options.body.options.monitor_analog, ['GP26'])
+        return configured
+      }
+      if (url === '/api/devices') return [configured]
+      if (url === '/api/board') return { ...fixtures.board, devices: [definition] }
+      return fetch(url, options)
+    }
+    hardware.openEdit(editor.thresholdInterface.value)
+    assert.equal(hardware.deviceModalOpen.value, true)
+    hardware.pluginOptions.value.monitor_analog = ['GP26']
+    await hardware.submitDevice({ submitter: null })
+    assert.equal(hardware.saveError.value, '')
+    assert.equal(hardware.deviceModalOpen.value, false)
+    assert.equal(editor.thresholdDevice.value, 'pico')
+    assert.deepEqual(editor.thresholdPorts.value, [port])
+    editor.triggerSettings.value.port = 'GP26'
+    assert.deepEqual(editor.selectedThresholdPort.value, port)
+    assert.equal(editor.triggerChoiceReady.value, false)
+    Object.assign(editor.triggerSettings.value, { value: 0.6, reset: 0.5 })
+    assert.equal(editor.triggerChoiceReady.value, true)
+  } finally {
+    globalThis.$fetch = fetch
+    app.unmount()
+  }
+})
+
+test('threshold picker renders analog setup before it renders threshold fields', async () => {
+  const { useWorkflowEditor, useWorkflowEditorContext } = await import('../app/composables/useWorkflowEditor.ts')
+  const { useHardwareEditor } = await import('../app/composables/useHardwareEditor.ts')
+  const Picker = (await import('../app/components/application/WorkflowStepPicker.vue')).default
+  const { renderToString } = await import('vue/server-renderer')
+  const definition = { kind: 'pico_interface', name: 'Raspberry Pi Pico', direction: 'bus', pins: 0,
+    hardware_interface: { pins: [], endpoints: [{ id: 'GP26', pin: 'GP26', capabilities: ['analog_read'] }] },
+    actions: [{ name: 'check_connection', always_sample: true, sample_interval_ms: 500 }] }
+  Object.assign(globalThis, { useWorkflowEditorContext, useHardwareEditor })
+  try {
+    async function render(configured, locale) {
+      reset()
+      testLocale.value = locale
+      const app = Vue.createSSRApp({
+        setup() {
+          const editor = useWorkflowEditor()
+          state.value.board = { ...fixtures.board, devices: [definition] }
+          state.value.devices = [{ id: 'pico', name: 'Pico', kind: definition.kind, pin: null, mock: true,
+            configured_outputs: configured ? [{ name: 'GP26', type: 'number', min: 0, max: 1 }] : [] }]
+          editor.current.value = fixtures.workflows[0]
+          editor.draft.value = structuredClone(fixtures.workflows[0].draft)
+          editor.openStep('trigger')
+          editor.selectTriggerDevice('__threshold')
+          editor.thresholdDevice.value = 'pico'
+          if (configured) editor.triggerSettings.value.port = 'GP26'
+          return () => Vue.h(Picker)
+        },
+      })
+      const messages = JSON.parse(readFileSync(new URL(`../i18n/locales/${locale}.json`, import.meta.url)))
+      app.config.globalProperties.$t = (key, values = {}) => (messages[key] || key).replace(/\{(\w+)\}/g, (_, name) => values[name])
+      app.config.globalProperties.$n = value => new Intl.NumberFormat(locale).format(value)
+      app.config.warnHandler = message => { throw new Error(message) }
+      for (const [component, tag] of [['AppText', 'span'], ['AppButton', 'button']]) {
+        app.component(component, { render() { return Vue.h(tag, this.$slots.default?.()) } })
+      }
+      app.component('AppInput', { props: ['modelValue', 'value'], render() {
+        return Vue.h('input', { value: this.value ?? this.modelValue })
+      } })
+      for (const component of ['HardwareDeviceDialog', 'WorkflowTriggerGroup', 'WorkflowStepPickerGroup', 'AppCheckbox', 'AppTextarea', 'NuxtLink']) {
+        app.component(component, { render: () => null })
+      }
+      app.component('AppSelect', { props: ['options', 'label'], render() {
+        return Vue.h('select', { 'aria-label': this.label }, this.options.map(option => Vue.h('option', option.label)))
+      } })
+      const context = {}
+      await renderToString(app, context)
+      return context.teleports.body
+    }
+    const pending = await render(false, 'en')
+    assert.match(pending, /<option>Pico<\/option>/)
+    assert.match(pending, /Configure analog inputs/)
+    assert.doesNotMatch(pending, /aria-label="Numeric port"|Reset threshold/)
+    const ready = await render(true, 'de')
+    assert.match(ready, /<option>GP26<\/option>/)
+    assert.match(ready, /Messbereich 0–1/)
+    assert.match(ready, /fortlaufend alle 0,5 Sekunden/)
+    assert.doesNotMatch(ready, /value="(?:30|28|120)"/)
+  } finally {
+    delete globalThis.useWorkflowEditorContext
+    delete globalThis.useHardwareEditor
+  }
+})
+
 test('subworkflow editor exposes callable inputs, return fields, and output bindings', async () => {
   reset()
   const { useWorkflowEditor } = await import('../app/composables/useWorkflowEditor.ts')

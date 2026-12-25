@@ -14,6 +14,7 @@ const error = ref('')
 const sourceError = ref('')
 const result = ref()
 const completed = ref(false)
+const bearerCredential = ref('')
 const disabled = computed(() => !ready.value || busy.value)
 let sequence = 0
 let pending
@@ -25,6 +26,8 @@ const stop = onPanelMessage(message => {
       options.value = message.options || {}
       ready.value = true
     }
+  } else if (message.type === 'credentialSelection' && message.id === 1 && message.accepted) {
+    bearerCredential.value = message.credentialId || ''
   } else if (message.type === 'state') {
     ports.value = message.state?.ports || {}
     reading.value = ports.value
@@ -94,6 +97,7 @@ function request() {
   try {
     const parameters = Object.fromEntries(['method', 'url', 'bearer_token']
       .filter(key => overrides[key]).map(key => [key, overrides[key]]))
+    if (bearerCredential.value) parameters.bearer_token = { credential_id: bearerCredential.value }
     for (const key of ['query', 'headers']) {
       if (!overrides[key].trim()) continue
       const value = json(overrides[key])
@@ -143,7 +147,13 @@ function formatValue(value) {
                 <div><span class="field-label">{{ t('method') }}</span><AppSelect v-model="overrides.method" :label="t('method')" :options="methods" :disabled="disabled" /></div>
                 <div><AppInput v-model="overrides.url" :label="t('url')" :placeholder="t('savedRequest')" /></div>
               </div>
-              <div><AppInput v-model="overrides.bearer_token" :label="t('bearerToken')" type="password" autocomplete="off" /></div>
+              <div class="space-y-2">
+                <AppInput v-if="!bearerCredential" v-model="overrides.bearer_token" :label="t('bearerToken')" type="password" autocomplete="off" />
+                <AppButton @click="sendPanelMessage('selectCredential', { id: 1, action: 'request', field: 'bearer_token' })">
+                  {{ t(bearerCredential ? 'credentialSelected' : 'selectCredential') }}
+                </AppButton>
+                <AppButton v-if="bearerCredential" @click="bearerCredential = ''">{{ t('clearCredential') }}</AppButton>
+              </div>
               <div class="pp-source-grid">
                 <div><AppTextarea v-model="overrides.query" :label="t('query')" rows="3" placeholder="{}" class="pp-source-code" /></div>
                 <div><AppTextarea v-model="overrides.headers" :label="t('headers')" rows="3" placeholder="{}" class="pp-source-code" /></div>

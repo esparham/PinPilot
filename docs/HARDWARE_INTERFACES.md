@@ -23,6 +23,27 @@ For a **ULN2003 stepper motor driver** board, map IN1–IN4 to four free GPIOs, 
 
 See the [Pico installation and connection instructions](../backend/plugins/hardware_interfaces/pico_interface/downloads/README.md) for the updated firmware.
 
+## Interface workflow triggers
+
+In a workflow, select an interface under **Device events** to trigger on its own events. The payload identifies the affected pin, channel or bridge. Use a condition to match a specific endpoint when needed.
+
+| Interface | Events |
+|---|---|
+| 74HC595 | Output changed (pin, previous and current boolean values) |
+| PCA9685 | Channel output changed (pin, previous and current duty cycle from 0 to 1) |
+| MCP3008 | Sensor threshold on any of CH0–CH7 |
+| Raspberry Pi Pico | GPIO rising or falling edge, Sensor threshold on monitored analog pins |
+| L293D | Motor started, stopped or changed direction (bridge and commanded direction) |
+| ULN2003 | Stepper movement completed (signed half-step count and commanded position) |
+
+For analog workflows, select **Sensor threshold** under **Time and thresholds**, choose the interface and a numeric channel, and enter the threshold, reset value, sampling interval and minimum duration. MCP3008 publishes CH0–CH7 as separate normalized readings from 0 to 1. Each workflow has independent threshold and reset settings and shares measurements from the interface.
+
+The Pico can monitor one unassigned GPIO with an internal pull-up and any combination of GP26, GP27 and GP28. From the workflow trigger, select the Pico and choose **Configure analog inputs**. Add the desired pins under **Monitor analog inputs**, save, then select a numeric port in the trigger. Each selected analog pin becomes a numeric port, and monitored pins are reserved to avoid conflicting device assignments. The Pico drains captured GPIO edges and samples monitored analog pins every 500 ms, including when a threshold workflow requests a slower interval. Input edge events do not report an initial reading as a transition.
+
+Existing workflows using the shared analog threshold events continue to use the interface's shared threshold setting. Use the per-workflow Sensor threshold trigger for independent thresholds on the same channel.
+
+Output and motor events describe successful commands. A completed stepper movement reports its commanded position in half-steps.
+
 ## Stack interfaces
 
 Add a **Raspberry Pi Pico** running the current PinPilot firmware. In **Add hardware interface**, choose the **74HC595**, select the Pico under **Connected through**, and map SER, SRCLK, and RCLK to three free Pico GPIOs. The Pico shifts and latches each byte locally. You can attach an **MCP3008** to four free Pico pins for MOSI, MISO, SCLK, and CS, or a **PCA9685** to two free Pico pins for SDA and SCL. Use external I²C pull-ups to the Pico's 3.3 V rail and share ground. Each remote PCA9685 currently reserves its own SDA/SCL pair.
@@ -88,7 +109,7 @@ class MyInterface:
         }
 ```
 
-A snapshot can set `source` once at the top level when all readings share it. Otherwise each pin specifies its own source. Use `commanded` for written or inferred output states, `measured` for fresh readback, and `cached` for previously sampled inputs. The supported reading fields are `level` (boolean HIGH/LOW), `duty_cycle` (0–1), `normalized_value` (0–1 relative to the reference), `voltage` (volts), `active` (boolean), and `high_impedance` (boolean). Omit pins with unknown values. Set `status` to `unavailable` or `unsupported` and return an empty `pins` mapping if the board cannot provide a snapshot. An absent status defaults to `ready`.
+A snapshot can set `source` once at the top level when all readings share it. Otherwise each pin specifies its own source. Use `commanded` for written or inferred output states, `measured` for fresh readback, and `cached` for previously sampled inputs. The supported reading fields are `level` (boolean HIGH/LOW), `duty_cycle` (0–1), `normalized_value` (0–1 relative to the reference), `voltage` (volts), `active` (boolean), `high_impedance` (boolean), `mode` (`addressable_led_output` for addressable LED data), and `frequency_hz` (optional positive integer data rate in Hz). Omit pins with unknown values. Set `status` to `unavailable` or `unsupported` and return an empty `pins` mapping if the board cannot provide a snapshot. An absent status defaults to `ready`.
 
 The hook replaces automatically tracked transaction values for that provider. All built-in hardware interfaces implement the same hook, and third-party packages can use it without host changes or a manifest-version change. Actual physical feedback requires hardware that can read the signal.
 
@@ -113,6 +134,31 @@ Call `context.access("analog_read", {"OUT": None})` with the device's terminal I
 | `rc_read` | Charge timeout in microseconds per terminal | Charge time in microseconds, or a negative timeout result |
 | `i2c_transfer` | Write values as in `i2c_write`, or a read object containing `address`, `register`, and `length` on SDA and `null` on SCL | Byte array on SDA for reads, `null` for writes |
 | `spi_transfer` | An object containing byte array `data`, baud rate `speed`, and SPI `mode` on MOSI, `null` on MISO, `"clock"` on SCLK, and `"select"` on CS | Byte array on MISO |
+| `addressable_led_write` | One data terminal with an object containing hexadecimal wire-order bytes `data` (1–4096 bytes) and `frequency` (400000 or 800000 Hz) | `null` |
+
+| `uart_transfer` | TX object with `baudrate`, `data` (0–256 bytes), `length` (0–256), `timeout_ms` (1–500); RX is `null` | Received byte array on RX |
+| `onewire_transfer` | DQ object with `scan` (boolean), `data` (0–256 bytes), `length` (0–256); a transfer begins with a reset | Byte array or array of 8-byte ROM addresses on DQ |
+| `tone_write` | Signal object with `frequency` (10–100000 Hz) and `duty` (0–1) | `null` |
+| `stepper_write` | STEP object with `steps`, `frequency` (100–100000 Hz), `direction` (0 or 1); DIR is `null`. Batch duration must be at most 500 ms. | `null` |
+| `encoder_read` | A object with `window_ms` (1–500); B is `null` | Signed count of A rising edges, using B for direction, on A |
+| `frequency_read` | Signal object with `window_ms` (1–500) | Rising-edge frequency in Hz on signal |
+| `ir_send` | Signal object with `durations_us`, alternating 38 kHz carrier marks and spaces, up to 256 durations and 500 ms total | `null` |
+
+The Pico firmware implements these operations for consumer plugins through the standard hardware interface protocol. UART requires hardware-compatible TX/RX pins on the same controller. UART0 is reserved when using GPIO UART transport. The 1-Wire bus requires an external pull-up. PWM outputs share hardware slices, so simultaneous tones must use compatible frequencies. The stepper output uses PIO for pulse timing and connects to an external step/dir driver. Encoder and frequency measurements use PIO during the requested sampling window. Encoder resolution is one count per A rising edge, with polarity determined by the B input. These measurements cover the requested window only. Install updated Pico firmware before using the new operations.
+
+For a plugin that supports direct Raspberry Pi connections as well as an interface such as Pico, use `HardwareProtocols` from `backend.plugins.sdk`. Construct it in `open_device`, pass the terminal-to-BCM mapping when connected directly, call `exchange` with the same terminal IDs and request objects, and call `close` from the plugin's close hook. A remote connection automatically uses `context.access`.
+
+```python
+from backend.plugins.sdk import HardwareProtocols
+
+protocols = HardwareProtocols(context, dict(zip(("TX", "RX"), context.pins)),
+                              uart_path="/dev/serial0")
+result = protocols.exchange("uart_transfer", {
+    "TX": {"baudrate": 9600, "data": [1, 2], "length": 2}, "RX": None,
+})
+```
+
+Direct connections use Linux drivers and must claim the selected GPIOs and OS resource paths in the plugin manifest or resolve hook. UART uses `uart_path` (for example `/dev/serial0`), 1-Wire uses `onewire_master` (for example `/sys/bus/w1/devices/w1_bus_master1`), and IR uses `ir_path` (a transmit-capable `/dev/lircN`). Enable the corresponding kernel interfaces and grant the service access. Tone uses a variable-frequency GPIO Zero PWM output and step/dir uses finite lgpio pulse trains. Their achievable timing depends on the Linux GPIO driver. Hardware quadrature and frequency readings require a configured Linux Generic Counter device; pass its count attribute path as `counter_path`. The Raspberry Pi GPIO header does not expose a general-purpose hardware quadrature counter on every model. A Pico can provide these hardware counts independently of the host.
 
 Third-party providers can declare additional capabilities. Consumer plugins use the same capability names and agree on the value and result formats. Pico-specific capabilities may require a custom firmware build. Additions to the Pi-side package can be installed independently of the firmware.
 

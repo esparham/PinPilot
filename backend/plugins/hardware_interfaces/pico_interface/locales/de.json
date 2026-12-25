@@ -32,5 +32,17 @@
   "label.connected": "Verbunden",
   "label.capabilities": "Funktionen",
   "label.error": "Fehler",
-  "label.simulated": "Simuliert"
+  "label.simulated": "Simuliert",
+  "label.above_threshold": "Analogeingang über gemeinsamem Schwellenwert",
+  "label.below_threshold": "Analogeingang unter gemeinsamem Schwellenwert",
+  "label.falling_edge": "Fallende GPIO-Flanke",
+  "label.monitor_analog": "Analogeingänge überwachen",
+  "label.monitor_gpio": "GPIO überwachen (Pull-up)",
+  "label.none": "Deaktiviert",
+  "label.pin": "Pin",
+  "label.rising_edge": "Steigende GPIO-Flanke",
+  "label.threshold": "Gemeinsamer Analogschwellenwert (0–1)",
+  "label.value": "Wert",
+  "label.shared_threshold_help": "Für gemeinsame Schwellenwertereignisse. Wählen Sie im Workflow den Sensor-Schwellenwert für unabhängige Einstellungen.",
+  "label.monitor_analog_help": "Ausgewählte Pins werden als numerische Ports für Workflow-Schwellenwerte bereitgestellt und für Analogmessungen reserviert."
 }

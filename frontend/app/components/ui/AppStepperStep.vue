@@ -1,9 +1,14 @@
 <script setup lang="ts">
-import AppButton from './AppButton.vue'
+import AppButton from './AppButton.vue';
 
-defineOptions({ name: 'AppStepperStep' })
-defineProps<{ label: string; disabled?: boolean; selected: boolean; interactive?: boolean }>()
-const emit = defineEmits<{ select: [] }>()
+defineOptions({ name: 'AppStepperStep' });
+defineProps<{
+  label: string;
+  disabled?: boolean;
+  selected: boolean;
+  interactive?: boolean;
+}>();
+const emit = defineEmits<{ select: [] }>();
 </script>
 
 <template>

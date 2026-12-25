@@ -22,6 +22,7 @@ def resolve(kind, options):
 
 class PWMController:
     def __init__(self, options, context):
+        self.context = context
         self.address = options["address"]
         self.frequency = options["frequency"]
         self.access = context.access
@@ -73,8 +74,13 @@ class PWMController:
                 raise ValueError("PWM duty must be between 0 and 1")
         else:
             raise ValueError("Unsupported PCA9685 operation")
+        previous = self.duty_cycles.copy()
         for endpoint in sorted(values, key=values.get):
             self.set_duty(int(endpoint[3:]), values[endpoint])
+        for endpoint in values:
+            value = self.duty_cycles[endpoint]
+            if value != previous[endpoint]:
+                self.context.emit("channel_changed", {"pin": endpoint, "previous": previous[endpoint], "value": value})
 
     def read_pin_states(self):
         return {"source": "commanded", "pins": {pin: {"duty_cycle": value} for pin, value in self.duty_cycles.items()}}

@@ -1,5 +1,5 @@
-import { NuxtLink } from '#components'
+import { NuxtLink } from '#components';
 
-export default defineNuxtPlugin(nuxtApp => {
-  nuxtApp.vueApp.component('PinPilotLink', NuxtLink)
-})
+export default defineNuxtPlugin((nuxtApp) => {
+  nuxtApp.vueApp.component('PinPilotLink', NuxtLink);
+});

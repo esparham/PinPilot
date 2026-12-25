@@ -173,6 +173,32 @@
           }
         ]
       },
+      "events": [
+        {
+          "name": "motor_started",
+          "label": "label.motor_started",
+          "payload": [
+            {"name": "bridge", "label": "label.bridge", "type": "string", "required": true},
+            {"name": "direction", "label": "label.direction", "type": "string", "required": true}
+          ]
+        },
+        {
+          "name": "motor_stopped",
+          "label": "label.motor_stopped",
+          "payload": [
+            {"name": "bridge", "label": "label.bridge", "type": "string", "required": true},
+            {"name": "direction", "label": "label.direction", "type": "string", "required": true}
+          ]
+        },
+        {
+          "name": "motor_direction_changed",
+          "label": "label.motor_direction_changed",
+          "payload": [
+            {"name": "bridge", "label": "label.bridge", "type": "string", "required": true},
+            {"name": "direction", "label": "label.direction", "type": "string", "required": true}
+          ]
+        }
+      ],
       "actions": [
         {
           "name": "__read_state",

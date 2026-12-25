@@ -23,3 +23,9 @@ The firmware also supports a [stacked 74HC595, MCP3008, or PCA9685](../../../../
 For PWM, choose GPIOs on different channels. GP0 and GP16 are examples of pins that share one channel. Two channels on the same slice must use the same frequency. PinPilot uses 50 Hz for servos and 1 kHz for dimming. [MicroPython Pico PWM reference](https://docs.micropython.org/en/v1.28.0/rp2/quickref.html#pwm-pulse-width-modulation)
 
 The firmware reports its supported operations through `hello`. See the [interface protocol](../../../../../docs/HARDWARE_INTERFACES.md#connect-a-device-or-another-interface) for request formats. USB and UART use newline-delimited JSON at 115200 baud. MQTT carries the same JSON on the per-board request and reply topics. The board echoes the request ID, board ID, and protocol version so PinPilot can match replies. MQTT messages are transient. PinPilot continues sampling configured devices when the Pico reconnects.
+
+## Addressable 1-wire LEDs
+
+Select **Addressable 1-wire LEDs** and connect its DIN terminal to a free Pico GPIO. Configure the LED count (up to 1024), color order (RGB or RGBW variants), and signal frequency (typically 800000 Hz for WS2812B and SK6812). Strips, rings, and matrices use the same zero-based pixel sequence. Set individual pixels, fill, or submit a complete frame in physical wiring order; turn off auto-show to stage updates and send them together with Show.
+
+Update the Pico firmware before using this capability. Supply LEDs from an appropriately rated external supply, connect the supply and Pico grounds, and use a suitable logic-level shifter when the LEDs require 5 V data.

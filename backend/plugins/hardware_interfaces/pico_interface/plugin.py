@@ -17,6 +17,8 @@ from uuid import uuid4
 
 import paho.mqtt.client as mqtt
 
+from backend.plugins.runtime.hardware_protocols import CAPABILITIES as EXTENDED_CAPABILITIES, mock_transaction, transaction
+
 
 def resolve(kind, options):
     if not re.fullmatch(r"[a-zA-Z0-9_-]{1,64}", options["board_id"]):
@@ -31,10 +33,18 @@ def resolve(kind, options):
     else:
         claim = {"type": "mqtt", "broker": options["broker"], "port": options["port"],
                  "topic": f"pinpilot/pico/{options['board_id']}"}
+    analog_pins = options.get("monitor_analog", [])
+    gpio_pin = options.get("monitor_gpio", "none")
+    monitors = [*analog_pins, *([gpio_pin] if gpio_pin != "none" else [])]
+    if len(set(monitors)) != len(monitors) or set(monitors).intersection(disabled_endpoints):
+        raise ValueError("Monitor pins must be distinct and available")
+    disabled_endpoints.extend(monitors)
     resources = [claim]
     if transport != "serial" and (path := options.get("firmware_usb_path")):
         resources.append({"type": "os", "path": path})
-    return {"resources": resources, "disabled_endpoints": disabled_endpoints}
+    outputs = [{"name": pin, "label": pin, "type": "number", "unit": "ratio",
+                "min": 0, "max": 1, "required": True} for pin in analog_pins]
+    return {"resources": resources, "disabled_endpoints": disabled_endpoints, "outputs": outputs}
 
 
 def firmware_settings(options):
@@ -53,6 +63,10 @@ class Pico:
         self.options = options
         self.context = context
         self.pin_states = {}
+        self.analog_above = {}
+        self.edge_sessions = {}
+        self.monitor_request = {"pull": "up", "debounce_us": 0, "subscription": uuid4().hex}
+        self.last_connection_check = -float("inf")
         self.connection_status = None
         self.registers = {}
         self.fd = None
@@ -157,6 +171,50 @@ class Pico:
             self.connection_status = status
 
     def exchange(self, capability, values):
+        try:
+            result = self.transfer(capability, values)
+        except (ValueError, RuntimeError, OSError):
+            self.analog_above.clear()
+            self.edge_sessions.clear()
+            raise
+        if capability == "analog_read":
+            threshold = self.options.get("threshold", 0.5)
+            for pin, value in result.items():
+                self.edge_sessions.pop(pin, None)
+                above = value >= threshold
+                if pin in self.analog_above and above != self.analog_above[pin]:
+                    self.context.emit("above_threshold" if above else "below_threshold", {"pin": pin, "value": value, "threshold": threshold})
+                self.analog_above[pin] = above
+        elif capability in {"digital_edges", "gpio_edges"}:
+            edges = []
+            for pin, state in result.items():
+                self.analog_above.pop(pin, None)
+                session = (capability, state.get("session"), values[pin])
+                if self.edge_sessions.get(pin) == session and not state.get("overflow"):
+                    for edge in state["edges"]:
+                        if capability == "gpio_edges":
+                            edges.append((edge[0], pin, bool(edge[2])))
+                        else:
+                            edges.append((len(edges), pin, not edge))
+                self.edge_sessions[pin] = session
+            for _, pin, level in sorted(edges):
+                self.context.emit("rising_edge" if level else "falling_edge", {"pin": pin, "value": level})
+        else:
+            for pin in values:
+                self.analog_above.pop(pin, None)
+                self.edge_sessions.pop(pin, None)
+        return result
+
+    def transfer(self, capability, values):
+        if capability in EXTENDED_CAPABILITIES:
+            key, peer, _ = transaction(capability, values)
+            if capability == "uart_transfer":
+                tx, rx = int(key[2:]), int(peer[2:])
+                uart_id = (tx // 4 + tx // 8) % 2
+                if tx % 4 != 0 or rx % 4 != 1 or (rx // 4 + rx // 8) % 2 != uart_id:
+                    raise ValueError("Invalid hardware UART TX/RX pins")
+                if self.options.get("transport") == "uart" and uart_id == 0:
+                    raise ValueError("UART0 is reserved for PinPilot transport")
         if self.context.mock:
             return self.mock_exchange(capability, values)
         request = {"version": 1, "id": uuid4().hex, "board": self.options["board_id"],
@@ -178,6 +236,8 @@ class Pico:
             raise ValueError(error)
         self.publish_connection()
         if "error" in reply:
+            if capability in (*EXTENDED_CAPABILITIES, "addressable_led_write") and reply["error"] == "Unsupported capability":
+                raise ValueError(f"Install the updated Pico firmware to enable {capability}")
             raise ValueError(reply["error"])
         return reply["result"]
 
@@ -185,9 +245,32 @@ class Pico:
         if capability == "hello":
             return {"capabilities": ["digital_write", "shift_write", "i2c_write", "digital_edges", "analog_read",
                                      "dht_read", "pwm_write", "servo_write", "gpio_edges", "distance_read",
-                                     "rc_read", "i2c_transfer", "spi_transfer"],
+                                     "rc_read", "i2c_transfer", "spi_transfer", "addressable_led_write", *EXTENDED_CAPABILITIES],
                     "diagnostics": {"pins": self.pin_states,
                                     "pin_status_note": "Simulated pin states; no physical pin readings."}}
+        if capability in EXTENDED_CAPABILITIES:
+            pin, peer, request = transaction(capability, values)
+            for endpoint in values:
+                self.pin_states.pop(endpoint, None)
+            if capability == "tone_write":
+                self.pin_states[pin] = {"mode": "pwm_output", "frequency_hz": request["frequency"],
+                                        "duty_cycle": request["duty"]}
+            elif capability == "stepper_write":
+                self.pin_states[pin] = {"mode": "step_output", "level": False}
+                self.pin_states[peer] = {"level": bool(request["direction"])}
+            elif capability == "ir_send":
+                self.pin_states[pin] = {"level": False}
+            return mock_transaction(capability, pin, peer, request)
+        if capability == "addressable_led_write":
+            if len(values) != 1:
+                raise ValueError("An addressable LED write needs one GPIO endpoint")
+            pin, request = next(iter(values.items()))
+            data, frequency = request["data"], request["frequency"]
+            if (type(frequency) is not int or frequency not in (400000, 800000)
+                    or not isinstance(data, str) or not re.fullmatch(r"(?:[a-fA-F0-9]{2}){1,4096}", data)):
+                raise ValueError("Invalid addressable LED frame")
+            self.pin_states[pin] = {"mode": "addressable_led_output", "frequency_hz": frequency}
+            return None
         for pin in values:
             self.pin_states.pop(pin, None)
         if capability in {"digital_write", "shift_write", "pwm_write", "servo_write"}:
@@ -241,7 +324,11 @@ class Pico:
             return {"status": "unsupported", "pins": {}}
         pins = {}
         for pin, reading in state["diagnostics"].get("pins", {}).items():
-            if reading.get("cached_normalized_value") is not None:
+            if reading.get("mode") == "addressable_led_output":
+                pins[pin] = {"mode": "addressable_led_output", "source": "commanded"}
+                if reading.get("frequency_hz") in (400000, 800000):
+                    pins[pin]["frequency_hz"] = reading["frequency_hz"]
+            elif reading.get("cached_normalized_value") is not None:
                 pins[pin] = {"voltage": reading["cached_normalized_value"] * 3.3, "source": "cached"}
             elif reading.get("duty_cycle") is not None:
                 pins[pin] = {"duty_cycle": reading["duty_cycle"], "source": "commanded"}
@@ -253,6 +340,21 @@ class Pico:
         return {"pins": pins}
 
     def run(self, operation, inputs):
+        if operation == "check_connection":
+            try:
+                gpio_pin = self.options.get("monitor_gpio", "none")
+                if gpio_pin != "none":
+                    self.exchange("gpio_edges", {gpio_pin: self.monitor_request})
+                analog_pins = self.options.get("monitor_analog", [])
+                if analog_pins:
+                    readings = self.exchange("analog_read", dict.fromkeys(analog_pins))
+                    self.context.publish(readings)
+            except (ValueError, RuntimeError, OSError) as exc:
+                self.publish_connection(str(exc))
+                return
+            if time.monotonic() - self.last_connection_check < 5:
+                return
+            self.last_connection_check = time.monotonic()
         if operation == "install_firmware":
             return self.install_firmware()
         state = {"board_id": self.options["board_id"], "transport": self.options["transport"]}

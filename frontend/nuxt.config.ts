@@ -1,21 +1,24 @@
-import { readFileSync, readdirSync } from 'node:fs'
-import tailwindcss from '@tailwindcss/vite'
+import { readFileSync, readdirSync } from 'node:fs';
+import tailwindcss from '@tailwindcss/vite';
 
 const helpRoutes = readdirSync(new URL('./app/help/en/', import.meta.url))
-  .filter(file => /^[a-z-]+\.md$/.test(file))
-  .map(file => `/help/${file.slice(0, -3)}`)
+  .filter((file) => /^[a-z-]+\.md$/.test(file))
+  .map((file) => `/help/${file.slice(0, -3)}`);
 
-async function watchPluginPanels(_options: unknown, nuxt: import('nuxt/schema').Nuxt) {
-  if (!nuxt.options.dev) return
-  const { watchBundledPanels } = await import('./app/plugin-ui/panels.mjs')
-  let reload: (() => void) | undefined
+async function watchPluginPanels(
+  _options: unknown,
+  nuxt: import('nuxt/schema').Nuxt,
+) {
+  if (!nuxt.options.dev) return;
+  const { watchBundledPanels } = await import('./app/plugin-ui/panels.mjs');
+  let reload: (() => void) | undefined;
   nuxt.hook('vite:serverCreated', (server, { isClient }) => {
-    if (isClient) reload = () => server.ws.send({ type: 'full-reload' })
-  })
+    if (isClient) reload = () => server.ws.send({ type: 'full-reload' });
+  });
   const watcher = await watchBundledPanels({
     onRebuild: () => reload?.(),
-  })
-  nuxt.hook('close', () => watcher.close())
+  });
+  nuxt.hook('close', () => watcher.close());
 }
 
 export default defineNuxtConfig({
@@ -37,21 +40,56 @@ export default defineNuxtConfig({
       { code: 'en', language: 'en', name: 'English' },
       { code: 'de', language: 'de', name: 'Deutsch' },
     ],
-    detectBrowserLanguage: { cookieKey: 'pinpilot-language', fallbackLocale: 'en' },
+    detectBrowserLanguage: {
+      cookieKey: 'pinpilot-language',
+      fallbackLocale: 'en',
+    },
   },
   vite: {
     plugins: [tailwindcss()],
-    server: { proxy: {
-      '/api': { target: process.env.NUXT_DEV_BACKEND_URL || 'http://localhost:8000', changeOrigin: false },
-      '/socket.io': { target: process.env.NUXT_DEV_BACKEND_URL || 'http://localhost:8000', changeOrigin: false, ws: true },
-    } },
+    server: {
+      proxy: {
+        '/api': {
+          target: process.env.NUXT_DEV_BACKEND_URL || 'http://localhost:8000',
+          changeOrigin: false,
+        },
+        '/socket.io': {
+          target: process.env.NUXT_DEV_BACKEND_URL || 'http://localhost:8000',
+          changeOrigin: false,
+          ws: true,
+        },
+      },
+    },
   },
-  nitro: { prerender: { routes: ['/hardware', '/sources', '/sources/detail', '/automations', '/plugins', '/settings', '/help', ...helpRoutes] } },
+  nitro: {
+    prerender: {
+      routes: [
+        '/overview',
+        '/hardware',
+        '/sources',
+        '/sources/detail',
+        '/automations',
+        '/plugins',
+        '/settings',
+        '/help',
+        ...helpRoutes,
+      ],
+    },
+  },
   app: {
     head: {
       title: 'PinPilot · Hardware Automation',
-      meta: [{ name: 'viewport', content: 'width=device-width, initial-scale=1' }],
-      link: [{ key: 'app-icon', rel: 'icon', type: 'image/svg+xml', href: '/pinpilot.svg' }],
+      meta: [
+        { name: 'viewport', content: 'width=device-width, initial-scale=1' },
+      ],
+      link: [
+        {
+          key: 'app-icon',
+          rel: 'icon',
+          type: 'image/svg+xml',
+          href: '/pinpilot.svg',
+        },
+      ],
     },
   },
-})
+});

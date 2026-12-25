@@ -78,7 +78,9 @@ def request_options(options: dict[str, Any], *, method=None) -> dict[str, Any]:
 def request_sample(options: dict[str, Any], inputs: dict[str, Any] | None = None) -> dict[str, Any]:
     inputs = inputs or {}
     request = request_options(options, method=inputs.get("method"))
+    sensitive = set()
     if token := inputs.get("bearer_token"):
+        sensitive.update({token, quote(token, safe=""), quote_plus(token)})
         inputs = {**inputs, "headers": {
             **{name: value for name, value in inputs.get("headers", {}).items() if name.lower() != "authorization"},
             "Authorization": f"Bearer {token}",
@@ -87,10 +89,10 @@ def request_sample(options: dict[str, Any], inputs: dict[str, Any] | None = None
     auth = request["auth"]
     if changed_origin or any(key.lower() == "authorization" for key in inputs.get("headers", {})):
         auth = None
-    sensitive = set()
     credential_id = options.get("credential_id")
     auth_type = options.get("auth_type")
-    if credential_id and not changed_origin and auth_type in {"bearer", "basic", "api_key"}:
+    if (credential_id and not changed_origin and auth_type in {"bearer", "basic", "api_key"}
+            and not (token and auth_type == "bearer")):
         secret = resolve_credential(credential_id)
         sensitive.update({secret, quote(secret, safe=""), quote_plus(secret),
                           json.dumps(secret)[1:-1], json.dumps(secret, ensure_ascii=False)[1:-1]})

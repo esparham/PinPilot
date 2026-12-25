@@ -21,11 +21,188 @@ class HardwareInterfaceTests(unittest.TestCase):
             self.addCleanup(KINDS[kind].close)
         self.addCleanup(self.manager.close)
 
+    def test_interface_events_reach_host_with_action_context(self):
+        from backend.plugins.core.state import ACTION_TRACE, DRAFT_ACTION
+
+        hardware = self.manager
+        events = Mock()
+        hardware.add_device("register", "shift_register_74hc595", {"pins": [17, 22, 27]},
+                            on_event=lambda name: lambda payload=None, **context: events(name, payload, context))
+        hardware.add_device("led", "led", {"connection": {"interface_id": "register", "terminals": {"SIGNAL": "Q0"}}})
+        events.reset_mock()
+        trace = ACTION_TRACE.set(("chain", ("workflow",)))
+        draft = DRAFT_ACTION.set(True)
+        try:
+            hardware.execute_action("led", "on")
+            hardware.execute_action("led", "on")
+        finally:
+            DRAFT_ACTION.reset(draft)
+            ACTION_TRACE.reset(trace)
+        events.assert_called_once_with("output_changed", {"pin": "Q0", "previous": False, "value": True},
+                                       {"_pinpilot_trace": ("chain", ("workflow",)), "_pinpilot_draft": True})
+
+    def test_interface_event_runs_a_published_workflow(self):
+        import asyncio
+        from fastapi import BackgroundTasks
+        from backend.automation.models import Draft, Publish
+        from backend.automation.workflows import Workflows
+        from backend.storage.db import connect, initialize_database
+
+        hardware = self.manager
+        events = []
+        hardware.add_device("register", "shift_register_74hc595", {"pins": [17, 22, 27]},
+                            on_event=lambda name: lambda payload=None, **_: events.append((name, payload)))
+        hardware.add_device("led", "led", {"connection": {"interface_id": "register", "terminals": {"SIGNAL": "Q0"}}})
+        hardware.add_device("other", "led", {"connection": {"interface_id": "register", "terminals": {"SIGNAL": "Q1"}}})
+        workflows = Workflows(hardware.definition, None, Mock())
+        draft = Draft.model_validate({"name": "Register event", "steps": [
+            {"id": "start", "kind": "trigger", "device_id": "register", "capability": "output_changed"},
+            {"id": "gate", "kind": "if", "after": "start", "comparison": "eq",
+             "inputs": {"left": {"$ref": {"step": "start", "path": ["payload", "pin"]}}, "right": "Q0"}},
+            {"id": "finish", "kind": "fields", "after": "gate", "route": "true",
+             "inputs": {"pin": {"$ref": {"step": "start", "path": ["payload", "pin"]}}}},
+        ]})
+        with tempfile.TemporaryDirectory() as directory, patch.dict("os.environ", {"PINPILOT_DB_PATH": str(Path(directory) / "test.db")}):
+            initialize_database()
+            ident = workflows.create(draft)["id"]
+            workflows.publish(ident, Publish(revision=1), BackgroundTasks())
+            events.clear()
+            hardware.execute_action("led", "on")
+            self.assertEqual(len(events), 1)
+            name, payload = events[0]
+            with connect() as db:
+                rows = workflows.triggered(db, "register", name)
+            asyncio.run(workflows.dispatch(rows, payload, "event-chain", ()))
+            runs = workflows.runs(ident, 10)
+            self.assertEqual(len(runs), 1)
+            self.assertEqual(runs[0]["status"], "succeeded")
+            self.assertEqual(runs[0]["steps"]["finish"]["output"]["result"], {"pin": "Q0"})
+            events.clear()
+            hardware.execute_action("other", "on")
+            name, payload = events[0]
+            asyncio.run(workflows.dispatch(rows, payload, "second-event-chain", ()))
+            runs = workflows.runs(ident, 10)
+            self.assertEqual(len(runs), 2)
+            self.assertEqual(runs[0]["steps"]["finish"]["status"], "skipped")
+
+    def test_analog_interface_ports_support_independent_workflow_thresholds(self):
+        from fastapi import BackgroundTasks
+        from backend.automation.models import Draft, Publish
+        from backend.automation.timed_triggers import TimedTriggers
+        from backend.automation.workflows import Workflows
+        from backend.storage.db import initialize_database
+
+        hardware = self.manager
+        hardware.add_device("adc", "mcp3008_interface", {})
+        sample = hardware.execute_action("adc", "sample_channels")
+        self.assertEqual(set(sample["ports"]), {f"CH{i}" for i in range(8)})
+        self.assertTrue(all(0 <= value <= 1 for value in sample["ports"].values()))
+        hardware.add_device("pico", "pico_interface", {"options": {"monitor_analog": ["GP26", "GP28"]}})
+        pico = hardware.execute_action("pico", "check_connection")
+        self.assertEqual(pico["ports"], {"GP26": 0.0, "GP28": 0.0})
+        self.assertEqual({field["name"] for field in pico["configured_outputs"]}, {"GP26", "GP28"})
+        with self.assertRaisesRegex(ValueError, "distinct"):
+            hardware.add_device("other", "pico_interface", {"options": {"monitor_analog": ["GP26", "GP26"]}})
+
+        workflows = Workflows(hardware.definition, None, Mock())
+        with tempfile.TemporaryDirectory() as directory, patch.dict(
+            "os.environ", {"PINPILOT_DB_PATH": str(Path(directory) / "test.db")},
+        ):
+            initialize_database()
+
+            def threshold(device, port, value, reset, seconds=0, cadence=1):
+                draft = Draft.model_validate({"name": f"{device} {port} above {value}", "steps": [
+                    {"id": "start", "kind": "trigger", "device_id": device, "capability": "__threshold",
+                     "inputs": {"port": port, "direction": "above", "value": value, "reset": reset,
+                                "seconds": seconds, "sample_seconds": cadence}},
+                    {"id": "finish", "kind": "fields", "after": "start", "inputs": {"matched": True}},
+                ]})
+                ident = workflows.create(draft)["id"]
+                workflows.publish(ident, Publish(revision=1), BackgroundTasks())
+                return ident
+
+            low = threshold("adc", "CH0", 0.2, 0.1)
+            high = threshold("adc", "CH0", 0.7, 0.6, seconds=2, cadence=3)
+            remote = threshold("pico", "GP28", 0.4, 0.3)
+            triggers = TimedTriggers()
+            self.assertEqual(triggers.measurement_devices()[0], {"adc": 1, "pico": 1})
+
+            def readings(at, value, remote_value=0):
+                adc_state = {**sample, "reading_at": at, "ports": {**sample["ports"], "CH0": value}}
+                pico_state = {**pico, "reading_at": at, "ports": {**pico["ports"], "GP28": remote_value}}
+                return {row["id"]: payload for row, payload in triggers.sensor_events([adc_state, pico_state], at)}
+
+            self.assertEqual(set(readings(1, 0.3)), {low})
+            self.assertEqual(readings(2, 0.8), {})
+            self.assertEqual(set(readings(3, 0.8, 0.5)), {remote})
+            self.assertEqual(set(readings(4, 0.8, 0.5)), {high})
+            self.assertEqual(readings(5, 0.05, 0.2), {})
+            self.assertEqual(set(readings(6, 0.3, 0.5)), {low, remote})
+
+    def test_input_interface_events_only_fire_on_transitions(self):
+        from backend.plugins.hardware_interfaces.mcp3008_interface.plugin import Converter
+        from backend.plugins.hardware_interfaces.pico_interface.plugin import Pico
+
+        context = Mock(access=None, mock=True)
+        adc = Converter(0, context, 0.5)
+        with patch.object(adc, "exchange", side_effect=[{"CH0": 0.2}, {"CH0": 0.8}, {"CH0": 0.9}, {"CH0": 0.1}]):
+            for _ in range(4):
+                adc.run("sample_channels", {})
+        self.assertEqual(context.emit.call_args_list, [
+            call("above_threshold", {"pin": "CH0", "value": 0.8, "threshold": 0.5}),
+            call("below_threshold", {"pin": "CH0", "value": 0.1, "threshold": 0.5}),
+        ])
+        context.emit.reset_mock()
+        pico = Pico({"board_id": "mock", "transport": "serial"}, context)
+        with patch.object(pico, "transfer", side_effect=[
+            {"GP2": {"session": "one", "edges": []}},
+            {"GP2": {"session": "one", "edges": [True, False]}},
+            {"GP2": {"session": "two", "edges": [True]}},
+        ]):
+            for _ in range(3):
+                pico.exchange("digital_edges", {"GP2": None})
+        self.assertEqual(context.emit.call_args_list, [
+            call("falling_edge", {"pin": "GP2", "value": False}),
+            call("rising_edge", {"pin": "GP2", "value": True}),
+        ])
+        context.emit.reset_mock()
+        with patch.object(pico, "transfer", side_effect=[{"GP26": 0.1}, {"GP26": 0.8}, {"GP26": 0.3}]):
+            for _ in range(3):
+                pico.exchange("analog_read", {"GP26": None})
+        self.assertEqual(context.emit.call_args_list, [
+            call("above_threshold", {"pin": "GP26", "value": 0.8, "threshold": 0.5}),
+            call("below_threshold", {"pin": "GP26", "value": 0.3, "threshold": 0.5}),
+        ])
+
+        context.emit.reset_mock()
+        request = dict.fromkeys(("GP2", "GP3"), {"pull": "up", "debounce_us": 0})
+        with patch.object(pico, "transfer", side_effect=[
+            {"GP2": {"session": "three", "edges": []}, "GP3": {"session": "three", "edges": []}},
+            {"GP2": {"session": "three", "edges": [[2, 20, True]]},
+             "GP3": {"session": "three", "edges": [[1, 10, False]]}},
+        ]):
+            pico.exchange("gpio_edges", request)
+            pico.exchange("gpio_edges", request)
+        self.assertEqual(context.emit.call_args_list, [
+            call("falling_edge", {"pin": "GP3", "value": False}),
+            call("rising_edge", {"pin": "GP2", "value": True}),
+        ])
+
+        hardware = self.manager
+        hardware.add_device("monitor", "pico_interface", {"options": {"monitor_gpio": "GP2", "monitor_analog": "GP26"}})
+        definition = hardware.definition("monitor")
+        self.assertEqual({event["name"] for event in definition.events},
+                         {"rising_edge", "falling_edge", "above_threshold", "below_threshold", "value_changed"})
+        self.assertFalse({"GP2", "GP26"} & {endpoint["id"] for endpoint in definition.hardware_interface["endpoints"]})
+        self.assertEqual(hardware.execute_action("monitor", "check_connection")["ports"], {"GP26": 0.0})
+
     def test_motor_drivers_expose_outputs_to_connected_motors(self):
         hardware = self.manager
         for kind in ("l293d_interface", "dc_motor", "uln2003_interface", "unipolar_stepper"):
             self.addCleanup(KINDS[kind].close)
-        hardware.add_device("bridge", "l293d_interface", {"pins": [5, 6, 12, 13, 16, 17]})
+        events = Mock()
+        hardware.add_device("bridge", "l293d_interface", {"pins": [5, 6, 12, 13, 16, 17]},
+                            on_event=lambda name: lambda payload=None, **_: events(name, payload))
         with self.assertRaisesRegex(ValueError, "compatible H-bridge hardware interface"):
             hardware.add_device("direct", "dc_motor", {})
         for motor, pair in (("left", ("OUT1", "OUT2")), ("right", ("OUT3", "OUT4"))):
@@ -46,11 +223,19 @@ class HardwareInterfaceTests(unittest.TestCase):
         self.assertEqual(hardware.execute_action("bridge", READ_STATE)["action_result"]["outputs"], {
             "OUT1": 0, "OUT2": 1, "OUT3": 0, "OUT4": 0,
         })
+        self.assertEqual(events.call_args_list, [
+            call("motor_started", {"bridge": "OUT1-OUT2", "direction": "forward"}),
+            call("motor_started", {"bridge": "OUT3-OUT4", "direction": "backward"}),
+            call("motor_direction_changed", {"bridge": "OUT1-OUT2", "direction": "backward"}),
+            call("motor_stopped", {"bridge": "OUT3-OUT4", "direction": "stopped"}),
+        ])
         pins = hardware.pin_states("bridge")["pins"]
         self.assertEqual(pins["EN34"], {"level": False})
         self.assertEqual(pins["OUT3"], {"high_impedance": True})
         self.assertEqual(pins["OUT2"], {"duty_cycle": 1.0})
-        hardware.add_device("coils", "uln2003_interface", {"pins": [18, 19, 20, 21]})
+        events.reset_mock()
+        hardware.add_device("coils", "uln2003_interface", {"pins": [18, 19, 20, 21]},
+                            on_event=lambda name: lambda payload=None, **_: events(name, payload))
         hardware.add_device("stepper", "unipolar_stepper", {"options": {"hold": True}, "connection": {
             "interface_id": "coils", "terminals": {f"COIL{i}": f"OUT{i}" for i in range(1, 5)},
         }})
@@ -63,6 +248,10 @@ class HardwareInterfaceTests(unittest.TestCase):
         self.assertEqual(pins["OUT3"], {"active": False})
         self.assertEqual(pins["IN2"], {"level": True})
         self.assertEqual(hardware.execute_action("stepper", "move", {"steps": -1})["ports"], {"position": 1})
+        self.assertEqual(events.call_args_list, [
+            call("movement_completed", {"steps": 2, "position": 2}),
+            call("movement_completed", {"steps": -1, "position": 1}),
+        ])
         hardware.execute_action("stepper", "release")
         self.assertEqual(hardware.execute_action("coils", READ_STATE)["action_result"]["outputs"], {
             f"OUT{i}": False for i in range(1, 5)
@@ -452,6 +641,155 @@ def open_device(kind, options, context):
             exec(compile(firmware, str(source), "exec"), namespace)
         return namespace
 
+    def test_addressable_leds_connected_to_pico(self):
+        self.addCleanup(KINDS["neopixel"].close)
+        self.manager.add_device("pico", "pico_interface", {})
+        self.manager.add_device("pixels", "neopixel", {
+            "options": {"num_leds": 2, "color_order": "GRBW", "auto_show": False},
+            "connection": {"interface_id": "pico", "terminals": {"DIN": "GP21"}},
+        })
+        result = self.manager.execute_action("pixels", "set_frame", {"pixels": [[1, 2, 3, 4], [5, 6, 7, 8]]})
+        self.assertEqual(result["ports"]["shown_pixels"], [[0] * 4, [0] * 4])
+        result = self.manager.execute_action("pixels", "show")
+        self.assertEqual(result["ports"]["shown_pixels"], [[1, 2, 3, 4], [5, 6, 7, 8]])
+        self.assertEqual(self.manager.pin_states("pico")["pins"]["GP21"], {
+            "mode": "addressable_led_output", "frequency_hz": 800000, "source": "commanded",
+        })
+        result = self.manager.execute_action("pixels", "set_brightness", {"brightness": 128})
+        self.assertEqual(result["ports"]["shown_pixels"], [[1, 2, 3, 4], [5, 6, 7, 8]])
+        result = self.manager.execute_action("pixels", "show")
+        self.assertEqual(result["ports"]["shown_pixels"], [[1, 1, 2, 2], [3, 3, 4, 4]])
+        result = self.manager.execute_action("pixels", "off")
+        self.assertEqual(result["ports"]["shown_pixels"], [[0] * 4, [0] * 4])
+
+    def test_addressable_led_direct_gpio_keeps_legacy_actions(self):
+        self.addCleanup(KINDS["neopixel"].close)
+        self.manager.add_device("pixels", "neopixel", {"pins": [18], "options": {"num_leds": 2}})
+        result = self.manager.execute_action("pixels", "fill", {"r": 1, "g": 2, "b": 3})
+        self.assertEqual(result["ports"]["shown_pixels"], [[1, 2, 3], [1, 2, 3]])
+        result = self.manager.execute_action("pixels", "set_brightness", {"brightness": 128})
+        self.assertEqual(result["ports"]["shown_pixels"], [[1, 1, 2], [1, 1, 2]])
+        result = self.manager.execute_action("pixels", "off")
+        self.assertEqual(result["ports"]["shown_pixels"], [[0] * 3, [0] * 3])
+
+    def test_addressable_led_driver_encodes_wire_order_and_batches_frames(self):
+        from backend.plugins.hardware.neopixel.plugin import NeoPixelDevice
+        from backend.plugins.sdk import Context
+
+        access = Mock()
+        context = Context("pixels", [], [], True, Mock(), Mock(), access=access)
+        pixels = NeoPixelDevice({"num_leds": 2, "color_order": "GRBW", "auto_show": False}, context)
+        pixels.run("set_frame", {"pixels": [[1, 2, 3, 4], [5, 6, 7, 8]]})
+        access.assert_not_called()
+        pixels.run("show", {})
+        access.assert_called_once_with("addressable_led_write", {
+            "DIN": {"frequency": 800000, "data": "0201030406050708"},
+        })
+        access.side_effect = ValueError("disconnected")
+        with self.assertRaisesRegex(ValueError, "disconnected"):
+            pixels.run("off", {})
+        self.assertEqual(pixels.state()["shown_pixels"], [[1, 2, 3, 4], [5, 6, 7, 8]])
+
+    def test_addressable_led_brightness_resends_original_colors(self):
+        from backend.plugins.hardware.neopixel.plugin import NeoPixelDevice
+        from backend.plugins.sdk import Context
+
+        access = Mock()
+        context = Context("pixels", [], [], True, Mock(), Mock(), access=access)
+        pixels = NeoPixelDevice({"num_leds": 2, "color_order": "GRBW"}, context)
+        original = [[255, 17, 127, 64], [3, 5, 7, 9]]
+        pixels.run("set_frame", {"pixels": original})
+        result = pixels.run("set_brightness", {"brightness": 1})
+        self.assertEqual(result["shown_pixels"], [[1, 0, 0, 0], [0, 0, 0, 0]])
+        access.assert_called_with("addressable_led_write", {
+            "DIN": {"frequency": 800000, "data": "0001000000000000"},
+        })
+        result = pixels.run("set_brightness", {"brightness": 255})
+        self.assertEqual(result["shown_pixels"], original)
+        access.assert_called_with("addressable_led_write", {
+            "DIN": {"frequency": 800000, "data": "11ff7f4005030709"},
+        })
+
+    def test_extended_pico_capabilities(self):
+        from backend.plugins.hardware_interfaces.pico_interface.plugin import Pico
+        from backend.plugins.sdk import Context, HardwareProtocols
+
+        pico = Pico({"board_id": "test"}, Mock(mock=True))
+        cases = [
+            ("uart_transfer", {"GP4": {"baudrate": 9600, "data": [1, 2], "length": 2}, "GP5": None}, {"GP5": [1, 2]}),
+            ("onewire_transfer", {"GP6": {"length": 2}}, {"GP6": [0, 0]}),
+            ("tone_write", {"GP7": {"frequency": 440, "duty": 0.5}}, None),
+            ("stepper_write", {"GP8": {"steps": 10, "direction": 1, "frequency": 1000}, "GP9": None}, None),
+            ("encoder_read", {"GP10": {}, "GP11": None}, {"GP10": 0}),
+            ("frequency_read", {"GP12": {}}, {"GP12": 0}),
+            ("ir_send", {"GP13": {"durations_us": [9000, 4500, 560]}}, None),
+        ]
+        capabilities = pico.exchange("hello", {})["capabilities"]
+        for capability, values, expected in cases:
+            self.assertIn(capability, capabilities)
+            self.assertEqual(pico.exchange(capability, values), expected)
+            pins = {key: int(key[2:]) for key in values}
+            local = HardwareProtocols(Context("local", list(pins.values()), [], True, Mock(), Mock()), pins)
+            self.assertEqual(local.exchange(capability, values), expected)
+        with self.assertRaises(ValueError):
+            pico.exchange("stepper_write", {"GP8": {"steps": 1000, "direction": 1, "frequency": 100}, "GP9": None})
+
+    def test_pico_firmware_extended_protocol_dispatch(self):
+        machine = Mock()
+        machine.Pin.side_effect = lambda number, *args, **kwargs: Mock(number=number)
+        firmware = self.pico_firmware(machine)
+        exchange = firmware["exchange"]
+        self.assertIn("encoder_read", exchange("hello", {})["capabilities"])
+        exchange("tone_write", {"GP2": {"frequency": 440, "duty": 0.5}})
+        self.assertEqual(machine.PWM.call_args.kwargs, {"freq": 440, "duty_u16": 32768})
+        firmware["timed_counter"] = Mock(return_value=(12, 100000))
+        self.assertEqual(exchange("encoder_read", {"GP4": {}, "GP5": None}), {"GP4": 12})
+        self.assertEqual(exchange("frequency_read", {"GP6": {}}), {"GP6": 120})
+        firmware["step_pulses"] = Mock()
+        with patch.object(firmware["time"], "sleep_us", create=True):
+            exchange("stepper_write", {"GP8": {"steps": 20, "frequency": 1000, "direction": 1}, "GP9": None})
+        firmware["step_pulses"].assert_called_once_with(8, 20, 1000)
+        with self.assertRaisesRegex(ValueError, "UART"):
+            exchange("uart_transfer", {"GP2": {"baudrate": 9600}, "GP3": None})
+
+    def test_native_onewire_reset_write_read_transaction(self):
+        import struct
+        from backend.plugins.runtime.hardware_protocols import one_wire
+
+        def reply(opcode, data=b""):
+            command = struct.pack("=BBH", opcode, 0, len(data)) + data
+            message = struct.pack("=BBHII", 4, 0, len(command), 1, 0) + command
+            connector = struct.pack("=IIIIHH", 3, 1, 1, 2, len(message), 0) + message
+            return struct.pack("=IHHII", 16 + len(connector), 3, 0, 1, 0) + connector, (0, 0)
+
+        with patch("backend.plugins.runtime.hardware_protocols.socket.socket") as factory:
+            channel = factory.return_value.__enter__.return_value
+            channel.getsockname.return_value = (42, 0)
+            channel.recvfrom.side_effect = [reply(5), reply(1), reply(0, b"\x12\x34"), reply(0)]
+            result = one_wire("/sys/bus/w1/devices/w1_bus_master1", {"data": [0xCC], "length": 2})
+            self.assertEqual(result, [0x12, 0x34])
+            packet, address = channel.sendto.call_args.args
+            self.assertEqual(address, (0, 0))
+            self.assertEqual(packet[48:], b"\x05\x00\x00\x00\x01\x00\x01\x00\xCC\x00\x00\x02\x00\x00\x00")
+
+    def test_pico_firmware_addressable_led_frame(self):
+        machine = Mock()
+        machine.Pin.side_effect = lambda number, *args, **kwargs: Mock(number=number)
+        firmware = self.pico_firmware(machine)
+        with patch.object(firmware["time"], "sleep_us", create=True) as delay:
+            firmware["exchange"]("addressable_led_write", {"GP2": {"frequency": 800000, "data": "02010304"}})
+        signal, encoding, timing, frame = machine.bitstream.call_args.args
+        self.assertEqual(signal.number, 2)
+        self.assertEqual((encoding, timing, frame), (0, (400, 850, 800, 450), bytes([2, 1, 3, 4])))
+        delay.assert_called_once_with(300)
+        self.assertEqual(firmware["pin_modes"][2], "addressable_led_output")
+        self.assertEqual(firmware["led_frequencies"][2], 800000)
+        with self.assertRaises(ValueError):
+            firmware["exchange"]("addressable_led_write", {"GP2": {"frequency": 800000, "data": "123"}})
+        machine.bitstream.assert_called_once()
+        firmware["output"](2, 0)
+        self.assertNotIn(2, firmware["led_frequencies"])
+
     def test_pico_firmware_spi_uses_mosi_pin_and_returns_miso_bytes(self):
         machine = Mock()
         machine.Pin.side_effect = lambda number, *args, **kwargs: Mock(number=number)
@@ -743,3 +1081,8 @@ def open_device(kind, options, context):
         with self.assertRaises(OSError):
             controller.exchange("pwm_write", {"LED8": 0.75})
         self.assertEqual(controller.run(READ_STATE, {})["last_written_duty_cycles"]["LED8"], 1.0)
+        self.assertEqual(context.emit.call_args_list, [
+            call("channel_changed", {"pin": "LED3", "previous": 0.0, "value": 0.5}),
+            call("channel_changed", {"pin": "LED8", "previous": 0.0, "value": 1.0}),
+            call("channel_changed", {"pin": "LED3", "previous": 0.5, "value": 0.0}),
+        ])

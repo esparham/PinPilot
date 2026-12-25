@@ -66,13 +66,17 @@ def plugin_summaries() -> list[dict[str, Any]]:
         entry = PLUGIN_FILES[plugin.plugin_id]
         path = Path(entry["path"])
         file = path.relative_to(BUILTIN_DIR).as_posix() if entry["builtin"] else path.name
-        is_data_source = (
-            path.parent.parent.name == "data_sources" if entry["builtin"]
-            else all(device.direction == DeviceDirection.SOURCE for device in plugin.devices)
-        )
+        if entry["builtin"]:
+            group = path.parent.parent.name
+        elif any(device.hardware_interface for device in plugin.devices):
+            group = "hardware_interfaces"
+        elif all(device.direction == DeviceDirection.SOURCE for device in plugin.devices):
+            group = "data_sources"
+        else:
+            group = "hardware"
         summary = {"plugin_id": plugin.plugin_id, "name": plugin.name, "version": plugin.version,
                    "builtin": entry["builtin"], "file": file,
-                   "group": "data_sources" if is_data_source else "hardware",
+                   "group": group,
                    "format": "package", "editable": entry.get("editable", False), **entry.get("attribution", {}),
                    "devices": [device.public_dict() for device in plugin.devices]}
         summaries.append(summary)

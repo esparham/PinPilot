@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from contextvars import copy_context
 import json
 import os
 import queue
@@ -37,6 +38,7 @@ class Worker:
         )
         self.writer = ThreadPoolExecutor(max_workers=1, thread_name_prefix="plugin-write")
         self.pending = {}
+        self.request_contexts = {}
         self.interface_calls = {}
         self.interface_executor = ThreadPoolExecutor(max_workers=8, thread_name_prefix="interface-call")
         self.listeners = {}
@@ -56,8 +58,10 @@ class Worker:
                 with self.lock:
                     response = self.pending.get(message.get("id"))
                     listener = self.listeners.get(message.get("instance"))
+                    context = self.request_contexts.get(message.get("request_id"))
                 if "interface_request" in message:
-                    self.interface_executor.submit(self.respond_interface, message)
+                    context = context.copy() if context is not None else copy_context()
+                    self.interface_executor.submit(context.run, self.respond_interface, message)
                 elif response:
                     response.put_nowait(message)
                 elif listener:
@@ -101,6 +105,7 @@ class Worker:
                 if self.closed:
                     raise RuntimeError("Plugin worker stopped")
                 self.pending[ident] = response
+                self.request_contexts[ident] = copy_context()
                 write = self.writer.submit(self.write, frame)
             write.result(timeout=15)
             message = response.get(timeout=response_timeout)
@@ -115,6 +120,7 @@ class Worker:
         finally:
             with self.lock:
                 self.pending.pop(ident, None)
+                self.request_contexts.pop(ident, None)
 
     def close(self):
         with self.lock:

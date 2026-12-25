@@ -20,6 +20,7 @@ from backend.runtime.activity import activity
 from backend.storage.db import connect, initialize_database
 from backend.runtime.diagnostics import DiagnosticHandler, flush_logs, persist_logs, record_log, scrub
 from backend.devices.hardware import HardwareManager
+from backend.plugins.core.contracts import credential_id
 from backend.plugins.core.translations import english_text
 from backend.plugins.core.interfaces import interface_order
 from backend.plugins import configured_outputs, get_device_definition
@@ -92,9 +93,10 @@ def device_listing() -> list[dict[str, Any]]:
         result.append({**state, "name": row["name"], "direction": direction,
                        "workflow_only": config.get("workflow_only", False),
                        **({"connection": config["connection"]} if config.get("connection") else {}),
-                       "options": v2.public_options(schema, options) if package else {},
+                       "options": v2.public_options(schema, options, keep_references=True) if package else {},
                        "configured_secret_options": [field["name"] for field in schema
-                                                     if field["type"] == "secret" and options.get(field["name"])],
+                                                     if field["type"] == "secret" and options.get(field["name"])
+                                                     and not credential_id(options[field["name"]])],
                        "configured_outputs": state["configured_outputs"] if "configured_outputs" in state else configured_outputs(row["kind"], options)})
     return result
 
@@ -283,7 +285,7 @@ async def telemetry_loop(stopping: asyncio.Event) -> None:
                     continue
                 sampling.add(ident)
                 cadence = max(measurement["sample_interval_ms"] / 1000, 0.2)
-                if ident not in recording and ident not in dashboard_devices:
+                if not measurement.get("always_sample") and ident not in recording and ident not in dashboard_devices:
                     cadence = max(cadence, watched.get(ident, 0))
                 device["threshold_cadence"] = cadence
                 due = last_read_started.get(ident, -cadence) + cadence

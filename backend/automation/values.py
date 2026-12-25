@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from backend.plugins.core.contracts import credential_id
 from backend.plugins.v2 import TYPES, field_value
 from backend.automation.models import MAX_BYTES, SENSITIVE_KEYS
 
@@ -72,6 +73,8 @@ def resolve_action_input(field, entry, value):
     if reference(entry):
         value = coerce_binding(field["name"], value, field.get("type"),
                                allow_null=field.get("nullable", False) or field.get("type") == "json")
+    if field.get("type") == "secret" and credential_id(value):
+        return value
     if field.get("type") in TYPES:
         field_value(field, value)
     return value

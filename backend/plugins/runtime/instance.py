@@ -127,7 +127,7 @@ class Instance:
         try:
             timeout = action_timeout or self.package.operation_timeout(self.definition.kind, self.args["options"])
             result = self.worker.call(method, id=self.args["id"], response_timeout=timeout, **args)
-            if method == "run":
+            if method in {"run", "exchange"}:
                 for message in result["notifications"]:
                     if action_schema:
                         message = redact(action_schema, args["parameters"], message)
@@ -140,7 +140,8 @@ class Instance:
             raise type(exc)(redact(self.definition.options_schema, self.args["options"], str(exc))) from None
         finally:
             if diagnostics is not None:
-                diagnostics[start:] = redact(self.definition.options_schema, self.args["options"], diagnostics[start:])
+                clean = redact(self.definition.options_schema, self.args["options"], diagnostics[start:])
+                diagnostics[start:] = redact(action_schema, args["parameters"], clean) if action_schema else clean
 
     def exchange(self, capability, values):
         with self.lock:
@@ -150,7 +151,7 @@ class Instance:
             for endpoint in values:
                 if endpoint in endpoints:
                     self.interface_pin_cache.pop(endpoints[endpoint], None)
-            result = self.call("exchange", capability=capability, values=values)
+            result = self.call("exchange", capability=capability, values=values, draft=DRAFT_ACTION.get())
             for endpoint, value in values.items():
                 reading = exchange_pin_reading(capability, value, result.get(endpoint) if isinstance(result, dict) else None)
                 if reading is not None and endpoint in endpoints:

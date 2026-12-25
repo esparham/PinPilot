@@ -15,5 +15,8 @@
   "label.coil_1": "Spule 1",
   "label.coil_2": "Spule 2",
   "label.coil_3": "Spule 3",
-  "label.coil_4": "Spule 4"
+  "label.coil_4": "Spule 4",
+  "label.movement_completed": "Schrittmotorbewegung abgeschlossen",
+  "label.position": "Position",
+  "label.steps": "Schritte"
 }

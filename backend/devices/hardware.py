@@ -17,6 +17,7 @@ from backend.plugins import get_device_definition
 from backend.plugins.runtime import gpiozero_factory
 from backend.plugins.base import DeviceDirection
 from backend.plugins.core.translations import english_text
+from backend.plugins.core.contracts import action_inputs
 from backend.plugins.core.interfaces import InterfaceBinding, connected_definition, interface_order, resolve_binding
 from backend.plugins.sdk import ResourceClaim
 from backend.plugins.v2 import Instance, KINDS
@@ -365,7 +366,16 @@ class HardwareManager:
             obj = item["object"]
         sampled = any(spec["name"] == action and spec.get("sample_interval_ms") for spec in item["definition"].actions)
         try:
-            result = obj.pinpilot_action(action, parameters)
+            if item["kind"] == "unipolar_stepper" and action == "move":
+                with obj.lock:
+                    result = obj.pinpilot_action(action, parameters)
+                    parent = self._devices.get(item.get("connection", {}).get("interface_id"))
+                    if parent and any(event["name"] == "movement_completed" for event in parent["definition"].events):
+                        spec = next(spec for spec in item["definition"].actions if spec["name"] == action)
+                        payload = {"steps": action_inputs(spec, parameters)["steps"], "position": obj.state["position"]}
+                        parent["object"].emit("movement_completed", payload)
+            else:
+                result = obj.pinpilot_action(action, parameters)
         except (ValueError, RuntimeError, OSError) as exc:
             if sampled:
                 with self._lock:

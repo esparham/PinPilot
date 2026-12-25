@@ -1,4 +1,7 @@
 {
+  "selectCredential": "Gespeicherte Zugangsdaten verwenden",
+  "credentialSelected": "Gespeicherte Zugangsdaten ändern",
+  "clearCredential": "Gespeicherte Zugangsdaten abwählen",
   "httpTitle": "HTTP-Anfrage",
   "httpDescription": "Führe die gespeicherte Anfrage aus und prüfe Antwort und veröffentlichte Werte.",
   "working": "Wird ausgeführt…",

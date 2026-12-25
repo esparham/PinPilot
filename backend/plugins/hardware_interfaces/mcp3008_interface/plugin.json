@@ -179,7 +179,38 @@
       },
       "interface": "spi",
       "description": "mcp3008_interface.description",
+      "outputs": [
+        {"name": "CH0", "label": "CH0", "type": "number", "unit": "ratio", "min": 0, "max": 1, "required": true},
+        {"name": "CH1", "label": "CH1", "type": "number", "unit": "ratio", "min": 0, "max": 1, "required": true},
+        {"name": "CH2", "label": "CH2", "type": "number", "unit": "ratio", "min": 0, "max": 1, "required": true},
+        {"name": "CH3", "label": "CH3", "type": "number", "unit": "ratio", "min": 0, "max": 1, "required": true},
+        {"name": "CH4", "label": "CH4", "type": "number", "unit": "ratio", "min": 0, "max": 1, "required": true},
+        {"name": "CH5", "label": "CH5", "type": "number", "unit": "ratio", "min": 0, "max": 1, "required": true},
+        {"name": "CH6", "label": "CH6", "type": "number", "unit": "ratio", "min": 0, "max": 1, "required": true},
+        {"name": "CH7", "label": "CH7", "type": "number", "unit": "ratio", "min": 0, "max": 1, "required": true}
+      ],
+      "events": [
+        {
+          "name": "above_threshold",
+          "label": "label.above_threshold",
+          "payload": [
+            {"name": "pin", "label": "label.pin", "type": "string", "required": true},
+            {"name": "value", "label": "label.value", "type": "number", "required": true},
+            {"name": "threshold", "label": "label.threshold", "type": "number", "required": true}
+          ]
+        },
+        {
+          "name": "below_threshold",
+          "label": "label.below_threshold",
+          "payload": [
+            {"name": "pin", "label": "label.pin", "type": "string", "required": true},
+            {"name": "value", "label": "label.value", "type": "number", "required": true},
+            {"name": "threshold", "label": "label.threshold", "type": "number", "required": true}
+          ]
+        }
+      ],
       "actions": [
+        {"name": "sample_channels", "label": "label.read_current_state", "hidden": true, "sample_interval_ms": 500},
         {
           "name": "__read_state",
           "label": "label.read_current_state",
@@ -197,7 +228,8 @@
           "default": 0,
           "min": 0,
           "max": 1
-        }
+        },
+        {"name": "threshold", "label": "label.threshold", "type": "number", "default": 0.5, "min": 0, "max": 1, "help": "label.shared_threshold_help"}
       ],
       "terminals": [
         {
