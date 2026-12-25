@@ -168,6 +168,7 @@ def issue(error):
 def resolve_draft(draft):
     with tempfile.TemporaryDirectory(prefix="pinpilot-draft-") as directory:
         package, _ = stage(Path(directory), draft.files)
+        package.require_compatible()
         if draft.kind not in package.devices:
             raise ValueError(f"Unknown device kind: {draft.kind}")
         package.worker = v2.Worker(package.root, draft=True)
@@ -183,6 +184,7 @@ def run_test(draft, board):
 
     with tempfile.TemporaryDirectory(prefix="pinpilot-draft-") as directory:
         package, _ = stage(Path(directory), draft.files)
+        package.require_compatible()
         if draft.kind not in package.devices:
             raise ValueError(f"Unknown device kind: {draft.kind}")
         if draft.operation not in {"open", "action", "exchange"}:
@@ -263,6 +265,7 @@ def run_test(draft, board):
 def preview_draft(draft):
     with tempfile.TemporaryDirectory(prefix="pinpilot-preview-") as directory:
         package, _ = stage(Path(directory), draft.files)
+        package.require_compatible()
         package.worker = v2.Worker(package.root, draft=True)
         try:
             return package.preview(draft.kind, draft.options)

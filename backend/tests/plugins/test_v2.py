@@ -1,4 +1,4 @@
-from backend.plugins import refresh_plugins, package_directory
+from backend.plugins import load_packages, refresh_plugins, package_directory
 """Integration tests for protocol v2 using local HTTP and mock GPIO."""
 
 import io
@@ -1087,6 +1087,7 @@ def open_device(kind, options, context):
         manager.claim_resources("c", [addr])
 
     def test_package_activation_and_failed_upgrade(self):
+        self.enterContext(patch("backend.plugins.core.compatibility.APP_VERSION", "2.10.0"))
         wheel = io.BytesIO()
         with ZipFile(wheel, "w") as dependency:
             dependency.writestr("fixture_dep.py", "VALUE = 42")
@@ -1095,7 +1096,7 @@ def open_device(kind, options, context):
             dependency.writestr(f"{dist}/METADATA", "Metadata-Version: 2.1\nName: fixture-dep\nVersion: 1.0\n")
             dependency.writestr(f"{dist}/RECORD", "")
 
-        def package(source):
+        def package(source, **metadata):
             archive = io.BytesIO()
             with ZipFile(archive, "w") as bundle:
                 bundle.writestr("plugin.json", json.dumps({
@@ -1104,6 +1105,7 @@ def open_device(kind, options, context):
                     "panels": {"source": "panel.html"},
                     "outputs": [{"name": "available", "type": "integer"}],
                     "actions": [{"name": "read", "label": "Read", "result": [{"name": "value", "type": "integer"}]}]}],
+                    **metadata,
                 }))
                 bundle.writestr("plugin.py", source)
                 bundle.writestr("web/panel.html", "<!doctype html><p>Example panel</p>")
@@ -1112,14 +1114,17 @@ def open_device(kind, options, context):
             return archive.getvalue()
 
         try:
-            self.request("POST", "plugin-packages", content=package(
+            catalog = self.request("POST", "plugin-packages", content=package(
                 "import fixture_dep\n"
                 "class Device:\n"
                 "    def run(self, name, parameters): return {'value': fixture_dep.VALUE}\n"
                 "def open_device(kind, options, context):\n"
                 "    context.publish({'available': fixture_dep.VALUE})\n"
-                "    return Device()\n"
+                "    return Device()\n",
+                requires_pinpilot="==2.10.0",
             ))
+            installed_summary = next(p for p in catalog["plugins"] if p["plugin_id"] == "example-test")
+            self.assertEqual(installed_summary["requires_pinpilot"], "==2.10.0")
             pointer = package_directory() / "example-test.active"
             original = pointer.read_text()
             ident = self.device("example_test")
@@ -1133,6 +1138,17 @@ def open_device(kind, options, context):
             self.assertEqual(run["steps"]["custom"]["output"]["result"], {"value": 42})
 
             self.assertEqual(self.client.get("/api/plugin-assets/example-test/panel.html").status_code, 200)
+            with patch("backend.plugins.core.installation.subprocess.run") as dependencies:
+                for requirement, error in ((">=999.0", "Plugin requires PinPilot"), ("999.0", "requires_pinpilot")):
+                    with self.subTest(requirement=requirement):
+                        result = self.client.post("/api/plugin-packages", content=package(
+                            "raise RuntimeError('must not run')", version="2", requires_pinpilot=requirement,
+                        ))
+                        self.assertEqual(result.status_code, 422, result.text)
+                        self.assertIn(error, result.json()["detail"])
+                        self.assertEqual(pointer.read_text(), original)
+                        self.assertEqual(main.manager.describe(ident)["ports"]["available"], 42)
+                dependencies.assert_not_called()
             result = self.client.post("/api/plugin-packages", content=package("raise ImportError('missing dependency')"))
             self.assertEqual(result.status_code, 422, result.text)
             self.assertEqual(pointer.read_text(), original)
@@ -1150,6 +1166,35 @@ def open_device(kind, options, context):
                 installed.close()
             v2.KINDS.pop("example_test", None)
             refresh_plugins()
+
+    def test_incompatible_package_is_reported_at_startup_and_retained(self):
+        root = package_directory()
+        location = root / "package-rejected"
+        location.mkdir(parents=True)
+        pointer = root / "host-version-test.active"
+        pointer.write_text(location.name)
+        (location / "plugin.py").write_text("raise RuntimeError('must not run')")
+        (location / "plugin.json").write_text(json.dumps({
+            "protocol": 2, "plugin_id": "host-version-test", "name": "Test", "version": "1",
+            "entry": "plugin.py", "requires_pinpilot": ">=999.0",
+            "devices": [{"kind": "host_version_test", "name": "Test", "category": "source"}],
+        }))
+
+        with (
+            patch("backend.plugins.builtin_directories", return_value=[]),
+            patch("backend.plugins.PLUGIN_ERRORS", []),
+            patch("backend.plugins.REJECTED_PACKAGES", {}),
+        ):
+            load_packages()
+            catalog = self.request("GET", "plugins")
+            self.assertNotIn("host-version-test", v2.PACKAGES)
+            self.assertNotIn("host_version_test", v2.KINDS)
+            self.assertEqual(catalog["errors"], [{
+                "plugin_id": "host-version-test", "file": str(location / "plugin.json"),
+                "error": f"Plugin requires PinPilot >=999.0. This instance is running PinPilot {application.api.version}.",
+            }])
+        self.assertEqual(pointer.read_text(), location.name)
+        self.assertTrue((location / "plugin.json").is_file())
 
 
 if __name__ == "__main__":

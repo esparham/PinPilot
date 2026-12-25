@@ -62,6 +62,8 @@ Create a directory outside the checkout for the files. Save the following as `pl
 
 The `message` option supplies the saved text. The output declares a live port with the same name. The `read` action also declares a typed result for later workflow steps.
 
+If your plugin depends on a specific PinPilot version, add an optional top-level `requires_pinpilot` field. Use `"requires_pinpilot": "==0.2.0"` for an exact release or `"requires_pinpilot": ">=0.2.0,<1.0"` for a range. You can validate and download the draft even if your instance runs a different version. Running it locally or installing it requires a version that matches the constraint.
+
 ## Write the Python entry point
 
 Paste this into the `plugin.py` tab or save it alongside the manifest. PinPilot opens a worker instance with the saved options and a context. The action publishes the message to the live port and returns it as its result.

@@ -190,6 +190,7 @@ export interface PluginSummary {
   plugin_id: string;
   name: string;
   version: string;
+  requires_pinpilot?: string;
   author?: string;
   author_url?: string;
   repository_url?: string;

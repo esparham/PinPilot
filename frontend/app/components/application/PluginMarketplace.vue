@@ -6,6 +6,7 @@ type Listing = {
   category: string
   version: string
   sha256: string
+  requires_pinpilot?: string | null
   status: 'available' | 'update' | 'installed' | 'incompatible'
 }
 
@@ -99,6 +100,9 @@ onMounted(() => load())
           {{ categories.find(c => c.value === item.category)?.label }} ·
           <template v-if="item.status === 'update'">v{{ store.plugins.find(p => p.plugin_id === item.plugin_id)?.version }} → </template>
           v{{ item.version }}
+        </AppText>
+        <AppText v-if="item.requires_pinpilot" variant="muted" class="mt-1 text-xs">
+          {{ $t('pluginRequiresPinpilot', [item.requires_pinpilot]) }}
         </AppText>
       </div>
       <AppButton v-if="['available', 'update'].includes(item.status)" variant="primary" :disabled="busy || loading" @click="install(item)">

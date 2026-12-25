@@ -1,4 +1,5 @@
 {
+  "pluginRequiresPinpilot": "Erfordert PinPilot {0}",
   "market": {
     "installed": "Installiert",
     "catalog": "Marktplatz",

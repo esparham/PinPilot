@@ -9,8 +9,9 @@ from typing import Literal
 import httpx
 from cryptography.exceptions import InvalidSignature
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
+from backend.plugins.core.compatibility import compatibility_error, parse_requirement
 from backend.plugins.core.state import PACKAGES
 
 RELEASES = "https://github.com/esparham/PinPilot-Plugins/releases"
@@ -30,9 +31,22 @@ class Entry(BaseModel):
     protocol: int
     sdk: int
     sha256: str = Field(pattern=r"^[a-f0-9]{64}$")
+    requires_pinpilot: str | None = None
+
+    @field_validator("requires_pinpilot")
+    @classmethod
+    def validate_requirement(cls, value):
+        if value is not None:
+            parse_requirement(value)
+        return value
+
+    def compatibility_error(self):
+        if self.requires_pinpilot is not None:
+            return compatibility_error(parse_requirement(self.requires_pinpilot))
+        return None
 
     def status(self):
-        if self.protocol != 2 or self.sdk != 1:
+        if self.protocol != 2 or self.sdk != 1 or self.compatibility_error():
             return "incompatible"
         current = PACKAGES.get(self.plugin_id)
         if not current:
@@ -47,6 +61,10 @@ class Entry(BaseModel):
     def check(self, candidate):
         if candidate.id != self.plugin_id or candidate.metadata["version"] != self.version:
             raise ValueError("Package does not match the catalog")
+        if self.requires_pinpilot is not None and candidate.requirement != parse_requirement(self.requires_pinpilot):
+            raise ValueError("Package PinPilot version requirement does not match the catalog")
+        if error := self.compatibility_error():
+            raise ValueError(error)
         if self.status() not in ("available", "update"):
             raise ValueError("Plugin is already installed or incompatible")
 
@@ -98,7 +116,11 @@ async def catalog(refresh=False):
 async def package(plugin_id, digest):
     index = await catalog()
     entry = next((p for p in index.plugins if p.plugin_id == plugin_id and p.sha256 == digest), None)
-    if entry is None or entry.status() not in ("available", "update"):
+    if entry is None:
+        raise ValueError("Plugin selection changed or incompatible. Refresh the marketplace.")
+    if error := entry.compatibility_error():
+        raise ValueError(error)
+    if entry.status() not in ("available", "update"):
         raise ValueError("Plugin selection changed or incompatible. Refresh the marketplace.")
     archive = await download(f"download/{index.tag}/{entry.plugin_id}.pinpilot.zip", 10_000_000)
     if hashlib.sha256(archive).hexdigest() != entry.sha256:

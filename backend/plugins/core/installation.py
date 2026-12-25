@@ -47,6 +47,7 @@ def stage(root, archive):
 
 
 def prepare(package):
+    package.require_compatible()
     subprocess.run([sys.executable, "-m", "venv", str(package.root / ".venv")], check=True, timeout=120)
     requirements = package.root / "requirements.txt"
     if requirements.exists():
