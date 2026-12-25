@@ -718,7 +718,7 @@ def exchange(capability, values):
             cached = dht_cache.get(pin)
             if not cached or cached[0] != model or time.ticks_diff(now, cached[1]) >= 2000:
                 prepare(pin)
-                sensor = getattr(dht, model)(Pin(pin))
+                sensor = getattr(dht, model)(Pin(pin, Pin.IN, Pin.PULL_UP))
                 sensor.measure()
                 reading = {"temperature_c": sensor.temperature(), "humidity_percent": sensor.humidity()}
                 cached = dht_cache[pin] = (model, now, reading)
