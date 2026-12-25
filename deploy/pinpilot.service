@@ -1,6 +1,8 @@
 [Unit]
 Description=PinPilot GPIO automation and web dashboard
 After=network.target
+Wants=pinpilot-mosquitto.socket
+After=pinpilot-mosquitto.socket
 
 [Service]
 Type=simple

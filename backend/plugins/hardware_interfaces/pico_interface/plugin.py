@@ -15,6 +15,7 @@ from contextlib import suppress
 from pathlib import Path
 from uuid import uuid4
 
+from backend.plugins.hardware_interfaces.pico_interface import firmware_settings
 import paho.mqtt.client as mqtt
 
 from backend.plugins.runtime.hardware_protocols import CAPABILITIES as EXTENDED_CAPABILITIES, mock_transaction, transaction
@@ -47,17 +48,6 @@ def resolve(kind, options):
     return {"resources": resources, "disabled_endpoints": disabled_endpoints, "outputs": outputs}
 
 
-def firmware_settings(options):
-    transport = options["transport"]
-    settings = {"BOARD_ID": options["board_id"], "TRANSPORT": "usb" if transport == "serial" else transport}
-    if transport == "mqtt":
-        settings.update(WIFI_SSID=options.get("wifi_ssid", ""), WIFI_PASSWORD=options.get("wifi_password", ""),
-                        MQTT_HOST=options["broker"], MQTT_PORT=options["port"],
-                        MQTT_USERNAME=options.get("username", "").encode(),
-                        MQTT_PASSWORD=options.get("password", "").encode())
-    return "".join(f"{key} = {value!r}\n" for key, value in settings.items())
-
-
 class Pico:
     def __init__(self, options, context):
         self.options = options
@@ -69,6 +59,7 @@ class Pico:
         self.last_connection_check = -float("inf")
         self.connection_status = None
         self.registers = {}
+        self.paused = False
         self.fd = None
         self.client = None
         self.responses = queue.Queue(maxsize=32)
@@ -206,6 +197,7 @@ class Pico:
         return result
 
     def transfer(self, capability, values):
+        self.paused = False
         if capability in EXTENDED_CAPABILITIES:
             key, peer, _ = transaction(capability, values)
             if capability == "uart_transfer":
@@ -236,7 +228,7 @@ class Pico:
             raise ValueError(error)
         self.publish_connection()
         if "error" in reply:
-            if capability in (*EXTENDED_CAPABILITIES, "addressable_led_write") and reply["error"] == "Unsupported capability":
+            if capability in (*EXTENDED_CAPABILITIES, "addressable_led_write", "board_command") and reply["error"] == "Unsupported capability":
                 raise ValueError(f"Install the updated Pico firmware to enable {capability}")
             raise ValueError(reply["error"])
         return reply["result"]
@@ -339,8 +331,64 @@ class Pico:
                 pins[pin] = {"level": reading["level"], "source": "measured" if is_input else "commanded"}
         return {"pins": pins}
 
+    def connect_target(self, target):
+        # Device resources are reserved at setup. Never redirect a live interface
+        # (and all its attached actuators) to an unclaimed port.
+        board = self.options["board_id"]
+        transport = self.options["transport"]
+        if transport == "mqtt":
+            if target == "list":
+                return self.topic
+            matches = target in {"auto", "id:" + board}
+        else:
+            path = self.options["serial_path"]
+            matches = target in {"auto", path, "port:" + path}
+            if target == "list" or target.startswith("id:"):
+                if self.context.mock:
+                    ports = [(path, board)]
+                else:
+                    from serial.tools.list_ports import comports
+                    ports = [(port.device, port.serial_number) for port in comports()]
+                if target == "list":
+                    return "\n".join(f"{device} {serial or ''}".strip() for device, serial in ports) or "No ports"
+                matches = any(serial and target == "id:" + serial and os.path.realpath(path) == device
+                              for device, serial in ports)
+        if not matches:
+            raise ValueError("Target does not match this device. Change the connection in hardware settings.")
+        self.transfer("hello", {})
+        return "Connected: " + board
+
+    def command(self, operation, inputs):
+        if operation == "disconnect":
+            self.close()
+            self.paused = True
+            return {"output": "Disconnected until next command or device access"}
+        if operation == "sleep":
+            time.sleep(inputs.get("seconds", 1))
+            return {"output": "Wait complete"}
+        if operation == "connect":
+            return {"output": self.connect_target(inputs.get("target", "auto").strip() or "auto")}
+        if operation in {"exec", "eval", "run", "repl", "mount", "umount"}:
+            if not self.options.get("allow_python"):
+                raise ValueError("Enable remote Python and reinstall Pico firmware")
+        values = {**inputs, "command": operation}
+        if len(json.dumps(values)) > 8900:
+            raise ValueError("Pico command exceeds the 8900-byte encoded payload limit")
+        if self.context.mock:
+            return {"output": "Simulated: " + operation + " (no code executed)"}
+        result = self.transfer("board_command", values)
+        if operation in {"reset", "soft_reset", "bootloader"}:
+            self.close()
+            self.analog_above.clear()
+            self.edge_sessions.clear()
+        return result
+
     def run(self, operation, inputs):
+        if operation not in {"__read_state", "check_connection", "install_firmware"}:
+            return self.command(operation, inputs)
         if operation == "check_connection":
+            if self.paused:
+                return
             try:
                 gpio_pin = self.options.get("monitor_gpio", "none")
                 if gpio_pin != "none":

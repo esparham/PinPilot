@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { isPicoInterface } from '~/utils/pinpilot/devices';
 import { translatePluginText } from '~/utils/pinpilot/pluginText';
 import {
   definitionFor,
@@ -95,7 +96,7 @@ const sourceChip = computed(() => chip(source.value));
 
 function transport(device: Device) {
   if (device.connection) return t('hardwarePinLink');
-  if (device.kind === 'pico_interface') {
+  if (isPicoInterface(device.kind)) {
     const mode = device.options?.transport;
     return mode === 'mqtt'
       ? 'MQTT'
@@ -327,9 +328,9 @@ function interfacePinControls(device: Device, hardware: HardwareInterface) {
           v-if="source && sourceChip"
           :name="source.name"
           :hardware="sourceChip"
-          :check-availability="source.kind === 'pico_interface'"
+          :check-availability="isPicoInterface(source.kind)"
           :device-unavailable="
-            source.kind === 'pico_interface' && source.available === false
+            isPicoInterface(source.kind) && source.available === false
           "
           :monitor-url="
             sourceChip.pin_state || sourceChip.endpoints.length
@@ -345,9 +346,9 @@ function interfacePinControls(device: Device, hardware: HardwareInterface) {
           v-if="selected && targetChip"
           :name="selected.name"
           :hardware="targetChip"
-          :check-availability="selected.kind === 'pico_interface'"
+          :check-availability="isPicoInterface(selected.kind)"
           :device-unavailable="
-            selected.kind === 'pico_interface' && selected.available === false
+            isPicoInterface(selected.kind) && selected.available === false
           "
           :monitor-url="
             targetChip.pin_state || targetChip.endpoints.length

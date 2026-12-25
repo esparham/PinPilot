@@ -16,6 +16,7 @@ from backend.runtime.diagnostics import scrub
 from backend.runtime.errors import error_message
 from backend.plugins import device_catalog
 from backend.plugins import v2
+from backend.plugins.hardware_interfaces.pico_interface import PICO_KINDS, firmware
 from fastapi import APIRouter
 from backend.runtime import service
 from backend.api.models import BusTransaction, DeviceAction, DeviceCommand, DeviceConfig, DeviceCreate
@@ -91,7 +92,7 @@ async def ensure_result_viewer() -> dict[str, Any]:
 
 
 @router.put("/api/devices/{device_id}", dependencies=[Depends(require_user), Depends(service.device_mutation)])
-async def update_device(device_id: str, payload: DeviceConfig) -> dict[str, Any]:
+async def update_device(device_id: str, payload: DeviceConfig, refresh_firmware: bool = False) -> dict[str, Any]:
     catalog = {device["kind"]: device for device in device_catalog()}
     if payload.kind not in catalog:
         raise HTTPException(status_code=400, detail="Unsupported device kind")
@@ -116,7 +117,14 @@ async def update_device(device_id: str, payload: DeviceConfig) -> dict[str, Any]
         config["options"] = v2.merge_options(package.public_schema(payload.kind), old_config.get("options", {}), config["options"])
     try:
         if package:
-            await asyncio.to_thread(package.resolve, payload.kind, config["options"])
+            resolved, _, _ = await asyncio.to_thread(package.resolve, payload.kind, config["options"])
+            if payload.kind == row["kind"] in PICO_KINDS and not service.manager.mock and not refresh_firmware:
+                installed = service.get_setting(firmware.key(device_id))
+                if installed is None:
+                    previous = firmware.normalized(package.public_schema(payload.kind), old_config.get("options", {}))
+                    installed = firmware.fingerprint(device_id, previous)
+                if firmware.status(device_id, resolved, installed) == "required":
+                    raise HTTPException(409, "Save and update the Pico firmware to apply these changes.")
     except (ValueError, RuntimeError, TypeError, KeyError) as exc:
         detail = v2.redact(package.public_schema(payload.kind), config["options"], error_message(exc)) if package else error_message(exc)
         logger.warning("Could not configure device %r (%s): %s", name, payload.kind, scrub(detail))
@@ -144,6 +152,10 @@ async def update_device(device_id: str, payload: DeviceConfig) -> dict[str, Any]
         raise HTTPException(status_code=409, detail=error_message(exc)) from exc
 
     with connect() as db:
+        if payload.kind in PICO_KINDS and refresh_firmware and not service.manager.mock:
+            db.execute(statement("service.set_setting_insert"), (firmware.key(device_id), "pending"))
+        elif row["kind"] in PICO_KINDS and payload.kind != row["kind"]:
+            db.execute(statement("api_devices.delete_pico_firmware"), (firmware.key(device_id),))
         db.execute(statement("api_devices.update_device_update"), (name, payload.kind, json.dumps(config), json.dumps(state), device_id))
     service.restore_errors.pop(device_id, None)
     state.update(name=name, workflow_only=config.get("workflow_only", False))
@@ -158,6 +170,7 @@ async def delete_device(device_id: str) -> None:
         from backend.automation.state_machines import machine_device_ids
         if device_id in machine_device_ids(db):
             raise HTTPException(409, "Device is used by a state machine")
+        db.execute(statement("api_devices.delete_pico_firmware"), (firmware.key(device_id),))
         cursor = db.execute(statement("api_devices.delete_device_delete"), (device_id,))
     if cursor.rowcount == 0: raise HTTPException(status_code=404, detail="Device not found")
     await service.detach_device(device_id)
@@ -189,7 +202,13 @@ async def control_output(device_id: str, command: DeviceCommand) -> dict[str, An
 @router.post("/api/devices/{device_id}/actions", dependencies=[Depends(require_user)])
 async def execute_device_action(device_id: str, command: DeviceAction) -> dict[str, Any]:
     try:
+        installing = command.action == "install_firmware" and service.manager.definition(device_id).kind in PICO_KINDS
+        if installing:
+            stamp = firmware.fingerprint(device_id, pico_options(device_id))
+            service.set_setting(firmware.key(device_id), "pending")
         state, result, spec = await service.run_device_action(device_id, command.action, command.parameters, manual=True)
+        if installing:
+            service.set_setting(firmware.key(device_id), stamp)
     except (KeyError, StopIteration) as exc:
         raise HTTPException(status_code=404, detail=error_message(exc)) from exc
     except (ValueError, TypeError, OSError, RuntimeError) as exc:
@@ -226,3 +245,81 @@ async def bus_transaction(device_id: str, command: BusTransaction) -> dict[str, 
         result = await asyncio.to_thread(service.manager.bus_transaction, device_id, command.operation, command.register_address, command.value, command.length)
         return {"result": result}
     except (ValueError, KeyError, OSError, ImportError) as exc: raise HTTPException(status_code=400, detail=error_message(exc)) from exc
+
+
+def pico_options(device_id):
+    with closing(connect()) as db:
+        row = db.execute(statement("api_devices.update_device_select"), (device_id,)).fetchone()
+    if not row or row["kind"] not in PICO_KINDS:
+        raise HTTPException(404, "Pico interface not found.")
+    schema = v2.KINDS[row["kind"]].public_schema(row["kind"])
+    return firmware.normalized(schema, json.loads(row["config_json"]).get("options", {}))
+
+
+@router.get("/api/devices/{device_id}/pico-firmware", dependencies=[Depends(require_user)])
+def pico_firmware_status(device_id: str):
+    options = pico_options(device_id)
+    installed = service.get_setting(firmware.key(device_id))
+    return {"status": firmware.status(device_id, options, installed), "mock": service.manager.mock}
+
+
+@router.get("/api/pico-mqtt", dependencies=[Depends(require_user)])
+def pico_discovery():
+    from backend.plugins.hardware_interfaces.pico_interface.setup import scan
+
+    return {**scan(), "mock": service.manager.mock}
+
+
+@router.post("/api/devices/{device_id}/pico-mqtt", dependencies=[Depends(require_user)])
+async def provision_pico(device_id: str, diagnostics: bool = False, manage: bool = False, env: bool = False):
+    from fastapi.responses import StreamingResponse
+    from backend.plugins.hardware_interfaces.pico_interface.setup import setup_pico_mqtt
+
+    if service.manager.mock:
+        raise HTTPException(409, "USB provisioning requires real hardware mode.")
+    options = pico_options(device_id)
+    if options["transport"] != "mqtt":
+        raise HTTPException(400, "Select MQTT on a Pico W before provisioning.")
+    stamp = firmware.fingerprint(device_id, options)
+    events = asyncio.Queue()
+    loop = asyncio.get_running_loop()
+
+    def report(code):
+        if code in ("sync", "error:drift"):
+            service.set_setting(firmware.key(device_id), "pending")
+        elif code == "done":
+            service.set_setting(firmware.key(device_id), stamp)
+        loop.call_soon_threadsafe(events.put_nowait, code)
+
+    async def stream():
+        # A browser disconnect must not interrupt a staged firmware upload.
+        worker = asyncio.create_task(asyncio.to_thread(setup_pico_mqtt, options, report,
+                                                      diagnostics=diagnostics, manage=manage, env=env))
+        while True:
+            code = await events.get()
+            yield code + "\n"
+            if code == "done" or code.startswith("error:"):
+                break
+        await worker
+
+    return StreamingResponse(stream(), media_type="text/plain",
+                             headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"})
+
+
+@router.post("/api/pico-mqtt/install-broker", dependencies=[Depends(require_user)])
+def install_pico_broker():
+    """Request only the packaged helper's fixed Mosquitto installation operation."""
+    from backend.plugins.hardware_interfaces.pico_interface import broker
+
+    if service.manager.mock:
+        raise HTTPException(409, "Broker installation requires real hardware mode.")
+    info = broker.detect()
+    if info.get("helper"):
+        return {"ready": True}
+    if not info.get("canInstall"):
+        raise HTTPException(409, "The PinPilot broker installer is unavailable.")
+    try:
+        broker.linux_request("install")
+    except (OSError, RuntimeError):
+        raise HTTPException(503, "Broker installation failed. Check the systemd journal.") from None
+    return {"ready": broker.installed()}

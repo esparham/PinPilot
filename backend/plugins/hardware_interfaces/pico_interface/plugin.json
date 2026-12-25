@@ -1,7 +1,7 @@
 {
   "protocol": 2,
   "plugin_id": "pico-interface",
-  "name": "Raspberry Pi Pico",
+  "name": "Raspberry Pi Pico and Pico W",
   "version": "1.0.0",
   "entry": "plugin.py",
   "downloads": {
@@ -1100,6 +1100,13 @@
             "equals": "mqtt"
           }
         },
+        {
+          "name": "allow_python",
+          "type": "boolean",
+          "default": false,
+          "label": "command.allow",
+          "help": "command.warning"
+        },
         {"name": "threshold", "label": "label.threshold", "type": "number", "default": 0.5, "min": 0, "max": 1, "help": "label.shared_threshold_help"},
         {
           "name": "monitor_gpio",
@@ -1220,6 +1227,1708 @@
             {"name": "capabilities", "label": "label.capabilities", "type": "array", "items": {"type": "string"}},
             {"name": "error", "label": "label.error", "type": "string"},
             {"name": "simulated", "label": "label.simulated", "type": "boolean"}
+          ]
+        },
+        {
+          "name": "connect",
+          "label": "command.connect",
+          "parameters": [
+            {"name": "target", "label": "command.target", "type": "text", "default": "auto"}
+          ],
+          "timeout_seconds": 10,
+          "result": [
+            {
+              "name": "output",
+              "type": "string",
+              "label": "command.output",
+              "required": true
+            }
+          ]
+        },
+        {
+          "name": "disconnect",
+          "label": "command.disconnect",
+          "parameters": [],
+          "timeout_seconds": 10,
+          "result": [
+            {
+              "name": "output",
+              "type": "string",
+              "label": "command.output",
+              "required": true
+            }
+          ]
+        },
+        {
+          "name": "info",
+          "label": "command.info",
+          "parameters": [],
+          "timeout_seconds": 10,
+          "result": [
+            {
+              "name": "output",
+              "type": "string",
+              "label": "command.output",
+              "required": true
+            }
+          ]
+        },
+        {
+          "name": "df",
+          "label": "command.df",
+          "parameters": [],
+          "timeout_seconds": 10,
+          "result": [
+            {
+              "name": "output",
+              "type": "string",
+              "label": "command.output",
+              "required": true
+            }
+          ]
+        },
+        {
+          "name": "ls",
+          "label": "command.ls",
+          "parameters": [],
+          "timeout_seconds": 10,
+          "result": [
+            {
+              "name": "output",
+              "type": "string",
+              "label": "command.output",
+              "required": true
+            }
+          ]
+        },
+        {
+          "name": "gc",
+          "label": "command.gc",
+          "parameters": [],
+          "timeout_seconds": 10,
+          "result": [
+            {
+              "name": "output",
+              "type": "string",
+              "label": "command.output",
+              "required": true
+            }
+          ]
+        },
+        {
+          "name": "sleep",
+          "label": "command.sleep",
+          "parameters": [
+            {
+              "name": "seconds",
+              "label": "command.seconds",
+              "type": "number",
+              "min": 0,
+              "max": 5,
+              "default": 1
+            }
+          ],
+          "timeout_seconds": 10,
+          "result": [
+            {
+              "name": "output",
+              "type": "string",
+              "label": "command.output",
+              "required": true
+            }
+          ]
+        },
+        {
+          "name": "repl",
+          "label": "command.repl",
+          "parameters": [
+            {
+              "name": "source",
+              "label": "command.source",
+              "type": "text",
+              "required": true
+            }
+          ],
+          "timeout_seconds": 10,
+          "result": [
+            {
+              "name": "output",
+              "type": "string",
+              "label": "command.output",
+              "required": true
+            }
+          ]
+        },
+        {
+          "name": "eval",
+          "label": "command.eval",
+          "parameters": [
+            {
+              "name": "source",
+              "label": "command.source",
+              "type": "text",
+              "required": true
+            }
+          ],
+          "timeout_seconds": 10,
+          "result": [
+            {
+              "name": "output",
+              "type": "string",
+              "label": "command.output",
+              "required": true
+            }
+          ]
+        },
+        {
+          "name": "exec",
+          "label": "command.exec",
+          "parameters": [
+            {
+              "name": "source",
+              "label": "command.source",
+              "type": "text",
+              "required": true
+            },
+            {
+              "name": "no_follow",
+              "label": "command.noFollow",
+              "type": "boolean",
+              "default": false
+            }
+          ],
+          "timeout_seconds": 10,
+          "result": [
+            {
+              "name": "output",
+              "type": "string",
+              "label": "command.output",
+              "required": true
+            }
+          ]
+        },
+        {
+          "name": "run",
+          "label": "command.run",
+          "parameters": [
+            {
+              "name": "source",
+              "label": "command.source",
+              "type": "text",
+              "required": true
+            }
+          ],
+          "timeout_seconds": 10,
+          "result": [
+            {
+              "name": "output",
+              "type": "string",
+              "label": "command.output",
+              "required": true
+            }
+          ]
+        },
+        {
+          "name": "mount",
+          "label": "command.mount",
+          "parameters": [
+            {
+              "name": "source",
+              "label": "command.source",
+              "type": "text",
+              "required": true
+            }
+          ],
+          "timeout_seconds": 10,
+          "result": [
+            {
+              "name": "output",
+              "type": "string",
+              "label": "command.output",
+              "required": true
+            }
+          ]
+        },
+        {
+          "name": "umount",
+          "label": "command.umount",
+          "parameters": [],
+          "timeout_seconds": 10,
+          "result": [
+            {
+              "name": "output",
+              "type": "string",
+              "label": "command.output",
+              "required": true
+            }
+          ]
+        },
+        {
+          "name": "soft_reset",
+          "label": "command.soft_reset",
+          "parameters": [],
+          "timeout_seconds": 10,
+          "result": [
+            {
+              "name": "output",
+              "type": "string",
+              "label": "command.output",
+              "required": true
+            }
+          ]
+        },
+        {
+          "name": "reset",
+          "label": "command.reset",
+          "parameters": [],
+          "timeout_seconds": 10,
+          "result": [
+            {
+              "name": "output",
+              "type": "string",
+              "label": "command.output",
+              "required": true
+            }
+          ]
+        },
+        {
+          "name": "bootloader",
+          "label": "command.bootloader",
+          "parameters": [],
+          "timeout_seconds": 10,
+          "result": [
+            {
+              "name": "output",
+              "type": "string",
+              "label": "command.output",
+              "required": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "kind": "pico_wired_interface",
+      "name": "pico_wired_interface.name",
+      "category": "hardware",
+      "direction": "bus",
+      "dynamic_outputs": true,
+      "description": "pico_wired_interface.description",
+      "setup_help": {
+        "title": "setup.title",
+        "description": "setup.description",
+        "actions": [
+          {
+            "name": "install_firmware",
+            "label": "setup.installFirmware",
+            "confirm": "setup.installFirmwareConfirm"
+          }
+        ],
+        "links": [
+          {
+            "label": "setup.installMicroPython",
+            "url": "https://www.raspberrypi.com/documentation/microcontrollers/micropython.html"
+          },
+          {
+            "label": "main.py",
+            "download": "main.py"
+          },
+          {
+            "label": "settings.example.py",
+            "download": "settings.example.py"
+          },
+          {
+            "label": "setup.downloadGuide",
+            "download": "README.md"
+          }
+        ]
+      },
+      "hardware_interface": {
+        "pin_state": true,
+        "layout": "dual_inline",
+        "pins": [
+          {
+            "id": "GP0",
+            "label": "GP0",
+            "position": 1,
+            "role": "gpio",
+            "functions": ["SPI0 RX", "I2C0 SDA", "UART0 TX"]
+          },
+          {
+            "id": "GP1",
+            "label": "GP1",
+            "position": 2,
+            "role": "gpio",
+            "functions": ["SPI0 CSn", "I2C0 SCL", "UART0 RX"]
+          },
+          {
+            "id": "GND_3",
+            "label": "GND",
+            "position": 3,
+            "role": "ground"
+          },
+          {
+            "id": "GP2",
+            "label": "GP2",
+            "position": 4,
+            "role": "gpio",
+            "functions": ["SPI0 SCK", "I2C1 SDA"]
+          },
+          {
+            "id": "GP3",
+            "label": "GP3",
+            "position": 5,
+            "role": "gpio",
+            "functions": ["SPI0 TX", "I2C1 SCL"]
+          },
+          {
+            "id": "GP4",
+            "label": "GP4",
+            "position": 6,
+            "role": "gpio",
+            "functions": ["SPI0 RX", "I2C0 SDA", "UART1 TX"]
+          },
+          {
+            "id": "GP5",
+            "label": "GP5",
+            "position": 7,
+            "role": "gpio",
+            "functions": ["SPI0 CSn", "I2C0 SCL", "UART1 RX"]
+          },
+          {
+            "id": "GND_8",
+            "label": "GND",
+            "position": 8,
+            "role": "ground"
+          },
+          {
+            "id": "GP6",
+            "label": "GP6",
+            "position": 9,
+            "role": "gpio",
+            "functions": ["SPI0 SCK", "I2C1 SDA"]
+          },
+          {
+            "id": "GP7",
+            "label": "GP7",
+            "position": 10,
+            "role": "gpio",
+            "functions": ["SPI0 TX", "I2C1 SCL"]
+          },
+          {
+            "id": "GP8",
+            "label": "GP8",
+            "position": 11,
+            "role": "gpio",
+            "functions": ["SPI1 RX", "I2C0 SDA", "UART1 TX"]
+          },
+          {
+            "id": "GP9",
+            "label": "GP9",
+            "position": 12,
+            "role": "gpio",
+            "functions": ["SPI1 CSn", "I2C0 SCL", "UART1 RX"]
+          },
+          {
+            "id": "GND_13",
+            "label": "GND",
+            "position": 13,
+            "role": "ground"
+          },
+          {
+            "id": "GP10",
+            "label": "GP10",
+            "position": 14,
+            "role": "gpio",
+            "functions": ["SPI1 SCK", "I2C1 SDA"]
+          },
+          {
+            "id": "GP11",
+            "label": "GP11",
+            "position": 15,
+            "role": "gpio",
+            "functions": ["SPI1 TX", "I2C1 SCL"]
+          },
+          {
+            "id": "GP12",
+            "label": "GP12",
+            "position": 16,
+            "role": "gpio",
+            "functions": ["SPI1 RX", "I2C0 SDA", "UART0 TX"]
+          },
+          {
+            "id": "GP13",
+            "label": "GP13",
+            "position": 17,
+            "role": "gpio",
+            "functions": ["SPI1 CSn", "I2C0 SCL", "UART0 RX"]
+          },
+          {
+            "id": "GND_18",
+            "label": "GND",
+            "position": 18,
+            "role": "ground"
+          },
+          {
+            "id": "GP14",
+            "label": "GP14",
+            "position": 19,
+            "role": "gpio",
+            "functions": ["SPI1 SCK", "I2C1 SDA"]
+          },
+          {
+            "id": "GP15",
+            "label": "GP15",
+            "position": 20,
+            "role": "gpio",
+            "functions": ["SPI1 TX", "I2C1 SCL"]
+          },
+          {
+            "id": "GP16",
+            "label": "GP16",
+            "position": 21,
+            "role": "gpio",
+            "functions": ["SPI0 RX", "I2C0 SDA", "UART0 TX"]
+          },
+          {
+            "id": "GP17",
+            "label": "GP17",
+            "position": 22,
+            "role": "gpio",
+            "functions": ["SPI0 CSn", "I2C0 SCL", "UART0 RX"]
+          },
+          {
+            "id": "GND_23",
+            "label": "GND",
+            "position": 23,
+            "role": "ground"
+          },
+          {
+            "id": "GP18",
+            "label": "GP18",
+            "position": 24,
+            "role": "gpio",
+            "functions": ["SPI0 SCK", "I2C1 SDA"]
+          },
+          {
+            "id": "GP19",
+            "label": "GP19",
+            "position": 25,
+            "role": "gpio",
+            "functions": ["SPI0 TX", "I2C1 SCL"]
+          },
+          {
+            "id": "GP20",
+            "label": "GP20",
+            "position": 26,
+            "role": "gpio",
+            "functions": ["I2C0 SDA"]
+          },
+          {
+            "id": "GP21",
+            "label": "GP21",
+            "position": 27,
+            "role": "gpio",
+            "functions": ["I2C0 SCL"]
+          },
+          {
+            "id": "GND_28",
+            "label": "GND",
+            "position": 28,
+            "role": "ground"
+          },
+          {
+            "id": "GP22",
+            "label": "GP22",
+            "position": 29,
+            "role": "gpio"
+          },
+          {
+            "id": "RUN_30",
+            "label": "RUN",
+            "position": 30,
+            "role": "control"
+          },
+          {
+            "id": "GP26",
+            "label": "GP26",
+            "position": 31,
+            "role": "gpio",
+            "functions": ["ADC0", "I2C1 SDA"]
+          },
+          {
+            "id": "GP27",
+            "label": "GP27",
+            "position": 32,
+            "role": "gpio",
+            "functions": ["ADC1", "I2C1 SCL"]
+          },
+          {
+            "id": "AGND_33",
+            "label": "GND",
+            "position": 33,
+            "role": "ground",
+            "functions": ["AGND"]
+          },
+          {
+            "id": "GP28",
+            "label": "GP28",
+            "position": 34,
+            "role": "gpio",
+            "functions": ["ADC2", "UART0 TX"]
+          },
+          {
+            "id": "ADC_VREF_35",
+            "label": "ADC_VREF",
+            "position": 35,
+            "role": "reference"
+          },
+          {
+            "id": "3V3_OUT_36",
+            "label": "3V3(OUT)",
+            "position": 36,
+            "role": "power"
+          },
+          {
+            "id": "3V3_EN_37",
+            "label": "3V3_EN",
+            "position": 37,
+            "role": "control"
+          },
+          {
+            "id": "GND_38",
+            "label": "GND",
+            "position": 38,
+            "role": "ground"
+          },
+          {
+            "id": "VSYS_39",
+            "label": "VSYS",
+            "position": 39,
+            "role": "power"
+          },
+          {
+            "id": "VBUS_40",
+            "label": "VBUS",
+            "position": 40,
+            "role": "power"
+          }
+        ],
+        "endpoints": [
+          {
+            "id": "GP0",
+            "pin": "GP0",
+            "capabilities": [
+              "digital_write",
+              "shift_write",
+              "addressable_led_write",
+              "i2c_write",
+              "digital_edges",
+              "dht_read",
+              "pwm_write",
+              "servo_write",
+              "gpio_edges",
+              "distance_read",
+              "rc_read",
+              "i2c_transfer",
+              "spi_transfer",
+              "uart_transfer",
+              "onewire_transfer",
+              "tone_write",
+              "stepper_write",
+              "encoder_read",
+              "frequency_read",
+              "ir_send"
+            ]
+          },
+          {
+            "id": "GP1",
+            "pin": "GP1",
+            "capabilities": [
+              "digital_write",
+              "shift_write",
+              "addressable_led_write",
+              "i2c_write",
+              "digital_edges",
+              "dht_read",
+              "pwm_write",
+              "servo_write",
+              "gpio_edges",
+              "distance_read",
+              "rc_read",
+              "i2c_transfer",
+              "spi_transfer",
+              "uart_transfer",
+              "onewire_transfer",
+              "tone_write",
+              "stepper_write",
+              "encoder_read",
+              "frequency_read",
+              "ir_send"
+            ]
+          },
+          {
+            "id": "GP2",
+            "pin": "GP2",
+            "capabilities": [
+              "digital_write",
+              "shift_write",
+              "addressable_led_write",
+              "i2c_write",
+              "digital_edges",
+              "dht_read",
+              "pwm_write",
+              "servo_write",
+              "gpio_edges",
+              "distance_read",
+              "rc_read",
+              "i2c_transfer",
+              "spi_transfer",
+              "onewire_transfer",
+              "tone_write",
+              "stepper_write",
+              "encoder_read",
+              "frequency_read",
+              "ir_send"
+            ]
+          },
+          {
+            "id": "GP3",
+            "pin": "GP3",
+            "capabilities": [
+              "digital_write",
+              "shift_write",
+              "addressable_led_write",
+              "i2c_write",
+              "digital_edges",
+              "dht_read",
+              "pwm_write",
+              "servo_write",
+              "gpio_edges",
+              "distance_read",
+              "rc_read",
+              "i2c_transfer",
+              "spi_transfer",
+              "onewire_transfer",
+              "tone_write",
+              "stepper_write",
+              "encoder_read",
+              "frequency_read",
+              "ir_send"
+            ]
+          },
+          {
+            "id": "GP4",
+            "pin": "GP4",
+            "capabilities": [
+              "digital_write",
+              "shift_write",
+              "addressable_led_write",
+              "i2c_write",
+              "digital_edges",
+              "dht_read",
+              "pwm_write",
+              "servo_write",
+              "gpio_edges",
+              "distance_read",
+              "rc_read",
+              "i2c_transfer",
+              "spi_transfer",
+              "uart_transfer",
+              "onewire_transfer",
+              "tone_write",
+              "stepper_write",
+              "encoder_read",
+              "frequency_read",
+              "ir_send"
+            ]
+          },
+          {
+            "id": "GP5",
+            "pin": "GP5",
+            "capabilities": [
+              "digital_write",
+              "shift_write",
+              "addressable_led_write",
+              "i2c_write",
+              "digital_edges",
+              "dht_read",
+              "pwm_write",
+              "servo_write",
+              "gpio_edges",
+              "distance_read",
+              "rc_read",
+              "i2c_transfer",
+              "spi_transfer",
+              "uart_transfer",
+              "onewire_transfer",
+              "tone_write",
+              "stepper_write",
+              "encoder_read",
+              "frequency_read",
+              "ir_send"
+            ]
+          },
+          {
+            "id": "GP6",
+            "pin": "GP6",
+            "capabilities": [
+              "digital_write",
+              "shift_write",
+              "addressable_led_write",
+              "i2c_write",
+              "digital_edges",
+              "dht_read",
+              "pwm_write",
+              "servo_write",
+              "gpio_edges",
+              "distance_read",
+              "rc_read",
+              "i2c_transfer",
+              "spi_transfer",
+              "onewire_transfer",
+              "tone_write",
+              "stepper_write",
+              "encoder_read",
+              "frequency_read",
+              "ir_send"
+            ]
+          },
+          {
+            "id": "GP7",
+            "pin": "GP7",
+            "capabilities": [
+              "digital_write",
+              "shift_write",
+              "addressable_led_write",
+              "i2c_write",
+              "digital_edges",
+              "dht_read",
+              "pwm_write",
+              "servo_write",
+              "gpio_edges",
+              "distance_read",
+              "rc_read",
+              "i2c_transfer",
+              "spi_transfer",
+              "onewire_transfer",
+              "tone_write",
+              "stepper_write",
+              "encoder_read",
+              "frequency_read",
+              "ir_send"
+            ]
+          },
+          {
+            "id": "GP8",
+            "pin": "GP8",
+            "capabilities": [
+              "digital_write",
+              "shift_write",
+              "addressable_led_write",
+              "i2c_write",
+              "digital_edges",
+              "dht_read",
+              "pwm_write",
+              "servo_write",
+              "gpio_edges",
+              "distance_read",
+              "rc_read",
+              "i2c_transfer",
+              "spi_transfer",
+              "uart_transfer",
+              "onewire_transfer",
+              "tone_write",
+              "stepper_write",
+              "encoder_read",
+              "frequency_read",
+              "ir_send"
+            ]
+          },
+          {
+            "id": "GP9",
+            "pin": "GP9",
+            "capabilities": [
+              "digital_write",
+              "shift_write",
+              "addressable_led_write",
+              "i2c_write",
+              "digital_edges",
+              "dht_read",
+              "pwm_write",
+              "servo_write",
+              "gpio_edges",
+              "distance_read",
+              "rc_read",
+              "i2c_transfer",
+              "spi_transfer",
+              "uart_transfer",
+              "onewire_transfer",
+              "tone_write",
+              "stepper_write",
+              "encoder_read",
+              "frequency_read",
+              "ir_send"
+            ]
+          },
+          {
+            "id": "GP10",
+            "pin": "GP10",
+            "capabilities": [
+              "digital_write",
+              "shift_write",
+              "addressable_led_write",
+              "i2c_write",
+              "digital_edges",
+              "dht_read",
+              "pwm_write",
+              "servo_write",
+              "gpio_edges",
+              "distance_read",
+              "rc_read",
+              "i2c_transfer",
+              "spi_transfer",
+              "onewire_transfer",
+              "tone_write",
+              "stepper_write",
+              "encoder_read",
+              "frequency_read",
+              "ir_send"
+            ]
+          },
+          {
+            "id": "GP11",
+            "pin": "GP11",
+            "capabilities": [
+              "digital_write",
+              "shift_write",
+              "addressable_led_write",
+              "i2c_write",
+              "digital_edges",
+              "dht_read",
+              "pwm_write",
+              "servo_write",
+              "gpio_edges",
+              "distance_read",
+              "rc_read",
+              "i2c_transfer",
+              "spi_transfer",
+              "onewire_transfer",
+              "tone_write",
+              "stepper_write",
+              "encoder_read",
+              "frequency_read",
+              "ir_send"
+            ]
+          },
+          {
+            "id": "GP12",
+            "pin": "GP12",
+            "capabilities": [
+              "digital_write",
+              "shift_write",
+              "addressable_led_write",
+              "i2c_write",
+              "digital_edges",
+              "dht_read",
+              "pwm_write",
+              "servo_write",
+              "gpio_edges",
+              "distance_read",
+              "rc_read",
+              "i2c_transfer",
+              "spi_transfer",
+              "uart_transfer",
+              "onewire_transfer",
+              "tone_write",
+              "stepper_write",
+              "encoder_read",
+              "frequency_read",
+              "ir_send"
+            ]
+          },
+          {
+            "id": "GP13",
+            "pin": "GP13",
+            "capabilities": [
+              "digital_write",
+              "shift_write",
+              "addressable_led_write",
+              "i2c_write",
+              "digital_edges",
+              "dht_read",
+              "pwm_write",
+              "servo_write",
+              "gpio_edges",
+              "distance_read",
+              "rc_read",
+              "i2c_transfer",
+              "spi_transfer",
+              "uart_transfer",
+              "onewire_transfer",
+              "tone_write",
+              "stepper_write",
+              "encoder_read",
+              "frequency_read",
+              "ir_send"
+            ]
+          },
+          {
+            "id": "GP14",
+            "pin": "GP14",
+            "capabilities": [
+              "digital_write",
+              "shift_write",
+              "addressable_led_write",
+              "i2c_write",
+              "digital_edges",
+              "dht_read",
+              "pwm_write",
+              "servo_write",
+              "gpio_edges",
+              "distance_read",
+              "rc_read",
+              "i2c_transfer",
+              "spi_transfer",
+              "onewire_transfer",
+              "tone_write",
+              "stepper_write",
+              "encoder_read",
+              "frequency_read",
+              "ir_send"
+            ]
+          },
+          {
+            "id": "GP15",
+            "pin": "GP15",
+            "capabilities": [
+              "digital_write",
+              "shift_write",
+              "addressable_led_write",
+              "i2c_write",
+              "digital_edges",
+              "dht_read",
+              "pwm_write",
+              "servo_write",
+              "gpio_edges",
+              "distance_read",
+              "rc_read",
+              "i2c_transfer",
+              "spi_transfer",
+              "onewire_transfer",
+              "tone_write",
+              "stepper_write",
+              "encoder_read",
+              "frequency_read",
+              "ir_send"
+            ]
+          },
+          {
+            "id": "GP16",
+            "pin": "GP16",
+            "capabilities": [
+              "digital_write",
+              "shift_write",
+              "addressable_led_write",
+              "i2c_write",
+              "digital_edges",
+              "dht_read",
+              "pwm_write",
+              "servo_write",
+              "gpio_edges",
+              "distance_read",
+              "rc_read",
+              "i2c_transfer",
+              "spi_transfer",
+              "uart_transfer",
+              "onewire_transfer",
+              "tone_write",
+              "stepper_write",
+              "encoder_read",
+              "frequency_read",
+              "ir_send"
+            ]
+          },
+          {
+            "id": "GP17",
+            "pin": "GP17",
+            "capabilities": [
+              "digital_write",
+              "shift_write",
+              "addressable_led_write",
+              "i2c_write",
+              "digital_edges",
+              "dht_read",
+              "pwm_write",
+              "servo_write",
+              "gpio_edges",
+              "distance_read",
+              "rc_read",
+              "i2c_transfer",
+              "spi_transfer",
+              "uart_transfer",
+              "onewire_transfer",
+              "tone_write",
+              "stepper_write",
+              "encoder_read",
+              "frequency_read",
+              "ir_send"
+            ]
+          },
+          {
+            "id": "GP18",
+            "pin": "GP18",
+            "capabilities": [
+              "digital_write",
+              "shift_write",
+              "addressable_led_write",
+              "i2c_write",
+              "digital_edges",
+              "dht_read",
+              "pwm_write",
+              "servo_write",
+              "gpio_edges",
+              "distance_read",
+              "rc_read",
+              "i2c_transfer",
+              "spi_transfer",
+              "onewire_transfer",
+              "tone_write",
+              "stepper_write",
+              "encoder_read",
+              "frequency_read",
+              "ir_send"
+            ]
+          },
+          {
+            "id": "GP19",
+            "pin": "GP19",
+            "capabilities": [
+              "digital_write",
+              "shift_write",
+              "addressable_led_write",
+              "i2c_write",
+              "digital_edges",
+              "dht_read",
+              "pwm_write",
+              "servo_write",
+              "gpio_edges",
+              "distance_read",
+              "rc_read",
+              "i2c_transfer",
+              "spi_transfer",
+              "onewire_transfer",
+              "tone_write",
+              "stepper_write",
+              "encoder_read",
+              "frequency_read",
+              "ir_send"
+            ]
+          },
+          {
+            "id": "GP20",
+            "pin": "GP20",
+            "capabilities": [
+              "digital_write",
+              "shift_write",
+              "addressable_led_write",
+              "i2c_write",
+              "digital_edges",
+              "dht_read",
+              "pwm_write",
+              "servo_write",
+              "gpio_edges",
+              "distance_read",
+              "rc_read",
+              "i2c_transfer",
+              "spi_transfer",
+              "uart_transfer",
+              "onewire_transfer",
+              "tone_write",
+              "stepper_write",
+              "encoder_read",
+              "frequency_read",
+              "ir_send"
+            ]
+          },
+          {
+            "id": "GP21",
+            "pin": "GP21",
+            "capabilities": [
+              "digital_write",
+              "shift_write",
+              "addressable_led_write",
+              "i2c_write",
+              "digital_edges",
+              "dht_read",
+              "pwm_write",
+              "servo_write",
+              "gpio_edges",
+              "distance_read",
+              "rc_read",
+              "i2c_transfer",
+              "spi_transfer",
+              "uart_transfer",
+              "onewire_transfer",
+              "tone_write",
+              "stepper_write",
+              "encoder_read",
+              "frequency_read",
+              "ir_send"
+            ]
+          },
+          {
+            "id": "GP22",
+            "pin": "GP22",
+            "capabilities": [
+              "digital_write",
+              "shift_write",
+              "addressable_led_write",
+              "i2c_write",
+              "digital_edges",
+              "dht_read",
+              "pwm_write",
+              "servo_write",
+              "gpio_edges",
+              "distance_read",
+              "rc_read",
+              "i2c_transfer",
+              "spi_transfer",
+              "onewire_transfer",
+              "tone_write",
+              "stepper_write",
+              "encoder_read",
+              "frequency_read",
+              "ir_send"
+            ]
+          },
+          {
+            "id": "GP26",
+            "pin": "GP26",
+            "capabilities": [
+              "digital_write",
+              "shift_write",
+              "addressable_led_write",
+              "i2c_write",
+              "digital_edges",
+              "analog_read",
+              "dht_read",
+              "pwm_write",
+              "servo_write",
+              "gpio_edges",
+              "distance_read",
+              "rc_read",
+              "i2c_transfer",
+              "spi_transfer",
+              "onewire_transfer",
+              "tone_write",
+              "stepper_write",
+              "encoder_read",
+              "frequency_read",
+              "ir_send"
+            ]
+          },
+          {
+            "id": "GP27",
+            "pin": "GP27",
+            "capabilities": [
+              "digital_write",
+              "shift_write",
+              "addressable_led_write",
+              "i2c_write",
+              "digital_edges",
+              "analog_read",
+              "dht_read",
+              "pwm_write",
+              "servo_write",
+              "gpio_edges",
+              "distance_read",
+              "rc_read",
+              "i2c_transfer",
+              "spi_transfer",
+              "onewire_transfer",
+              "tone_write",
+              "stepper_write",
+              "encoder_read",
+              "frequency_read",
+              "ir_send"
+            ]
+          },
+          {
+            "id": "GP28",
+            "pin": "GP28",
+            "capabilities": [
+              "digital_write",
+              "shift_write",
+              "addressable_led_write",
+              "i2c_write",
+              "digital_edges",
+              "analog_read",
+              "dht_read",
+              "pwm_write",
+              "servo_write",
+              "gpio_edges",
+              "distance_read",
+              "rc_read",
+              "i2c_transfer",
+              "spi_transfer",
+              "uart_transfer",
+              "onewire_transfer",
+              "tone_write",
+              "stepper_write",
+              "encoder_read",
+              "frequency_read",
+              "ir_send"
+            ]
+          }
+        ],
+        "upstream": [
+          "GP0",
+          "GP1"
+        ],
+        "upstream_resource": 0
+      },
+      "options": [
+        {
+          "name": "board_id",
+          "label": "label.board_id",
+          "type": "text",
+          "default": "bedroom",
+          "required": true
+        },
+        {
+          "name": "transport",
+          "label": "label.transport",
+          "type": "text",
+          "default": "serial",
+          "options": [
+            {
+              "value": "serial",
+              "label": "label.usb_serial"
+            },
+            {
+              "value": "uart",
+              "label": "GPIO UART"
+            }
+          ]
+        },
+        {
+          "name": "serial_path",
+          "label": "label.serial_device_path",
+          "type": "text",
+          "default": "/dev/ttyACM0",
+          "required": true
+        },
+        {
+          "name": "firmware_usb_path",
+          "label": "label.uart_usb_path",
+          "type": "text",
+          "default": "",
+          "help": "help.uart_usb_path"
+        },
+        {
+          "name": "allow_python",
+          "type": "boolean",
+          "default": false,
+          "label": "command.allow",
+          "help": "command.warning"
+        },
+        {"name": "threshold", "label": "label.threshold", "type": "number", "default": 0.5, "min": 0, "max": 1, "help": "label.shared_threshold_help"},
+        {
+          "name": "monitor_gpio",
+          "label": "label.monitor_gpio",
+          "type": "string",
+          "default": "none",
+          "options": [
+            {"value": "none", "label": "label.none"},
+            {"value": "GP0", "label": "GP0"},
+            {"value": "GP1", "label": "GP1"},
+            {"value": "GP2", "label": "GP2"},
+            {"value": "GP3", "label": "GP3"},
+            {"value": "GP4", "label": "GP4"},
+            {"value": "GP5", "label": "GP5"},
+            {"value": "GP6", "label": "GP6"},
+            {"value": "GP7", "label": "GP7"},
+            {"value": "GP8", "label": "GP8"},
+            {"value": "GP9", "label": "GP9"},
+            {"value": "GP10", "label": "GP10"},
+            {"value": "GP11", "label": "GP11"},
+            {"value": "GP12", "label": "GP12"},
+            {"value": "GP13", "label": "GP13"},
+            {"value": "GP14", "label": "GP14"},
+            {"value": "GP15", "label": "GP15"},
+            {"value": "GP16", "label": "GP16"},
+            {"value": "GP17", "label": "GP17"},
+            {"value": "GP18", "label": "GP18"},
+            {"value": "GP19", "label": "GP19"},
+            {"value": "GP20", "label": "GP20"},
+            {"value": "GP21", "label": "GP21"},
+            {"value": "GP22", "label": "GP22"},
+            {"value": "GP26", "label": "GP26"},
+            {"value": "GP27", "label": "GP27"},
+            {"value": "GP28", "label": "GP28"}
+          ]
+        },
+        {
+          "name": "monitor_analog",
+          "label": "label.monitor_analog",
+          "help": "label.monitor_analog_help",
+          "type": "array",
+          "default": [],
+          "items": {
+            "type": "string",
+            "label": "label.pin",
+            "default": "GP26",
+            "options": [
+              {"value": "GP26", "label": "GP26"},
+              {"value": "GP27", "label": "GP27"},
+              {"value": "GP28", "label": "GP28"}
+            ]
+          }
+        }
+      ],
+      "events": [
+        {
+          "name": "above_threshold",
+          "label": "label.above_threshold",
+          "payload": [
+            {"name": "pin", "label": "label.pin", "type": "string", "required": true},
+            {"name": "value", "label": "label.value", "type": "number", "required": true},
+            {"name": "threshold", "label": "label.threshold", "type": "number", "required": true}
+          ]
+        },
+        {
+          "name": "below_threshold",
+          "label": "label.below_threshold",
+          "payload": [
+            {"name": "pin", "label": "label.pin", "type": "string", "required": true},
+            {"name": "value", "label": "label.value", "type": "number", "required": true},
+            {"name": "threshold", "label": "label.threshold", "type": "number", "required": true}
+          ]
+        },
+        {
+          "name": "rising_edge",
+          "label": "label.rising_edge",
+          "payload": [
+            {"name": "pin", "label": "label.pin", "type": "string", "required": true},
+            {"name": "value", "label": "label.value", "type": "boolean", "required": true}
+          ]
+        },
+        {
+          "name": "falling_edge",
+          "label": "label.falling_edge",
+          "payload": [
+            {"name": "pin", "label": "label.pin", "type": "string", "required": true},
+            {"name": "value", "label": "label.value", "type": "boolean", "required": true}
+          ]
+        }
+      ],
+      "actions": [
+        {
+          "name": "install_firmware",
+          "label": "label.install_firmware",
+          "hidden": true,
+          "timeout_seconds": 45
+        },
+        {
+          "name": "check_connection",
+          "label": "label.check_connection",
+          "hidden": true,
+          "sample_interval_ms": 500,
+          "always_sample": true
+        },
+        {
+          "name": "__read_state",
+          "label": "label.read_current_state",
+          "inspection_only": true,
+          "result": [
+            {"name": "board_id", "label": "label.board_id", "type": "string", "required": true},
+            {"name": "transport", "label": "label.transport", "type": "string", "required": true},
+            {"name": "connected", "label": "label.connected", "type": "boolean", "required": true},
+            {"name": "connection", "label": "state.connection", "type": "object"},
+            {"name": "round_trip_ms", "label": "state.roundTripMs", "type": "number"},
+            {"name": "diagnostics_supported", "label": "state.diagnosticsSupported", "type": "boolean"},
+            {"name": "diagnostics", "label": "state.diagnostics", "type": "object"},
+            {"name": "diagnostics_note", "label": "state.diagnosticsNote", "type": "string"},
+            {"name": "capabilities", "label": "label.capabilities", "type": "array", "items": {"type": "string"}},
+            {"name": "error", "label": "label.error", "type": "string"},
+            {"name": "simulated", "label": "label.simulated", "type": "boolean"}
+          ]
+        },
+        {
+          "name": "connect",
+          "label": "command.connect",
+          "parameters": [
+            {"name": "target", "label": "command.target", "type": "text", "default": "auto"}
+          ],
+          "timeout_seconds": 10,
+          "result": [
+            {
+              "name": "output",
+              "type": "string",
+              "label": "command.output",
+              "required": true
+            }
+          ]
+        },
+        {
+          "name": "disconnect",
+          "label": "command.disconnect",
+          "parameters": [],
+          "timeout_seconds": 10,
+          "result": [
+            {
+              "name": "output",
+              "type": "string",
+              "label": "command.output",
+              "required": true
+            }
+          ]
+        },
+        {
+          "name": "info",
+          "label": "command.info",
+          "parameters": [],
+          "timeout_seconds": 10,
+          "result": [
+            {
+              "name": "output",
+              "type": "string",
+              "label": "command.output",
+              "required": true
+            }
+          ]
+        },
+        {
+          "name": "df",
+          "label": "command.df",
+          "parameters": [],
+          "timeout_seconds": 10,
+          "result": [
+            {
+              "name": "output",
+              "type": "string",
+              "label": "command.output",
+              "required": true
+            }
+          ]
+        },
+        {
+          "name": "ls",
+          "label": "command.ls",
+          "parameters": [],
+          "timeout_seconds": 10,
+          "result": [
+            {
+              "name": "output",
+              "type": "string",
+              "label": "command.output",
+              "required": true
+            }
+          ]
+        },
+        {
+          "name": "gc",
+          "label": "command.gc",
+          "parameters": [],
+          "timeout_seconds": 10,
+          "result": [
+            {
+              "name": "output",
+              "type": "string",
+              "label": "command.output",
+              "required": true
+            }
+          ]
+        },
+        {
+          "name": "sleep",
+          "label": "command.sleep",
+          "parameters": [
+            {
+              "name": "seconds",
+              "label": "command.seconds",
+              "type": "number",
+              "min": 0,
+              "max": 5,
+              "default": 1
+            }
+          ],
+          "timeout_seconds": 10,
+          "result": [
+            {
+              "name": "output",
+              "type": "string",
+              "label": "command.output",
+              "required": true
+            }
+          ]
+        },
+        {
+          "name": "repl",
+          "label": "command.repl",
+          "parameters": [
+            {
+              "name": "source",
+              "label": "command.source",
+              "type": "text",
+              "required": true
+            }
+          ],
+          "timeout_seconds": 10,
+          "result": [
+            {
+              "name": "output",
+              "type": "string",
+              "label": "command.output",
+              "required": true
+            }
+          ]
+        },
+        {
+          "name": "eval",
+          "label": "command.eval",
+          "parameters": [
+            {
+              "name": "source",
+              "label": "command.source",
+              "type": "text",
+              "required": true
+            }
+          ],
+          "timeout_seconds": 10,
+          "result": [
+            {
+              "name": "output",
+              "type": "string",
+              "label": "command.output",
+              "required": true
+            }
+          ]
+        },
+        {
+          "name": "exec",
+          "label": "command.exec",
+          "parameters": [
+            {
+              "name": "source",
+              "label": "command.source",
+              "type": "text",
+              "required": true
+            },
+            {
+              "name": "no_follow",
+              "label": "command.noFollow",
+              "type": "boolean",
+              "default": false
+            }
+          ],
+          "timeout_seconds": 10,
+          "result": [
+            {
+              "name": "output",
+              "type": "string",
+              "label": "command.output",
+              "required": true
+            }
+          ]
+        },
+        {
+          "name": "run",
+          "label": "command.run",
+          "parameters": [
+            {
+              "name": "source",
+              "label": "command.source",
+              "type": "text",
+              "required": true
+            }
+          ],
+          "timeout_seconds": 10,
+          "result": [
+            {
+              "name": "output",
+              "type": "string",
+              "label": "command.output",
+              "required": true
+            }
+          ]
+        },
+        {
+          "name": "mount",
+          "label": "command.mount",
+          "parameters": [
+            {
+              "name": "source",
+              "label": "command.source",
+              "type": "text",
+              "required": true
+            }
+          ],
+          "timeout_seconds": 10,
+          "result": [
+            {
+              "name": "output",
+              "type": "string",
+              "label": "command.output",
+              "required": true
+            }
+          ]
+        },
+        {
+          "name": "umount",
+          "label": "command.umount",
+          "parameters": [],
+          "timeout_seconds": 10,
+          "result": [
+            {
+              "name": "output",
+              "type": "string",
+              "label": "command.output",
+              "required": true
+            }
+          ]
+        },
+        {
+          "name": "soft_reset",
+          "label": "command.soft_reset",
+          "parameters": [],
+          "timeout_seconds": 10,
+          "result": [
+            {
+              "name": "output",
+              "type": "string",
+              "label": "command.output",
+              "required": true
+            }
+          ]
+        },
+        {
+          "name": "reset",
+          "label": "command.reset",
+          "parameters": [],
+          "timeout_seconds": 10,
+          "result": [
+            {
+              "name": "output",
+              "type": "string",
+              "label": "command.output",
+              "required": true
+            }
+          ]
+        },
+        {
+          "name": "bootloader",
+          "label": "command.bootloader",
+          "parameters": [],
+          "timeout_seconds": 10,
+          "result": [
+            {
+              "name": "output",
+              "type": "string",
+              "label": "command.output",
+              "required": true
+            }
           ]
         }
       ]

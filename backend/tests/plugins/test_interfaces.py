@@ -21,6 +21,21 @@ class HardwareInterfaceTests(unittest.TestCase):
             self.addCleanup(KINDS[kind].close)
         self.addCleanup(self.manager.close)
 
+    def test_pico_models_share_pinout_but_only_wireless_supports_mqtt(self):
+        wired = "pico_wired_interface"
+        wireless = "pico_interface"  # Keep existing MQTT configurations compatible.
+        package = KINDS[wired]
+        plain, wifi = package.devices[wired], package.devices[wireless]
+        for field in ("hardware_interface", "actions", "events"):
+            self.assertEqual(plain[field], wifi[field])
+        for device, expected in ((plain, ["serial", "uart"]), (wifi, ["serial", "uart", "mqtt"])):
+            fields = {field["name"]: field for field in device["options"]}
+            self.assertEqual([item["value"] for item in fields["transport"]["options"]], expected)
+            self.assertEqual("wifi_ssid" in fields, "mqtt" in expected)
+        with self.assertRaisesRegex(ValueError, "transport"):
+            package.resolve(wired, {"transport": "mqtt"})
+        self.manager.add_device("wired", wired, {"options": {"transport": "uart", "monitor_analog": "GP26"}})
+
     def test_interface_events_reach_host_with_action_context(self):
         from backend.plugins.core.state import ACTION_TRACE, DRAFT_ACTION
 
@@ -191,8 +206,11 @@ class HardwareInterfaceTests(unittest.TestCase):
         hardware = self.manager
         hardware.add_device("monitor", "pico_interface", {"options": {"monitor_gpio": "GP2", "monitor_analog": "GP26"}})
         definition = hardware.definition("monitor")
+        commands = {"connect", "disconnect", "reset", "soft_reset", "bootloader", "sleep", "info", "df",
+                    "ls", "gc", "repl", "eval", "exec", "run", "mount", "umount"}
         self.assertEqual({event["name"] for event in definition.events},
-                         {"rising_edge", "falling_edge", "above_threshold", "below_threshold", "value_changed"})
+                         {"rising_edge", "falling_edge", "above_threshold", "below_threshold", "value_changed"}
+                         | {"completed_" + command for command in commands})
         self.assertFalse({"GP2", "GP26"} & {endpoint["id"] for endpoint in definition.hardware_interface["endpoints"]})
         self.assertEqual(hardware.execute_action("monitor", "check_connection")["ports"], {"GP26": 0.0})
 
@@ -733,6 +751,57 @@ def open_device(kind, options, context):
             self.assertEqual(local.exchange(capability, values), expected)
         with self.assertRaises(ValueError):
             pico.exchange("stepper_write", {"GP8": {"steps": 1000, "direction": 1, "frequency": 100}, "GP9": None})
+
+    def test_pico_commands_use_selected_transport(self):
+        from backend.plugins.hardware_interfaces.pico_interface.plugin import Pico
+
+        for transport in ("serial", "uart", "mqtt"):
+            with self.subTest(transport=transport):
+                pico = Pico({"board_id": "test", "transport": transport, "serial_path": "/dev/ttyACM0"}, Mock(mock=False))
+                channel = "network" if transport == "mqtt" else "serial"
+                reply = {"board": "test", "version": 1, "result": {"output": "ok"}}
+                with patch.object(pico, channel, return_value=reply) as send:
+                    with self.assertRaisesRegex(ValueError, "Enable remote Python"):
+                        pico.run("eval", {"source": "1+1"})
+                    with self.assertRaisesRegex(ValueError, "does not match"):
+                        pico.run("connect", {"target": "/dev/ttyACM9"})
+                    pico.run("disconnect", {})
+                    pico.run("check_connection", {})
+                    send.assert_not_called()
+                    pico.run("connect", {})
+                    self.assertEqual(send.call_args.args[0]["capability"], "hello")
+                    self.assertEqual(pico.run("info", {}), reply["result"])
+                    self.assertEqual(send.call_args.args[0]["values"], {"command": "info"})
+                    pico.options["allow_python"] = True
+                    with self.assertRaisesRegex(ValueError, "limit"):
+                        pico.run("run", {"source": "x" * 9000})
+
+    def test_pico_firmware_commands(self):
+        machine = Mock()
+        firmware = self.pico_firmware(machine)
+        command = firmware["board_command"]
+        settings = Mock(ALLOW_PYTHON=False)
+        with patch.dict("sys.modules", settings=settings), patch.object(firmware["time"], "sleep_ms", create=True):
+            with self.assertRaisesRegex(ValueError, "Enable remote Python"):
+                command({"command": "eval", "source": "1+1"})
+            settings.ALLOW_PYTHON = True
+            command({"command": "repl", "source": "x = 5"})
+            self.assertEqual(command({"command": "eval", "source": "x+2"}), "7\n")
+            self.assertEqual(command({"command": "run", "source": "x=1; print(x)"}), "1\n")
+            self.assertEqual(command({"command": "repl", "source": "x"}), "5\n")
+            command({"command": "exec", "source": "x=9", "no_follow": True})
+            self.assertEqual(firmware["console"]["x"], 5)
+            firmware["after_reply"]()
+            self.assertEqual(firmware["console"]["x"], 9)
+            for name in ("reset", "soft_reset", "bootloader"):
+                command({"command": name})
+                getattr(machine, name).assert_not_called()
+                firmware["after_reply"]()
+                getattr(machine, name).assert_called_once()
+            folder = firmware["RemoteFolder"]({"lib/a.py": "x=1"})
+            self.assertEqual(folder.open("/lib/a.py").read(), "x=1")
+            with self.assertRaises(OSError):
+                folder.open("/lib/a.py", "w")
 
     def test_pico_firmware_extended_protocol_dispatch(self):
         machine = Mock()

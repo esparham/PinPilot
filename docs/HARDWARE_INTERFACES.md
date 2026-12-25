@@ -5,7 +5,7 @@ In **Hardware → Add hardware interface**, add the physical board or chip and c
 | Hardware interface | Compatible devices |
 |---|---|
 | 74HC595 | LEDs, relay modules, buzzers, LED boards, bar graphs, single-digit seven-segment displays, RGB LEDs with each channel fully on or off, and fixed-speed H-bridge control |
-| Raspberry Pi Pico | GPIO outputs, digital inputs and event capture, PWM, servos, timed sensors, I²C devices, SPI devices, and analog inputs on GP26–GP28 |
+| Raspberry Pi Pico and Pico W | GPIO outputs, digital inputs and event capture, PWM, servos, timed sensors, I²C devices, SPI devices, and analog inputs on GP26–GP28 |
 | MCP3008 | Analog inputs and rotary potentiometers on CH0–CH7 |
 | ULN2003 | Four-phase unipolar stepper motors, such as the 28BYJ-48 |
 | L293D | Two independently controlled DC motors |
@@ -21,6 +21,8 @@ For an **L293D**, add the interface first and map IN1–IN4, 1,2 EN and 3,4 EN t
 
 For a **ULN2003 stepper motor driver** board, map IN1–IN4 to four free GPIOs, connect the board to the motor's rated supply and share ground with the Pi. Connect the unipolar motor's common lead to the positive motor supply. Add a **Unipolar stepper motor** device through the ULN2003 and map Coil 1–4 to OUT1–OUT4 in order. The Move half-steps action accepts positive or negative step counts. Adjust the half-step delay to suit the motor. Coils are released after a move unless Hold torque after movement is enabled. The position is a relative commanded step count. [TI data sheet](https://www.ti.com/lit/ds/symlink/uln2003a.pdf)
 
+Choose **Raspberry Pi Pico (RP2040)** for USB serial or GPIO UART. **Raspberry Pi Pico W (RP2040)** also supports MQTT over Wi-Fi. Existing Pico interfaces appear as Pico W and retain their settings and bindings.
+
 See the [Pico installation and connection instructions](../backend/plugins/hardware_interfaces/pico_interface/downloads/README.md) for the updated firmware.
 
 ## Interface workflow triggers
@@ -32,7 +34,7 @@ In a workflow, select an interface under **Device events** to trigger on its own
 | 74HC595 | Output changed (pin, previous and current boolean values) |
 | PCA9685 | Channel output changed (pin, previous and current duty cycle from 0 to 1) |
 | MCP3008 | Sensor threshold on any of CH0–CH7 |
-| Raspberry Pi Pico | GPIO rising or falling edge, Sensor threshold on monitored analog pins |
+| Raspberry Pi Pico and Pico W | GPIO rising or falling edge, Sensor threshold on monitored analog pins |
 | L293D | Motor started, stopped or changed direction (bridge and commanded direction) |
 | ULN2003 | Stepper movement completed (signed half-step count and commanded position) |
 

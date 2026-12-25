@@ -12,3 +12,6 @@ UPDATE devices SET name=?,kind=?,config_json=?,state_json=?,updated_at=CURRENT_T
 
 -- name: delete_device_delete
 DELETE FROM devices WHERE id=?
+
+-- name: delete_pico_firmware
+DELETE FROM settings WHERE key=?

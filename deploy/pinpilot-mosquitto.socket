@@ -1,0 +1,12 @@
+[Unit]
+Description=PinPilot local Mosquitto setup
+ConditionPathExists=/usr/bin/apt-get
+PartOf=pinpilot.service
+
+[Socket]
+ListenStream=/run/pinpilot-mosquitto.sock
+SocketGroup=pinpilot
+SocketMode=0660
+Accept=yes
+RemoveOnStop=yes
+MaxConnections=4

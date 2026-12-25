@@ -1,8 +1,8 @@
 # PinPilot Pico firmware
 
-Install the MicroPython UF2 for your Pico model, then connect it to the Pi in normal mode using a USB data cable. With PinPilot running in real hardware mode, open **Hardware → Add hardware interface → Raspberry Pi Pico** and enter the interface settings. Choose **Install firmware** and confirm. PinPilot saves the interface, builds `settings.py` from its saved options, uploads it with `main.py`, and restarts the board. To update an existing Pico, edit its interface and choose **Install firmware** again. [Raspberry Pi MicroPython installation](https://www.raspberrypi.com/documentation/microcontrollers/micropython.html)
+Install the MicroPython UF2 for your Pico model, then connect it to the Pi in normal mode using a USB data cable. With PinPilot running in real hardware mode, open **Hardware → Add hardware interface**, select **Raspberry Pi Pico (RP2040)** or **Raspberry Pi Pico W (RP2040)** and enter the interface settings. Choose **Install firmware** and confirm. PinPilot saves the interface, builds `settings.py` from its saved options, uploads it with `main.py`, and restarts the board. To update an existing Pico, edit its interface and choose **Install firmware** again. [Raspberry Pi MicroPython installation](https://www.raspberrypi.com/documentation/microcontrollers/micropython.html)
 
-For GPIO UART or MQTT, enter the Pico USB serial device under **Firmware USB path** as well as the normal connection settings. For MQTT, enter the Pico's Wi-Fi settings and use a broker address reachable from the board. Install `umqtt.simple` on the board before selecting MQTT.
+For MQTT, choose **Save and set up MQTT** in the Pico MQTT configuration. PinPilot finds the USB port, installs umqtt.simple, syncs both files, and checks Wi-Fi and MQTT. Use a Pico W or Pico 2 W with matching wireless MicroPython firmware and a 2.4 GHz network. For GPIO UART, enter the Pico USB serial device under **Firmware USB path**.
 
 For manual installation, download `main.py` and `settings.example.py` under **Set up Pico firmware**. Rename a copy of the example to `settings.py`, fill in the values, and copy both files to the Pico with a tool such as Thonny.
 
@@ -29,3 +29,15 @@ The firmware reports its supported operations through `hello`. See the [interfac
 Select **Addressable 1-wire LEDs** and connect its DIN terminal to a free Pico GPIO. Configure the LED count (up to 1024), color order (RGB or RGBW variants), and signal frequency (typically 800000 Hz for WS2812B and SK6812). Strips, rings, and matrices use the same zero-based pixel sequence. Set individual pixels, fill, or submit a complete frame in physical wiring order; turn off auto-show to stage updates and send them together with Show.
 
 Update the Pico firmware before using this capability. Supply LEDs from an appropriately rated external supply, connect the supply and Pico grounds, and use a suitable logic-level shifter when the LEDs require 5 V data.
+
+## Board commands
+
+Install the updated firmware, then open **Hardware** and choose **Run plugin** on the Pico. The same actions work over USB, GPIO UART and MQTT. Connect checks the configured board. Use `auto` for its saved connection or `list` for local ports and serial numbers (the configured topic on MQTT). A path, `port:path` or `id:serial` must match this device. On MQTT use `id:board_id`. To switch boards edit the hardware settings. Disconnect closes the host connection and pauses automatic connection checks until another device operation needs it. Attached devices can reconnect immediately. Wait pauses the host action for up to five seconds. Use separate actions in a workflow to chain commands.
+
+Board information, storage usage, the root directory listing and garbage collection are available without Python access. Reset, interpreter restart and bootloader entry acknowledge the request before restarting. Acknowledgment does not verify a successful reboot. Bootloader mode requires physical access to resume normal operation.
+
+For trusted connections only, enable **Allow remote Python and folder mounts** and reinstall firmware (manual installs use `ALLOW_PYTHON = True`). Disable it and reinstall to revoke access. Anyone able to send requests, including MQTT publishers, can then read board credentials, modify flash or stop automation. Restrict broker access and avoid retained commands. Keep secrets out of commands and results.
+
+- The Python prompt accepts one expression or statement block per submission. It shares variables with Evaluate and Execute until restart. Run accepts a local UTF-8 script and uses fresh globals. The script runs in RAM. Its own writes can persist.
+- Output captures direct print calls and expression results up to 2,048 characters. Keep commands short enough for the two-second reply window. Execute can return before execution, discarding output and errors. Long-running code blocks board communications even in this mode. A timeout does not cancel code.
+- Mount copies a small UTF-8 folder into RAM as a read-only snapshot at `/remote`. Review the JSON before sending. Try `open('/remote/example.txt').read()` in the prompt. Unmount before replacing it. Local edits require a fresh upload. Encoded command arguments including JSON escaping must fit in 8,900 bytes.

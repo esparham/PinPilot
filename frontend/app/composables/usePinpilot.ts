@@ -257,9 +257,10 @@ export function usePinpilot() {
       await store.load();
       return device;
     },
-    async updateDevice(id: string, payload: object) {
+    async updateDevice(id: string, payload: object, refreshFirmware = false) {
       const device = await $fetch<Device>(`/api/devices/${id}`, {
         method: 'PUT',
+        query: refreshFirmware ? { refresh_firmware: true } : undefined,
         body: payload,
         credentials: 'include',
       });

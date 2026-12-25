@@ -24,7 +24,7 @@ pio_programs = None
 edge_order = 0
 EDGE_LIMIT = 128
 MAX_REQUEST_BYTES = 9216  # A 1024-pixel RGBW frame uses 8192 hex characters.
-CAPABILITIES = ("digital_write", "shift_write", "i2c_write", "digital_edges", "analog_read", "dht_read",
+CAPABILITIES = ("board_command", "digital_write", "shift_write", "i2c_write", "digital_edges", "analog_read", "dht_read",
                 "pwm_write", "servo_write", "gpio_edges", "distance_read", "rc_read", "i2c_transfer", "spi_transfer", "addressable_led_write",
                 "uart_transfer", "onewire_transfer", "tone_write", "stepper_write", "encoder_read", "frequency_read", "ir_send")
 OUTPUT_WRITES = ("digital_write", "shift_write", "pwm_write", "servo_write", "i2c_write", "addressable_led_write", "tone_write", "stepper_write", "ir_send")
@@ -408,7 +408,133 @@ def extended_exchange(capability, numbers, values):
     raise ValueError("Unsupported capability")
 
 
+# Keep user code separate from the protocol's globals. This is not a sandbox.
+console = {"__name__": "__main__"}
+pending = None
+
+
+class RemoteFolder:
+    """Read-only UTF-8 snapshot, mounted through MicroPython's VFS protocol."""
+    def __init__(self, files):
+        self.files = {}
+        self.dirs = {""}
+        for path, data in files.items():
+            parts = path.split("/")
+            if any(part in ("", ".", "..") for part in parts) or not isinstance(data, str):
+                raise ValueError("Invalid text file")
+            self.files[path] = data
+            for i in range(1, len(parts)):
+                self.dirs.add("/".join(parts[:i]))
+
+    def mount(self, readonly, mkfs):
+        pass
+
+    def umount(self):
+        pass
+
+    def stat(self, path):
+        name = path.strip("/")
+        if name not in self.files and name not in self.dirs:
+            raise OSError(2)
+        return (0x4000 if name in self.dirs else 0x8000, 0, 0, 0, 0, 0,
+                len(self.files.get(name, "").encode()), 0, 0, 0)
+
+    def ilistdir(self, path):
+        prefix = path.strip("/")
+        if prefix:
+            prefix += "/"
+        for name in list(self.files) + list(self.dirs):
+            if name.startswith(prefix) and name != prefix and "/" not in name[len(prefix):]:
+                yield name[len(prefix):], self.stat(name)[0], 0
+
+    def open(self, path, mode="r"):
+        import io
+        if mode not in ("r", "rt", "rb"):
+            raise OSError(30)
+        name = path.strip("/")
+        if name not in self.files:
+            raise OSError(2)
+        text = self.files[name]
+        return io.BytesIO(text.encode()) if mode == "rb" else io.StringIO(text)
+
+
+def python_command(command, source):
+    output = []
+
+    def capture(*args, sep=" ", end="\n"):
+        if sum(len(s) for s in output) < 2048:
+            output.append((sep.join(str(arg) for arg in args) + end)[:2048])
+
+    scope = {"__name__": "__main__"} if command == "run" else console
+    scope["print"] = capture
+    try:
+        if command in ("eval", "repl"):
+            try:
+                value = eval(source, scope)
+            except SyntaxError:
+                if command == "eval":
+                    raise
+                exec(source, scope)
+            else:
+                if value is not None or command == "eval":
+                    capture(repr(value))
+        else:
+            exec(source, scope)
+        return "".join(output)[:2048]
+    finally:
+        scope.pop("print", None)
+
+
+def board_command(values):
+    global pending
+    command = values["command"]
+    if command == "info":
+        return str(os.uname())
+    if command == "df":
+        fs = os.statvfs("/")
+        return "%d free / %d total bytes" % (fs[0] * fs[3], fs[0] * fs[2])
+    if command == "ls":
+        return "\n".join(os.listdir("/"))[:2048]
+    if command == "gc":
+        gc.collect()
+        return "%d bytes free" % gc.mem_free()
+    if command in ("reset", "soft_reset", "bootloader"):
+        pending = getattr(machine, command)
+        return "Accepted: " + command
+    import settings
+    if not getattr(settings, "ALLOW_PYTHON", False):
+        raise ValueError("Enable remote Python and reinstall firmware")
+    if command == "umount":
+        os.umount("/remote")
+        return "Unmounted /remote"
+    source = values["source"]
+    if command == "mount":
+        os.mount(RemoteFolder(json.loads(source)), "/remote", readonly=True)
+        return "Mounted /remote"
+    if command == "exec" and values.get("no_follow"):
+        pending = lambda: python_command(command, source)
+        return "Accepted: exec"
+    if command in ("eval", "exec", "repl", "run"):
+        return python_command(command, source)
+    raise ValueError("Unknown board command")
+
+
+def after_reply():
+    global pending
+    if pending:
+        action = pending
+        pending = None
+        time.sleep_ms(100)
+        try:
+            action()
+        except Exception:
+            # Detached code has no response channel.
+            pass
+
+
 def exchange(capability, values):
+    if capability == "board_command":
+        return {"output": board_command(values)}
     if capability == "hello":
         result = {"capabilities": CAPABILITIES}
         if values.get("inspect"):
@@ -613,8 +739,8 @@ def response(line):
     try:
         capability = request["capability"]
         reply["result"] = exchange(capability, request["values"])
-    except (TypeError, KeyError, ValueError, OSError) as exc:
-        reply["error"] = str(exc)
+    except Exception as exc:
+        reply["error"] = str(exc)[:512] or type(exc).__name__
     last_contact = time.ticks_ms()
     if "error" not in reply and capability in OUTPUT_WRITES:
         if last_activity is None or time.ticks_diff(last_contact, last_activity) >= 500:
@@ -644,6 +770,7 @@ def serial():
             if data == b"\n":
                 if 0 < len(line) <= MAX_REQUEST_BYTES and (reply := response(line)):
                     sink.write(("\n" + reply + "\n").encode())
+                    after_reply()
                 line = bytearray()
             elif len(line) <= MAX_REQUEST_BYTES:
                 line.extend(data)
@@ -663,6 +790,7 @@ def wireless():
     def receive(topic_in, payload):
         if reply := response(payload):
             client.publish(topic + b"/reply", reply.encode())
+            after_reply()
 
     client.set_callback(receive)
     while True:
