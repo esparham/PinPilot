@@ -37,7 +37,9 @@ Project transfer handles configuration, including references between workflows a
 
 ## About PinPilot
 
-Open **About PinPilot** to check the installed version, license, and repository link when available. Include the version and relevant redacted logs when reporting a problem.
+Open **About PinPilot** to see the running version or the commit for a source checkout, along with the license and repository link when available. **Latest published release** links to the most recent PinPilot release on GitHub, including prereleases. When the release lookup is unavailable, choose **GitHub releases** to open the releases page.
+
+Include the running version or source commit and relevant redacted logs when reporting a problem.
 
 ## Two-factor authentication
 
