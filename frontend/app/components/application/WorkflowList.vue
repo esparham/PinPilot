@@ -25,20 +25,15 @@ const {
       >
         {{ $t('workflows') }}
       </AppText>
-      <div class="flex flex-wrap items-center gap-2">
-        <NuxtLink to="/starter-projects" class="workflow-button">
-          {{ $t('starterProjects') }}
-        </NuxtLink>
-        <AppButton
-          variant="plain"
-          type="button"
-          class="workflow-primary"
-          :disabled="!!busy"
-          @click="start"
-        >
-          {{ $t('newWorkflow') }}
-        </AppButton>
-      </div>
+      <AppButton
+        variant="plain"
+        type="button"
+        class="workflow-primary"
+        :disabled="!!busy"
+        @click="start"
+      >
+        {{ $t('newWorkflow') }}
+      </AppButton>
     </header>
     <div v-if="workflows.length" class="workflow-list">
       <div class="workflow-list-filter">

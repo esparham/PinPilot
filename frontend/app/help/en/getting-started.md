@@ -53,13 +53,14 @@ Sign in with the username and password you created. If you forget the password, 
 
 ## Build and run the automation
 
-1. Open **Starter projects**, select **Button-controlled light**, assign the two demo devices, and select **Create workflow draft**. The editor opens with **Pressed** followed by **Toggle**.
-2. Open **Toggle** on the canvas and choose **Run step** to test the action. If the editor asks for a trigger sample, use the trigger's sample controls or enter `{}` as sample JSON. The toggle needs no trigger fields.
-3. Close the step panel and select **Publish & start**. Open **Hardware**, then use **Test** on **Demo button**. The LED should change state on each press.
-4. Return to the workflow, open **Run history**, and select the latest run. Confirm that the trigger and toggle step completed. If the LED only responds during tests, check that you published the draft and the workflow is running.
+1. Open **Automations** and select **New workflow**. Name the workflow `Button-controlled light`. Open the trigger card, select **Demo button**, and choose **Pressed**. Select **Add trigger**, then **Continue without sample**.
+2. Select **+** after the trigger, then choose **Toggle** for **Demo LED** and open its step settings.
+3. Choose **Run step** to test the action. If the editor asks for a trigger sample, use the trigger's sample controls or enter `{}` as sample JSON. The toggle needs no trigger fields.
+4. Close the step panel and select **Publish & start**. Open **Hardware**, then use **Test** on **Demo button**. The LED should change state on each press.
+5. Return to the workflow, open **Run history**, and select the latest run. Confirm that the trigger and toggle step completed. If the LED only responds during tests, check that you published the draft and the workflow is running.
 
 ![Automation canvas connecting the Demo button's Pressed event to the Demo LED's Toggle action](../../../public/help-images/automations.png)
 
 *The button light workflow with mock devices.*
 
-Continue with [Automations](automations.md) for a workflow built from scratch, or [Output history](history.md) to record a device value over time.
+Continue with [Automations](automations.md) to try a manual trigger, or [Output history](history.md) to record a device value over time.

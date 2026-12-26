@@ -67,7 +67,7 @@ When a draft test supplies no explicit sample, PinPilot first tries the most rec
 
 An output can declare `"history_mode": "published"` to record individual readings. Outputs default to `"sampled"` and keep the interval control. Set the mode on each output in the manifest or in the outputs returned by `resolve()`.
 
-To display a particular reading on the dashboard or device list, set `status.output` to the name of a visible, non-secret output. PinPilot displays its live value and declared unit. For a boolean output, `labels` can supply text for either state.
+To display a particular reading in the device list, set `status.output` to the name of a visible, non-secret output. PinPilot displays its live value and declared unit. For a boolean output, `labels` can supply text for either state.
 
 ```json
 "status": {

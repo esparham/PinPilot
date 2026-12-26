@@ -69,7 +69,7 @@ const {
 const {
   openEdit: editThresholdInterface,
   deviceModalOpen: hardwareDialogOpen,
-} = useHardwareEditor({ followRoute: false });
+} = useHardwareEditor();
 </script>
 
 <template>

@@ -26,7 +26,7 @@ export function useHardwareEditorContext() {
   return editor;
 }
 
-export function useHardwareEditor({ followRoute = true } = {}) {
+export function useHardwareEditor() {
   const { locale, t } = useI18n();
   const { ask } = useAppConfirm();
 
@@ -37,7 +37,6 @@ export function useHardwareEditor({ followRoute = true } = {}) {
   }
 
   const store = usePinpilot();
-  const route = useRoute();
 
   const deviceKinds = computed(() => store.board?.devices || []);
   function gpioSignalLabel(index: number) {
@@ -896,26 +895,6 @@ export function useHardwareEditor({ followRoute = true } = {}) {
     pinText.value = compatiblePins.join(', ');
     pluginOptions.value = defaultsFor(next);
   }
-  if (followRoute)
-    watch(
-      [() => route.query.add, componentTypes],
-      ([requested]) => {
-        if (
-          typeof requested !== 'string' ||
-          !deviceKinds.value.some((item) => item.kind === requested)
-        )
-          return;
-        if (deviceModalOpen.value) return;
-        closeDeviceModal();
-        addingInterface.value = !!deviceKinds.value.find(
-          (item) => item.kind === requested,
-        )?.hardware_interface;
-        changeDeviceKind(requested);
-        deviceModalOpen.value = true;
-        void navigateTo({ path: '/hardware', replace: true });
-      },
-      { immediate: true },
-    );
   function removeDevice(device: Device) {
     void run(() => store.deleteDevice(device.id));
   }

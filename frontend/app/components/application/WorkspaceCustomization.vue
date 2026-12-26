@@ -1,49 +1,9 @@
 <script setup lang="ts">
-import type { Dashboard } from '~/utils/dashboard';
-import { apiErrorMessage } from '~/utils/errorHelp';
-
 const { t } = useI18n();
 const { preferences, orderedLinks, saveNavigation, resetNavigation } =
   useWorkspaceNavigation();
 const homeOptions = computed(() =>
   workspaceLinks.map((link) => ({ value: link.id, label: t(link.labelKey) })),
-);
-
-const dashboards = ref<Dashboard[]>([]);
-const loadingDashboards = ref(true);
-const dashboardError = ref('');
-const dashboardOptions = computed(() => [
-  { value: '', label: t('defaultDashboard') },
-  ...dashboards.value.map((item) => ({ value: item.id!, label: item.name })),
-]);
-const selectedDashboard = computed(() =>
-  dashboardOptions.value.some(
-    (option) => option.value === preferences.value.homeDashboard,
-  )
-    ? preferences.value.homeDashboard
-    : '',
-);
-
-watch(
-  () => preferences.value.home === 'dashboards',
-  async (enabled, _, onCleanup) => {
-    if (!enabled) return;
-    const controller = new AbortController();
-    onCleanup(() => controller.abort());
-    loadingDashboards.value = true;
-    dashboardError.value = '';
-    try {
-      dashboards.value = await $fetch<Dashboard[]>('/api/dashboards', {
-        signal: controller.signal,
-      });
-    } catch (failure) {
-      if (!controller.signal.aborted)
-        dashboardError.value = apiErrorMessage(failure, t('operationFailed'));
-    } finally {
-      if (!controller.signal.aborted) loadingDashboards.value = false;
-    }
-  },
-  { immediate: true },
 );
 
 function setVisible(id: string, visible: boolean) {
@@ -74,26 +34,6 @@ function moveLink(index: number, offset: number) {
           :options="homeOptions"
           @update:model-value="saveNavigation({ home: $event })"
         />
-        <div v-if="preferences.home === 'dashboards'" class="mt-4">
-          <AppText variant="plain" class="field-label">
-            {{ $t('homeDashboard') }}
-          </AppText>
-          <AppSelect
-            :model-value="selectedDashboard"
-            :label="$t('homeDashboard')"
-            :options="dashboardOptions"
-            :disabled="loadingDashboards || !!dashboardError"
-            @update:model-value="saveNavigation({ homeDashboard: $event })"
-          />
-          <AppText
-            v-if="dashboardError"
-            role="alert"
-            variant="plain"
-            class="mt-2 text-sm text-rose-300"
-          >
-            {{ dashboardError }}
-          </AppText>
-        </div>
       </AppCard>
       <AppCard variant="plain" class="panel min-w-0">
         <AppSwitch
