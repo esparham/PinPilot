@@ -363,7 +363,6 @@ export function usePinpilot() {
         const action = actions[key as keyof typeof actions];
         if (
           ![
-            'selectBoard',
             'createDevice',
             'updateDevice',
             'deleteDevice',
