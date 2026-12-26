@@ -22,3 +22,6 @@ graphify-out/*
 /vscode-extension/*.vsix
 /vscode-extension/.generated/
 .env.bak
+
+# Local APT signing key export
+/github-secret.asc

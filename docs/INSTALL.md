@@ -4,6 +4,44 @@
 
 ### Install with APT on Debian 13 or Raspberry Pi OS Trixie
 
+PinPilot publishes packages for `arm64` and `armhf` (ARMv7 and newer).
+If you previously installed from source, follow the [source installation migration steps](#migrate-from-a-source-installation) first.
+
+Add the PinPilot repository and its signing key once.
+
+```sh
+sudo install -d -m 0755 /etc/apt/keyrings
+curl -fsSL https://esparham.github.io/PinPilot/pinpilot-archive-keyring.asc |
+  sudo tee /etc/apt/keyrings/pinpilot.asc >/dev/null
+sudo chmod 0644 /etc/apt/keyrings/pinpilot.asc
+
+sudo tee /etc/apt/sources.list.d/pinpilot.sources >/dev/null <<'EOF'
+Types: deb
+URIs: https://esparham.github.io/PinPilot/
+Suites: trixie
+Components: main
+Architectures: arm64 armhf
+Signed-By: /etc/apt/keyrings/pinpilot.asc
+EOF
+
+sudo apt update
+sudo apt install pinpilot
+```
+
+List published versions and install a specific one by its package version.
+
+```sh
+apt-cache madison pinpilot
+sudo apt install pinpilot=0.2.0
+```
+
+Use `sudo apt install --allow-downgrades pinpilot=0.2.0` if you explicitly
+want to replace a newer installed version. To keep the installed version across
+upgrades, run `sudo apt-mark hold pinpilot`. Run
+`sudo apt-mark unhold pinpilot` to resume upgrades.
+
+#### Install a standalone package
+
 Run `dpkg --print-architecture` on the target to choose the `armhf` (32-bit)
 or `arm64` (64-bit) package. The 32-bit build targets ARMv7 and newer hardware.
 [GitHub Releases](https://github.com/esparham/PinPilot/releases)
@@ -34,6 +72,8 @@ Upgrade by installing a `.deb` with a higher version using the same command.
 `sudo apt remove pinpilot` stops the service and removes the packaged files.
 The database, session key, and plugins stay under `/var/lib/pinpilot` after
 removal or purge.
+
+#### Migrate from a source installation
 
 If you previously ran `deploy/install.sh`, run these commands before installing
 the package. The package uses the existing `/var/lib/pinpilot` state and

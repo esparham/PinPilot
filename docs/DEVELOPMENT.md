@@ -198,21 +198,28 @@ git tag -a v0.2.0 -m 'PinPilot 0.2.0'
 git push origin v0.2.0
 ```
 
-Tags publish both `.deb` files to GitHub Releases. Re-running a tag build uploads missing assets and keeps previously uploaded packages. To let users install by package
-name and receive updates through APT, create a public Cloudsmith Debian
-repository. Configure GitHub OIDC with a service account that can upload to
-that repository. Restrict its trust to this GitHub repository and tag builds
-using the `repository` and `ref_type` claims. [Debian repository setup](https://docs.cloudsmith.com/formats/debian-repository) · [GitHub OIDC setup](https://docs.cloudsmith.com/authentication/setup-cloudsmith-to-authenticate-with-oidc-in-github-actions)
+Tags publish both `.deb` files to GitHub Releases. Re-running a tag build uploads missing assets and keeps previously uploaded packages. After publication, the
+**Publish APT repository** workflow collects packages from all stable releases
+and deploys the signed repository to GitHub Pages.
 
-Add the `CLOUDSMITH_WORKSPACE`, `CLOUDSMITH_REPOSITORY`, and
-`CLOUDSMITH_SERVICE_SLUG` slugs under **Settings → Secrets and variables →
-Actions → Variables**. Once configured, each release tag also uploads both
-packages to the signed `debian/trixie` repository.
+To enable publishing for the first time, select **GitHub Actions** in
+**Settings → Pages → Build and deployment → Source**. In the `github-pages`
+environment, allow deployments from `main` and the release tag pattern
+`v*.*.*`. [GitHub Pages setup](https://docs.github.com/en/pages/getting-started-with-github-pages/configuring-a-publishing-source-for-your-github-pages-site)
 
-Users add your repository and its signing key once using the setup instructions
-Cloudsmith generates for Debian Trixie. Then they can run:
+Generate a dedicated OpenPGP signing key in a private keyring. Keep a secure
+backup so future publications can use the same key.
 
 ```sh
-sudo apt update
-sudo apt install pinpilot
+apt_keyring="$HOME/.pinpilot-apt-signing"
+mkdir -m 0700 "$apt_keyring"
+gpg --homedir "$apt_keyring" --batch --pinentry-mode loopback --passphrase '' \
+  --quick-generate-key 'PinPilot APT Archive' ed25519 sign 0
+gpg --homedir "$apt_keyring" --armor --export-secret-keys 'PinPilot APT Archive' |
+  gh secret set PINPILOT_APT_SIGNING_KEY --env github-pages --repo esparham/PinPilot
 ```
+
+After the workflow is on `main`, manually run **Publish APT repository** from
+the Actions tab once to publish existing release packages. GitHub Pages is
+free for public repositories and limits the published site to 1 GB.
+[GitHub Pages limits](https://docs.github.com/en/pages/getting-started-with-github-pages/github-pages-limits)
