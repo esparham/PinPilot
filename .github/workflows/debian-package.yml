@@ -74,29 +74,10 @@ jobs:
           done
 
   apt-repository:
-    if: github.ref_type == 'tag' && vars.CLOUDSMITH_WORKSPACE != '' && vars.CLOUDSMITH_REPOSITORY != '' && vars.CLOUDSMITH_SERVICE_SLUG != ''
-    needs: build
-    runs-on: ubuntu-24.04
-    strategy:
-      fail-fast: false
-      matrix:
-        arch: [armhf, arm64]
+    if: github.ref_type == 'tag'
+    needs: release
     permissions:
+      contents: read
+      pages: write
       id-token: write
-    steps:
-      - uses: actions/download-artifact@v8
-        with:
-          name: pinpilot-debs
-
-      - uses: cloudsmith-io/cloudsmith-cli-action@v3
-        with:
-          oidc-namespace: ${{ vars.CLOUDSMITH_WORKSPACE }}
-          oidc-service-slug: ${{ vars.CLOUDSMITH_SERVICE_SLUG }}
-
-      - name: Publish to the Trixie APT repository
-        env:
-          WORKSPACE: ${{ vars.CLOUDSMITH_WORKSPACE }}
-          CLOUDSMITH_REPOSITORY: ${{ vars.CLOUDSMITH_REPOSITORY }}
-          PACKAGE_ARCH: ${{ matrix.arch }}
-        run: |
-          cloudsmith push deb "$WORKSPACE/$CLOUDSMITH_REPOSITORY/debian/trixie" pinpilot_*_"$PACKAGE_ARCH".deb
+    uses: ./.github/workflows/apt-repository.yml

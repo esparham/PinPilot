@@ -28,14 +28,14 @@ PinPilot brings your pins, sensors, data sources, and workflows into one browser
 
 ## Install as a Linux service
 
-On **Debian 13** or **Raspberry Pi OS Trixie**, run `dpkg --print-architecture` and download the matching `arm64` or `armhf` file from [GitHub Releases](https://github.com/esparham/PinPilot/releases). The `armhf` build targets ARMv7 and newer hardware.
-
-From the download directory, substitute the actual filename and create the administrator on the host.
+On **Debian 13** or **Raspberry Pi OS Trixie**, [add the PinPilot APT repository](docs/INSTALL.md#install-with-apt-on-debian-13-or-raspberry-pi-os-trixie) once. Then install PinPilot and create the administrator on the host.
 
 ```sh
-sudo apt install ./pinpilot_0.2.0_arm64.deb
+sudo apt install pinpilot
 sudo pinpilot admin init
 ```
+
+Use `apt-cache madison pinpilot` to list available versions and `sudo apt install pinpilot=0.2.0` to choose a specific version.
 
 Open `http://<pi-address>:8000` from your local network and sign in. For source installation on Debian, Ubuntu, or Fedora, run `sudo bash deploy/install.sh` from the checkout. See the [installation guide](docs/INSTALL.md) for upgrades, systemd, TLS, and broker configuration.
 
