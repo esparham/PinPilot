@@ -29,6 +29,8 @@ Install optional packages such as MCP3008, PCA9685, L293D, or ULN2003 from [Mark
 
 Use the controls on the device card where available. Switch an LED on or off and verify the corresponding state. In mock mode, hold **Test** on a button to simulate a press or use **Simulate motion** and **Clear simulated motion** on a motion sensor. In real mode, actuate the physical input. An input may publish a state value, emit an event for Automations, or do both.
 
+On the Pico pin map, enable **Live** to inspect pin signals. For a DHT11 or DHT22, first run **Read sensor** to initialize the data pin. The pin map shows the sampled **HIGH** or **LOW** level. The sensor action returns temperature and humidity. If the pin level is missing on a Pico running older PinPilot firmware, use **Install firmware** on the Pico interface.
+
 The **Servo** plugin provides **Set position** and **Set angle** controls. Configure the pulse widths and angle limits for your servo. Both controls use this calibration.
 
 For recordable device outputs, open [Output history](history.md). Device actions and events are also listed in the [Plugins](plugins.md) catalog.

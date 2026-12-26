@@ -915,6 +915,18 @@ def open_device(kind, options, context):
             self.assertTrue(snapshot["simulated"])
             self.assertEqual(snapshot["pins"]["GP2"]["level"], action == "on")
 
+    def test_pico_pin_monitor_shows_dht_data_level(self):
+        self.manager.add_device("pico", "pico_interface", {})
+        pico = self.manager._devices["pico"]["object"]
+        self.assertNotIn("GP15", self.manager.pin_states("pico")["pins"])
+
+        self.assertEqual(pico.exchange("dht_read", {"GP15": "DHT11"}), {
+            "GP15": {"temperature_c": 22.0, "humidity_percent": 50.0},
+        })
+        self.assertEqual(self.manager.pin_states("pico")["pins"]["GP15"], {
+            "level": True, "source": "measured",
+        })
+
     def test_pico_firmware_inspection_preserves_pin_configuration_and_events(self):
         machine = Mock()
         machine.unique_id.return_value = b"test"
@@ -931,9 +943,18 @@ def open_device(kind, options, context):
         firmware["pwm_outputs"][3] = (pwm, 1000)
         firmware["buttons"][4] = [source, False, 0, False, edges]
         firmware["analog"][26] = [Mock(), 0.5, 0]
+        dht_line = Mock()
+        dht_line.value.side_effect = [1, 0]
+        sample = {"temperature_c": 22, "humidity_percent": 50}
+        firmware["dht_lines"][15] = dht_line
+        firmware["dht_cache"][15] = ("DHT11", 50, sample)
+        failed_dht_line = Mock()
+        failed_dht_line.value.return_value = 0
+        firmware["dht_lines"][16] = failed_dht_line
         with patch.object(firmware["gc"], "mem_free", return_value=1000, create=True), \
                 patch.object(firmware["gc"], "mem_alloc", return_value=2000, create=True), \
-                patch.object(firmware["time"], "ticks_ms", return_value=100, create=True):
+                patch.object(firmware["time"], "ticks_ms", return_value=100, create=True), \
+                patch.object(firmware["time"], "ticks_diff", side_effect=lambda now, then: now - then, create=True):
             self.assertNotIn("diagnostics", firmware["exchange"]("hello", {}))
             result = firmware["exchange"]("hello", {"inspect": True})["diagnostics"]
             firmware["TRANSPORT"] = "uart"
@@ -945,6 +966,12 @@ def open_device(kind, options, context):
         self.assertEqual(edges, [True, False])
         self.assertEqual(result["pins"]["GP26"]["cached_normalized_value"], 0.5)
         self.assertIsNone(result["pins"]["GP5"]["level"])
+        self.assertEqual(result["pins"]["GP15"], {
+            "mode": "dht", "level": True, "source": "measured",
+            "model": "DHT11", "cached_reading": sample, "sample_age_ms": 50,
+        })
+        self.assertFalse(uart["pins"]["GP15"]["level"])
+        self.assertEqual(result["pins"]["GP16"], {"mode": "dht", "level": False, "source": "measured"})
         self.assertEqual(result["memory_free_bytes"], 1000)
         self.assertEqual(result["unique_id"], b"test".hex())
         machine.Pin.assert_called_once()  # Only the firmware's startup status LED.
