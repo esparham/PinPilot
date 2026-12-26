@@ -41,9 +41,9 @@ def extract_archive(root, archive):
                     file.write(bundle.read(entry))
 
 
-def stage(root, archive):
+def stage(root, archive, *, builtin=False):
     extract_archive(root, archive)
-    return Package(root)
+    return Package(root, builtin=builtin)
 
 
 def prepare(package):
@@ -61,11 +61,11 @@ def prepare(package):
         package.close()
 
 
-def install(root, archive, check, activate=None):
+def install(root, archive, check, activate=None, *, builtin=False):
     root.mkdir(parents=True, exist_ok=True)
     location = Path(tempfile.mkdtemp(prefix="package-", dir=root))
     try:
-        package = stage(location, archive)
+        package = stage(location, archive, builtin=builtin)
         check(package)
         prepare(package)
         pointer = root / f"{package.id}.active"

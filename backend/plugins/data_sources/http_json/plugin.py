@@ -12,7 +12,7 @@ import json
 import time
 from typing import Any
 
-from backend.plugins.data_sources.http_json.request import extract_paths, request_options, request_sample
+from .request import extract_paths, request_options, request_sample
 from backend.plugins.core.response_map import SELECTED_VALUE, MappingError, build_ports, fields_from_options, port_definitions
 from backend.plugins.runtime.driver_runtime import source_hooks
 from backend.plugins.sdk import PUBLISHED_READING

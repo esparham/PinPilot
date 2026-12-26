@@ -15,7 +15,7 @@ from contextlib import suppress
 from pathlib import Path
 from uuid import uuid4
 
-from backend.plugins.hardware_interfaces.pico_interface import firmware_settings
+from .settings import firmware_settings
 import paho.mqtt.client as mqtt
 
 from backend.plugins.runtime.hardware_protocols import CAPABILITIES as EXTENDED_CAPABILITIES, mock_transaction, transaction

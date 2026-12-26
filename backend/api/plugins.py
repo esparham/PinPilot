@@ -15,9 +15,9 @@ from pydantic import ValidationError
 from backend.security.auth import require_user
 from backend.storage.db import connect
 from backend.plugins import plugin_errors, plugin_summaries
-from backend.plugins import REJECTED_PACKAGES, check_package, package_directory, refresh_plugins
+from backend.plugins import PLUGIN_ERRORS, REJECTED_PACKAGES, check_package, package_directory, refresh_plugins
 from backend.plugins import v2
-from backend.plugins import development, marketplace
+from backend.plugins import bundled, development, marketplace
 from backend.automation.workflows import coerce_binding
 from fastapi import APIRouter
 from backend.runtime import service
@@ -102,7 +102,8 @@ async def marketplace_plugins(refresh: bool = False):
         index = await marketplace.catalog(refresh)
     except (httpx.HTTPError, ValueError) as exc:
         raise HTTPException(502, "Cannot retrieve a verified marketplace catalog") from exc
-    return [dict(entry.model_dump(), status=entry.status()) for entry in index.plugins]
+    inventory = await asyncio.to_thread(bundled.inventory)
+    return [dict(entry.model_dump(), status=entry.status(inventory)) for entry in index.plugins]
 
 
 @router.post("/api/marketplace/{plugin_id}/install", dependencies=[Depends(require_user)])
@@ -116,57 +117,103 @@ async def marketplace_install(plugin_id: str, sha256: str):
     return await install_archive(archive, entry)
 
 
+@router.get("/api/marketplace/bundled", dependencies=[Depends(require_user)])
+async def marketplace_bundled():
+    return await asyncio.to_thread(lambda: list(bundled.listings(bundled.inventory())))
+
+
+@router.post("/api/marketplace/{plugin_id}/repair", dependencies=[Depends(require_user)])
+async def marketplace_repair(plugin_id: str):
+    async with service.package_lock:
+        entry = (await asyncio.to_thread(bundled.inventory)).get(plugin_id)
+        if entry is None or entry[1] is None:
+            raise HTTPException(404, "No bundled recovery copy for this plugin")
+        original, backup, _ = entry
+
+        def repair():
+            candidate = v2.Package(backup, builtin=True)
+            candidate.require_compatible()
+            check_package(candidate)
+            try:
+                candidate.call("ping")
+            finally:
+                candidate.close()
+            try:
+                activate_package(candidate, lambda: bundled.activate_recovery(plugin_id))
+            except Exception:
+                candidate.close()
+                raise
+            return candidate
+
+        try:
+            candidate = await asyncio.to_thread(repair)
+        except (KeyError, ValueError, TypeError, OSError, RuntimeError) as exc:
+            raise HTTPException(422, str(exc)) from exc
+        previous = v2.PACKAGES.get(plugin_id)
+        v2.register(candidate)
+        refresh_plugins()
+        if previous and previous.root.parent == bundled.state_directory():
+            await asyncio.to_thread(shutil.rmtree, previous.root, ignore_errors=True)
+        for issue in PLUGIN_ERRORS[:]:
+            if issue["file"] in {str(root / "plugin.json") for root in (original, backup)}:
+                PLUGIN_ERRORS.remove(issue)
+    return {"repaired": plugin_id}
+
+
+def activate_package(candidate, commit):
+    previous = v2.PACKAGES.get(candidate.id)
+    kinds = previous.devices if previous else candidate.devices
+    rows = [row for row in service.stored_devices() if row["kind"] in kinds]
+    for row in rows:
+        service.require_disconnected(row["id"], on_upgrade=True)
+        kind = row["kind"]
+        if kind not in candidate.devices:
+            raise ValueError(f"Upgrade removes configured kind '{kind}'")
+        options = json.loads(row["config_json"]).get("options", {})
+        candidate.resolve(kind, options)
+    opened = []
+    try:
+        for row in rows:
+            service.manager.remove(row["id"])
+        for row in rows:
+            opened.append(row["id"])
+            ident = row["id"]
+            config = json.loads(row["config_json"])
+            service.manager.add_device(ident, row["kind"], config, lambda event, ident=ident: service.button_callback(ident, event), candidate)
+        commit()
+    except Exception:
+        candidate.close()
+        for ident in opened:
+            service.manager.remove(ident)
+        for row in rows if previous else ():
+            ident = row["id"]
+            try:
+                service.manager.add_device(ident, row["kind"], json.loads(row["config_json"]),
+                                   lambda event, ident=ident: service.button_callback(ident, event), previous)
+            except Exception as exc:
+                service.restore_errors[ident] = str(exc)
+                logger.exception("Could not restore device after failed upgrade")
+        raise
+    for ident in opened:
+        service.restore_errors.pop(ident, None)
+
+
 async def install_archive(archive, entry=None):
     def check(candidate):
         if entry:
             entry.check(candidate)
         check_package(candidate)
 
-    def activate(candidate, commit):
-        previous = v2.PACKAGES.get(candidate.id)
-        kinds = previous.devices if previous else candidate.devices
-        rows = [row for row in service.stored_devices() if row["kind"] in kinds]
-        for row in rows:
-            service.require_disconnected(row["id"], on_upgrade=True)
-            kind = row["kind"]
-            if kind not in candidate.devices:
-                raise ValueError(f"Upgrade removes configured kind '{kind}'")
-            options = json.loads(row["config_json"]).get("options", {})
-            candidate.resolve(kind, options)
-        opened = []
-        try:
-            for row in rows:
-                service.manager.remove(row["id"])
-            for row in rows:
-                opened.append(row["id"])
-                ident = row["id"]
-                config = json.loads(row["config_json"])
-                service.manager.add_device(ident, row["kind"], config, lambda event, ident=ident: service.button_callback(ident, event), candidate)
-            commit()
-        except Exception:
-            candidate.close()
-            for ident in opened:
-                service.manager.remove(ident)
-            for row in rows if previous else ():
-                ident = row["id"]
-                try:
-                    service.manager.add_device(ident, row["kind"], json.loads(row["config_json"]),
-                                       lambda event, ident=ident: service.button_callback(ident, event), previous)
-                except Exception as exc:
-                    service.restore_errors[ident] = str(exc)
-                    logger.exception("Could not restore device after failed upgrade")
-            raise
-        for ident in opened:
-            service.restore_errors.pop(ident, None)
-
     async with service.package_lock:
         try:
-            package = await asyncio.to_thread(v2.install, package_directory(), archive, check, activate)
+            builtin = bool(entry and entry.bundled_update)
+            root = bundled.state_directory() if builtin else package_directory()
+            package = await asyncio.to_thread(v2.install, root, archive, check, activate_package, builtin=builtin)
             previous = v2.PACKAGES.get(package.id)
             v2.register(package)
             REJECTED_PACKAGES.pop(package.id, None)
             refresh_plugins()
-            if previous:
+            if previous and previous.root.parent == root:
                 await asyncio.to_thread(shutil.rmtree, previous.root, ignore_errors=True)
         except (KeyError, ValueError, TypeError, OSError, RuntimeError, zipfile.BadZipFile, subprocess.SubprocessError) as exc:
             raise HTTPException(status_code=422, detail=str(exc)) from exc

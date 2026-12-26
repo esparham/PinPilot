@@ -39,6 +39,7 @@ rsync -r --exclude='/data/' --exclude='__pycache__/' --exclude='*.py[cod]' \
   --exclude='/tests/' --exclude='test_*.py' --exclude='.env*' --exclude='.DS_Store' \
   "$source_dir/backend/" "$app_dir/backend/"
 printf '%s\n' "$version" > "$app_dir/backend/VERSION"
+python3 "$source_dir/deploy/bundled-recovery.py" "$app_dir/backend/plugins" "$frontend_dir"
 
 # Use the target's Python and bundle architecture-specific libraries with the app.
 venv="$app_dir/.venv"

@@ -4,7 +4,7 @@ import os
 import sys
 from pathlib import Path
 
-from backend.plugins.data_sources.script_source.process_runner import run_process
+from .process_runner import run_process
 
 RUNNER = Path(__file__).with_name("run_python.py").resolve()
 

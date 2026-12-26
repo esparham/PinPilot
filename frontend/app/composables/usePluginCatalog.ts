@@ -20,6 +20,7 @@ export function usePluginCatalog() {
   const uploadRevision = ref(0);
   const selectedPlugin = ref<PluginSummary | null>(null);
   const pluginSearch = ref('');
+  const origin = ref('all');
   const searchQuery = computed(() => pluginSearch.value.trim().toLowerCase());
 
   const pluginCategories = computed(() => [
@@ -79,10 +80,10 @@ export function usePluginCatalog() {
     );
   });
 
-  const sections = computed(() => [
+  const matchingSections = computed(() => [
     { id: 'builtin', builtin: true, label: t('builtIn') },
     { id: 'installed', builtin: false, label: t('installedPluginPackages') },
-  ].map((section) => ({
+  ].filter((section) => origin.value === 'all' || section.id === origin.value).map((section) => ({
     ...section,
     groups: pluginCategories.value
       .filter(({ id }) => activeCategory.value === 'all' || id === activeCategory.value)
@@ -94,6 +95,19 @@ export function usePluginCatalog() {
       }))
       .filter(({ plugins }) => plugins.length > 0),
   })));
+
+  const matches = computed(() => matchingSections.value.flatMap(
+    (section) => section.groups.flatMap((group) => group.plugins),
+  ));
+  const { page, pages, pageItems } = usePluginPagination(matches, [searchQuery, activeCategory, origin]);
+  const pageIds = computed(() => new Set(pageItems.value.map((plugin) => plugin.plugin_id)));
+  const sections = computed(() => matchingSections.value.map((section) => ({
+    ...section,
+    groups: section.groups.map((group) => ({
+      ...group,
+      plugins: group.plugins.filter((plugin) => pageIds.value.has(plugin.plugin_id)),
+    })).filter((group) => group.plugins.length),
+  })).filter((section) => section.groups.length));
 
   async function installPlugin(file: File) {
     busy.value = true;
@@ -142,7 +156,9 @@ export function usePluginCatalog() {
     flash,
     selectedPlugin,
     pluginSearch,
-    searchQuery,
+    origin,
+    page,
+    pages,
     activeCategory,
     categoryOptions,
     sections,

@@ -31,6 +31,7 @@ def plugin_directory() -> Path:
 def refresh_plugins() -> tuple[DevicePlugin, ...]:
     """Refresh the public catalog from the registered packages."""
     global DEVICE_PLUGINS, PLUGIN_FILES
+    from . import bundled
     from .v2 import PACKAGES, attribution
 
     if not PACKAGES:
@@ -38,9 +39,11 @@ def refresh_plugins() -> tuple[DevicePlugin, ...]:
         return DEVICE_PLUGINS
     plugins = []
     files = {}
+    inventory = bundled.inventory()
     for package in PACKAGES.values():
         plugins.append(package.declaration())
-        files[package.id] = {"path": str(package.root / "plugin.json"), "builtin": package.builtin,
+        original = inventory[package.id][0] if package.builtin and package.id in inventory else package.root
+        files[package.id] = {"path": str(original / "plugin.json"), "builtin": package.builtin,
                              "editable": True, "attribution": attribution(package.metadata)}
         if package.requirement is not None:
             files[package.id]["requires_pinpilot"] = package.metadata["requires_pinpilot"]
@@ -120,51 +123,82 @@ def package_directory():
 
 def load_packages():
     from .v2 import PACKAGES, Package, register
+    from . import bundled
+
     PLUGIN_ERRORS.clear()
     REJECTED_PACKAGES.clear()
-    locations = [(path, True) for directory in builtin_directories()
-                 for path in sorted(directory.glob("*/plugin.json"))]
+    inventory = bundled.inventory()
+
+    def load(path, *, builtin=False, ident=None):
+        try:
+            package = Package(path.parent, builtin=builtin)
+            if ident is not None and package.id != ident:
+                raise ValueError("Package ID does not match its activation")
+            package.require_compatible()
+            check_package(package, bundled_ids=inventory)
+            register(package)
+        except Exception as exc:
+            issue = {"file": str(path), "error": str(exc)}
+            if ident is not None and not builtin:
+                issue["plugin_id"] = ident
+                REJECTED_PACKAGES[ident] = path.parent
+            PLUGIN_ERRORS.append(issue)
+            logger.warning("Could not load package at %s: %s", path, exc)
+
+    originals = {original for original, _, _ in inventory.values()}
+    for ident, (original, backup, _) in inventory.items():
+        try:
+            repaired = backup is not None and bundled.active_location(ident) == bundled.RECOVERY_ACTIVATION
+        except OSError:
+            logger.exception("Could not read bundled activation for %s", ident)
+            repaired = False
+        load((backup if repaired else original) / "plugin.json", builtin=True, ident=ident)
+    for directory in builtin_directories():
+        for path in sorted(directory.glob("*/plugin.json")):
+            if path.parent not in originals:
+                load(path, builtin=True)
+    load_bundled_updates(inventory)
+
     root = package_directory()
-    installed_ids = {}
     for pointer in root.glob("*.active"):
-        if pointer.stem == "pinpilot-http-v2":
+        if pointer.stem == "pinpilot-http-v2" or pointer.stem in inventory:
             continue
         try:
             location = root / pointer.read_text()
             if location.resolve().parent != root.resolve():
                 raise ValueError("Invalid package location")
-            manifest = location / "plugin.json"
-            installed_ids[manifest] = pointer.stem
-            locations.append((manifest, False))
         except (ValueError, OSError):
             logger.exception("Could not read package activation %s", pointer)
-    for path, builtin in locations:
-        installed = PACKAGES.get(installed_ids.get(path))
-        if not builtin and installed and installed.builtin:
-            continue
-        try:
-            package = Package(path.parent, builtin=builtin)
-            package.require_compatible()
-            check_package(package)
-            register(package)
-        except Exception as exc:
-            issue = {"file": str(path), "error": str(exc)}
-            if path in installed_ids:
-                ident = installed_ids[path]
-                issue["plugin_id"] = ident
-                REJECTED_PACKAGES[ident] = path.parent
-            PLUGIN_ERRORS.append(issue)
-            logger.warning("Could not load package at %s: %s", path, exc)
+        else:
+            load(location / "plugin.json", ident=pointer.stem)
     if PACKAGES:
         refresh_plugins()
 
 
-def check_package(package):
+def load_bundled_updates(inventory):
+    from . import bundled
+    from .v2 import register
+
+    for ident, (_, backup, baseline) in inventory.items():
+        if backup is None:
+            continue
+        try:
+            candidate = bundled.installed_update(ident, baseline)
+            if candidate is not None:
+                check_package(candidate, bundled_ids=inventory)
+                register(candidate)
+        except (KeyError, ValueError, TypeError, OSError, RuntimeError) as exc:
+            logger.warning("Cannot load bundled update for %s: %s", ident, exc)
+
+
+def check_package(package, *, bundled_ids=None):
+    from . import bundled
     from .v2 import KINDS, PACKAGES
     if package.id == "pinpilot-http-v2":
         raise ValueError("This package was replaced by the built-in HTTP request source")
     previous = PACKAGES.get(package.id)
-    if previous and previous.builtin:
+    if not package.builtin and (previous and previous.builtin
+                                or package.id in (bundled.inventory() if bundled_ids is None else bundled_ids)):
         raise ValueError("Built-in packages cannot be replaced")
     if any(plugin.plugin_id == package.id for plugin in DEVICE_PLUGINS) and not previous:
         raise ValueError("Plugin ID is already installed")

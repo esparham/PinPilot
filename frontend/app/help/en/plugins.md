@@ -2,17 +2,25 @@
 
 A plugin defines a device type, its settings, and what it can do. PinPilot ships hardware and data source plugins and accepts third-party Python packages in the v2 format.
 
-![Marketplace showing official hardware, hardware interface, and data source packages](../../../public/help-images/plugins.png)
+## Find plugins
+
+Use the search field and filters above the list. **Installed** filters by category and source. **Marketplace** filters by category and status. **Updates** filters by category and source. Use **Previous** and **Next** below the list when there are more than 12 matches. Changing the search or a filter returns to the first page.
 
 ## Install from Marketplace
 
-1. Open **Plugins → Marketplace**. Search by name or filter by **Hardware**, **Hardware interfaces**, or **Data sources**.
+1. Open **Plugins → Marketplace** and find a package. Choose **Available to install** to see packages you can install.
 2. Select **Install** on a package and confirm. A plugin runs as the PinPilot service user and can use resources that account can access. Installing may download Python dependencies.
 3. Check **Installed**, then add a device of the new type on [Hardware](hardware.md) or [Data sources](sources.md).
 
-Use **Updates** to check for newer versions. Disconnect devices that use a plugin before updating it. Use **Refresh** to reload the official catalog.
+Use **Updates** to check for newer versions, including compatible updates published independently for bundled plugins. Disconnect devices that use a plugin before updating it. Use **Refresh** to reload the official catalog.
 
 When a Marketplace listing declares a PinPilot version requirement, it displays **Requires PinPilot** followed by the supported versions. If your PinPilot version falls outside that range, the plugin is marked **Incompatible**.
+
+## Repair a bundled plugin
+
+In **Marketplace**, choose **Bundled** from the status filter and select **Repair**. The repair uses the copy included with your PinPilot installation, works offline, and keeps saved device settings and workflow bindings. It also restores that bundled version after an independent update. If you are repairing an interface, disconnect attached devices first.
+
+**Repair** is available for installations that include a recovery copy.
 
 ## Inspect a plugin
 

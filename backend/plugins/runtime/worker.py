@@ -37,7 +37,9 @@ def main():
         descriptor = json.loads((root / "plugin.json").read_text())
         runtime_kinds = {device["kind"]: device["runtime_kind"] for device in descriptor["devices"]
                          if "runtime_kind" in device}
-        spec = importlib.util.spec_from_file_location("pinpilot_plugin", root / descriptor["entry"])
+        spec = importlib.util.spec_from_file_location(
+            "pinpilot_plugin", root / descriptor["entry"], submodule_search_locations=[str(root)],
+        )
         module = importlib.util.module_from_spec(spec)
         sys.modules[spec.name] = module
         spec.loader.exec_module(module)

@@ -11,6 +11,7 @@ from cryptography.exceptions import InvalidSignature
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 from pydantic import BaseModel, Field, field_validator
 
+from backend.plugins import bundled
 from backend.plugins.core.compatibility import compatibility_error, parse_requirement
 from backend.plugins.core.state import PACKAGES
 
@@ -32,6 +33,7 @@ class Entry(BaseModel):
     sdk: int
     sha256: str = Field(pattern=r"^[a-f0-9]{64}$")
     requires_pinpilot: str | None = None
+    bundled_update: bool = False
 
     @field_validator("requires_pinpilot")
     @classmethod
@@ -45,10 +47,22 @@ class Entry(BaseModel):
             return compatibility_error(parse_requirement(self.requires_pinpilot))
         return None
 
-    def status(self):
+    def status(self, inventory=None):
         if self.protocol != 2 or self.sdk != 1 or self.compatibility_error():
             return "incompatible"
         current = PACKAGES.get(self.plugin_id)
+        inventory = bundled.inventory() if inventory is None else inventory
+        if self.bundled_update:
+            baseline = inventory.get(self.plugin_id)
+            if not baseline or not baseline[1] or not self.requires_pinpilot or (current and not current.builtin):
+                return "incompatible"
+            baseline_version = bundled.version_key(baseline[2].get("version"))
+            current_version = bundled.version_key(current.metadata.get("version")) if current else ()
+            if not baseline_version:
+                return "incompatible"
+            return "update" if bundled.version_key(self.version) > max(baseline_version, current_version) else "installed"
+        if self.plugin_id in inventory:
+            return "incompatible"
         if not current:
             return "available"
         version = current.metadata["version"]

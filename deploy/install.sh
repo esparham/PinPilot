@@ -56,6 +56,7 @@ cp -a "${SOURCE_DIR}/README.md" "${SOURCE_DIR}/LICENSE" "${INSTALL_DIR}/"
 cd "${INSTALL_DIR}/frontend"
 npm ci
 npm run build
+python3 "${SOURCE_DIR}/deploy/bundled-recovery.py" "${INSTALL_DIR}/backend/plugins" "${INSTALL_DIR}/frontend/.output/public"
 
 python3 -m venv "${INSTALL_DIR}/.venv"
 "${INSTALL_DIR}/.venv/bin/pip" install --upgrade pip
