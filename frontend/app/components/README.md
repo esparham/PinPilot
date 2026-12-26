@@ -25,7 +25,7 @@ or `#cell-name` on Table. The default DataGrid slot is a fallback for every cell
 Input and Textarea accept a visible `label`, `id`, native control attributes,
 and `v-model`. Native events and exposed `focus()` still target the control.
 Tabs default to the first enabled tab and support named slots matching each
-value or a default slot receiving `{ tab }`. Pagination starts at page 1 and
+value or a default slot receiving `{ tab }`. Tabs and the active panel share a border and spacing so controls in the panel can align with its tabs. Pagination starts at page 1 and
 clamps to the available range.
 
 Use `accent` for the main action color on Button, Badge, and Progress.

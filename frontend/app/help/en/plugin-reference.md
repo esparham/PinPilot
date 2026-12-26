@@ -90,6 +90,6 @@ Declare each device in `plugin.json` and export `open_device()` from the Python 
 - The manifest uses `options` where `DeviceDefinition` uses `options_schema`. PinPilot computes the manifest device's pin count from `pin_roles`.
 - Use `open_device()` to create the instance and `run(name, parameters)` to execute its actions. Use `resources` to declare fixed connections and `panels` for custom UI.
 - `preview` and `panels` configure setup sampling and custom UI. A measurement action can declare `sample_interval_ms` as its minimum safe read interval for threshold-trigger sampling. The [runtime guide](plugin-runtime.md) shows how the corresponding hooks work.
-- A v2 package declares `protocol` as `2` at the package level. PinPilot populates the device's `protocol` and `bundled` values in the catalog.
+- A v2 package declares `protocol` as `2` at the package level. PinPilot populates the device's `protocol` and `bundled` values in the catalog. Set `requires_pinpilot` when you depend on a particular host version. Official updates to bundled plugins also declare `bundled_update` and keep the original package ID and device kinds.
 
 For the full set of package fields, identifiers, and wire messages, see the protocol reference. [V2 plugin protocol](https://github.com/esparham/PinPilot/blob/main/docs/plugin-protocol-v2.md)

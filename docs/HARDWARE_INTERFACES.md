@@ -1,8 +1,8 @@
 # Hardware interface plugins
 
-Install MCP3008, ULN2003, L293D or PCA9685 from **Plugins → Marketplace** first if needed. The 74HC595 and Pico interfaces are built in.
+Install MCP3008, ULN2003, L293D, or PCA9685 from **Plugins → Marketplace**. Their source is in [PinPilot-Plugins](https://github.com/esparham/PinPilot-Plugins/tree/main/plugins/hardware_interfaces). The 74HC595 and Pico interfaces are built in.
 
-In **Hardware → Add hardware interface**, add the physical board or chip and configure its connection to the Raspberry Pi. Then add a device, select the interface under **Connected through**, and map each terminal to a pin or channel. The pinout highlights the assigned connections. Keep the device ID by editing an existing device. Its workflow actions and events stay available when it uses compatible hardware.
+In **Hardware → Add hardware interface**, add the physical board or chip and configure its connection to the Raspberry Pi. Then add a device, select the interface under **Connected through**, and map each terminal to a pin or channel. The **Connection tree** shows the host and attached interfaces. Select a node to see its assigned connections and pinouts. Keep the device ID by editing an existing device. Its workflow actions and events stay available when it uses compatible hardware.
 
 | Hardware interface | Compatible devices |
 |---|---|
@@ -56,7 +56,7 @@ Add an LED through the 74HC595 or PCA9685 as usual. The pinouts show both sides 
 
 ## Publish an interface
 
-Start with **Plugin Developer → New hardware interface**. Edit the protocol 2 manifest and Python entry point. The same pinout appears in Plugin Developer and Hardware. Use **Test interface operation** to send a capability and a JSON object keyed by endpoint ID in mock mode, for example `{"Q0": true}`. Validate, export, and install the ZIP through the standard plugin flow.
+In the [PinPilot extension for VS Code](../vscode-extension/README.md), choose **Hardware interface** as the **Plugin type**, then select **New plugin**. Edit the protocol 2 manifest and Python entry point. To test an interface, enter endpoint values such as `{"Q0": true}` as the parameters in the preview panel, then select **Run mock test**. Choose `exchange`, supply the upstream BCM pins, then enter a capability such as `digital_write`. Validate and export the ZIP, then install it on a mock host and inspect its pinout in **Hardware**.
 
 Add `hardware_interface` to a device in the package's `devices` array. Use the existing `hardware` category and describe its upstream resources with `pin_roles`, manifest resource claims, or the `resolve` hook. For a minimal interface declaration:
 
@@ -115,7 +115,7 @@ class MyInterface:
 
 A snapshot can set `source` once at the top level when all readings share it. Otherwise each pin specifies its own source. Use `commanded` for written or inferred output states, `measured` for fresh readback, and `cached` for previously sampled inputs. The supported reading fields are `level` (boolean HIGH/LOW), `duty_cycle` (0–1), `normalized_value` (0–1 relative to the reference), `voltage` (volts), `active` (boolean), `high_impedance` (boolean), `mode` (`addressable_led_output` for addressable LED data), and `frequency_hz` (optional positive integer data rate in Hz). Omit pins with unknown values. Set `status` to `unavailable` or `unsupported` and return an empty `pins` mapping if the board cannot provide a snapshot. An absent status defaults to `ready`.
 
-The hook replaces automatically tracked transaction values for that provider. All built-in hardware interfaces implement the same hook, and third-party packages can use it without host changes or a manifest-version change. Actual physical feedback requires hardware that can read the signal.
+The hook replaces automatically tracked transaction values for that provider. All built-in hardware interfaces implement the same hook, and third-party packages can use it without host changes or a manifest-version change. Actual physical feedback requires hardware that can read the signal. The Pico firmware can sample an initialized DHT data line as HIGH or LOW. Use the DHT plugin's **Read sensor** action for decoded temperature and humidity.
 
 ## Connect a device or another interface
 
@@ -166,4 +166,4 @@ Direct connections use Linux drivers and must claim the selected GPIOs and OS re
 
 Third-party providers can declare additional capabilities. Consumer plugins use the same capability names and agree on the value and result formats. Pico-specific capabilities may require a custom firmware build. Additions to the Pi-side package can be installed independently of the firmware.
 
-See the [analog input consumer](../backend/plugins/hardware/analog_input/plugin.py) and the [display consumer](../backend/plugins/hardware/led_char_display/plugin.py).
+See the [analog input consumer](../backend/plugins/hardware/analog_input/plugin.py) and the [display consumer](https://github.com/esparham/PinPilot-Plugins/blob/main/plugins/hardware/led_char_display/plugin.py).

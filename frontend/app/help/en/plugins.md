@@ -1,6 +1,8 @@
 # Plugins
 
-A plugin defines a device type, its settings, and what it can do. PinPilot ships hardware and data source plugins and accepts third-party Python packages in the v2 format.
+A plugin defines a device type, its settings, and what it can do. PinPilot ships hardware and data source plugins. Install optional packages from the [official PinPilot-Plugins repository](https://github.com/esparham/PinPilot-Plugins) through **Marketplace**, or upload a trusted v2 package.
+
+![Installed plugins with category and source filters and the plugin file upload form](../../../public/help-images/plugins.png)
 
 ## Find plugins
 
@@ -12,7 +14,7 @@ Use the search field and filters above the list. **Installed** filters by catego
 2. Select **Install** on a package and confirm. A plugin runs as the PinPilot service user and can use resources that account can access. Installing may download Python dependencies.
 3. Check **Installed**, then add a device of the new type on [Hardware](hardware.md) or [Data sources](sources.md).
 
-Use **Updates** to check for newer versions, including compatible updates published independently for bundled plugins. Disconnect devices that use a plugin before updating it. Use **Refresh** to reload the official catalog.
+Use **Updates** to check for newer versions, including compatible updates published independently for bundled plugins. Disconnect devices that use a plugin before updating it. Use **Refresh** to reload the signed official catalog. PinPilot checks the archive against the catalog before installation.
 
 When a Marketplace listing declares a PinPilot version requirement, it displays **Requires PinPilot** followed by the supported versions. If your PinPilot version falls outside that range, the plugin is marked **Incompatible**.
 
@@ -35,15 +37,17 @@ Open **Plugins**. Choose a card to inspect the device category, configuration an
 
 If the package requires a different PinPilot version, the install error shows the requirement and the version running on your instance. A rejected update keeps the previous plugin active. If a PinPilot version change makes an installed plugin incompatible, the package errors on **Installed** explain why it could not load. PinPilot keeps the package and its saved device settings.
 
-Open **Develop plugins** to build your own data source or hardware integration. Follow [Plugin development](plugin-development.md) to test and package it in PinPilot. When an install fails, check the package errors on this page and [Backend logs](diagnostics.md#read-backend-logs). A missing host driver or permission may need to be fixed outside the app.
+Follow [Plugin development](plugin-development.md) to build, test, and package a plugin with the VS Code extension. When an install fails, check the package errors on this page and [Backend logs](diagnostics.md#read-backend-logs). A missing host driver or permission may need to be fixed outside the app.
 
 ## Upgrading from earlier v2 packages
 
-For a custom package, open its archived source with **Import package as draft** in Plugin Development. Change the instance hook from `invoke` to `run` and move periodic reads into a Schedule workflow. Keep the existing package ID and device kinds when installing the updated package so existing devices can reopen.
+If an optional plugin used by saved devices moved out of the app bundle, install the matching package from **Marketplace** and restart PinPilot to reload those devices. The old single-channel MCP3008 and standalone DC motor device kinds require manual reconfiguration. Use an MCP3008 interface with **Analog input**, or an L293D interface with its **DC motor** device, and review the related workflow bindings.
+
+For a custom package, open its archived source with **Import ZIP** in the PinPilot extension for VS Code. Change the instance hook from `invoke` to `run` and move periodic reads into a Schedule workflow. Keep the existing package ID and device kinds when installing the updated package so existing devices can reopen.
 
 ## Edit a copy
 
-Open an installed v2 package's details and choose **Edit a copy**. This opens a new draft in [Develop plugins](plugin-development.md#edit-an-installed-plugin-as-a-copy) with its own plugin ID and device kinds. Install the draft to make the copy available as a separate plugin.
+Use **Copy or recover plugin** in the PinPilot extension for VS Code. A [copy](plugin-development.md#edit-an-installed-plugin-as-a-copy) has its own plugin ID and device kinds so you can install it as a separate plugin.
 
 ## Uninstall a package
 

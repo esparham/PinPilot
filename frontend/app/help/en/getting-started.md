@@ -11,7 +11,7 @@ sudo apt install ./pinpilot_0.2.0_arm64.deb
 systemctl status pinpilot
 ```
 
-APT starts the service. Open `http://<pi-address>:8000` from your local network. If the service fails to start, see [Diagnostics](diagnostics.md#when-the-ui-is-unavailable). For a source installation on Debian, Ubuntu, or Fedora, run `sudo bash deploy/install.sh` from the checkout. See the [installation reference](https://github.com/esparham/PinPilot#install-as-a-linux-service) for prerequisites, upgrades, and service configuration.
+APT starts the service. Open `http://<pi-address>:8000` from your local network. If the service fails to start, see [Diagnostics](diagnostics.md#when-the-ui-is-unavailable). For a source installation on Debian, Ubuntu, or Fedora, run `sudo bash deploy/install.sh` from the checkout. See the [installation reference](https://github.com/esparham/PinPilot/blob/main/docs/INSTALL.md) for prerequisites, upgrades, and service configuration.
 
 ## Start a mock workspace
 
@@ -19,7 +19,7 @@ If you're developing from a checkout, install the dependencies from the reposito
 
 ```sh
 python3 -m venv .venv
-.venv/bin/python -m pip install -r backend/requirements.txt
+.venv/bin/python backend/install_requirements.py
 npm --prefix frontend ci
 ```
 
@@ -53,7 +53,7 @@ Sign in with the username and password you created. If you forget the password, 
 
 ## Build and run the automation
 
-1. Open **Automations** and select **New workflow**. Name the workflow `Button-controlled light`. Open the trigger card, select **Demo button**, and choose **Pressed**. Select **Add trigger**, then **Continue without sample**.
+1. Open **Automations → Workflows** and select **New workflow**. Name the workflow `Button-controlled light`. Open the trigger card, select **Demo button**, and choose **Pressed**. Select **Add trigger**, then **Continue without sample**.
 2. Select **+** after the trigger, then choose **Toggle** for **Demo LED** and open its step settings.
 3. Choose **Run step** to test the action. If the editor asks for a trigger sample, use the trigger's sample controls or enter `{}` as sample JSON. The toggle needs no trigger fields.
 4. Close the step panel and select **Publish & start**. Open **Hardware**, then use **Test** on **Demo button**. The LED should change state on each press.

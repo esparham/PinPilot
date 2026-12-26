@@ -8,7 +8,7 @@
 - Keep `kind`, action/event names, and output ports stable. Use the existing `DeviceDefinition` helpers for built-in declarations and `plugins/sdk.py` for v2 hooks and resource claims. Mirror contract changes in the UI and consult the [plugin protocol](../docs/plugin-protocol-v2.md).
 - At the [pre-commit Help review](../AGENTS.md#update-help-before-committing), check the English guide for changes to installation, administration, device or workflow behavior, and plugin authoring. Update the plugin protocol reference when the documented contract changes.
 - Preserve `require_user`, Socket.IO cookie authentication, webhook token checks, public option filtering, and credential redaction. Use the existing credential resolver and scrubbers when introducing a new consumer or log path.
-- Place backend tests in `tests/` and plugin tests in `tests/plugins/` using the existing `unittest` patterns, disposable SQLite files, and mock GPIO. Run the full [backend suite](../README.md#run-tests-and-build) from the root. Run the standalone response-mapping checks explicitly. Use `bash deploy/pi-dev.sh test pi.local` for the mock suite on a Pi you control.
+- Place backend tests in `tests/` and plugin tests in `tests/plugins/` using the existing `unittest` patterns, disposable SQLite files, and mock GPIO. Run the full [backend suite](../docs/DEVELOPMENT.md#run-tests-and-build) from the root. Run the standalone response-mapping checks explicitly. Use `bash deploy/pi-dev.sh test pi.local` for the mock suite on a Pi you control.
 
 ## Graphify workflow
 

@@ -2,11 +2,11 @@
 
 A hardware or data source plugin is a Python package with a JSON device contract. A device's category controls where users find it. Both categories can publish state, emit events, and accept actions. A manual run and a workflow step invoke the same action. Automations owns recurring execution through Schedule triggers.
 
-Packages written for the earlier protocol 2 contract need to rename their `invoke` hook to `run` and remove polling settings and hooks. Import the original ZIP as a draft in Plugin Development to update the package.
+Packages written for the earlier protocol 2 contract need to rename their `invoke` hook to `run` and remove polling settings and hooks. Open the original ZIP with **Import ZIP** in the [PinPilot extension for VS Code](../vscode-extension/README.md) to update the package.
 
 ## Build and install
 
-Start from [the message template](examples/plugin-v2). Put `plugin.json` and the entry point at the archive root. Choose unique, stable values for `plugin_id` and device `kind`. In **Plugins**, upload the resulting `.pinpilot.zip` file.
+Start from [the message template](examples/plugin-v2). Put `plugin.json` and the entry point at the archive root. Choose unique, stable values for `plugin_id` and device `kind`. In **Plugins → Installed**, upload the resulting `.pinpilot.zip` file.
 
 ```sh
 cd docs/examples/plugin-v2
@@ -30,6 +30,7 @@ PinPilot installs third-party plugins as v2 ZIP packages. Devices using retired 
 | `protocol` | Integer `2` |
 | `plugin_id`, `name`, `version` | Stable identity, display name, package version |
 | `requires_pinpilot` | Optional host version constraint, for example `">=0.2.0,<1.0"` or `"==0.2.0"`. Uses PEP 440 version specifiers. |
+| `bundled_update` | Opt into official Marketplace distribution as an update to a bundled plugin. Requires `requires_pinpilot` and an installed host with a bundled recovery copy. |
 | `author`, `author_url`, `repository_url` | Optional author credit, author page, and project repository. The URLs use HTTPS. Plugin Details displays these values as supplied by the package. |
 | `entry` | Relative path to a Python module |
 | `downloads` | Optional package-level map from download filenames to files relative to `downloads/` |
@@ -51,7 +52,7 @@ PinPilot installs third-party plugins as v2 ZIP packages. Devices using retired 
 
 PinPilot checks `requires_pinpilot` before installing plugin dependencies and whenever the service starts. A failed check during an update leaves the previous plugin active. A failed check at startup leaves the plugin and its device settings on disk. A compatible package or host version lets the devices load again.
 
-Plugins may omit the field to support any host version. Development packages built by the Debian CI compare as pre-releases below stable releases. A constraint must explicitly opt in to pre-releases to match them. Authors can validate a package targeting a different host version in Plugin Development or with the validation CLI and export it from Plugin Development. Running it locally requires a matching host version.
+Plugins may omit the field to support any host version. Development packages built by the Debian CI compare as pre-releases below stable releases. A constraint must explicitly opt in to pre-releases to match them. Authors can validate a package targeting a different host version in the VS Code extension or with the validation CLI, and export it from the extension. Running it locally requires a matching host version.
 
 Marketplace catalog entries can include the same `requires_pinpilot` value to show incompatibility before download. PinPilot checks the archive's requirement even when the catalog omits it.
 
@@ -214,7 +215,7 @@ Use the same helper in plain JavaScript, redraw on `init` and `locale`, and call
 
 New VS Code projects leave `panels.setup` unset so PinPilot builds the Setup form from the device's `options` in `plugin.json`, including defaults, choices, conditional fields, and validation. This is the same pattern used by Email Client and SQLite Database. The Vue and HTML starters provide a `source` workspace with session read history for data sources, or a compact `live` panel for hardware. The extension previews Setup and Source for data sources, and Setup and Live for hardware. Actions and outputs stay declared in the manifest. Choose **App generated** to use native forms without custom panel assets.
 
-Vue is the default for new custom panels. In **Plugin Development**, select a component type, choose **Live**, **Setup**, or **Source**, then select **Add or open panel**. PinPilot adds the panel HTML and JavaScript to the draft and registers the entry in `plugin.json`. The Vue starter uses render functions and can be edited, exported, and installed directly in Plugin Development. Choose **HTML / JavaScript** to generate a plain DOM starter with the same theme and message bridge. Existing panel files can be opened from the same control.
+In VS Code, choose **Vue** or **HTML / CSS / JS** for **UI authoring** before selecting **New plugin**. The wizard creates the matching files under `web/` and registers the panel in `plugin.json`. Edit the files in VS Code and inspect the result in **Live preview**. Use **Export ZIP** or **Build and install** to compile and bundle the declared panels. Official bundled updates use **Export ZIP** and the [Marketplace release workflow](https://github.com/esparham/PinPilot-Plugins#updates-for-bundled-plugins).
 
 PinPilot provides version 1 of the browser UI SDK at `/plugin-ui/v1/sdk.js` and `/plugin-ui/v1/sdk.css`. Load both inside the panel and load your own script after the SDK. [The message example](examples/plugin-v2/web/setup.js) uses Vue render functions to compose shared controls in an accordion, open a preview drawer, and send setup changes back to PinPilot. Install the example, add **Message** in **Data Sources**, and use **Read message** on the saved source to see how its settings affect the result.
 

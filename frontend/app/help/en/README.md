@@ -1,6 +1,6 @@
 # PinPilot Help
 
-Use the **Help** link in PinPilot to browse and search these chapters in the app. The guide is available in English.
+Use the **Help** link in PinPilot to browse and search these chapters in the app. The guide is available in English. Start with the mock GPIO tutorial, then use the workspace chapters or follow the plugin authoring guides for VS Code.
 
 - [Getting started](getting-started.md)
 - [Overview](overview.md)

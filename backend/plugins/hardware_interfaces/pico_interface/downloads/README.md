@@ -24,6 +24,10 @@ For PWM, choose GPIOs on different channels. GP0 and GP16 are examples of pins t
 
 The firmware reports its supported operations through `hello`. See the [interface protocol](../../../../../docs/HARDWARE_INTERFACES.md#connect-a-device-or-another-interface) for request formats. USB and UART use newline-delimited JSON at 115200 baud. MQTT carries the same JSON on the per-board request and reply topics. The board echoes the request ID, board ID, and protocol version so PinPilot can match replies. MQTT messages are transient. PinPilot continues sampling configured devices when the Pico reconnects.
 
+## View a DHT pin
+
+Install the DHT11/DHT22 plugin from **Plugins → Marketplace** and attach the device to a Pico GPIO. Run **Read sensor** to initialize the pin and read temperature and humidity. In the Pico pinout, enable **Live** to see the raw HIGH or LOW level. Update the board to the bundled firmware if an older version does not report that pin.
+
 ## Addressable 1-wire LEDs
 
 Select **Addressable 1-wire LEDs** and connect its DIN terminal to a free Pico GPIO. Configure the LED count (up to 1024), color order (RGB or RGBW variants), and signal frequency (typically 800000 Hz for WS2812B and SK6812). Strips, rings, and matrices use the same zero-based pixel sequence. Set individual pixels, fill, or submit a complete frame in physical wiring order; turn off auto-show to stage updates and send them together with Show.
