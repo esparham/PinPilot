@@ -15,7 +15,7 @@ from settings import BOARD_ID, TRANSPORT
 
 GPIO = set(range(23)) | {26, 27, 28}
 ADC_PINS = {26, 27, 28}
-outputs, buttons, analog, dht_cache = {}, {}, {}, {}
+outputs, buttons, analog, dht_cache, dht_lines = {}, {}, {}, {}, {}
 session = os.urandom(4).hex()
 edge_inputs, pwm_outputs = {}, {}
 pin_modes = {}
@@ -94,6 +94,7 @@ def clear_input(pin):
     buttons.pop(pin, None)
     analog.pop(pin, None)
     dht_cache.pop(pin, None)
+    dht_lines.pop(pin, None)
 
 
 def clear_pwm(pin):
@@ -196,10 +197,12 @@ def diagnostics():
                          pressed=entry[3], pending_edges=len(entry[4]))
         elif pin in analog:
             state.update(mode="analog_input", cached_normalized_value=analog[pin][1])
-        elif pin in dht_cache:
-            model, sampled_at, reading = dht_cache[pin]
-            state.update(mode="dht", model=model, cached_reading=reading,
-                         sample_age_ms=time.ticks_diff(time.ticks_ms(), sampled_at))
+        elif pin in dht_lines:
+            state.update(mode="dht", level=bool(dht_lines[pin].value()), source="measured")
+            if pin in dht_cache:
+                model, sampled_at, reading = dht_cache[pin]
+                state.update(model=model, cached_reading=reading,
+                             sample_age_ms=time.ticks_diff(time.ticks_ms(), sampled_at))
         pins["GP" + str(pin)] = state
     return {"firmware": "PinPilot Pico", "diagnostics_version": 1,
             "micropython": sys.version, "platform": sys.platform, "machine": os.uname().machine,
@@ -718,7 +721,9 @@ def exchange(capability, values):
             cached = dht_cache.get(pin)
             if not cached or cached[0] != model or time.ticks_diff(now, cached[1]) >= 2000:
                 prepare(pin)
-                sensor = getattr(dht, model)(Pin(pin, Pin.IN, Pin.PULL_UP))
+                source = Pin(pin, Pin.IN, Pin.PULL_UP)
+                dht_lines[pin] = source
+                sensor = getattr(dht, model)(source)
                 sensor.measure()
                 reading = {"temperature_c": sensor.temperature(), "humidity_percent": sensor.humidity()}
                 cached = dht_cache[pin] = (model, now, reading)

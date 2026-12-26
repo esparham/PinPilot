@@ -298,6 +298,7 @@ class Pico:
             return {pin: {"session": "mock", "level": value["pull"] == "up", "edges": []}
                     for pin, value in values.items()}
         if capability == "dht_read":
+            self.pin_states.update({pin: {"mode": "digital_input", "level": True} for pin in values})
             return {pin: {"temperature_c": 22.0, "humidity_percent": 50.0} for pin in values}
         if capability == "distance_read":
             return {pin: min(2000, next(value for value in values.values() if value is not None))
@@ -325,7 +326,7 @@ class Pico:
             elif reading.get("duty_cycle") is not None:
                 pins[pin] = {"duty_cycle": reading["duty_cycle"], "source": "commanded"}
             elif type(reading.get("level")) is bool:
-                is_input = reading.get("mode") == "digital_input" or (
+                is_input = reading.get("source") == "measured" or reading.get("mode") == "digital_input" or (
                     self.context.mock and "last_written_value" not in reading
                 )
                 pins[pin] = {"level": reading["level"], "source": "measured" if is_input else "commanded"}
