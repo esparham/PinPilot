@@ -99,7 +99,6 @@ class Workflows:
         self.router = APIRouter(prefix="/api/workflows", dependencies=[Depends(require_user)])
         for path, handler, method in (
             ("", self.list, "GET"), ("", self.create, "POST"), ("/test", self.test, "POST"),
-            ("/batch", self.create_batch, "POST"),
             ("/cleanup-sources", self.discard_sources, "POST"),
             ("/capture", self.capture, "GET"), ("/{workflow_id}", self.save, "PUT"),
             ("/{workflow_id}/publish", self.publish, "POST"), ("/{workflow_id}/pause", self.pause, "POST"),
@@ -309,15 +308,11 @@ class Workflows:
             return [_public(row) for row in db.execute(statement("workflows.list_select"))]
 
     def create(self, draft: Draft):
-        return self.create_batch([draft])[0]
-
-    def create_batch(self, drafts: list[Draft]):
-        if not 1 <= len(drafts) <= 3:
-            raise HTTPException(status_code=422, detail="Submit one to three workflow drafts")
-        payloads = [(uuid4().hex, self.draft_json(draft)) for draft in drafts]
+        ident = uuid4().hex
+        payload = self.draft_json(draft)
         with connect() as db:
-            db.executemany(statement("workflows.create_batch_insert"), payloads)
-            return [_public(_row(ident, db)) for ident, _ in payloads]
+            db.execute(statement("workflows.create_insert"), (ident, payload))
+            return _public(_row(ident, db))
 
     async def discard_sources(self, device_ids: list[str]):
         await self.cleanup_devices(device_ids)

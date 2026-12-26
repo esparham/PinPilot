@@ -4,7 +4,7 @@ SELECT * FROM workflows WHERE id=?
 -- name: list_select
 SELECT * FROM workflows ORDER BY rowid DESC
 
--- name: create_batch_insert
+-- name: create_insert
 INSERT INTO workflows(id,draft_json) VALUES(?,?)
 
 -- name: private_device_ids

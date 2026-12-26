@@ -1,6 +1,6 @@
 # PinPilot implementation roadmap
 
-Ship diagnostics first, then build a complete sensor-automation release around scheduling, history, thresholds, and starter projects. Follow with workflow recovery, project portability, and MQTT. Each milestone should be usable on its own.
+Ship diagnostics first, then build a complete sensor-automation release around scheduling, history, and thresholds. Follow with workflow recovery, project portability, and MQTT. Each milestone should be usable on its own.
 
 ## 1. Backend diagnostics and production script runtimes
 
@@ -33,15 +33,7 @@ Ship diagnostics first, then build a complete sensor-automation release around s
 
 **Acceptance** — A user can chart a week of temperature data, trigger one alert after a sustained rise, and observe the trigger re-arm after the reading drops below the reset point. Unavailable readings do not complete the duration check.
 
-## 4. Starter projects and wiring guidance
-
-- Add editable recipes for a button-controlled light, a PIR-triggered night light, and a temperature logger that samples on a schedule and shows readings in history.
-- Guide users through device assignment, GPIO ownership checks, and a test run before publishing. Use the selected board’s existing header map for physical pin numbers and BCM labels. Offer simulated input wherever the current mock drivers support it.
-- The light recipes can ship independently. The temperature logger depends on scheduling and sensor history.
-
-**Acceptance** — A new user can select a recipe, identify the right pins for their board, resolve an occupied pin, test the workflow, and publish it from the existing editor.
-
-## 5. Workflow replay, script output, and rollback
+## 4. Workflow replay, script output, and rollback
 
 - Add **Replay in draft** to Run History. Prefill captured inputs, identify the original revision, and ask for replacement values when inputs were redacted or are missing. Use recorded outputs or fixtures for steps with side effects, including hardware writes, outbound requests, and trusted scripts. Make live execution a separate action.
 - Add bounded `print()` and `console.log()` capture for Node.js and Python script steps. Keep the diagnostic output separate from returned JSON, redact it before display, and retain the existing execution timeout. Show output on the corresponding workflow attempt.
@@ -49,7 +41,7 @@ Ship diagnostics first, then build a complete sensor-automation release around s
 
 **Acceptance** — A user can reopen a failed run, replay a step with recorded inputs without repeating an external action, inspect script output, and restore a working revision.
 
-## 6. Project export and import
+## 5. Project export and import
 
 - Define a versioned export for workflows and device configuration with a plugin dependency list. Exclude credentials, webhook tokens, run history, and sensor readings. Identify fields that need to be re-entered on the destination.
 - Preview imports before applying them. Let users map references to existing devices, assign free pins, and resolve missing or incompatible plugins. Validate the remapped workflow graph and import workflows paused.
@@ -57,7 +49,7 @@ Ship diagnostics first, then build a complete sensor-automation release around s
 
 **Acceptance** — A project exported from one board can be imported onto another with different pin assignments. A failed import leaves existing workflows and devices usable, and imported workflows remain paused until explicitly enabled.
 
-## 7. MQTT integration
+## 6. MQTT integration
 
 - Start with one broker connection, an **MQTT message received** trigger, and a **Publish MQTT message** action. Surface connection status and recent errors in Diagnostics, and keep broker credentials out of project exports.
 - Support text and JSON payloads, reconnect and resubscribe after a broker outage, and make handling retained messages explicit. Default to ignoring retained messages for triggers so reconnecting does not rerun old actions.

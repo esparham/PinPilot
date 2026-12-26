@@ -37,7 +37,7 @@ const {
 
 <template>
   <template v-if="draft && current">
-    <div v-if="stage !== 'runs'" class="workflow-board-bar">
+    <div v-if="stage !== 'runs'" class="workflow-board-bar mt-4">
       <div class="min-w-0">
         <AppText
           variant="plain"

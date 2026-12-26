@@ -13,7 +13,6 @@ import {
 const props = defineProps<{
   device: Device;
   control: DeviceControl;
-  dashboard?: boolean;
   disabled?: boolean;
 }>();
 const store = usePinpilot();
@@ -36,16 +35,8 @@ const reading = computed(() =>
   props.control.output ? props.device.ports?.[props.control.output] : undefined,
 );
 const active = computed(() => controlActive(props.device, props.control));
-const retryableAction = computed(
-  () =>
-    props.dashboard &&
-    definitionFor(store.board, props.device)?.direction === 'source' &&
-    (props.control.type ?? 'action') === 'action',
-);
 const unavailable = computed(
-  () =>
-    props.disabled ||
-    (props.device.available === false && !retryableAction.value),
+  () => props.disabled || props.device.available === false,
 );
 const label = computed(() => {
   const key =
@@ -61,7 +52,6 @@ const inputs = ref<Record<string, any>>({});
 const result = ref<unknown>();
 const error = ref('');
 const busy = ref(false);
-const completed = ref(false);
 const pendingColor = ref<string>();
 let held = false;
 let holdQueue = Promise.resolve();
@@ -69,11 +59,9 @@ let holdQueue = Promise.resolve();
 async function execute(name: string, values: Record<string, unknown> = {}) {
   error.value = '';
   result.value = undefined;
-  completed.value = false;
   try {
     const response = await store.executeAction(props.device, name, values);
     result.value = response.action_result ?? response.execution_output?.result;
-    completed.value = true;
   } catch (failure: any) {
     error.value = apiErrorMessage(failure, t('operationFailed'));
   }
@@ -131,16 +119,9 @@ onBeforeUnmount(() => hold(false));
 
 <template>
   <div v-if="action && (!control.mock_only || device.mock)" class="min-w-0">
-    <AppSwitch
-      v-if="dashboard && control.type === 'toggle'"
-      :label="label"
-      :model-value="active"
-      :disabled="busy || unavailable || reading == null"
-      @update:model-value="submit"
-    />
     <AppInput
       variant="plain"
-      v-else-if="control.type === 'range' && parameter"
+      v-if="control.type === 'range' && parameter"
       type="range"
       :value="
         typeof reading === 'number'
@@ -152,8 +133,7 @@ onBeforeUnmount(() => hold(false));
       :step="parameter.step ?? (parameter.type === 'integer' ? 1 : 'any')"
       :aria-label="label"
       :disabled="unavailable"
-      class="accent-emerald-300"
-      :class="dashboard ? 'w-full' : 'w-24'"
+      class="w-24 accent-emerald-300"
       @change="setValue(($event.target as HTMLInputElement).valueAsNumber)"
     />
     <AppInput
@@ -214,14 +194,5 @@ onBeforeUnmount(() => hold(false));
       :value="result"
       aria-live="polite"
     />
-    <AppText
-      v-else-if="
-        dashboard && completed && (control.type ?? 'action') === 'action'
-      "
-      class="mt-2 text-sm text-slate-400"
-      role="status"
-    >
-      {{ $t('completed') }}
-    </AppText>
   </div>
 </template>

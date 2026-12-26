@@ -53,7 +53,7 @@ const recordingCount = computed(() => {
   );
 });
 
-const { orderedLinks, preferences, loadNavigation, homePath, homeDestination } =
+const { orderedLinks, preferences, loadNavigation, homePath } =
   useWorkspaceNavigation();
 const navCounts = computed<Record<string, number>>(() => ({
   hardware: hardwareCount.value,
@@ -81,7 +81,7 @@ const sidebarLinks = computed(() =>
 
 function openHomePage() {
   if (route.path === '/' && homePath.value !== '/')
-    return navigateTo(homeDestination.value, { replace: true });
+    return navigateTo(homePath.value, { replace: true });
 }
 watch(
   () => route.path,
@@ -99,9 +99,7 @@ const title = computed(
     nav.value.find((item) => item.id === activeId.value)?.label ||
     t('overview'),
 );
-const pageHelp = computed(() =>
-  activeId.value === 'dashboards' ? '/help' : `/help/${activeId.value}`,
-);
+const pageHelp = computed(() => `/help/${activeId.value}`);
 
 const paletteOpen = ref(false);
 const paletteQuery = ref('');

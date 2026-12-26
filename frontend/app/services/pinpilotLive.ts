@@ -24,14 +24,6 @@ export function onDeviceEvent(listener: (message: DeviceEvent) => void) {
   };
 }
 
-let dashboardDevices: string[] = [];
-
-export function watchDashboardDevices(ids: string[]) {
-  dashboardDevices = ids;
-  if (liveSocket?.connected)
-    liveSocket.emit('dashboard_watch', dashboardDevices);
-}
-
 export function disconnectPinpilotLive() {
   liveSocket?.disconnect();
   liveSocket = null;
@@ -61,7 +53,6 @@ export function connectPinpilotLive(
   };
   liveSocket.on('connect', () => {
     store.connected = true;
-    watchDashboardDevices(dashboardDevices);
     refreshMachines();
   });
   liveSocket.on('state_machine', refreshMachines);

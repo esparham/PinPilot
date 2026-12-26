@@ -9,7 +9,6 @@ Use the **Help** link in PinPilot to browse and search these chapters in the app
 - [Output history](history.md)
 - [Automations](automations.md)
 - [State machines](state-machines.md)
-- [Starter projects](starter-projects.md)
 - [Plugins](plugins.md)
 - [Settings](settings.md)
 - [Diagnostics](diagnostics.md)

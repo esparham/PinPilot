@@ -10,7 +10,7 @@ from fastapi.responses import JSONResponse
 from fastapi.middleware.cors import CORSMiddleware
 
 from backend.runtime import service
-from backend.api import auth, dashboards, devices, gpio, plugins, sources, system, webhooks
+from backend.api import auth, devices, gpio, plugins, sources, system, webhooks
 from backend.api.static import PinPilotStaticFiles
 from backend.security.credentials import router as credentials_router
 from backend.runtime.diagnostics import router as diagnostics_router
@@ -36,7 +36,7 @@ async def unexpected_error(request: Request, exc: Exception):
 
 for router in (
     diagnostics_router, credentials_router, service.sensor_history.router,
-    system.router, auth.router, dashboards.router, gpio.router, plugins.router, sources.router,
+    system.router, auth.router, gpio.router, plugins.router, sources.router,
     devices.router, webhooks.router, service.workflows.router, service.state_machines.router,
 ):
     api.include_router(router)

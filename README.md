@@ -321,9 +321,6 @@ corresponding step. Keep credentials out of `print()` and `console.log()`.
 
 ## Automate and diagnose
 
-- Use **Starter projects** to assign GPIO devices to a button light, a pair of
-  motion-light workflows, or a temperature logger. Review and publish each draft
-  in **Automations**.
 - Use **Schedule** for fixed intervals in seconds, minutes, or hours, or for
   a daily, weekly, or monthly run at a local time in an IANA timezone. Monthly
   schedules skip months that lack the selected day. PinPilot skips
@@ -516,7 +513,7 @@ sudo pinpilot admin reset-password   # Reset the sole administrator's password
 
 Both password prompts hide input. Resetting replaces the password hash and
 revokes the account's saved login sessions. A service restart also closes any
-already-connected live dashboards. For a custom database location, pass
+live browser connections from revoked sessions. For a custom database location, pass
 `sudo pinpilot --db /absolute/path/to/pinpilot.db admin reset-password`.
 The service account must have access to that database.
 

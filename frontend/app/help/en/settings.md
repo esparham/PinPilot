@@ -21,7 +21,7 @@ sudo pinpilot admin list
 sudo pinpilot admin reset-password
 ```
 
-For a development checkout, use `.venv/bin/python -m backend.cli admin reset-password` with the same environment and database as the backend. On an installation with a non-default database, pass the path using `sudo pinpilot --db /absolute/path/to/pinpilot.db admin reset-password`. Resetting revokes saved sessions. Connected live dashboards are disconnected when the service next checks their sessions. Resetting the password preserves enabled two-factor authentication; see below for lost-authenticator recovery.
+For a development checkout, use `.venv/bin/python -m backend.cli admin reset-password` with the same environment and database as the backend. On an installation with a non-default database, pass the path using `sudo pinpilot --db /absolute/path/to/pinpilot.db admin reset-password`. Resetting revokes saved sessions. The service closes live browser connections when it next checks their sessions. Resetting the password preserves enabled two-factor authentication; see below for lost-authenticator recovery.
 
 ## Credentials
 
@@ -53,7 +53,7 @@ After enabling, save the ten recovery codes using **Download recovery codes** or
 
 Sign-in now asks for your password and then an **Authenticator or recovery code**. CLI service commands also prompt for the code. See [Command-line tools](cli.md) for scripting.
 
-To replace recovery codes or disable 2FA, use the controls in **Settings → Account** and provide your password plus an unused authenticator or recovery code. Replacing codes invalidates all previous recovery codes. Enabling, disabling, and replacing recovery codes revoke other sessions and disconnect their live dashboards. The current browser receives a new session.
+To replace recovery codes or disable 2FA, use the controls in **Settings → Account** and provide your password plus an unused authenticator or recovery code. Replacing codes invalidates all previous recovery codes. Enabling, disabling, and replacing recovery codes revoke other sessions and close their live browser connections. The current browser receives a new session.
 
 If you lose the authenticator, sign in with a recovery code. To enroll a replacement authenticator, disable 2FA using an unused recovery code, then set it up again. If no recovery codes remain, recover locally on the server:
 
