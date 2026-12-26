@@ -19,17 +19,17 @@ For a real Pi, power down before changing wiring. Verify the device's supply and
 3. Select **Add component**. The assigned pins should appear occupied and the device card should show its current state.
 4. Open **Edit** to adjust the configuration. Before removing a device or changing its settings, review automations and recordings that use it.
 
-If a component requires several pins, assign each role explicitly. Selecting a used socket helps locate the device occupying it.
+If a component requires several pins, assign each role explicitly. Selecting a used socket helps locate the device occupying it. The **Connection tree** shows which components attach to the host or to an interface. Select an interface to see its upstream connection and pinout.
 
 ## Add a hardware interface
 
-Install optional packages such as MCP3008, PCA9685, L293D, or ULN2003 from [Marketplace](plugins.md#install-from-marketplace). In **Hardware**, select **Add hardware interface** and configure the board or chip. When adding a device, select the interface under **Connected through** and map its terminals. To read a single MCP3008 channel, add an **Analog input** and map it to one of CH0–CH7.
+Install optional packages such as MCP3008, PCA9685, L293D, or ULN2003 from [Marketplace](plugins.md#install-from-marketplace). In **Hardware**, select **Add hardware interface** and configure the board or chip. PinPilot includes the 74HC595 and Pico interfaces. Use [Pico MQTT setup](https://github.com/esparham/PinPilot/blob/main/docs/PICO_MQTT.md) to provision a wireless Pico. When adding a device, select the interface under **Connected through** and map its terminals. To read a single MCP3008 channel, add an **Analog input** and map it to one of CH0–CH7.
 
 ## Test inputs and outputs
 
 Use the controls on the device card where available. Switch an LED on or off and verify the corresponding state. In mock mode, hold **Test** on a button to simulate a press or use **Simulate motion** and **Clear simulated motion** on a motion sensor. In real mode, actuate the physical input. An input may publish a state value, emit an event for Automations, or do both.
 
-On the Pico pin map, enable **Live** to inspect pin signals. For a DHT11 or DHT22, first run **Read sensor** to initialize the data pin. The pin map shows the sampled **HIGH** or **LOW** level. The sensor action returns temperature and humidity. If the pin level is missing on a Pico running older PinPilot firmware, use **Install firmware** on the Pico interface.
+Enable **Live** on a pin map to inspect signals. Pin details distinguish measured readings, cached readings, and commanded output states when the interface provides them. For a DHT11 or DHT22 attached to a Pico, first run **Read sensor** to initialize the data pin. The pin map shows the sampled **HIGH** or **LOW** level. The sensor action returns temperature and humidity. If the pin level is missing on a Pico running older PinPilot firmware, use **Install firmware** on the Pico interface.
 
 The **Servo** plugin provides **Set position** and **Set angle** controls. Configure the pulse widths and angle limits for your servo. Both controls use this calibration.
 

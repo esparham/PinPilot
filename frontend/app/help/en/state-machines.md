@@ -51,4 +51,4 @@ Use mock hardware for live tests. The state and timeout records survive service 
 
 ## Transfer a machine
 
-Project export includes state machine definitions and the workflows and devices they reference. Imported published machines start paused and uninitialized. Select **Start** when the corresponding subworkflows and devices are ready. The current state and transition history are local runtime data.
+Project export includes state machine definitions and the workflows and devices they reference. Imported published machines start paused and uninitialized. Install any required Marketplace plugins on the destination, then check the device mappings. Start published subworkflows before starting the state machine. The current state and transition history are local runtime data.

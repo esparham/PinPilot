@@ -1,6 +1,6 @@
 # Overview
 
-The Overview shows the workspace at a glance. Use it to see which devices and automations are configured and to follow recent activity.
+Overview shows workspace totals, favorite devices, running workflows, and recent activity. Use the sidebar to work on hardware, data sources, recordings, or automations.
 
 ![PinPilot Overview with workspace totals and mock hardware status](../../../public/help-images/overview.png)
 

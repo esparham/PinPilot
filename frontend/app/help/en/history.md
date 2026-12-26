@@ -12,7 +12,7 @@ Use **Output history** to record and inspect values published by hardware or a d
 2. Open **Output history**. Choose the device and output from **Hardware and data sources**.
 3. For a sampled output, enter a **Recording interval (seconds)** from 1 to 3,600. The default is 60 seconds. Start recording and wait for an interval to pass.
 4. For a published output, start recording, then trigger a new reading or wait for the next one. For example, send a request from an HTTP source and wait for it to complete. Published outputs record each new reading, including repeated values when the plugin reports them.
-5. Find the recording under **Running recordings**. Stop it there or from the output's controls to end collection.
+5. Select a recording under **Running recordings** to jump to that output. Use **Stop recording** to end collection.
 
 ## Read the results
 

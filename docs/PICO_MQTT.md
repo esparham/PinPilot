@@ -4,7 +4,7 @@ Use a Pico W or Pico 2 W, a USB data cable and a 2.4 GHz network. Back up any fi
 
 ## Prepare the host once
 
-Install the backend requirements as described in the README. For the portable CLI alone, install Python 3.10+ and run the following in a virtual environment at the repository root.
+For the full local service, use the [development setup](DEVELOPMENT.md#develop-locally). For the portable CLI alone, install Python 3.10+ and run the following in a virtual environment at the repository root.
 
 ```sh
 python -m pip install -r backend/plugins/hardware_interfaces/pico_interface/requirements.txt
@@ -28,7 +28,7 @@ Use these plain MQTT connections only on an isolated trusted LAN. Firewall the l
 2. With real hardware enabled, open **Hardware → Add hardware interface → Raspberry Pi Pico W (RP2040)**. Name the interface, select MQTT and give the board a unique ID. Select a detected port when more than one board is present. For manual override use an absolute USB path or COM number. Check the detected LAN IP, especially with VPNs or multiple adapters. Never use localhost. Choose port 1883 and disable TLS.
 3. Enter the 2.4 GHz SSID, Wi-Fi password and broker account. The MQTT username accepts letters, digits, dot, underscore and internal hyphens. The Pico stores these secrets in plaintext. Keep physical access restricted.
 4. Choose **Save and set up MQTT**. PinPilot saves the interface, tests WLAN support, installs umqtt.simple with a retry and bundled fallback, resets the board, configures the selected broker, replaces main.py and settings.py, compares settings, and verifies Wi-Fi, MQTT CONNACK and a subscription from the Pico. Keep USB connected until completion. Rerun after correcting an error. Earlier steps may already have completed.
-5. For source installations, optionally back up .env to .env.bak and update PINPILOT_MQTT_USERNAME and PINPILOT_MQTT_PASSWORD. Check the host, port and TLS settings separately. Reload .env as described in the README and restart PinPilot. Packaged services read /etc/pinpilot.env and require administrator changes there. Leave the project .env option off for those services.
+5. For source installations, optionally back up .env to .env.bak and update PINPILOT_MQTT_USERNAME and PINPILOT_MQTT_PASSWORD. Check the host, port and TLS settings separately. Reload `.env` as described under [Local configuration](DEVELOPMENT.md#local-configuration) and restart PinPilot. Packaged services read /etc/pinpilot.env and require administrator changes there. Leave the project .env option off for those services.
 
 Run the CLI from `backend/plugins/hardware_interfaces` so standalone setup loads only the Pico package. The CLI prompts for passwords privately and uses PINPILOT_MQTT_PASSWORD when set. It provisions the board and broker independently of the PinPilot device database. Use the same board ID and broker settings when adding the interface.
 
@@ -68,4 +68,4 @@ journalctl -u mosquitto -n 30 --no-pager
 mosquitto_sub -h 192.168.1.20 -p 1883 -t 'pinpilot/pico/bedroom/reply' -C 1 -W 10
 ```
 
-The offline fallback comes from [micropython-lib umqtt.simple](https://github.com/micropython/micropython-lib/tree/master/micropython/umqtt.simple) with its license in backend/plugins/hardware_interfaces/pico_interface/vendor.
+The offline fallback comes from [micropython-lib umqtt.simple](https://github.com/micropython/micropython-lib/tree/master/micropython/umqtt.simple). Its license is in the [bundled vendor directory](../backend/plugins/hardware_interfaces/pico_interface/vendor/).

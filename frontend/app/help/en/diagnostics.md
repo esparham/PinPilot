@@ -4,7 +4,7 @@ Open **Diagnostics** for script runtime status, MQTT connection status, and rece
 
 ![Diagnostics showing script runtimes, MQTT status, and backend log controls](../../../public/help-images/diagnostics.png)
 
-*The mock workspace shows local runtime status and its current-process logs.*
+*Diagnostics in a mock workspace.*
 
 ## Check script runtimes
 
@@ -33,4 +33,4 @@ systemctl status pinpilot
 sudo journalctl -u pinpilot -n 50 --no-pager
 ```
 
-The journal can include earlier process logs that the in-app tail no longer has. If the service is running but clients cannot connect, check the server address, port, and reverse proxy. For local development, inspect the backend terminal. Review logs and remove any sensitive values before sharing a reproduction.
+The in-app log retains up to 5,000 redacted entries for seven days, including across service restarts. Use **Load older logs** for earlier entries. The system journal has its own retention policy. If the service is running but clients cannot connect, check the server address, port, and reverse proxy. For local development, inspect the backend terminal. Review logs and remove any sensitive values before sharing a reproduction.

@@ -80,7 +80,7 @@ def open_device(kind, options, context):
     return Message(options, context)
 ```
 
-Choose **Read uppercase** in the test panel. Enter `{"message": "hello"}` in **Device options (JSON)** and `{"prefix": "Preview: "}` in **Action parameters (JSON)**. The result and published state should both contain `{"message": "Preview: HELLO"}`. Use the same typed result in an automation by binding the action's `message` field into a later step.
+Enter `{"message": "hello"}` in **Options JSON** and `{"prefix": "Preview: "}` in the action parameters under **Hardware**. Select **Run mock test** and choose `read_uppercase`. The result and published state should both contain `{"message": "Preview: HELLO"}`. Use the same typed result in an automation by binding the action's `message` field into a later step.
 
 ## Add an action based on a setting
 
@@ -120,7 +120,7 @@ def resolve(kind, options):
     }
 ```
 
-The draft action dropdown lists actions from the manifest. To try the generated action, enter `{"enable_uppercase": true, "message": "hello"}` in **Device options (JSON)**. Select **Custom action**, enter `read_uppercase` in **Action name**, and click **Run mock test** with `{}` as the parameters. The result is `{"message": "HELLO"}`. If the option is false, PinPilot reports an unknown action because the resolved device provides only `read`.
+In VS Code, enter `{"enable_uppercase": true, "message": "hello"}` in **Options JSON** and choose **Resolve dynamic definition** to check that `read_uppercase` is exposed. To run it, install the plugin on a disposable instance, add the source with **Enable uppercase action** selected, then choose its uppercase action in Data sources. The result is `{"message": "HELLO"}`. Turning the option off leaves only the original `read` action.
 
 ## Trigger a workflow from the plugin
 

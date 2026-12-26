@@ -12,7 +12,7 @@ Install optional data source plugins such as Email Client, FTP, or Telegram Bot 
 
 1. Open **Data sources → Add a data source** and choose a type. Enter a recognizable name and complete its settings. A source may show **No setup options declared** when it needs only a name.
 2. Use the source's preview or sample control when offered. Check the output names, types, and values before saving.
-3. Save the source and find its card under **Your sources**. Expand its outputs, or open **Run plugin**, choose an action, and select **Run** to inspect the result. Use **Edit** to adjust the configuration.
+3. Save the source and open it from **Your sources**. Inspect its live outputs and run an action from the source detail page. Some plugins provide their own controls. Use **Edit** to adjust the configuration.
 4. In [Automations](automations.md), choose the source's event as a trigger or its action as a step. Bind its declared result fields into later steps. A source created only inside a workflow stays in that editor.
 
 Options are saved configuration. Outputs are current published values. Actions are commands you can run. Events signal occurrences, such as a completed request. A workflow action can also return a result even when a value is never published as a live output.
@@ -36,7 +36,7 @@ For invocation-specific URLs, headers, query strings, and request bodies, see [H
 
 ## Connect to a Bluetooth LE device
 
-1. Add a **Bluetooth LE** source. Leave **Device address** empty and save it.
+1. Install **Bluetooth LE** from **Plugins → Marketplace**, then add a source of that type. Leave **Device address** empty and save it.
 2. Open the source and select **Discover devices**. Make sure your peripheral is powered on and advertising nearby.
 3. Find the peripheral under **Nearby devices** and copy its address, for example `AA:BB:CC:DD:EE:FF`.
 4. Use **Edit** to enter the remote peripheral's address under **Device address** and save.

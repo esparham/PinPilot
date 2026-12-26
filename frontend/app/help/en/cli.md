@@ -39,7 +39,7 @@ pinpilot --username admin project import project.json --yes
 
 Export creates a new JSON file and refuses to overwrite an existing file. Omit the filename, or use `-`, to write JSON to standard output. The export uses the same configuration format as the Settings project transfer. It excludes saved credentials and sensitive configuration; it is not a full database or run-history backup. Review custom text and scripts before sharing an export.
 
-Import adds the project to the running workspace. Preview with `--dry-run` first to see validation errors, missing plugins, and plugin version differences. The preview returns exit status one for errors or missing plugins. Pass `--yes` to perform the import. Imported workflows remain paused until you start them in the UI. Pin conflicts and duplicate names must be resolved first.
+Import adds the project to the running workspace. Preview with `--dry-run` first to see validation errors, missing plugins, and plugin version differences. The preview returns exit status one for errors or missing plugins. Pass `--yes` to perform the import. Imported workflows and state machines remain paused until you start them in the UI. Pin conflicts and duplicate names must be resolved first.
 
 To reuse existing devices, pass `--mapping mapping.json` to both preview and import. The mapping file is a JSON object whose keys are exported device IDs and whose values are existing destination device IDs. Use the Settings project-transfer UI if you prefer selecting these mappings visually.
 

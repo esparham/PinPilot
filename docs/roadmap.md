@@ -1,5 +1,7 @@
 # PinPilot implementation roadmap
 
+This document records the original milestones and acceptance criteria. For the shipped behavior, see [Diagnostics](../frontend/app/help/en/diagnostics.md), [Automations](../frontend/app/help/en/automations.md), [Output history](../frontend/app/help/en/history.md), and [Project transfer](../frontend/app/help/en/settings.md#project-transfer).
+
 Ship diagnostics first, then build a complete sensor-automation release around scheduling, history, and thresholds. Follow with workflow recovery, project portability, and MQTT. Each milestone should be usable on its own.
 
 ## 1. Backend diagnostics and production script runtimes

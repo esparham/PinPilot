@@ -4,15 +4,15 @@ An automation starts with a trigger and runs the steps that follow it. The edito
 
 ![Automation canvas connecting the Pressed trigger to a Toggle action](../../../public/help-images/automations.png)
 
-*Select a card to edit the step or use the plus control to add a step.*
+*Select a card and choose **Edit** to configure it. Use the plus control to add a step.*
 
-Use **Search workflows** on the Automations page to find a workflow by name. Open it to edit and test its draft or view **Run history** above the canvas.
+Select **Workflows** in Automations and use **Search workflows** to find a workflow by name. Open it to edit and test its draft or view **Run history** above the canvas.
 
 For automations that depend on a persistent current state, see [State machines](state-machines.md).
 
 ## Build a first workflow
 
-1. Open **Automations → New workflow** and name the draft. Select the trigger card and choose **Manual**.
+1. Open **Automations → Workflows → New workflow** and name the draft. Select the trigger card and choose **Manual**.
 2. Use **+** after the trigger to add a step. Choose a device and action, for example **Demo LED → Toggle** from [Getting started](getting-started.md). Continue to the step settings.
 3. Select **Run step** and inspect the result. Close the step panel and publish the workflow.
 4. Select **Run now** from the editor or list. Open **Run history** and confirm the run succeeded. A manual workflow is a useful starting point for testing steps before you switch to a live trigger.
@@ -44,7 +44,7 @@ A subworkflow packages a sequence of steps into one callable step. Each calling 
 
 ### Create and publish a subworkflow
 
-1. Open **Automations → New workflow**, name the workflow, and select **Subworkflows → Subworkflow inputs** as its trigger.
+1. Open **Automations → Workflows → New workflow**, name the workflow, and select **Subworkflows → Subworkflow inputs** as its trigger.
 2. In **Input defaults (JSON object)**, enter the names and default values of the inputs you want to expose. For example, `{"message": "Hello"}` defines an input called `message`. Apply the trigger settings.
 3. Add the steps that perform the reusable work. Choose **From earlier step** to bind an input to a trigger field such as `payload.message`.
 4. Add **Logic & data → Return outputs**. Enter a field name such as `text`, select **Add field**, and bind its value to an earlier step's output. Add a field for each value the caller needs.
@@ -79,7 +79,7 @@ For a published run, open the caller's **Run history**, expand the call step, an
 
 In a step editor, choose an earlier step in the output panel and select **Run to** followed by its name. The test stops at that earlier step and displays its output for binding. For a trigger, use **Use sample**.
 
-Use **Save draft** in the step footer to save workflow edits, including input values and bindings. Use **Save changes** in the plugin form to apply shared instance settings. HTTP uses its **Request**, **Response**, and **Review** tabs directly in the middle column. Use **Remove step** in the footer to remove the step from the draft. Select **Go to next step** in the test dialog to open a connected step. If several steps follow, choose one from the list. Use **Add next step** to create a new step from the current one.
+Use **Save draft** in the step footer to save workflow edits, including input values and bindings. Use **Save changes** in the plugin form to apply shared instance settings. A workflow-local HTTP source has **Request**, **Response**, and **Review** controls directly in the middle column. For a shared HTTP source, use **Copy to this workflow** to edit a workflow-local copy. Use **Remove step** in the footer to remove the step from the draft. Select **Go to next step** in the test dialog to open a connected step. If several steps follow, choose one from the list. Use **Add next step** to create a new step from the current one.
 
 In **Show result**, drag a field from an earlier step onto **Output to show** or the **Output** pane. You can also click the field or choose it from **Output to show**.
 

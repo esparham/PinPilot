@@ -33,11 +33,9 @@ PinPilot checks pin availability and claims when it opens installed devices. Cho
 
 ## Test the GPIO template
 
-1. Open **Plugins → Develop plugins** and choose **New GPIO plugin**. The template declares a Boolean `initial` option, an `enabled` output, the `set` action, and an `output_set` event.
-2. Enter `17` in **BCM pins in signal order** and `{"initial": false}` in **Device options (JSON)**.
-3. Choose **Open device** and select **Run mock test**. The published state contains `{"enabled": false}`.
-4. Choose **Run action → Set output** and enter `{"enabled": true}` as the parameters. The result and published state contain `{"enabled": true}`. The event list includes `output_set`.
-5. Choose **Open device** to inspect the initial value on a fresh instance.
+1. In VS Code, choose **Hardware** as the **Plugin type** and **App generated** for its UI, then select **New plugin**.
+2. Set the test options in **Live preview → Preview settings**, then select **Run mock test**. Choose `open` and supply a free BCM pin such as 17. Check the initial published state.
+3. To exercise an output, enter the action input JSON under **Hardware** in the preview panel and run the test again, choosing the action ID declared in `plugin.json`. Check the returned result, state, and emitted events.
 
 The template uses `context.mock` to skip opening its physical GPIO output during the mock test. On a Pi, install the package, add the device in **Hardware**, select an available pin, and use its action with the intended peripheral connected. Use the board's normal controls and reservations for this check. Read [Diagnose plugin failures](plugin-development.md#upgrade-and-troubleshoot) if the installed device and simulated test behave differently.
 
@@ -86,7 +84,7 @@ PinPilot generates input fields and action controls from the manifest. Add a cus
 }
 ```
 
-Create the three browser files below. In **Develop plugins**, use **+** and rename each new tab to its full path, such as `web/panel.css`. The HTML links to the CSS and JavaScript with paths relative to itself.
+Create the three browser files below. Add them to the plugin folder in VS Code, for example `web/panel.css`. The HTML links to the CSS and JavaScript with paths relative to itself.
 
 Use `web/live.html` for the markup.
 

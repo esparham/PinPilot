@@ -27,8 +27,8 @@ npm --prefix frontend ci
 ```
 
 - Run `./dev-backend.sh` and `./dev-frontend.sh` in separate terminals. Open `http://localhost:3000`. The backend uses mock GPIO on loopback port 8000. Install Mosquitto, use an existing local broker, or export `PINPILOT_MQTT_HOST` for a configured broker.
-- Configure the backend through shell environment variables or systemd. Copy [`.env.example`](.env.example) to the ignored `.env` for optional local overrides and load it using the [README configuration instructions](README.md#local-configuration).
-- For backend changes, run the backend commands in the [README test recipe](README.md#run-tests-and-build), which sets mock GPIO and disposable state. For frontend changes, run `npm --prefix frontend run build` and exercise the affected UI in mock mode. Run both for changes that cross the API boundary.
+- Configure the backend through shell environment variables or systemd. Copy [`.env.example`](.env.example) to the ignored `.env` for optional local overrides and load it using the [development configuration instructions](docs/DEVELOPMENT.md#local-configuration).
+- For backend changes, run the backend commands in the [development test recipe](docs/DEVELOPMENT.md#run-tests-and-build), which sets mock GPIO and disposable state. For frontend changes, run `npm --prefix frontend run build` and exercise the affected UI in mock mode. Run both for changes that cross the API boundary.
 - Run `git diff --check` before handing off changes. Report failed or skipped checks and any hardware behavior that still needs a Pi test. There is no configured standalone lint, type-check, or frontend test command.
 
 ## Working rules
