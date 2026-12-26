@@ -60,8 +60,18 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "$GITHUB_REF_NAME" pinpilot_*.deb \
-            --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes
+          if ! assets=$(gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" \
+            --json assets --jq '.assets[] | select(.state == "uploaded") | .name'); then
+            gh release create "$GITHUB_REF_NAME" pinpilot_*.deb \
+              --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes
+            exit
+          fi
+
+          for package in pinpilot_*.deb; do
+            if ! grep -Fxq -- "$package" <<< "$assets"; then
+              gh release upload "$GITHUB_REF_NAME" "$package" --repo "$GITHUB_REPOSITORY"
+            fi
+          done
 
   apt-repository:
     if: github.ref_type == 'tag' && vars.CLOUDSMITH_WORKSPACE != '' && vars.CLOUDSMITH_REPOSITORY != '' && vars.CLOUDSMITH_SERVICE_SLUG != ''
