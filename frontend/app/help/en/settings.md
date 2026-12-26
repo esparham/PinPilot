@@ -1,6 +1,6 @@
 # Settings
 
-Settings groups browser preferences, the host board, account details, credentials, project transfer, and version information.
+Open **Settings** and choose a section from the sidebar or the **Settings section** dropdown on smaller screens. **This browser** contains appearance and workspace navigation preferences. **This PinPilot instance** contains board, account, credential, and project settings. **Support** contains version and license information.
 
 ![Settings open to Appearance with theme, accent, and language controls](../../../public/help-images/settings.png)
 
@@ -8,13 +8,19 @@ Settings groups browser preferences, the host board, account details, credential
 
 ## Appearance and board profile
 
-Open **Appearance** to change the theme, accent, UI size, density, motion, contrast, or language. The browser remembers the choices. Help articles are currently written in English.
+Open **Appearance** to choose a theme and accent under **Colors**. Under **Readability**, adjust the font family, interface size, layout density, motion, or contrast. Use **Language** to change the interface language. The browser remembers the choices. Help articles are currently written in English.
 
-Open **Board profile** to see the selected Raspberry Pi model, header size, and GPIO access mode. If the detected model is wrong or you are working in mock mode, select the intended profile. PinPilot requires existing configured devices to be removed before changing the board profile. Review your device assignments and export the project first if you need to move the configuration.
+Open **Board profile** to see the active profile, detection status, header size, and GPIO access mode. If the detected model is wrong or you are working in mock mode, select the intended profile. The result appears next to the selector.
+
+If GPIO assignments or other hardware resources block a profile change, choose **Open Hardware** to review the affected devices. Export the project first if you need to move the configuration, then remove the devices using those resources before trying again.
+
+## Workspace navigation
+
+Open **Workspace navigation** to choose your home page, show or hide sidebar counts, and choose which links appear in the sidebar. Use the up and down buttons to change their order. Choose **Reset navigation preferences** to restore the defaults.
 
 ## Account
 
-The **Account** tab shows the administrator account and provides **Sign out**. On a service installation, reset a forgotten password on the host.
+The **Account** section shows the administrator account and provides **Sign out**. On a service installation, reset a forgotten password on the host.
 
 ```sh
 sudo pinpilot admin list
@@ -29,7 +35,7 @@ Open **Credentials**, create a named credential for the intended service, and fi
 
 ## Project transfer
 
-1. Use **Export project** to download device, workflow and state machine configuration. Review the file before sharing it because inline scripts and free-form text can contain sensitive values.
+1. Open **Project import & export** and choose **Export project** to download device, workflow, and state machine configuration as JSON. Review the file before sharing it because inline scripts and free-form text can contain sensitive values.
 2. On the destination, choose the export file and preview the import. Resolve device, name, or pin conflicts and choose the desired mappings.
 3. Install any required plugins on the destination, then import the project and re-enter or remap credentials as needed. Published workflows and state machines arrive paused. Verify the target hardware and test drafts before starting them.
 

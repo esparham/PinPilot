@@ -27,13 +27,14 @@ const mapping = reactive<Record<string, string>>({});
 const pins = reactive<Record<string, string>>({});
 const preview = ref<Preview>();
 const busy = ref(false);
+const exportError = ref('');
 const error = ref('');
 const message = ref('');
 const { ask } = useAppConfirm();
 
-function explain(cause: unknown) {
+function transferError(cause: unknown, fallback: string) {
   const detail = (cause as { data?: { detail?: unknown } })?.data?.detail;
-  error.value = typeof detail === 'string' ? detail : t('projectFailed');
+  return typeof detail === 'string' && detail.trim() ? detail : fallback;
 }
 function matching(item: ProjectDevice) {
   return store.devices.filter(
@@ -43,7 +44,7 @@ function matching(item: ProjectDevice) {
 
 async function download() {
   busy.value = true;
-  error.value = '';
+  exportError.value = '';
   try {
     const data = await $fetch('/api/project/export');
     const url = URL.createObjectURL(
@@ -55,7 +56,7 @@ async function download() {
     link.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   } catch (cause) {
-    explain(cause);
+    exportError.value = transferError(cause, t('settingsProjectExportFailed'));
   } finally {
     busy.value = false;
   }
@@ -147,7 +148,7 @@ async function submit(apply: boolean) {
   } catch (cause) {
     if (cause instanceof Error && cause.message === t('projectPinsInvalid'))
       error.value = cause.message;
-    else explain(cause);
+    else error.value = transferError(cause, t('projectFailed'));
   } finally {
     busy.value = false;
   }
@@ -157,24 +158,32 @@ async function submit(apply: boolean) {
 <template>
   <div class="space-y-6">
     <AppCard variant="plain" as="section" class="panel space-y-3">
-      <AppText variant="plain" as="h3" class="section-title">
-        {{ $t('projectTransfer') }}
+      <AppText variant="plain" as="h2" class="section-title">
+        {{ $t('exportProject') }}
       </AppText>
       <AppText variant="plain" class="text-sm text-slate-400">
         {{ $t('projectExportDescription') }}
       </AppText>
       <AppButton
         variant="plain"
-        type="submit"
+        type="button"
         class="secondary"
         :disabled="busy"
         @click="download"
       >
         {{ $t('exportProject') }}
       </AppButton>
+      <AppText
+        v-if="exportError"
+        variant="plain"
+        role="alert"
+        class="text-sm text-rose-300"
+      >
+        {{ exportError }}
+      </AppText>
     </AppCard>
     <AppCard variant="plain" as="section" class="panel space-y-4">
-      <AppText variant="plain" as="h3" class="section-title">
+      <AppText variant="plain" as="h2" class="section-title">
         {{ $t('importProject') }}
       </AppText>
       <AppText variant="plain" as="label" class="field-label">
