@@ -199,8 +199,9 @@ git push origin v0.2.0
 ```
 
 Tags publish both `.deb` files to GitHub Releases. Re-running a tag build uploads missing assets and keeps previously uploaded packages. After publication, the
-**Publish APT repository** workflow collects packages from all stable releases
-and deploys the signed repository to GitHub Pages.
+**Publish APT repository** workflow collects packages from published `vMAJOR.MINOR.PATCH` releases, including
+releases marked as prereleases on GitHub, and deploys the signed repository
+to GitHub Pages.
 
 To enable publishing for the first time, select **GitHub Actions** in
 **Settings → Pages → Build and deployment → Source**. In the `github-pages`
