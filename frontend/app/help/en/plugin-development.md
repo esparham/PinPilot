@@ -15,6 +15,14 @@ Use **Plugins → Develop plugins** to build an installable v2 Python package in
 4. Select **Validate** to check Python syntax and the manifest. Use **Test draft** to exercise the code.
 5. Use **Download ZIP** to keep or share the package, or select **Install plugin** to install it on this instance. After installation, add a device and use its action in Automations.
 
+## Develop in VS Code
+
+Open the **PinPilot** sidebar and connect to your PinPilot instance. In the **New plugin** wizard, you can enter a host version requirement such as `>=0.2.0,<1.0`. The extension writes it to `requires_pinpilot` in the manifest.
+
+Select **Copy or recover plugin** to copy an installed plugin under a new ID or open a recoverable package that failed to load. Recovered packages keep their original ID so you can correct the problem and reinstall them.
+
+For a bundled Marketplace update, keep the original plugin ID and device kinds and set `bundled_update` to `true` with an explicit `requires_pinpilot` constraint. Use **Export ZIP** to build the package. PinPilot installs bundled updates through **Plugins → Marketplace**.
+
 ## Edit an installed plugin as a copy
 
 1. In **Plugins**, open the original package and select **Edit a copy**. You can copy any shipped package. Use **Import package as draft** to edit the files from a ZIP, including a package written for the earlier v2 contract.

@@ -154,7 +154,7 @@ class PluginView implements vscode.WebviewViewProvider, vscode.Disposable {
   }
   private async metadata(type: string) {
     const name = await vscode.window.showInputBox({
-      title: 'New PinPilot plugin · 1 of 6', prompt: 'Plugin name',
+      title: 'New PinPilot plugin · 1 of 7', prompt: 'Plugin name',
       value: type === 'source' ? 'Message source' : type === 'interface' ? 'Hardware interface' : 'GPIO output',
       ignoreFocusOut: true,
       validateInput: value => value.trim() ? undefined : 'Enter a plugin name',
@@ -173,15 +173,17 @@ class PluginView implements vscode.WebviewViewProvider, vscode.Disposable {
     const fields = [
       { key: 'plugin_id', prompt: 'Plugin ID and folder name', value: slug, validateInput: (value: string) => /^[a-z][a-z0-9_.-]{0,79}$/.test(value) ? undefined : 'Use a letter followed by up to 79 lowercase letters, digits, dots, underscores or hyphens' },
       { key: 'version', prompt: 'Version', value: '1.0.0', validateInput: (value: string) => value.trim() ? undefined : 'Enter a version' },
+      { key: 'requires_pinpilot', prompt: 'Required PinPilot host version (optional PEP 440 specifier, e.g. >=0.2.0,<1.0)', value: '' },
       { key: 'author', prompt: 'Author (optional)', value: '', validateInput: (value: string) => value.length <= 120 ? undefined : 'Use up to 120 characters' },
       { key: 'author_url', prompt: 'Author or project website (optional, HTTPS)', value: '', validateInput: validateUrl },
       { key: 'repository_url', prompt: 'GitHub or repository URL (optional, HTTPS)', value: '', validateInput: validateUrl },
     ]
     const metadata: Record<string, string> = { name: name.trim() }
     for (const [index, field] of fields.entries()) {
-      const value = await vscode.window.showInputBox({ ...field, title: `New PinPilot plugin · ${index + 2} of 6`, ignoreFocusOut: true })
+      const value = await vscode.window.showInputBox({ ...field, title: `New PinPilot plugin · ${index + 2} of 7`, ignoreFocusOut: true })
       if (value === undefined) return
-      metadata[field.key] = value.trim()
+      const trimmed = value.trim()
+      if (field.key !== 'requires_pinpilot' || trimmed) metadata[field.key] = trimmed
     }
     return metadata
   }
@@ -394,8 +396,39 @@ def open_device(kind, options, context):
     }
     if (m.command === 'copy') {
       const catalog = await (await this.request('/api/plugins')).json()
-      const selected: any = await vscode.window.showQuickPick(catalog.plugins.map((p: any) => ({ label: p.name, id: p.plugin_id })))
-      if (selected) { const draft = await (await this.request(`/api/plugins/${encodeURIComponent(selected.id)}/copy`, 'POST')).json(); await this.saveDraft(draft.files) }; return
+      const choices = new Map<string, vscode.QuickPickItem & { id: string }>()
+      for (const plugin of catalog.plugins) {
+        choices.set(plugin.plugin_id, {
+          id: plugin.plugin_id,
+          label: plugin.name,
+          description: [plugin.plugin_id, plugin.version, plugin.builtin ? 'Bundled' : 'Installed'].join(' · '),
+          detail: plugin.requires_pinpilot ? `Requires PinPilot ${plugin.requires_pinpilot}` : undefined,
+        })
+      }
+      for (const issue of catalog.errors ?? []) {
+        if (issue.plugin_id && !choices.has(issue.plugin_id)) {
+          choices.set(issue.plugin_id, { id: issue.plugin_id, label: issue.plugin_id, description: 'Failed to load', detail: issue.error })
+        }
+      }
+      if (!choices.size) {
+        this.send({ status: 'No installed plugin sources are available' })
+        return
+      }
+      const selected = await vscode.window.showQuickPick([...choices.values()], {
+        placeHolder: 'Choose a plugin to copy or recover', matchOnDescription: true, matchOnDetail: true,
+      })
+      if (selected) {
+        const draft = await (await this.request(`/api/plugins/${encodeURIComponent(selected.id)}/copy`, 'POST')).json()
+        if (draft.originalPluginId) {
+          const manifest = JSON.parse(draft.files['plugin.json'])
+          if ('bundled_update' in manifest) {
+            delete manifest.bundled_update
+            draft.files['plugin.json'] = JSON.stringify(manifest, null, 2) + '\n'
+          }
+        }
+        await this.saveDraft(draft.files)
+      }
+      return
     }
     if (m.command === 'bindings') {
       const files = await this.files()
@@ -444,6 +477,9 @@ def open_device(kind, options, context):
         this.send({ status: JSON.stringify(result, null, 2) }); return
       }
       if (m.command === 'validate') { await this.request('/api/plugin-development/validate', 'POST', { files }); this.send({ status: 'Validated' }); return }
+      if (m.command === 'install' && JSON.parse(files['plugin.json'] as string).bundled_update === true) {
+        throw new Error('Bundled updates are installed through the PinPilot Marketplace. Use Export ZIP to build the package.')
+      }
       const archive = Buffer.from(await (await this.request('/api/plugin-development/export', 'POST', { files })).arrayBuffer())
       if (m.command === 'install') { await this.request('/api/plugin-packages', 'POST', archive); this.send({ status: 'Installed' }) }
       else { const destination = await vscode.window.showSaveDialog({ filters: { 'PinPilot ZIP': ['zip'] } }); if (destination) await fs.writeFile(destination.fsPath, archive) }; return

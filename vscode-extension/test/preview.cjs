@@ -132,6 +132,10 @@ test('creation prompts for metadata and selects each repository plugin group', a
   extension.activate(context(storage))
   await sidebar()
   provider.chooseFolder = async () => { throw new Error('Repository destinations must be selected automatically') }
+  const showInputBox = vscode.window.showInputBox
+  vscode.window.showInputBox = options => options.prompt.startsWith('Required PinPilot')
+    ? Promise.resolve(' >=0.2.0,<1.0 ')
+    : showInputBox(options)
   try {
     for (const [type, group] of Object.entries(groups)) {
       await provider.handle({ command: 'new', type, mode: 'vue' })
@@ -143,6 +147,7 @@ test('creation prompts for metadata and selects each repository plugin group', a
       assert.equal(manifest.name, 'Test plugin')
       assert.equal(manifest.plugin_id, 'test-plugin')
       assert.equal(manifest.version, '1.0.0')
+      assert.equal(manifest.requires_pinpilot, '>=0.2.0,<1.0')
       assert.equal(manifest.author, 'Test author')
       assert.equal(manifest.author_url, 'https://example.com')
       assert.equal(manifest.repository_url, 'https://github.com/example/plugin')
@@ -163,6 +168,7 @@ test('creation prompts for metadata and selects each repository plugin group', a
     }
   } finally {
     provider.dispose()
+    vscode.window.showInputBox = showInputBox
     vscode.workspace.workspaceFolders = []
     await fs.rm(directory, { recursive: true, force: true })
   }
@@ -321,5 +327,41 @@ test('app-generated preview separates configuration, live controls, and source r
       receive({ type: 'actionResult', result: { message: 'Actual read' } })
       assert(JSON.stringify(render()).includes('Actual read'))
     }
+  }
+})
+
+test('plugin recovery preserves identity and copies of bundled updates become standalone', async () => {
+  extension.activate(context(new Map()))
+  const choicesById = {
+    rejected: { plugin_id: 'rejected', error: 'Requires a newer PinPilot version' },
+    bundled: { plugin_id: 'bundled', name: 'Bundled plugin', version: '2.0.0', builtin: true, requires_pinpilot: '>=0.2.0' },
+  }
+  let selected = 'rejected'
+  vscode.window.showQuickPick = async choices => {
+    assert.equal(choices.length, 2)
+    assert.equal(choices.find(choice => choice.id === 'rejected').detail, choicesById.rejected.error)
+    return choices.find(choice => choice.id === selected)
+  }
+  provider.request = async (endpoint, method) => {
+    if (endpoint === '/api/plugins') return { json: async () => ({ plugins: [choicesById.bundled], errors: [choicesById.rejected] }) }
+    assert.equal(endpoint, `/api/plugins/${selected}/copy`)
+    assert.equal(method, 'POST')
+    const manifest = { plugin_id: selected === 'bundled' ? 'bundled-copy' : 'rejected', bundled_update: true, requires_pinpilot: '>=0.2.0' }
+    return { json: async () => ({
+      files: { 'plugin.json': JSON.stringify(manifest) },
+      ...(selected === 'bundled' ? { originalPluginId: 'bundled' } : {}),
+    }) }
+  }
+  let saved
+  provider.saveDraft = async files => { saved = JSON.parse(files['plugin.json']) }
+  try {
+    await provider.handle({ command: 'copy' })
+    assert.deepEqual(saved, { plugin_id: 'rejected', bundled_update: true, requires_pinpilot: '>=0.2.0' })
+    selected = 'bundled'
+    await provider.handle({ command: 'copy' })
+    assert.deepEqual(saved, { plugin_id: 'bundled-copy', requires_pinpilot: '>=0.2.0' })
+  } finally {
+    delete vscode.window.showQuickPick
+    provider.dispose()
   }
 })

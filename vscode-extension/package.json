@@ -2,7 +2,7 @@
   "name": "pinpilot-plugin-development",
   "displayName": "PinPilot Plugin Development",
   "description": "Create, preview, test, and install PinPilot plugins",
-  "version": "0.1.4",
+  "version": "0.1.5",
   "publisher": "pinpilot",
   "engines": {
     "vscode": "^1.90.0"
