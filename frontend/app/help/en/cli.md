@@ -25,7 +25,7 @@ For scripts, `--password-stdin` reads the password from the first line of standa
 
 ## Diagnose an installation
 
-`pinpilot --username admin doctor` checks the health endpoint, authenticated board access, device listing, and MQTT status. It reports the board model, device count, and IDs of unavailable devices or devices with sensor errors. Disabled MQTT is healthy when no broker is configured; connecting or unavailable MQTT returns exit status one.
+`pinpilot --username admin doctor` checks the health endpoint, authenticated board access, device listing, and Workflow MQTT status. It reports the board model, device count, and IDs of unavailable devices or devices with sensor errors. Connected and disabled MQTT count as healthy. Connecting, disconnected, and unavailable MQTT return exit status one.
 
 These checks describe the running service. They do not test physical wiring, every GPIO pin, or every Linux permission. For a service that cannot start, use `systemctl status pinpilot` and `sudo journalctl -u pinpilot -f`. See [Diagnostics](diagnostics.md).
 

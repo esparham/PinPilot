@@ -34,6 +34,8 @@ from backend.automation.state_machines import StateMachines
 from backend.automation.models import STATE_MACHINE_EVENT
 from backend.storage.sensor_history import RECORD, SensorHistory
 from backend.runtime.mqtt_bridge import MQTT_PUBLISH, MqttBridge
+from backend.runtime.mqtt_settings import SETTING as MQTT_SETTING, host_settings, stored_settings
+from cryptography.fernet import InvalidToken
 
 logging.basicConfig(level=os.getenv("PINPILOT_LOG_LEVEL", "INFO"))
 logging.getLogger().addHandler(DiagnosticHandler())
@@ -66,6 +68,16 @@ def get_setting(key: str) -> str | None:
 def set_setting(key: str, value: str) -> None:
     with connect() as db:
         db.execute(statement("service.set_setting_insert"), (key, value))
+
+
+def start_workflow_mqtt() -> None:
+    try:
+        raw = get_setting(MQTT_SETTING)
+        config = stored_settings(raw) if raw else host_settings()
+    except (ValueError, OSError, InvalidToken):
+        mqtt.status, mqtt.error = "unavailable", "Could not load workflow MQTT settings"
+        return
+    mqtt.start(workflows.dispatch, config)
 
 
 def device_listing() -> list[dict[str, Any]]:
@@ -351,7 +363,7 @@ async def lifespan(_: FastAPI):
             restore_errors[row["id"]] = error_message(exc)
             logger.exception("Could not restore device %s (%s)", row["name"], row["id"])
     stopping = asyncio.Event()
-    mqtt.start(workflows.dispatch)
+    start_workflow_mqtt()
     poller = asyncio.create_task(telemetry_loop(stopping))
     scheduler = asyncio.create_task(schedule_loop(stopping))
     log_writer = asyncio.create_task(persist_logs(stopping))
@@ -373,7 +385,7 @@ async def lifespan(_: FastAPI):
             await state_machines.stop()
         finally:
             try:
-                await asyncio.to_thread(mqtt.close)
+                await mqtt.close()
                 await asyncio.to_thread(manager.close)
                 for package in set(v2.KINDS.values()):
                     await asyncio.to_thread(package.close)

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import WorkflowMqttSettings from '~/components/application/WorkflowMqttSettings.vue';
 import { accentOptions } from '~/composables/useAppAccent';
 import { usePinpilot } from '~/composables/usePinpilot';
 import { themeOptions, useAppTheme } from '~/composables/useAppTheme';
@@ -18,6 +19,7 @@ const settingsGroups = [
     label: 'settingsInstance',
     sections: [
       { id: 'board', label: 'boardProfile' },
+      { id: 'workflow-mqtt', label: 'workflowMqtt.title' },
       { id: 'account', label: 'account' },
       { id: 'credentials', label: 'credentials' },
       { id: 'project-transfer', label: 'settingsProjectTransfer' },
@@ -324,6 +326,7 @@ function selectLanguage(value: string) {
           </div>
         </template>
       </AppCard>
+      <WorkflowMqttSettings v-if="activeSection === 'workflow-mqtt'" />
       <AppCard
         variant="plain"
         as="section"

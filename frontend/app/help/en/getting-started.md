@@ -23,7 +23,7 @@ python3 -m venv .venv
 npm --prefix frontend ci
 ```
 
-With Mosquitto installed or a broker configured, run `./dev-backend.sh` in one terminal and `./dev-frontend.sh` in another. Open `http://localhost:3000`. The backend launcher uses mock GPIO by default. To run locally without MQTT, use the following in place of the backend launcher.
+With Mosquitto installed or a broker configured, run `./dev-backend.sh` in one terminal and `./dev-frontend.sh` in another. Open `http://localhost:3000`. The backend launcher uses mock GPIO by default. In a fresh workspace, use the following in place of the backend launcher to run without MQTT. In an existing workspace, you can disable it in [Settings → Workflow MQTT](settings.md#workflow-mqtt).
 
 ```sh
 env -u PINPILOT_MQTT_HOST PINPILOT_GPIO_MODE=mock .venv/bin/python -m uvicorn backend.main:app --host 127.0.0.1 --port 8000

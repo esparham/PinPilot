@@ -185,15 +185,23 @@ Set `PINPILOT_COOKIE_SECURE=1` for the HTTPS UI and configure
 
 ## Connect an MQTT broker
 
-PinPilot connects to one MQTT 5 broker. On a systemd install, set
-`PINPILOT_MQTT_HOST` in the service drop-in and restart. Set
+For MQTT workflow triggers and actions, open **Settings → Workflow MQTT**.
+Enable Workflow MQTT, enter the broker host and connection details, and choose
+**Test connection** before saving. For authentication, enter a username and
+select a saved credential or enter the password. Home and **Diagnostics** show
+the connection status.
+
+To configure the broker on the host instead, set `PINPILOT_MQTT_HOST` in the
+systemd service drop-in and restart. Set
 `PINPILOT_MQTT_TLS=1` for TLS with the system trust store. The default port is
 1883 for TCP or 8883 for TLS. Override it with `PINPILOT_MQTT_PORT` if needed.
 For authentication, provide `PINPILOT_MQTT_USERNAME` and
 `PINPILOT_MQTT_PASSWORD` in the service environment.
 
-Check broker connection status in **Diagnostics**. Choose **MQTT message
-received** as a workflow trigger or **Publish MQTT message** as an action,
+App settings take precedence over the environment. Choose **Use host
+configuration** to clear the app settings and use the service environment.
+
+Choose **MQTT message received** as a workflow trigger or **Publish MQTT message** as an action,
 using exact topic names. Incoming messages expose the topic, text, parsed JSON
 when available, and retained flag. To receive retained messages, opt in on
 the trigger. PinPilot ignores messages published by its own connection.

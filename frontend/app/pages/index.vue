@@ -190,16 +190,18 @@ onBeforeUnmount(() => {
             <span>
               {{ $t('gpioMode') }} · {{ gpioModeLabel(store.gpioMode) }}
             </span>
-            <span
+            <NuxtLink
+              to="/settings#workflow-mqtt"
+              class="rounded-sm hover:underline focus-visible:outline-2 focus-visible:outline-offset-2"
               :class="
                 overview?.mqtt_status === 'connected'
                   ? 'text-emerald-300'
                   : 'text-slate-400'
               "
             >
-              MQTT ·
+              {{ $t('workflowMqtt.title') }} ·
               {{ overview ? $t(`mqttStatus.${overview.mqtt_status}`) : '—' }}
-            </span>
+            </NuxtLink>
             <span v-if="overview">PinPilot {{ overview.version }}</span>
           </div>
         </div>

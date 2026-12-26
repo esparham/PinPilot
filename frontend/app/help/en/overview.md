@@ -4,13 +4,14 @@ Overview shows workspace totals, favorite devices, running workflows, and recent
 
 ![PinPilot Overview with workspace totals and mock hardware status](../../../public/help-images/overview.png)
 
-*Overview after a mock button-to-LED run.*
+*Overview with a mock button and LED.*
 
 ## Read the workspace status
 
 - Use the device and automation summaries to spot when a workspace is still empty or a workflow needs attention. Open the corresponding sidebar section to inspect or edit an item.
 - **GPIO runtime** shows the board profile and GPIO mode. **Mock mode** uses simulated pins. **Hardware mode** uses the configured system driver.
 - **Live** indicates a connected Socket.IO session. If the badge shows offline or connecting while pages still load, reload once and check the reverse proxy or backend logs in [Diagnostics](diagnostics.md).
+- **Workflow MQTT** shows the broker connection used by workflow triggers and actions. Select it to open the [broker settings](settings.md#workflow-mqtt).
 
 ## Find where to work
 

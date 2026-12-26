@@ -45,7 +45,8 @@ for an existing broker. The frontend reloads as you edit it and proxies API
 and Socket.IO requests to the backend on port 8000. `NUXT_DEV_BACKEND_URL`
 can point it at another backend.
 
-For development with MQTT disabled, use this command in place of `./dev-backend.sh`.
+For a fresh workspace with MQTT disabled, use this command in place of `./dev-backend.sh`.
+For an existing workspace, you can disable it in **Settings → Workflow MQTT**.
 The trusted script runtimes stay disabled unless you enable them explicitly.
 
 ```sh

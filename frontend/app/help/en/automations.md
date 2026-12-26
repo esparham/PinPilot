@@ -25,7 +25,7 @@ Select **Edit trigger** above the canvas to rename the first step or update its 
 - **Subworkflow inputs** starts when another workflow calls it and supplies named input values. See [Reuse a workflow](#reuse-a-workflow).
 - **Schedule** supports fixed intervals or local calendar times with an IANA timezone. Add an HTTP, file, or sensor read action after **Schedule** to run it periodically. A monthly date absent from the month is skipped. Missed times during downtime and nonexistent spring clock times are skipped. A repeated autumn time runs once.
 - **Sensor threshold** watches a numeric output. Choose a condition and tune the minimum duration and reset threshold to avoid rapid retriggering near the limit. An active threshold trigger requests measurements from read-based sensors according to its sampling interval.
-- **MQTT message received** uses an exact topic and exposes text and parsed JSON when available. Choose whether to receive retained messages. Configure the broker in [Diagnostics](diagnostics.md#check-mqtt).
+- **MQTT message received** uses an exact topic and exposes text and parsed JSON when available. Choose whether to receive retained messages. Configure the broker in [Settings → Workflow MQTT](settings.md#workflow-mqtt).
 - **Webhook received** accepts a JSON object in an HTTP POST. Publish and start the workflow, open **Webhook connection**, and use the URL and **Show token** value. Send the token as `X-PinPilot-Token`. A successful run returns HTTP 204. You can reuse the latest request as a draft sample. Keep its token private.
 
 For device triggers, capture an event, enter sample JSON, or continue without a sample. Later steps can bind only to values declared by earlier steps or available from a sample or test.

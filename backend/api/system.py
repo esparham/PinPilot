@@ -8,7 +8,8 @@ import shutil
 import time
 from pathlib import Path
 from typing import Any
-from fastapi import Depends, HTTPException, Request
+from fastapi import Depends, HTTPException, Request, Response
+from cryptography.fernet import InvalidToken
 from backend.security.auth import require_user
 from backend.runtime.activity import activity
 from backend.runtime.errors import error_message
@@ -18,16 +19,106 @@ from backend.plugins import device_catalog
 from backend.storage.projects import ImportRequest, export_project, import_project, preview_project
 from fastapi import APIRouter
 from backend.runtime import service
+from backend.runtime.mqtt_bridge import test_connection
+from backend.runtime.mqtt_settings import SETTING as MQTT_SETTING, MqttCredentialError, MqttSettings, encode_settings, host_settings, stored_settings
 from backend.api.models import BoardSelection
 from backend.storage.db import get_db_path
 
 router = APIRouter()
 router.add_api_route("/api/project/export", export_project, methods=["GET"], dependencies=[Depends(require_user)])
+mqtt_settings_lock = asyncio.Lock()
+mqtt_test_lock = asyncio.Lock()
 
 
 @router.get("/api/diagnostics/mqtt", dependencies=[Depends(require_user)])
 def mqtt_status():
     return {"status": service.mqtt.status, "error": service.mqtt.error}
+
+
+def mqtt_settings():
+    raw = service.get_setting(MQTT_SETTING)
+    if raw:
+        data = json.loads(raw)
+        has_password = bool(data.pop("encrypted_password", None))
+        config = MqttSettings.model_validate(data)
+    else:
+        try:
+            config = host_settings()
+        except ValueError:
+            config = MqttSettings()
+        has_password = False
+    return {
+        **config.model_dump(exclude={"password"}),
+        "source": "app" if raw else "host" if config.enabled else "default",
+        "has_password": has_password,
+    }
+
+
+@router.get("/api/settings/workflow-mqtt", dependencies=[Depends(require_user)])
+async def get_mqtt_settings(response: Response):
+    response.headers["Cache-Control"] = "no-store"
+    return mqtt_settings()
+
+
+async def read_mqtt_settings(request: Request):
+    try:
+        config = MqttSettings.model_validate(await request.json())
+    except ValueError:
+        raise HTTPException(422, "Check the broker host, port, and credentials.") from None
+    if not config.password_credential_id and config.password is None and (raw := service.get_setting(MQTT_SETTING)):
+        saved = json.loads(raw)
+        previous = MqttSettings.model_validate(saved)
+        if config.endpoint == previous.endpoint and saved.get("encrypted_password"):
+            try:
+                config.password = stored_settings(raw).password
+            except (InvalidToken, OSError):
+                raise HTTPException(422, "Replace the saved MQTT password in Settings.") from None
+    return config
+
+
+@router.post("/api/settings/workflow-mqtt/test", dependencies=[Depends(require_user)])
+async def test_mqtt_settings(request: Request):
+    if mqtt_test_lock.locked():
+        raise HTTPException(409, "A connection test is already running.")
+    async with mqtt_test_lock:
+        config = await read_mqtt_settings(request)
+        if not config.enabled:
+            raise HTTPException(422, "Enable workflow MQTT and enter a broker host to test.")
+        try:
+            failure = await asyncio.to_thread(test_connection, config)
+        except MqttCredentialError as exc:
+            failure = str(exc)
+        except TimeoutError:
+            failure = "Connection timed out."
+        except OSError as exc:
+            failure = exc.strerror or "Could not reach the MQTT broker."
+        except (ImportError, ValueError, RuntimeError):
+            failure = "Could not start the MQTT client."
+        return {"ok": failure is None, "error": failure}
+
+
+@router.put("/api/settings/workflow-mqtt", dependencies=[Depends(require_user)])
+async def save_mqtt_settings(request: Request):
+    async with mqtt_settings_lock:
+        config = await read_mqtt_settings(request)
+        if config.enabled and config.password_credential_id:
+            try:
+                config.password_value()
+            except MqttCredentialError as exc:
+                raise HTTPException(422, str(exc)) from None
+        service.set_setting(MQTT_SETTING, encode_settings(config))
+        await service.mqtt.close()
+        service.start_workflow_mqtt()
+        return mqtt_settings()
+
+
+@router.delete("/api/settings/workflow-mqtt", dependencies=[Depends(require_user)])
+async def reset_mqtt_settings():
+    async with mqtt_settings_lock:
+        service.set_setting(MQTT_SETTING, "")
+        await service.mqtt.close()
+        service.start_workflow_mqtt()
+        return mqtt_settings()
 
 
 @router.post("/api/project/preview", dependencies=[Depends(require_user), Depends(service.device_mutation)])

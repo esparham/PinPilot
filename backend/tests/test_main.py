@@ -1,5 +1,6 @@
 import asyncio
 import io
+import json
 import os
 import tempfile
 import threading
@@ -43,6 +44,34 @@ class HealthTests(unittest.TestCase):
                 self.assertLessEqual(reading[name], 100)
         for name in ("temperature_c", "uptime_seconds"):
             self.assertIn(name, reading)
+
+    def test_workflow_mqtt_stores_only_the_saved_credential_reference(self):
+        with (
+            tempfile.TemporaryDirectory() as directory,
+            patch.dict(os.environ, {"PINPILOT_DB_PATH": str(Path(directory) / "pinpilot.db"),
+                                    "PINPILOT_PLUGIN_DIR": str(Path(directory) / "plugins"),
+                                    "PINPILOT_SECRET_KEY": "isolated-mqtt-test-key"}),
+            patch.dict(application.api.dependency_overrides, {require_user: lambda: {"id": "test"}}),
+            patch.object(main.mqtt, "close"),
+            patch.object(main, "start_workflow_mqtt"),
+        ):
+            initialize_database()
+            client = TestClient(application.api)
+            credential = client.post("/api/credentials", json={"name": "Broker", "secret": "mqtt-test-password"})
+            self.assertEqual(credential.status_code, 201)
+            credential_id = credential.json()["id"]
+            endpoint = "/api/settings/workflow-mqtt"
+            settings = {"enabled": True, "host": "localhost", "username": "mqtt", "password_credential_id": credential_id}
+            response = client.put(endpoint, json=settings)
+            self.assertEqual(response.status_code, 200)
+            self.assertEqual(response.json(), client.get(endpoint).json())
+            self.assertNotIn("password", response.json())
+            self.assertFalse(response.json()["has_password"])
+            self.assertEqual(json.loads(main.get_setting("workflow_mqtt")), {**settings, "port": None, "tls": False})
+
+            rejected = client.put(endpoint, json={**settings, "password_credential_id": "missing"})
+            self.assertEqual(rejected.status_code, 422)
+            self.assertEqual(client.get(endpoint).json()["password_credential_id"], credential_id)
 
 
 class DefaultStatePathTests(unittest.TestCase):

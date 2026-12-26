@@ -1,6 +1,6 @@
 # Settings
 
-Open **Settings** and choose a section from the sidebar or the **Settings section** dropdown on smaller screens. **This browser** contains appearance and workspace navigation preferences. **This PinPilot instance** contains board, account, credential, and project settings. **Support** contains version and license information.
+Open **Settings** and choose a section from the sidebar or the **Settings section** dropdown on smaller screens. **This browser** contains appearance and workspace navigation preferences. **This PinPilot instance** contains board, workflow MQTT, account, credential, and project settings. **Support** contains version and license information.
 
 ![Settings open to Appearance with theme, accent, and language controls](../../../public/help-images/settings.png)
 
@@ -13,6 +13,20 @@ Open **Appearance** to choose a theme and accent under **Colors**. Under **Reada
 Open **Board profile** to see the active profile, detection status, header size, and GPIO access mode. If the detected model is wrong or you are working in mock mode, select the intended profile. The result appears next to the selector.
 
 If GPIO assignments or other hardware resources block a profile change, choose **Open Hardware** to review the affected devices. Export the project first if you need to move the configuration, then remove the devices using those resources before trying again.
+
+## Workflow MQTT
+
+Open **Settings → Workflow MQTT** to configure the optional MQTT 5 connection for workflow triggers and actions. You can also open it from the **Workflow MQTT** status on Home. Pico hardware connections are configured in **Hardware**.
+
+![Workflow MQTT settings showing a connected broker and a selected saved credential](../../../public/help-images/workflow-mqtt.png)
+
+1. Turn on **Enable Workflow MQTT** and enter the **Broker host**. Turn on **Use TLS** if your broker requires it. Leave **Broker port** blank to use 1883 for TCP or 8883 for TLS.
+2. If the broker requires authentication, enter the **Username**. Choose a **Saved credential for Password**, select **Add credential** to create one, or type the password directly.
+3. Choose **Test connection** to check the settings, then choose **Save** to apply them. Review **Connection status** for the active connection.
+
+Settings saved in the app take precedence over the host environment. Choose **Use host configuration** to clear the app settings and return to the host configuration. To disable workflow MQTT, turn off **Enable Workflow MQTT** and save.
+
+After replacing the value of a saved credential, return to **Workflow MQTT** and save to reconnect using the updated value. See [Diagnostics](diagnostics.md#check-mqtt) for help with connection errors.
 
 ## Workspace navigation
 
@@ -39,7 +53,7 @@ Open **Credentials**, create a named credential for the intended service, and fi
 2. On the destination, choose the export file and preview the import. Resolve device, name, or pin conflicts and choose the desired mappings.
 3. Install any required plugins on the destination, then import the project and re-enter or remap credentials as needed. Published workflows and state machines arrive paused. Verify the target hardware and test drafts before starting them.
 
-Project transfer handles configuration, including references between workflows and their [subworkflows](automations.md#reuse-a-workflow), and [state machines](state-machines.md). After importing, start published subworkflows before starting the workflows that call them. Keep a separate host-level backup if you also need runtime state such as history or installed packages.
+Project transfer handles configuration, including references between workflows and their [subworkflows](automations.md#reuse-a-workflow), and [state machines](state-machines.md). After importing, start published subworkflows before starting the workflows that call them. Configure [Workflow MQTT](#workflow-mqtt) on the destination if imported workflows use MQTT. Keep a separate host-level backup if you also need runtime state such as history or installed packages.
 
 ## About PinPilot
 

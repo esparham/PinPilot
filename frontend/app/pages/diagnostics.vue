@@ -302,7 +302,7 @@ onBeforeUnmount(() => clearInterval(timer));
       </AppCard>
       <AppCard variant="plain" as="section" class="panel min-w-0 space-y-3">
         <AppText variant="plain" as="h2" class="section-title">
-          {{ $t('mqttBroker') }}
+          {{ $t('workflowMqtt.title') }}
         </AppText>
         <AppText
           variant="plain"
