@@ -486,8 +486,7 @@ html:has([data-app-modal], dialog.app-dialog[open]) {
 
 .app-flex,
 .app-navbar,
-.app-pagination,
-.app-tab-list {
+.app-pagination {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -664,20 +663,43 @@ input.field-control[type='range'] {
   margin: 0;
 }
 
-.app-tab-list {
-  padding: 0.5rem;
-  border-block-end: 1px solid var(--pp-line, rgb(var(--overlay-rgb) / 0.16));
-  background: rgb(var(--overlay-rgb) / 0.035);
+.app-tab-header {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex: none;
+  flex-wrap: wrap-reverse;
+  align-items: end;
+  gap: 0.25rem 0.5rem;
+  margin-block-end: -1px;
 }
 
-.app-tab-list [aria-selected='true'] {
-  border-color: var(--app-accent);
-  background: var(--app-accent);
-  color: var(--primary-ink);
+.app-tab-list {
+  display: flex;
+  min-width: 0;
+  gap: calc(var(--app-gap, 0.5rem) / 2);
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.app-tab-list > [role='tab'] {
+  flex: none;
+  border: 1px solid var(--app-tab-border);
+  border-radius: 0.6rem 0.6rem 0 0;
+  background: color-mix(in srgb, var(--field-ink) 6%, var(--app-tab-surface));
+  color: var(--pp-mutedText, var(--field-label));
+}
+
+.app-tab-list > .app-button[aria-selected='true'] {
+  border-block-end: 0;
+  background: var(--app-tab-surface);
+  color: var(--app-accent);
 }
 
 .app-tab-actions {
+  max-width: 100%;
   margin-inline-start: auto;
+  padding-block-end: 0.25rem;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -1047,12 +1069,19 @@ input.field-control[type='range'] {
   border-radius: inherit;
 }
 .app-tabs {
-  overflow: clip;
-  border: 1px solid var(--pp-line, rgb(var(--overlay-rgb) / 0.16));
-  border-radius: 0.75rem;
+  --app-tab-border: var(--pp-line, rgb(var(--overlay-rgb) / 0.16));
+  --app-tab-surface: var(--pp-panel, var(--color-dialog));
+  min-width: 0;
 }
 .app-tab-panel {
+  border: 1px solid var(--app-tab-border);
+  border-radius: 0 0 0.75rem 0.75rem;
+  background: var(--app-tab-surface);
   padding: 1rem;
+}
+.app-tab-header:has(> .app-tab-list > [aria-selected='true']:first-child)
+  ~ .app-tab-panel {
+  border-start-end-radius: 0.75rem;
 }
 .app-sidebar {
   display: grid;

@@ -35,22 +35,24 @@ function move(event: KeyboardEvent, tabValue: string) {
 
 <template>
   <div class="app-tabs">
-    <div class="app-tab-list" role="tablist" :aria-label="label">
-      <AppButton
-        v-for="(tab, index) in tabs"
-        :id="`${id}-tab-${index}`"
-        :key="tab.value"
-        :variant="tab.value === value ? 'accent' : 'ghost'"
-        role="tab"
-        :disabled="tab.disabled"
-        :aria-selected="tab.value === value"
-        :aria-controls="`${id}-panel-${index}`"
-        :tabindex="tab.value === value ? 0 : -1"
-        @click="value = tab.value"
-        @keydown="move($event, tab.value)"
-      >
-        {{ tab.label }}
-      </AppButton>
+    <div class="app-tab-header">
+      <div class="app-tab-list" role="tablist" :aria-label="label">
+        <AppButton
+          v-for="(tab, index) in tabs"
+          :id="`${id}-tab-${index}`"
+          :key="tab.value"
+          variant="neutral"
+          role="tab"
+          :disabled="tab.disabled"
+          :aria-selected="tab.value === value"
+          :aria-controls="`${id}-panel-${index}`"
+          :tabindex="tab.value === value ? 0 : -1"
+          @click="value = tab.value"
+          @keydown="move($event, tab.value)"
+        >
+          {{ tab.label }}
+        </AppButton>
+      </div>
       <div v-if="$slots.actions" class="app-tab-actions">
         <slot name="actions" />
       </div>
