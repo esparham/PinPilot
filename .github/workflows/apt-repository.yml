@@ -1,0 +1,58 @@
+name: Publish APT repository
+
+on:
+  workflow_call:
+  workflow_dispatch:
+
+concurrency:
+  group: pinpilot-apt-pages
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Download stable release packages
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p site/pool
+          assets=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq '
+            .[] | select(.draft == false and .prerelease == false)
+            | select(.tag_name | test("^v[0-9]+\\.[0-9]+\\.[0-9]+$"))
+            | (.tag_name | ltrimstr("v")) as $version
+            | .assets[] | select(.state == "uploaded")
+            | select(.name == "pinpilot_\($version)_armhf.deb" or .name == "pinpilot_\($version)_arm64.deb")
+            | [.id, .name] | @tsv
+          ')
+          test -n "$assets"
+          while IFS=$'\t' read -r asset_id filename; do
+            gh api "repos/$GITHUB_REPOSITORY/releases/assets/$asset_id" \
+              -H 'Accept: application/octet-stream' > "site/pool/$filename"
+          done <<< "$assets"
+
+      - name: Index and sign the repository
+        env:
+          PINPILOT_APT_SIGNING_KEY: ${{ secrets.PINPILOT_APT_SIGNING_KEY }}
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y apt-utils dpkg-dev
+          bash deploy/build-apt-repo.sh site
+
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: site
+
+      - uses: actions/deploy-pages@v4
+        id: deployment
