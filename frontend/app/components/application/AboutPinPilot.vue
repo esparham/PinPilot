@@ -5,6 +5,15 @@ const { repositoryUrl, licenseText } = useAppConfig();
 const { data: health } = useLazyFetch<{ version?: string }>('/api/health', {
   server: false,
 });
+const releasesUrl = 'https://github.com/esparham/PinPilot/releases';
+const { data: releases } = useLazyFetch<{ tag_name: string }[]>(
+  'https://api.github.com/repos/esparham/PinPilot/releases?per_page=1',
+  { server: false, credentials: 'omit', timeout: 5000, retry: 0 },
+);
+const releaseTag = computed(() => releases.value?.[0]?.tag_name);
+const sourceCommit = computed(
+  () => /^\d+\.\d+\.\d+\+git\.([a-f0-9]+)$/.exec(health.value?.version ?? '')?.[1],
+);
 </script>
 
 <template>
@@ -13,12 +22,27 @@ const { data: health } = useLazyFetch<{ version?: string }>('/api/health', {
       <AppText variant="plain" as="h3" class="section-title">
         {{ $t('aboutPinPilot') }}
       </AppText>
+      <AppLink
+        variant="plain"
+        :href="releaseTag ? `${releasesUrl}/tag/${encodeURIComponent(releaseTag)}` : releasesUrl"
+        class="mt-1 inline-block text-sm underline"
+      >
+        {{
+          releaseTag
+            ? $t('aboutLatestPublishedRelease', { tag: releaseTag })
+            : $t('aboutGitHubReleases')
+        }}
+      </AppLink>
       <AppText
         variant="plain"
         v-if="health?.version"
         class="mt-1 text-sm text-slate-400"
       >
-        {{ $t('aboutPinPilotVersion', { version: health.version }) }}
+        {{
+          sourceCommit
+            ? $t('aboutSourceCommit', { commit: sourceCommit })
+            : $t('aboutPinPilotVersion', { version: health.version })
+        }}
       </AppText>
     </header>
     <AppText variant="plain" class="text-sm leading-relaxed text-slate-400">

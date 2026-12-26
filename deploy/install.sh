@@ -46,6 +46,10 @@ node -e 'const [major, minor] = process.versions.node.split(".").map(Number); if
 mkdir -p "${INSTALL_DIR}/backend" "${INSTALL_DIR}/frontend" "${STATE_DIR}"
 cp -a "${SOURCE_DIR}/backend/"*.py "${INSTALL_DIR}/backend/"
 cp -a "${SOURCE_DIR}/backend/requirements.txt" "${INSTALL_DIR}/backend/"
+(
+  cd "${SOURCE_DIR}"
+  python3 -c 'from backend.version import APP_VERSION; print(APP_VERSION)'
+) > "${INSTALL_DIR}/backend/VERSION"
 for package in api automation devices plugins runtime security sql storage; do
   cp -a "${SOURCE_DIR}/backend/${package}" "${INSTALL_DIR}/backend/"
 done
