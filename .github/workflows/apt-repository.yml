@@ -2,6 +2,9 @@ name: Publish APT repository
 
 on:
   workflow_call:
+    secrets:
+      PINPILOT_APT_SIGNING_KEY:
+        required: true
   workflow_dispatch:
 
 concurrency:
@@ -19,6 +22,15 @@ jobs:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
+      - name: Check APT signing secret
+        env:
+          PINPILOT_APT_SIGNING_KEY: ${{ secrets.PINPILOT_APT_SIGNING_KEY }}
+        run: |
+          if [[ -z "$PINPILOT_APT_SIGNING_KEY" ]]; then
+            echo '::error::Set the PINPILOT_APT_SIGNING_KEY Actions secret in the github-pages environment.'
+            exit 1
+          fi
+
       - uses: actions/checkout@v7
         with:
           persist-credentials: false

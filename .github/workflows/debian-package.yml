@@ -81,3 +81,5 @@ jobs:
       pages: write
       id-token: write
     uses: ./.github/workflows/apt-repository.yml
+    secrets:
+      PINPILOT_APT_SIGNING_KEY: ${{ secrets.PINPILOT_APT_SIGNING_KEY }}
