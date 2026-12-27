@@ -55,8 +55,8 @@ Sign in with the username and password you created. If you forget the password, 
 
 1. Open **Automations → Workflows** and select **New workflow**. Name the workflow `Button-controlled light`. Open the trigger card, select **Demo button**, and choose **Pressed**. Select **Add trigger**, then **Continue without sample**.
 2. Select **+** after the trigger, then choose **Toggle** for **Demo LED** and open its step settings.
-3. Choose **Run step** to test the action. If the editor asks for a trigger sample, use the trigger's sample controls or enter `{}` as sample JSON. The toggle needs no trigger fields.
-4. Close the step panel and select **Publish & start**. Open **Hardware**, then use **Test** on **Demo button**. The LED should change state on each press.
+3. Choose **Run to here** to test the action and inspect **Output**. If the editor asks for a trigger sample, use the trigger's sample controls or enter `{}` as sample JSON. The toggle needs no trigger fields.
+4. Select **Done**, then **Publish & start**. Open **Hardware**, then use **Test** on **Demo button**. The LED should change state on each press.
 5. Return to the workflow, open **Run history**, and select the latest run. Confirm that the trigger and toggle step completed. If the LED only responds during tests, check that you published the draft and the workflow is running.
 
 ![Automation canvas connecting the Demo button's Pressed event to the Demo LED's Toggle action](../../../public/help-images/automations.png)
