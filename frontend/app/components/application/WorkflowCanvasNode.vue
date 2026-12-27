@@ -101,7 +101,6 @@ const emit = defineEmits<{
       @pointerdown="emit('dragStart', $event)"
       @keydown="emit('moveKeys', $event)"
       @click="emit('select', $event)"
-      @dblclick="emit('edit')"
     >
       <span class="step-icon" aria-hidden="true">
         <span v-if="kind === 'trigger' && !triggerReady">+</span>

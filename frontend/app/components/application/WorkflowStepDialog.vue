@@ -32,11 +32,9 @@ const {
   invalidate,
   run,
   review,
-  jumpToWorkflowPane,
   instanceSettingsPending,
   removeStep,
   openDefaultInputs,
-  appendAfterSelected,
   nextSteps,
   openStep,
   nextStepOptions,
@@ -46,20 +44,69 @@ const {
   usesPluginForm,
   dialogHeading,
 } = useWorkflowEditorContext();
+const panes = [
+  { id: 'input', label: 'inputData' },
+  { id: 'settings', label: 'stepSettings' },
+  { id: 'output', label: 'output' },
+] as const;
+const pane = ref<(typeof panes)[number]['id']>('settings');
+const expanded = ref(false);
+const wide = ref(false);
+const docked = computed(
+  () => stage.value === 'configure' && wide.value && !expanded.value,
+);
+const split = computed(
+  () => stage.value === 'configure' && wide.value && expanded.value,
+);
+const canNavigate = computed(
+  () =>
+    !busy.value &&
+    !sourceBuilder.value?.saving &&
+    !instanceSettingsPending.value &&
+    !selectedSource.value,
+);
+let desktop: MediaQueryList | undefined;
+function updateWidth() {
+  wide.value = !!desktop?.matches;
+}
+onMounted(() => {
+  desktop = window.matchMedia('(min-width: 72rem)');
+  updateWidth();
+  desktop.addEventListener('change', updateWidth);
+});
+onBeforeUnmount(() => desktop?.removeEventListener('change', updateWidth));
+watch([stage, selectedId], () => {
+  pane.value = 'settings';
+  if (stage.value !== 'configure') expanded.value = false;
+});
+watch(docked, () =>
+  nextTick(() => dialogHeading.value?.focus({ preventScroll: true })),
+);
+async function testStep() {
+  if (await runSelectedStep()) pane.value = 'output';
+}
 </script>
 
 <template>
-  <AppModalTransition>
+  <AppModalTransition :inline="docked">
     <AppModal
       v-if="draft && current && workflowDialogOpen"
+      :inline="docked"
       class="w-full rounded-2xl border border-slate-400/20 bg-dialog text-slate-200 shadow-2xl"
       :class="
-        stage === 'configure'
-          ? 'h-[min(68rem,calc(100dvh-1.5rem))] max-w-[110rem]'
-          : 'h-[min(52rem,calc(100dvh-1.5rem))] max-w-[44rem]'
+        docked
+          ? 'workflow-inspector'
+          : stage === 'configure'
+            ? 'workflow-config-modal h-[min(68rem,calc(100dvh-1.5rem))] max-w-[110rem]'
+            : 'h-[min(52rem,calc(100dvh-1.5rem))] max-w-[44rem]'
       "
       aria-labelledby="workflow-dialog-title"
       @dismiss="dismissWorkflowDialog"
+      @keydown.esc="
+        docked &&
+        !$event.defaultPrevented &&
+        ($event.stopPropagation(), dismissWorkflowDialog())
+      "
     >
       <div class="workflow-dialog-shell">
         <header class="workflow-dialog-header">
@@ -79,6 +126,9 @@ const {
                   : $t('getASample')
               }}
             </AppText>
+            <div v-if="stage !== 'sample' && (dirty || needsSourceSave)" class="workflow-unsaved">
+              {{ $t('unsavedChanges') }}
+            </div>
             <AppText
               variant="plain"
               v-if="
@@ -113,14 +163,40 @@ const {
                 pluginSettingsBlockRun ||
                 !canTestStep
               "
-              @click="runSelectedStep()"
+              @click="testStep"
             >
               {{ $t('runToHere') }}
             </AppButton>
             <AppButton
+              v-if="stage === 'configure' && wide"
+              variant="plain"
+              class="workflow-panel-icon"
+              :aria-label="
+                $t(docked ? 'expandStepSettings' : 'dockStepSettings')
+              "
+              :title="$t(docked ? 'expandStepSettings' : 'dockStepSettings')"
+              @click="expanded = !expanded"
+            >
+              <svg
+                viewBox="0 0 20 20"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.5"
+                aria-hidden="true"
+              >
+                <path
+                  :d="
+                    docked
+                      ? 'M7 3H3v4m10-4h4v4M3 13v4h4m10-4v4h-4'
+                      : 'M3 7h4V3m10 4h-4V3M7 17v-4H3m10 4v-4h4'
+                  "
+                />
+              </svg>
+            </AppButton>
+            <AppButton
               variant="plain"
               type="button"
-              class="rounded-lg px-2 py-1 text-xl text-slate-400 hover:bg-white/5"
+              class="workflow-panel-icon"
               :aria-label="$t('closeWorkflowStep')"
               :disabled="!!busy"
               @click="dismissWorkflowDialog"
@@ -248,71 +324,75 @@ const {
         </template>
 
         <template v-else-if="selected">
-          <nav
-            v-if="stage === 'configure'"
+          <div
+            v-if="stage === 'configure' && !split"
             class="workflow-pane-links"
+            role="group"
             :aria-label="$t('workflowStepSections')"
           >
             <AppButton
+              v-for="item in panes"
+              :key="item.id"
               variant="plain"
-              type="button"
-              class="device-action"
-              aria-controls="workflow-input-pane"
-              @click="jumpToWorkflowPane('workflow-input-pane')"
+              :aria-pressed="pane === item.id"
+              :aria-controls="'workflow-' + item.id + '-pane'"
+              @click="pane = item.id"
             >
-              {{ $t('inputData') }}
+              {{ $t(item.label) }}
             </AppButton>
-            <AppButton
-              variant="plain"
-              type="button"
-              class="device-action"
-              aria-controls="workflow-settings-pane"
-              @click="jumpToWorkflowPane('workflow-settings-pane')"
-            >
-              {{ $t('settings') }}
-            </AppButton>
-            <AppButton
-              variant="plain"
-              type="button"
-              class="device-action"
-              aria-controls="workflow-output-pane"
-              @click="jumpToWorkflowPane('workflow-output-pane')"
-            >
-              {{ $t('output') }}
-            </AppButton>
-          </nav>
+          </div>
           <div
             class="workflow-dialog-setup"
-            :class="{ 'workflow-dialog-split': stage === 'configure' }"
+            :class="{ 'workflow-dialog-split': split }"
+            :data-active-pane="
+              stage === 'configure' && !split ? pane : undefined
+            "
           >
             <template v-if="stage === 'configure'">
               <WorkflowStepInputs />
               <WorkflowStepConfiguration />
             </template>
-
             <WorkflowStepOutput />
           </div>
-          <div class="workflow-stage-footer workflow-dialog-footer">
-            <div class="flex flex-wrap items-center gap-2">
-              <AppButton
-                variant="plain"
+          <div class="workflow-inspector-footer workflow-dialog-footer">
+            <div class="workflow-footer-actions">
+              <AppMenu
                 v-if="selected.after && !selectedSource?.copyFrom"
-                type="button"
-                class="device-action text-rose-300! hover:text-rose-200! disabled:opacity-40"
-                :disabled="
-                  !!busy ||
-                  sourceBuilder?.saving ||
-                  (instanceSettingsPending && !selectedSource)
-                "
-                @click="removeStep()"
+                :label="$t('workflowStepActions', [label(selected)])"
+                :items="[
+                  {
+                    value: 'remove',
+                    label: $t('removeStep'),
+                    disabled:
+                      !!busy ||
+                      !!sourceBuilder?.saving ||
+                      (instanceSettingsPending && !selectedSource),
+                  },
+                ]"
+                @select="removeStep()"
               >
-                {{ $t('removeStep') }}
-              </AppButton>
+                <span aria-hidden="true">···</span>
+              </AppMenu>
               <AppButton
-                variant="plain"
+                v-if="nextSteps.length === 1"
+                :disabled="!canNavigate"
+                @click="openStep(nextSteps[0]!.id)"
+              >
+                <span>{{ $t('goToNextStep') }}</span>
+              </AppButton>
+              <AppSelect
+                v-else-if="nextSteps.length > 1"
+                model-value=""
+                :label="$t('goToNextStep')"
+                :placeholder="$t('goToNextStep')"
+                :options="nextStepOptions"
+                :disabled="!canNavigate"
+                @update:model-value="openStep"
+              />
+            </div>
+            <div class="workflow-footer-actions workflow-save-actions">
+              <AppButton
                 v-if="stage === 'test'"
-                type="button"
-                class="device-action disabled:opacity-40"
                 :disabled="!!busy"
                 @click="
                   stage = 'configure';
@@ -322,61 +402,15 @@ const {
                 {{ $t('back') }}
               </AppButton>
               <AppButton
-                variant="plain"
                 v-else
-                type="button"
-                class="device-action disabled:opacity-40"
-                :disabled="!!busy"
+                :disabled="!!busy || sourceBuilder?.saving"
                 @click="dismissWorkflowDialog"
               >
-                {{ $t('backToWorkflow') }}
-              </AppButton>
-            </div>
-            <div
-              class="ml-auto flex min-w-0 flex-wrap items-center justify-end gap-2"
-            >
-              <AppButton
-                variant="plain"
-                type="button"
-                class="device-action disabled:opacity-40"
-                :disabled="
-                  !!busy ||
-                  instanceSettingsPending ||
-                  !!selectedSource ||
-                  draft.steps.length >= 50
-                "
-                @click="appendAfterSelected"
-              >
-                {{ $t('addNextStep') }}
+                {{ $t('done') }}
               </AppButton>
               <AppButton
                 variant="plain"
-                v-if="nextSteps.length === 1"
-                type="button"
                 class="workflow-primary"
-                :disabled="
-                  !!busy || instanceSettingsPending || !!selectedSource
-                "
-                @click="openStep(nextSteps[0]!.id)"
-              >
-                {{ $t('goToNextStep') }}
-              </AppButton>
-              <AppSelect
-                v-else-if="nextSteps.length > 1"
-                model-value=""
-                :label="$t('goToNextStep')"
-                :placeholder="$t('goToNextStep')"
-                :options="nextStepOptions"
-                :disabled="
-                  !!busy || instanceSettingsPending || !!selectedSource
-                "
-                class="mt-0! w-52! max-w-full"
-                @update:model-value="openStep"
-              />
-              <AppButton
-                variant="plain"
-                type="button"
-                class="device-action device-action-on disabled:opacity-40"
                 :disabled="
                   !!busy ||
                   sourceBuilder?.saving ||

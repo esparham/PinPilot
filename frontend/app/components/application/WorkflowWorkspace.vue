@@ -9,6 +9,11 @@ const {
   hasEffects,
   trigger,
   busy,
+  workflowDialogOpen,
+  selectedSource,
+  instanceSettingsPending,
+  sourceBuilder,
+  selectLogStep,
   openStep,
   showHistory,
   selectedId,
@@ -35,6 +40,14 @@ const {
   loggedInspection,
   workspace,
 } = useWorkflowEditorContext();
+const canvasLocked = computed(
+  () =>
+    !!busy.value ||
+    (workflowDialogOpen.value &&
+      (!!selectedSource.value ||
+        instanceSettingsPending.value ||
+        !!sourceBuilder.value?.saving)),
+);
 </script>
 
 <template>
@@ -83,7 +96,7 @@ const {
           v-if="trigger?.capability"
           type="button"
           class="workflow-button"
-          :disabled="!!busy"
+          :disabled="canvasLocked"
           @click="openStep(trigger.id)"
         >
           {{ $t('editTrigger') }}
@@ -92,7 +105,7 @@ const {
           variant="plain"
           type="button"
           class="workflow-button"
-          :disabled="!!busy"
+          :disabled="canvasLocked"
           @click="showHistory"
         >
           {{ $t('runHistory') }}
@@ -112,9 +125,9 @@ const {
           :icon="stepIcon"
           :pins="showingLiveRun ? {} : draft.pins"
           :invalid-bindings="invalidBindings"
-          :disabled="!!busy"
+          :disabled="canvasLocked"
           :trigger-ready="triggerReady"
-          :allow-add="triggerReady && !busy && draft.steps.length < 50"
+          :allow-add="triggerReady && !canvasLocked && draft.steps.length < 50"
           :can-reconnect="canReconnect"
           @reconnect="reconnect"
           @select="selectCanvasStep"
@@ -128,7 +141,9 @@ const {
               if (stepMap.get(id)) stepMap.get(id)!.position = position;
             }
           "
-        />
+        >
+          <template #inspector><WorkflowStepDialog /></template>
+        </WorkflowCanvas>
         <details
           class="workflow-log"
           :open="runLogOpen"
@@ -150,7 +165,7 @@ const {
                 :name="label(item)"
                 :status="logStatus(item)"
                 :selected="loggedStep.id === item.id"
-                @select="selectCanvasStep(item.id)"
+                @select="selectLogStep(item.id)"
               />
             </div>
             <section class="workflow-log-data" :aria-label="$t('stepResult')">

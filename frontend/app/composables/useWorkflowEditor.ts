@@ -1533,7 +1533,11 @@ export function useWorkflowEditor() {
     expandedFields.value.clear();
   }
   function selectCanvasStep(id: string) {
-    select(id);
+    if (workflowDialogOpen.value && selectedId.value === id) return;
+    openStep(id);
+  }
+  function selectLogStep(id: string) {
+    if (!workflowDialogOpen.value) select(id);
     logStep.value = id;
     runLogOpen.value = true;
   }
@@ -1759,11 +1763,6 @@ export function useWorkflowEditor() {
           ?.focus(),
       );
   }
-  function jumpToWorkflowPane(id: string) {
-    const pane = document.getElementById(id);
-    pane?.focus({ preventScroll: true });
-    pane?.scrollIntoView({ block: 'start', inline: 'nearest' });
-  }
   async function dismissWorkflowDialog() {
     if (busy.value || sourceBuilder.value?.saving) return;
     const pending = selectedSource.value;
@@ -1786,9 +1785,6 @@ export function useWorkflowEditor() {
       review();
     } else if (selectedSource.value) removeStep(false);
     else review();
-  }
-  function appendAfterSelected() {
-    if (selected.value) chooseAdd(selected.value.id, undefined, true);
   }
   function upsert(row: Workflow) {
     const index = workflows.value.findIndex((item) => item.id === row.id);
@@ -2329,6 +2325,7 @@ export function useWorkflowEditor() {
     )
       return;
     await run('through');
+    return true;
   }
   function insertStep(
     option:
@@ -2904,6 +2901,7 @@ export function useWorkflowEditor() {
     stepIcon,
     showingLiveRun,
     selectCanvasStep,
+    selectLogStep,
     removeCanvasStep,
     chooseAdd,
     chooseAddOnBranch,
@@ -2996,7 +2994,6 @@ export function useWorkflowEditor() {
     sampleText,
     samplePlaceholder,
     invalidate,
-    jumpToWorkflowPane,
     inspecting,
     choosingComparisonValue,
     scriptedStep,
@@ -3074,7 +3071,6 @@ export function useWorkflowEditor() {
     showNeedsEarlierRun,
     removeStep,
     openDefaultInputs,
-    appendAfterSelected,
     nextSteps,
     nextStepOptions,
     needsSourceSave,

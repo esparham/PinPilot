@@ -131,7 +131,6 @@ const {
 
         <WorkflowWebhookDialog />
 
-        <WorkflowStepDialog />
       </template>
     </AppTabs>
   </section>

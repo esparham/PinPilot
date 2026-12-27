@@ -148,8 +148,13 @@ watch(
   () => props.selected,
   (id) => nextTick(() => reveal(id)),
 )
+let resizeObserver: ResizeObserver | undefined
 onMounted(() => {
   frame()
+  if (viewport.value && typeof ResizeObserver !== 'undefined') {
+    resizeObserver = new ResizeObserver(() => reveal(props.selected))
+    resizeObserver.observe(viewport.value)
+  }
   if (zoom.value < 0.55) {
     zoom.value = 0.75
     const node = nodeMap.value.get(props.selected) ?? nodes.value[0]
@@ -439,7 +444,10 @@ watch(
     }
   },
 )
-onBeforeUnmount(() => finish())
+onBeforeUnmount(() => {
+  resizeObserver?.disconnect()
+  finish()
+})
 </script>
 
 <template>
@@ -448,6 +456,8 @@ onBeforeUnmount(() => finish())
       <strong>{{ name }}</strong>
       <span>{{ $t('stepCount', steps.length) }}</span>
     </header>
+    <div class="designer-body">
+      <div class="designer-canvas">
     <div ref="viewport" class="workflow-viewport designer-viewport" tabindex="0" role="region"
       :aria-label="$t('workflowCanvas')" :aria-description="$t('workflowPanHint')" :style="{
         backgroundSize: zoom * 24 + 'px ' + zoom * 24 + 'px',
@@ -556,6 +566,9 @@ onBeforeUnmount(() => finish())
         </AppButton>
       </div>
     </div>
+      </div>
+      <slot name="inspector" />
+    </div>
   </div>
 </template>
 
@@ -563,6 +576,27 @@ onBeforeUnmount(() => finish())
 .designer {
   display: flex;
   flex-direction: column;
+}
+
+.designer-body {
+  --workflow-inspector-width: clamp(22rem, 30vw, 28rem);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  flex: 1;
+  min-height: 0;
+}
+.designer-canvas {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+/* The wrapper also stays outside the grid so it cannot add a row in expanded view. */
+.designer-body :deep(.app-modal-inline) {
+  position: fixed;
+  z-index: 45;
+}
+.designer-body :deep(.app-modal-inline[inert]) {
+  display: none;
 }
 
 .designer-heading {

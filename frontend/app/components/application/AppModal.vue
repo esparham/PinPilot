@@ -4,10 +4,14 @@ const blockedRoots = new Set<HTMLElement>();
 </script>
 
 <script setup lang="ts">
-import { onBeforeMount, onBeforeUnmount, onMounted, ref } from 'vue';
+import { onBeforeMount, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 
 defineOptions({ inheritAttrs: false });
-defineProps<{ dismissOnBackdrop?: boolean; drawer?: boolean }>();
+const props = defineProps<{
+  dismissOnBackdrop?: boolean;
+  drawer?: boolean;
+  inline?: boolean;
+}>();
 const emit = defineEmits<{ dismiss: [] }>();
 const overlay = ref<HTMLElement | null>(null);
 const panel = ref<HTMLElement | null>(null);
@@ -82,8 +86,8 @@ function handleKey(event: KeyboardEvent) {
 onBeforeMount(() => {
   opener = document.activeElement as HTMLElement | null;
 });
-onMounted(() => {
-  if (!overlay.value) return;
+function activate() {
+  if (!overlay.value || modalStack.includes(overlay.value)) return;
   modalStack.push(overlay.value);
   const alreadyFocused = panel.value?.contains(document.activeElement);
   syncBackground();
@@ -93,35 +97,52 @@ onMounted(() => {
       panel.value
     )?.focus({ preventScroll: true });
   document.addEventListener('keydown', handleKey);
-});
-onBeforeUnmount(() => {
+}
+function deactivate() {
   document.removeEventListener('keydown', handleKey);
-  if (overlay.value) {
-    overlay.value.inert = true;
-    const index = modalStack.indexOf(overlay.value);
-    if (index >= 0) modalStack.splice(index, 1);
-  }
+  const index = overlay.value ? modalStack.indexOf(overlay.value) : -1;
+  if (index < 0) return;
+  modalStack.splice(index, 1);
   syncBackground();
-  if (opener?.isConnected) opener.focus({ preventScroll: true });
+}
+onMounted(() => {
+  if (!props.inline) activate();
+});
+watch(
+  () => props.inline,
+  (inline) => {
+    if (inline) deactivate();
+    else activate();
+  },
+  { flush: 'post' },
+);
+onBeforeUnmount(() => {
+  deactivate();
+  if (overlay.value) overlay.value.inert = true;
+  if (!props.inline && opener?.isConnected)
+    opener.focus({ preventScroll: true });
 });
 </script>
 
 <template>
   <div
     ref="overlay"
-    data-app-modal
+    :data-app-modal="inline ? undefined : ''"
+    :data-select-overlay="inline ? '' : undefined"
     :class="
-      drawer
-        ? 'app-drawer-overlay'
-        : 'fixed inset-0 z-[100] grid grid-cols-[minmax(0,1fr)] place-items-center bg-scrim/75 p-3 backdrop-blur-sm'
+      inline
+        ? 'app-modal-inline'
+        : drawer
+          ? 'app-drawer-overlay'
+          : 'fixed inset-0 z-[100] grid grid-cols-[minmax(0,1fr)] place-items-center bg-scrim/75 p-3 backdrop-blur-sm'
     "
     @click.self="dismissOnBackdrop && emit('dismiss')"
   >
     <section
       v-bind="$attrs"
       ref="panel"
-      role="dialog"
-      aria-modal="true"
+      :role="inline ? 'complementary' : 'dialog'"
+      :aria-modal="inline ? undefined : true"
       tabindex="-1"
       :class="drawer ? 'app-drawer-panel' : 'min-w-0 focus:outline-none'"
     >

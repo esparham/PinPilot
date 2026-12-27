@@ -1168,6 +1168,8 @@
   "workflows2": "‹ Workflows",
   "workflowStartedAndListeningForEvents": "Workflow started and listening for events.",
   "workflowStep": "Workflow step",
+  "expandStepSettings": "Expand step settings",
+  "dockStepSettings": "Dock step settings",
   "workflowStepSections": "Workflow step sections",
   "workflowStoppedInProgressRunsCanFinish": "Workflow stopped. In-progress runs can finish.",
   "working": "Working…",
