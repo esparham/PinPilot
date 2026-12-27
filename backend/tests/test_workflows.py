@@ -241,7 +241,7 @@ class WorkflowControlsTests(unittest.TestCase):
             workflow = client.post("/api/workflows", json=draft).json()
             path = f"/api/workflows/{workflow['id']}"
             self.assertIsNone(workflow["draft"]["steps"][1]["position"])
-            position = {"x": 51, "y": 260}
+            position = {"x": -51, "y": -260}
             draft["steps"][1]["position"] = position
             response = client.put(path, json={**draft, "revision": workflow["revision"]})
             self.assertEqual(response.status_code, 200, response.text)

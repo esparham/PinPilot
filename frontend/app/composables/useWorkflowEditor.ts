@@ -1,3 +1,4 @@
+import { canvasLayout, canvasPosition } from '~/utils/workflowCanvas';
 import { automationQuery } from '~/utils/automationLocation';
 import {
   definitionFor,
@@ -25,6 +26,7 @@ import {
   type FieldChoice,
   type OutputPath,
   type Route,
+  type StepPosition,
   type StepKind,
   type StepRun,
   type Workflow,
@@ -79,9 +81,12 @@ export function useWorkflowEditor() {
   });
   const draft = ref<WorkflowDraft | null>(null);
   const selectedId = ref('');
-  const addAt = ref<{ parent: string; before?: string; gap?: string } | null>(
-    null,
-  );
+  const addAt = ref<{
+    parent: string;
+    before?: string;
+    gap?: string;
+    position?: StepPosition;
+  } | null>(null);
   const pickerSearch = ref('');
   const pickerCategoryId = ref('');
   const newRoute = ref<Route>('true');
@@ -2218,9 +2223,14 @@ export function useWorkflowEditor() {
         pickerInput.value?.focus();
       });
   }
-  function chooseAddOnBranch(parent: string, branch: Route) {
+  function chooseAddOnBranch(
+    parent: string,
+    branch: Route,
+    position?: StepPosition,
+  ) {
     chooseAdd(parent);
     newRoute.value = branch;
+    if (addAt.value) addAt.value.position = position;
   }
   function openPickerCategory(id: string) {
     pickerCategoryId.value = id;
@@ -2356,6 +2366,13 @@ export function useWorkflowEditor() {
       parent.id,
       gap?.route ?? before?.route ?? newRoute.value,
     );
+    if (addAt.value.position) {
+      // The drop becomes a layout change only after a step is picked.
+      for (const placed of canvasLayout(draft.value.steps, branchOptions)) {
+        placed.step.position ??= canvasPosition(placed.x, placed.y);
+      }
+      node.position = addAt.value.position;
+    }
     const children = gap
       ? draft.value.steps.filter((child) => child.after === gap.id)
       : [];
@@ -2411,6 +2428,62 @@ export function useWorkflowEditor() {
     }
     addAt.value = null;
     openStep(node.id);
+  }
+  function canReconnect(sourceId: string, route: Route, targetId: string) {
+    const source = stepMap.value.get(sourceId);
+    const target = stepMap.value.get(targetId);
+    if (
+      !source ||
+      !target?.after ||
+      source.kind === 'gap' ||
+      source === target ||
+      (target.after === sourceId && target.route === route) ||
+      target.merge_from?.includes(sourceId) ||
+      ancestors(source).some((parent) => parent.id === targetId)
+    )
+      return false;
+    const routes = branchOptions(source);
+    if (
+      routes.length
+        ? !routes.some((port) => port.value === route)
+        : route !== 'next'
+    )
+      return false;
+
+    // Reparenting also moves the target's descendants between loop scopes.
+    function scope(node: WorkflowStep): string {
+      const owners: string[] = [];
+      let current: WorkflowStep | undefined = node;
+      const seen = new Set<string>();
+      while (current?.after && !seen.has(current.id)) {
+        seen.add(current.id);
+        const moved = current.id === targetId;
+        const after: string = moved ? sourceId : current.after;
+        if ((moved ? route : current.route) === 'each') owners.push(after);
+        current = stepMap.value.get(after);
+      }
+      return JSON.stringify(owners);
+    }
+    return draft.value!.steps.every((node) => {
+      if (node.kind === 'return') return scope(node) === '[]';
+      if (!node.merge_from?.length) return true;
+      const group = scope(node);
+      return node.merge_from.every((id) => {
+        const other = stepMap.value.get(id);
+        return other && scope(other) === group;
+      });
+    });
+  }
+  function reconnect(source: string, route: Route, id: string) {
+    if (busy.value || !canReconnect(source, route, id)) return;
+    const target = stepMap.value.get(id)!;
+    target.after = source;
+    target.route = route;
+    for (const step of draft.value!.steps) {
+      if (step.id === id || ancestors(step).some((parent) => parent.id === id))
+        delete draft.value!.pins[step.id];
+    }
+    invalidate(id);
   }
   function changeBranch(route: Route) {
     if (!selected.value) return;
@@ -2834,6 +2907,8 @@ export function useWorkflowEditor() {
     removeCanvasStep,
     chooseAdd,
     chooseAddOnBranch,
+    canReconnect,
+    reconnect,
     runLogOpen,
     logEntries,
     loggedStep,

@@ -20,6 +20,8 @@ const {
   triggerReady,
   selectCanvasStep,
   removeCanvasStep,
+  canReconnect,
+  reconnect,
   chooseAdd,
   chooseAddOnBranch,
   stepMap,
@@ -101,6 +103,7 @@ const {
       <div class="min-w-0">
         <WorkflowCanvas
           :key="current.id"
+          :name="draft.name"
           :steps="draft.steps"
           :selected="selectedId"
           :results="displayedResults"
@@ -112,11 +115,12 @@ const {
           :disabled="!!busy"
           :trigger-ready="triggerReady"
           :allow-add="triggerReady && !busy && draft.steps.length < 50"
+          :can-reconnect="canReconnect"
+          @reconnect="reconnect"
           @select="selectCanvasStep"
           @edit="openStep"
           @remove="removeCanvasStep"
           @skip="removeCanvasStep($event, false)"
-          @append="chooseAdd"
           @append-branch="chooseAddOnBranch"
           @insert="(id) => chooseAdd(stepMap.get(id)!.after!, id)"
           @move="
