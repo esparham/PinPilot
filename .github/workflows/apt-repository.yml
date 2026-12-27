@@ -88,9 +88,9 @@ jobs:
           sudo apt-get install -y apt-utils dpkg-dev
           bash deploy/build-apt-repo.sh site
 
-      - uses: actions/upload-pages-artifact@v4
+      - uses: actions/upload-pages-artifact@v5
         with:
           path: site
 
-      - uses: actions/deploy-pages@v4
+      - uses: actions/deploy-pages@v5
         id: deployment
