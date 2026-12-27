@@ -64,8 +64,8 @@ class Rule(BaseModel):
     comparison: Comparison = "eq"
 
 class StepPosition(BaseModel):
-    x: int = Field(ge=0, le=20_000)
-    y: int = Field(ge=0, le=20_000)
+    x: int = Field(ge=-20_000, le=20_000)
+    y: int = Field(ge=-20_000, le=20_000)
 
 class Step(BaseModel):
     id: str = Field(min_length=1, max_length=80)

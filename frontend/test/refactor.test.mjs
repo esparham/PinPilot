@@ -323,10 +323,13 @@ test('extracted editor modules initialize together and retain workflow selection
     assert.equal(editor.draft.value.steps.length, 2)
     assert.equal(editor.triggerReady.value, true)
     assert.equal(editor.invalidBindings.value.size, 0)
-    editor.openStep('show')
+    editor.selectCanvasStep('show')
     assert.equal(editor.selectedId.value, 'show')
     assert.equal(editor.stage.value, 'configure')
     assert.equal(editor.inspecting.value, true)
+    editor.selectLogStep('trigger')
+    assert.equal(editor.selectedId.value, 'show')
+    assert.equal(editor.loggedStep.value.id, 'trigger')
     editor.draft.value.steps[1].inputs.value = { $ref: { step: 'missing', path: [] } }
     await settle()
     assert.equal(editor.invalidBindings.value.has('show'), true)
@@ -818,7 +821,7 @@ test('workflow configuration renders settings for the selected step', async () =
   }
 })
 
-test('completed workflow branches render above shared skipped connections', async () => {
+test('workflow wires leave distinct branch ports and highlight the completed route', async () => {
   const Canvas = (await import('../app/components/application/WorkflowCanvas.vue')).default
   const { renderToString } = await import('vue/server-renderer')
   for (const route of ['true', 'false']) {
@@ -832,7 +835,7 @@ test('completed workflow branches render above shared skipped connections', asyn
       status: step.kind !== 'action' || step.route === route ? 'succeeded' : 'skipped',
     }]))
     const stepProgress = new Map(steps.filter(step => results[step.id].status === 'succeeded').map(step => [step.id, 'finished']))
-    const app = Vue.createSSRApp(Canvas, { steps, results, selected: '', pins: {}, triggerReady: true,
+    const app = Vue.createSSRApp(Canvas, { name: 'Branching', steps, results, selected: '', pins: {}, triggerReady: true, canReconnect: () => false,
       invalidBindings: new Map(), stepProgress,
       label: step => step.id, icon: () => '' })
     app.config.globalProperties.$t = key => key
@@ -842,12 +845,11 @@ test('completed workflow branches render above shared skipped connections', asyn
     assert.equal(paths.length, 3)
     assert(!paths[0][1].includes('workflow-edge-complete'))
     assert(paths.slice(1).every(path => path[1].includes('workflow-edge-complete')))
-    // Both branches share their initial horizontal segment; only the chosen branch is on top.
-    const branchPaths = paths.filter(path => path[2].startsWith('M 512 '))
-    assert.equal(branchPaths.length, 2)
-    assert(branchPaths.at(-1)[1].includes('workflow-edge-complete'))
-    const falseLabel = html.match(/<span[^>]*workflow-edge-label-below[^>]*>/g)
-    assert.equal(falseLabel?.length, 1)
+    const branches = [...html.matchAll(/<path[^>]+class="([^"]*)"[^>]+data-route="(true|false)"[^>]+d="M ([^C]+) C/g)]
+    assert.equal(branches.length, 2)
+    assert.notEqual(branches[0][3], branches[1][3])
+    assert.equal(branches.at(-1)[2], route)
+    assert.match(html, /class="port-label"[^>]*>whenFalse</)
     // Retaining the run results must not retain highlights after progress expires.
     stepProgress.clear()
     const cleared = await renderToString(app)
@@ -855,6 +857,57 @@ test('completed workflow branches render above shared skipped connections', asyn
   }
 })
 
+
+test('reconnecting a workflow input respects cycles, routes and merge scopes', async () => {
+  reset()
+  const { useWorkflowEditor } = await import('../app/composables/useWorkflowEditor.ts')
+  let editor
+  const { app } = mount(() => { editor = useWorkflowEditor(); return () => null })
+  try {
+    await settle()
+    const steps = [
+      { id: 'start', kind: 'trigger', after: null },
+      { id: 'loop', kind: 'foreach', after: 'start' },
+      { id: 'item', kind: 'fields', after: 'loop', route: 'each' },
+      { id: 'one', kind: 'fields', after: 'start' },
+      { id: 'two', kind: 'fields', after: 'start' },
+      { id: 'join', kind: 'merge', after: 'one', merge_from: ['two'] },
+    ].map(step => ({ route: 'next', ...step }))
+    editor.draft.value = { steps, pins: { one: {}, join: {}, start: {} } }
+    assert.equal(editor.canReconnect('join', 'next', 'two'), false)
+    assert.equal(editor.canReconnect('item', 'next', 'two'), false)
+    assert.equal(editor.canReconnect('loop', 'false', 'one'), false)
+    assert.equal(editor.canReconnect('two', 'next', 'join'), false)
+    assert.equal(editor.canReconnect('two', 'next', 'start'), false)
+    assert.equal(editor.canReconnect('loop', 'next', 'one'), true)
+    editor.reconnect('loop', 'next', 'one')
+    assert.equal(editor.draft.value.steps.find(step => step.id === 'one').after, 'loop')
+    assert.deepEqual(editor.draft.value.pins, { start: {} })
+  } finally { app.unmount() }
+})
+
+test('a dropped output adds a routed step at the drop point only after picking a step', async () => {
+  reset()
+  const { useWorkflowEditor } = await import('../app/composables/useWorkflowEditor.ts')
+  let editor
+  const { app } = mount(() => { editor = useWorkflowEditor(); return () => null })
+  try {
+    await settle()
+    const steps = editor.draft.value.steps
+    steps[1].kind = 'if'
+    const position = { x: -180, y: 210 }
+    editor.chooseAddOnBranch('show', 'false', position)
+    editor.review()
+    assert.equal(steps.length, 2)
+    assert.ok(steps.every(step => !step.position))
+    editor.chooseAddOnBranch('show', 'false', position)
+    editor.insertStep({ kind: 'wait' })
+    assert.deepEqual(steps.at(-1).position, position)
+    assert.equal(steps.at(-1).route, 'false')
+    assert.equal(steps.at(-1).after, 'show')
+    assert.ok(steps.every(step => step.position))
+  } finally { app.unmount() }
+})
 
 test('failed mutations remain visible even without a local error handler', async () => {
   reset()
