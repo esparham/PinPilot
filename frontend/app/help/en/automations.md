@@ -4,7 +4,7 @@ An automation starts with a trigger and runs the steps that follow it. The edito
 
 ![Automation canvas connecting the Pressed trigger to a Toggle action](../../../public/help-images/automations.png)
 
-*Select a card and choose **Edit** to configure it. Use the plus control to add a step.*
+*Select a step to open its settings. Use an output’s **+** control to add a step.*
 
 Select **Workflows** in Automations and use **Search workflows** to find a workflow by name. Open it to edit and test its draft or view **Run history** above the canvas.
 
@@ -14,8 +14,14 @@ For automations that depend on a persistent current state, see [State machines](
 
 1. Open **Automations → Workflows → New workflow** and name the draft. Select the trigger card and choose **Manual**.
 2. Use **+** after the trigger to add a step. Choose a device and action, for example **Demo LED → Toggle** from [Getting started](getting-started.md). Continue to the step settings.
-3. Select **Run step** and inspect the result. Close the step panel and publish the workflow.
+3. Select **Run to here** and inspect **Output**. Select **Done** and publish the workflow.
 4. Select **Run now** from the editor or list. Open **Run history** and confirm the run succeeded. A manual workflow is a useful starting point for testing steps before you switch to a live trigger.
+
+## Arrange and connect steps
+
+Drag any step to move it. **Save draft** keeps the new positions. Drag the canvas background to pan, use the zoom controls, or select **Fit to view** to bring all steps back onscreen.
+
+Drag from a step’s output to another step to change that step’s incoming connection. Drag an output onto empty canvas and pick a step to place it at the drop point. Branching steps have a labeled output for each route. To insert a step on an existing connection, select one of its steps and use the **+** on the wire.
 
 ## Choose a trigger
 
@@ -32,9 +38,9 @@ For device triggers, capture an event, enter sample JSON, or continue without a 
 
 ## Pass values between steps
 
-Open the step modal and expand an input in the center. Use a fixed value, select **From a step**, or drag a field from **Input data** on the left. The immediate predecessor opens first. Use **Earlier step** to choose another step on the same path. Test the current step to see its result in **Output** on the right. Use **Build object** to assemble an object from constants and prior outputs. For example, take the `temperature` result from **Send request** and bind it into the JSON body of a later action. Use **Show result** to inspect the assembled value.
+Select a step to open its settings. Use **Input data**, **Step settings**, and **Output** to switch views. On a wide screen, select **Expand step settings** to see all three together. Expand an input in **Step settings**. Use a fixed value, select **From a step**, or drag a field from **Input data** on the left. The immediate predecessor opens first. Use **Earlier step** to choose another step on the same path. Test the current step to see its result in **Output** on the right. Use **Build object** to assemble an object from constants and prior outputs. For example, take the `temperature` result from **Send request** and bind it into the JSON body of a later action. Use **Show result** to inspect the assembled value.
 
-![HTTP step with the Request, Response, and Review tabs in the middle column, alongside earlier-step data and the action output](../../../public/help-images/automation-step.png)
+![The Toggle step open in the settings sidebar alongside the workflow canvas](../../../public/help-images/automation-step.png)
 
 A webhook send or MQTT publish action can also consume prior outputs. Use **Send webhook** for HTTP POST and **Publish MQTT message** for an exact topic. A webhook response outside the 2xx range fails the step. Testing sends the request or publishes the message.
 
@@ -79,7 +85,9 @@ For a published run, open the caller's **Run history**, expand the call step, an
 
 In a step editor, choose an earlier step in the output panel and select **Run to** followed by its name. The test stops at that earlier step and displays its output for binding. For a trigger, use **Use sample**.
 
-Use **Save draft** in the step footer to save workflow edits, including input values and bindings. Use **Save changes** in the plugin form to apply shared instance settings. A workflow-local HTTP source has **Request**, **Response**, and **Review** controls directly in the middle column. For a shared HTTP source, use **Copy to this workflow** to edit a workflow-local copy. Use **Remove step** in the footer to remove the step from the draft. Select **Go to next step** in the test dialog to open a connected step. If several steps follow, choose one from the list. Use **Add next step** to create a new step from the current one.
+Use **Save draft** in the step footer to save workflow edits, including input values and bindings. Plugin forms can show **Save changes**. A workflow-local HTTP source has **Request**, **Response**, and **Review** controls under **Step settings**. For a shared HTTP source, use **Copy to this workflow** to edit a workflow-local copy.
+
+Use **Go to next step** in the footer to open a connected step or choose among its branches. Open the **…** actions menu and select **Remove step** to remove the current step. Select **Done** to return to the canvas.
 
 In **Show result**, drag a field from an earlier step onto **Output to show** or the **Output** pane. You can also click the field or choose it from **Output to show**.
 
