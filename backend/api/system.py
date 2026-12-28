@@ -65,7 +65,9 @@ async def read_mqtt_settings(request: Request):
         config = MqttSettings.model_validate(await request.json())
     except ValueError:
         raise HTTPException(422, "Check the broker host, port, and credentials.") from None
-    if not config.password_credential_id and config.password is None and (raw := service.get_setting(MQTT_SETTING)):
+    if config.password_credential_id or config.password is not None:
+        return config
+    if raw := service.get_setting(MQTT_SETTING):
         saved = json.loads(raw)
         previous = MqttSettings.model_validate(saved)
         if config.endpoint == previous.endpoint and saved.get("encrypted_password"):
@@ -73,6 +75,13 @@ async def read_mqtt_settings(request: Request):
                 config.password = stored_settings(raw).password
             except (InvalidToken, OSError):
                 raise HTTPException(422, "Replace the saved MQTT password in Settings.") from None
+    else:
+        try:
+            previous = host_settings()
+        except ValueError:
+            return config
+        if config.endpoint == previous.endpoint:
+            config.password = previous.password
     return config
 
 
