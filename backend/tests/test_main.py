@@ -73,6 +73,61 @@ class HealthTests(unittest.TestCase):
             self.assertEqual(rejected.status_code, 422)
             self.assertEqual(client.get(endpoint).json()["password_credential_id"], credential_id)
 
+    def test_workflow_mqtt_reuses_host_password_for_matching_broker(self):
+        password = "host-mqtt-test-password"
+        with (
+            tempfile.TemporaryDirectory() as directory,
+            patch.dict(os.environ, {
+                "PINPILOT_DB_PATH": str(Path(directory) / "pinpilot.db"),
+                "PINPILOT_SECRET_KEY": "isolated-mqtt-test-key",
+                "PINPILOT_MQTT_HOST": "broker.local",
+                "PINPILOT_MQTT_PORT": "1883",
+                "PINPILOT_MQTT_TLS": "0",
+                "PINPILOT_MQTT_USERNAME": "mqtt",
+                "PINPILOT_MQTT_PASSWORD": password,
+            }),
+            patch.dict(application.api.dependency_overrides, {require_user: lambda: {"id": "test"}}),
+            patch("backend.api.system.test_connection", return_value=None) as test_connection,
+            patch.object(main.mqtt, "close"),
+            patch.object(main.mqtt, "start") as start,
+        ):
+            initialize_database()
+            client = TestClient(application.api)
+            endpoint = "/api/settings/workflow-mqtt"
+            prefilled = client.get(endpoint).json()
+            self.assertEqual(prefilled.pop("source"), "host")
+            prefilled.pop("has_password")
+            self.assertNotIn("password", prefilled)
+            payload = {**prefilled, "password": None}
+
+            for changes, expected_password in (
+                ({}, password),
+                ({"port": None}, password),
+                ({"host": "other.local"}, None),
+                ({"port": 2883}, None),
+                ({"tls": True}, None),
+                ({"username": "other"}, None),
+                ({"password": ""}, None),
+            ):
+                with self.subTest(changes=changes):
+                    response = client.post(f"{endpoint}/test", json={**payload, **changes})
+                    self.assertEqual(response.json(), {"ok": True, "error": None})
+                    self.assertEqual(test_connection.call_args.args[0].password_value(), expected_password)
+
+            response = client.put(endpoint, json=payload)
+            self.assertEqual(response.status_code, 200)
+            self.assertEqual(response.json()["source"], "app")
+            self.assertTrue(response.json()["has_password"])
+            self.assertNotIn(password, main.get_setting("workflow_mqtt"))
+            self.assertEqual(start.call_args.args[1].password_value(), password)
+
+            response = client.put(endpoint, json={**payload, "password": ""})
+            self.assertEqual(response.status_code, 200)
+            self.assertFalse(response.json()["has_password"])
+            self.assertIsNone(start.call_args.args[1].password_value())
+            self.assertEqual(client.post(f"{endpoint}/test", json=payload).status_code, 200)
+            self.assertIsNone(test_connection.call_args.args[0].password_value())
+
 
 class DefaultStatePathTests(unittest.TestCase):
     def test_module_moves_preserve_default_database_and_secret_locations(self):
