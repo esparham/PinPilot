@@ -680,6 +680,33 @@ class RoadmapTests(unittest.TestCase):
 
 
 class ScheduleClockTests(unittest.TestCase):
+    def test_delayed_tick_claims_every_due_occurrence(self):
+        directory = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.enterContext(patch.dict(os.environ, {"PINPILOT_DB_PATH": str(directory / "pinpilot.db")}))
+        initialize_database()
+        published = json.dumps({"steps": [{"kind": "trigger", "inputs": {
+            "mode": "interval", "amount": 1, "unit": "seconds",
+        }}]})
+        with closing(connect()) as db, db:
+            db.execute(
+                """INSERT INTO workflows
+                   (id, draft_json, published_json, published_revision, enabled, trigger_event, trigger_armed_at)
+                   VALUES (?, ?, ?, 1, 1, '__schedule', 60)""",
+                ("scheduled", published, published),
+            )
+
+        triggers = TimedTriggers()
+        triggers.last_tick = 60
+        self.assertEqual(
+            [payload["scheduled_at"] for _, payload in triggers.scheduled(63.1)],
+            ["1970-01-01T00:01:01+00:00", "1970-01-01T00:01:02+00:00", "1970-01-01T00:01:03+00:00"],
+        )
+        self.assertEqual(triggers.scheduled(63.9), [])
+        self.assertEqual(
+            [payload["scheduled_at"] for _, payload in triggers.scheduled(64)],
+            ["1970-01-01T00:01:04+00:00"],
+        )
+
     def test_reports_retired_timer_once_without_creating_a_workflow(self):
         directory = Path(self.enterContext(tempfile.TemporaryDirectory()))
         self.enterContext(patch.dict(os.environ, {"PINPILOT_DB_PATH": str(directory / "pinpilot.db")}))
