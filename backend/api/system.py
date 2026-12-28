@@ -132,7 +132,7 @@ async def reset_mqtt_settings():
 
 @router.post("/api/project/preview", dependencies=[Depends(require_user), Depends(service.device_mutation)])
 async def project_preview(payload: ImportRequest):
-    return await asyncio.to_thread(preview_project, payload, service.manager)
+    return await asyncio.to_thread(preview_project, payload, service.manager, service.workflows)
 
 
 @router.post("/api/project/import", dependencies=[Depends(require_user), Depends(service.device_mutation)])
