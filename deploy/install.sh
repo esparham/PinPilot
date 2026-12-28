@@ -24,9 +24,9 @@ if command -v apt-get >/dev/null 2>&1; then
   chmod a+r /etc/apt/keyrings/nodesource.gpg
   echo "deb [signed-by=/etc/apt/keyrings/nodesource.gpg] https://deb.nodesource.com/node_22.x nodistro main" > /etc/apt/sources.list.d/nodesource.list
   apt-get update
-  DEBIAN_FRONTEND=noninteractive apt-get install -y python3 python3-venv python3-pip python3-dev nodejs build-essential swig iputils-ping openssh-client bluez
+  DEBIAN_FRONTEND=noninteractive apt-get install -y python3 python3-venv python3-pip python3-dev nodejs build-essential swig iputils-ping openssh-client bluez rsync
 elif command -v dnf >/dev/null 2>&1; then
-  dnf install -y python3 python3-pip python3-devel nodejs npm gcc gcc-c++ make swig iputils openssh-clients bluez
+  dnf install -y python3 python3-pip python3-devel nodejs npm gcc gcc-c++ make swig iputils openssh-clients bluez rsync
 else
   echo "Install Python 3, pip/venv, Node.js, npm, and a C build toolchain first." >&2
   exit 1
@@ -50,9 +50,12 @@ cp -a "${SOURCE_DIR}/backend/requirements.txt" "${INSTALL_DIR}/backend/"
   cd "${SOURCE_DIR}"
   python3 -c 'from backend.version import APP_VERSION; print(APP_VERSION)'
 ) > "${INSTALL_DIR}/backend/VERSION"
-for package in api automation devices plugins runtime security sql storage; do
+for package in api automation devices runtime security sql storage; do
   cp -a "${SOURCE_DIR}/backend/${package}" "${INSTALL_DIR}/backend/"
 done
+# Drop retired bundled plugins. The recovery tree is regenerated after the frontend build.
+rsync -a --checksum --delay-updates --delete-delay --exclude='/bundled-recovery/' \
+  "${SOURCE_DIR}/backend/plugins/" "${INSTALL_DIR}/backend/plugins/"
 cp -a "${SOURCE_DIR}/frontend/package.json" "${SOURCE_DIR}/frontend/package-lock.json" "${SOURCE_DIR}/frontend/nuxt.config.ts" "${INSTALL_DIR}/frontend/"
 cp -a "${SOURCE_DIR}/frontend/app" "${SOURCE_DIR}/frontend/i18n" "${INSTALL_DIR}/frontend/"
 if [[ -d "${SOURCE_DIR}/frontend/public" ]]; then cp -a "${SOURCE_DIR}/frontend/public" "${INSTALL_DIR}/frontend/"; fi
