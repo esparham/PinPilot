@@ -9,10 +9,12 @@ import json
 import time
 from collections import OrderedDict
 from contextlib import closing
+from functools import wraps
 from urllib.parse import urlsplit
 from uuid import uuid4
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query
+from starlette.concurrency import run_in_threadpool
 
 from backend.plugins.core.contracts import credential_id
 
@@ -55,8 +57,21 @@ def _row(ident, db):
 
 
 def device_ids(snapshot):
-    steps = json.loads(snapshot)["steps"] if snapshot else []
+    return _step_device_ids(json.loads(snapshot)) if snapshot else set()
+
+
+def _step_device_ids(snapshot):
+    steps = snapshot["steps"]
     return {step["device_id"] for step in steps if step.get("device_id")}
+
+
+def enabled_workflow_names_for_device(db, device_id):
+    names = []
+    for (published_json,) in db.execute(statement("workflows.enabled_published_snapshots")):
+        snapshot = json.loads(published_json)
+        if device_id in _step_device_ids(snapshot):
+            names.append(snapshot["name"])
+    return sorted(names, key=str.casefold)
 
 
 def subworkflow_signature(draft):
@@ -109,7 +124,18 @@ class Workflows:
             ("/{workflow_id}/revisions/{revision}/restore", self.restore_revision, "POST"),
             ("/{workflow_id}", self.delete, "DELETE"),
         ):
+            if handler in (self.publish, self.restore_revision, self.resume):
+                handler = self._with_device_lock(handler)
             self.router.add_api_route(path, handler, methods=[method])
+
+    def _with_device_lock(self, handler):
+        @wraps(handler)
+        async def locked(*args, **kwargs):
+            # Keep validation and commit mutually exclusive with device teardown.
+            async with self.device_lock:
+                return await run_in_threadpool(handler, *args, **kwargs)
+
+        return locked
 
     async def capture(self, device_id: str, event: str):
         try:

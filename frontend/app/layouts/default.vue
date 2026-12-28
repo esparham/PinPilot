@@ -481,7 +481,8 @@ const appMark = useAppMark();
         </div>
         <div
           v-if="store.actionError"
-          class="mb-5 flex items-start justify-between gap-3 rounded-xl border border-rose-400/25 bg-rose-400/[.07] px-4 py-3"
+          class="mb-5 flex items-start justify-between gap-3 rounded-xl border border-rose-400/25 px-4 py-3"
+          :class="activeId === 'hardware' ? 'sticky top-16 z-10 bg-canvas' : 'bg-rose-400/[.07]'"
         >
           <ErrorNotice :message="store.actionError" />
           <AppButton

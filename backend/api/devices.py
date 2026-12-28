@@ -20,6 +20,7 @@ from backend.plugins.hardware_interfaces.pico_interface import PICO_KINDS, firmw
 from fastapi import APIRouter
 from backend.runtime import service
 from backend.api.models import BusTransaction, DeviceAction, DeviceCommand, DeviceConfig, DeviceCreate
+from backend.automation.workflows import enabled_workflow_names_for_device
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
@@ -166,13 +167,20 @@ async def update_device(device_id: str, payload: DeviceConfig, refresh_firmware:
 @router.delete("/api/devices/{device_id}", status_code=204, dependencies=[Depends(require_user), Depends(service.device_mutation)])
 async def delete_device(device_id: str) -> None:
     service.require_disconnected(device_id)
-    with connect() as db:
+    with closing(connect()) as db, db:
+        db.execute(statement("api_devices.delete_device_begin"))
         from backend.automation.state_machines import machine_device_ids
         if device_id in machine_device_ids(db):
             raise HTTPException(409, "Device is used by a state machine")
-        db.execute(statement("api_devices.delete_pico_firmware"), (firmware.key(device_id),))
+        names = enabled_workflow_names_for_device(db, device_id)
+        if names:
+            workflows = ", ".join(f'"{name}"' for name in names)
+            raise HTTPException(409, f"Device is used by the following enabled workflows: {workflows}. "
+                                     "Update and publish those workflows or pause them before removing the device.")
         cursor = db.execute(statement("api_devices.delete_device_delete"), (device_id,))
-    if cursor.rowcount == 0: raise HTTPException(status_code=404, detail="Device not found")
+        if cursor.rowcount == 0:
+            raise HTTPException(status_code=404, detail="Device not found")
+        db.execute(statement("api_devices.delete_pico_firmware"), (firmware.key(device_id),))
     await service.detach_device(device_id)
 
 
