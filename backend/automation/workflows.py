@@ -171,7 +171,9 @@ class Workflows:
             if (source, capability) == (device_id, event) and not future.done():
                 future.set_result(payload)
 
-    def capability(self, step):
+    def capability(self, step, *, definition_for=None):
+        if definition_for is None:
+            definition_for = self.definition
         if step.kind == "trigger" and step.capability == WEBHOOK_TRIGGER and step.device_id is None:
             return {"name": WEBHOOK_TRIGGER}
         if step.kind == "action" and step.capability == STATE_MACHINE_EVENT and step.device_id is None:
@@ -200,7 +202,7 @@ class Workflows:
         if step.kind == "trigger" and step.capability == THRESHOLD:
             validate_threshold(step.inputs)
             try:
-                definition = self.definition(step.device_id)
+                definition = definition_for(step.device_id)
             except (KeyError, ValueError) as exc:
                 raise ValueError("Threshold device is unavailable") from exc
             if step.inputs["port"] not in numeric_ports(definition):
@@ -209,7 +211,7 @@ class Workflows:
         if not step.device_id or not step.capability:
             raise ValueError(f"Select a device and {'event' if step.kind == 'trigger' else 'action'} for '{step.name or step.id}'")
         try:
-            definition = self.definition(step.device_id)
+            definition = definition_for(step.device_id)
         except (KeyError, ValueError) as exc:
             raise ValueError(f"Device for '{step.name or step.id}' is unavailable") from exc
         if step.kind == "action" and step.capability == RECORD and numeric_ports(definition):
@@ -269,7 +271,7 @@ class Workflows:
                 if ident != workflow_id:
                     walk(current, (ident,))
 
-    def validate(self, draft, workflow_id=None, snapshots=None, *, check_callers=True):
+    def validate(self, draft, workflow_id=None, snapshots=None, *, check_callers=True, definition_for=None):
         trigger, steps = graph(draft)
         manual = is_manual_trigger(trigger.device_id, trigger.capability)
         if trigger.capability == SUBWORKFLOW_TRIGGER:
@@ -277,7 +279,7 @@ class Workflows:
                 raise ValueError("Subworkflow input defaults must be literal JSON values")
             map_values(trigger.inputs, reject_binding)
         elif not manual:
-            self.capability(trigger)
+            self.capability(trigger, definition_for=definition_for)
         self.validate_references(draft, workflow_id, snapshots, check_callers=check_callers)
         for step in draft.steps:
             if manual and step.id != trigger.id:
@@ -287,7 +289,7 @@ class Workflows:
 
                 map_values(step.active_inputs(), check_manual_binding)
             if step.kind == "action":
-                action = self.capability(step)
+                action = self.capability(step, definition_for=definition_for)
                 fields = {field["name"]: field for field in action.get("parameters", [])}
                 extra = set(step.inputs) - fields.keys()
                 if extra:

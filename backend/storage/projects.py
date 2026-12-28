@@ -4,6 +4,7 @@ from backend.sql import statement
 
 import json
 from contextlib import closing
+from functools import cache
 from typing import Any, Literal
 from urllib.parse import urlsplit, urlunsplit
 from uuid import uuid4
@@ -15,9 +16,9 @@ from backend.storage.db import connect, device_name_keys
 from backend.plugins import get_device_definition, plugin_summaries
 from backend.plugins.base import PinRole
 from backend.plugins.core.contracts import credential_id
-from backend.plugins.core.interfaces import InterfaceBinding, interface_order, resolve_binding
+from backend.plugins.core.interfaces import InterfaceBinding, connected_definition, interface_order, resolve_binding
 from backend.plugins.v2 import KINDS, configuration_options, public_options
-from backend.automation.workflows import Draft, SENSITIVE_KEYS, dump, graph
+from backend.automation.workflows import Draft, SENSITIVE_KEYS, dump
 from backend.automation.graph import check_reference_cycles
 from backend.automation.models import STATE_MACHINE_EVENT
 from backend.automation.state_machines import Machine, StateMachines, calls, sql as machine_sql, validate_definition
@@ -118,7 +119,7 @@ def export_project():
     return Project(version=1, devices=devices, workflows=workflows, plugins=sorted(set(dependencies)), state_machines=machines)
 
 
-def preview_project(request, manager):
+def preview_project(request, manager, workflows):
     devices = request.project.devices
     existing = {item["id"]: item for item in manager.list_devices()}
     occupied = {pin for item in existing.values() for pin in item.get("pins", [])}
@@ -130,7 +131,8 @@ def preview_project(request, manager):
         name, _, version = dependency.rpartition("@")
         if name in installed and installed[name] != version:
             versions.append({"plugin": name, "source": version, "destination": installed[name]})
-    exported_ids = {item.id for item in devices}
+    by_id = {item.id: item for item in devices}
+    exported_ids = set(by_id)
     if len(exported_ids) != len(devices):
         errors.append("Project device IDs must be unique")
     if request.mapping.keys() - exported_ids:
@@ -152,8 +154,31 @@ def preview_project(request, manager):
                         raise ValueError("References a device missing from this project")
                 except ValueError as exc:
                     errors.append(f"{machine.name}: {exc}")
-    for snapshots in ({item.id: item.draft for item in request.project.workflows if item.id},
-                      {item.id: item.published for item in request.project.workflows if item.id and item.published}):
+    published_workflows = {item.id: item.published for item in request.project.workflows if item.id and item.published}
+
+    @cache
+    def resolved_definition(device_id):
+        if device_id in request.mapping:
+            return manager.definition(request.mapping[device_id])
+        item = by_id[device_id]
+        _, definition, _ = KINDS[item.kind].resolve(item.kind, item.options)
+        return definition
+
+    @cache
+    def workflow_definition(device_id):
+        definition = resolved_definition(device_id)
+        if device_id in request.mapping:
+            return definition
+        connection = by_id[device_id].connection
+        if connection is None:
+            return connected_definition(definition)
+        interface = resolved_definition(connection.interface_id).hardware_interface
+        if not interface:
+            raise ValueError("Provider is not a hardware interface")
+        capabilities, _ = resolve_binding(definition, interface, connection.terminals)
+        return connected_definition(definition, capabilities)
+
+    for snapshots in ({item.id: item.draft for item in request.project.workflows if item.id}, published_workflows):
         try:
             check_reference_cycles(snapshots, snapshots)
         except ValueError as exc:
@@ -167,18 +192,17 @@ def preview_project(request, manager):
                 errors.append(f"{draft.name}: References a subworkflow missing from this project")
         if item.published:
             try:
-                graph(item.published)
                 if any(step.device_id and step.device_id not in exported_ids for step in item.published.steps):
                     raise ValueError("References a device that is missing from this project")
-            except ValueError as exc:
+                workflows.validate(item.published, item.id, published_workflows, check_callers=False,
+                                   definition_for=workflow_definition)
+            except (ValueError, OSError, ImportError, RuntimeError, KeyError, TypeError) as exc:
                 errors.append(f"{item.published.name}: {exc}")
-    by_id = {item.id: item for item in devices}
     try:
         interface_order(devices, lambda item: item.id, lambda item: item.connection and item.connection.interface_id)
     except ValueError as exc:
         errors.append(str(exc))
     endpoint_owners = set()
-    project_interfaces = {}
     for active in existing.values():
         if connection := active.get("connection"):
             parent = existing.get(connection["interface_id"])
@@ -189,8 +213,8 @@ def preview_project(request, manager):
                             if endpoint["id"] in connection["terminals"].values()}
                     endpoint_owners.update((parent["id"], pin) for pin in pins)
     for item in devices:
-        match = request.mapping.get(item.id)
-        if match:
+        if item.id in request.mapping:
+            match = request.mapping[item.id]
             if match not in existing or existing[match]["kind"] != item.kind:
                 errors.append(f"{item.name}: select an available device of kind {item.kind}")
             continue
@@ -218,13 +242,10 @@ def preview_project(request, manager):
                     if mapped:
                         interface = mapped["definition"].get("hardware_interface")
                     else:
-                        if parent.id not in project_interfaces:
-                            package = KINDS.get(parent.kind)
-                            if package is None or not package.contract(parent.kind).hardware_interface:
-                                raise ValueError("Provider is not an installed hardware interface")
-                            _, provider, _ = package.resolve(parent.kind, parent.options)
-                            project_interfaces[parent.id] = provider.hardware_interface
-                        interface = project_interfaces[parent.id]
+                        package = KINDS.get(parent.kind)
+                        if package is None or not package.contract(parent.kind).hardware_interface:
+                            raise ValueError("Provider is not an installed hardware interface")
+                        interface = resolved_definition(parent.id).hardware_interface
                     if not interface:
                         raise ValueError("Provider is not a hardware interface")
                     _, pins = resolve_binding(definition, interface, item.connection.terminals)
@@ -261,7 +282,7 @@ def preview_project(request, manager):
 
 
 def import_project(request, manager, workflows, callback):
-    preview = preview_project(request, manager)
+    preview = preview_project(request, manager, workflows)
     if preview["errors"] or preview["missing_plugins"]:
         raise ValueError("; ".join(preview["errors"] + [f"Missing plugin: {kind}" for kind in preview["missing_plugins"]]))
     mapping = dict(request.mapping)

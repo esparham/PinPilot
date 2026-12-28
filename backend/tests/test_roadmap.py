@@ -623,9 +623,16 @@ class RoadmapTests(unittest.TestCase):
         published = project["workflows"][0]["published"]
         good = json.loads(json.dumps(project))
         published["steps"][1]["capability"] = "unavailable_action"
-        response = self.client.post("/api/project/import", json={"project": project})
-        self.assertEqual(response.status_code, 422)
+        for mapping in ({}, {project["devices"][0]["id"]: led["id"]}):
+            with self.subTest(mapping=mapping):
+                payload = {"project": project, "mapping": mapping}
+                preview = self.request("POST", "/api/project/preview", payload)
+                self.assertEqual(preview["errors"], ["Fixture: 'action' references an unavailable device capability"])
+                response = self.client.post("/api/project/import", json=payload)
+                self.assertEqual(response.status_code, 422)
+                self.assertEqual(response.json()["detail"], preview["errors"][0])
         self.assertEqual(len(self.request("GET", "/api/devices")), 1)
+        self.assertEqual(self.request("POST", "/api/project/preview", {"project": good})["errors"], [])
         self.assertEqual(self.request("POST", "/api/project/import", {"project": good}), {"devices": 1, "workflows": 1})
         flows = self.request("GET", "/api/workflows")
         self.assertEqual(sum(not flow["enabled"] for flow in flows), 1)
