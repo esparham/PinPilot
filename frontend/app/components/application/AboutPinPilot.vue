@@ -9,6 +9,7 @@ interface GitHubRelease {
 }
 
 const { locale } = useI18n();
+const appMark = useAppMark();
 const { repositoryUrl, licenseText } = useAppConfig();
 const { data: health } = useLazyFetch<{ version?: string }>('/api/health', {
   server: false,
@@ -46,60 +47,66 @@ const sourceCommit = computed(
 </script>
 
 <template>
-  <div class="space-y-4">
-    <header>
-      <AppText variant="plain" as="h3" class="section-title">
-        {{ $t('aboutPinPilot') }}
-      </AppText>
-      <AppLink
-        variant="plain"
-        :href="releaseTag ? releaseUrl(releaseTag) : releasesUrl"
-        class="mt-1 inline-block text-sm underline"
-      >
-        {{
-          releaseTag
-            ? $t('aboutLatestPublishedRelease', { tag: releaseTag })
-            : $t('aboutGitHubReleases')
-        }}
-      </AppLink>
-      <AppText
-        variant="plain"
-        v-if="health?.version"
-        class="mt-1 text-sm text-slate-400"
-      >
-        {{
-          sourceCommit
-            ? $t('aboutSourceCommit', { commit: sourceCommit })
-            : $t('aboutPinPilotVersion', { version: health.version })
-        }}
-      </AppText>
-    </header>
-    <AppText variant="plain" class="text-sm leading-relaxed text-slate-400">
-      {{ $t('aboutPinPilotDescription') }}
-    </AppText>
-    <ul class="list-disc space-y-2 pl-5 text-sm leading-relaxed text-slate-400">
-      <li>{{ $t('aboutPinPilotHardware') }}</li>
-      <li>{{ $t('aboutPinPilotAutomations') }}</li>
-    </ul>
-    <section aria-labelledby="about-changelog" class="space-y-2">
-      <AppText id="about-changelog" variant="plain" as="h4" class="font-semibold">
-        {{ $t('aboutChangelog') }}
-      </AppText>
-      <div v-if="changelog.length" class="divide-y divide-white/10">
-        <details
-          v-for="(release, index) in changelog"
-          :key="release.tag"
-          :open="index === 0"
-          class="py-2 text-sm"
+  <div class="about-page space-y-4">
+    <header class="panel about-hero flex flex-col gap-5 @sm:flex-row @sm:items-start">
+      <div class="grid size-16 shrink-0 place-items-center rounded-2xl border border-(--about-border) bg-panel">
+        <img :src="appMark" alt="" width="44" height="44" />
+      </div>
+      <div class="min-w-0">
+        <h2 class="text-2xl font-semibold">{{ $t('aboutPinPilot') }}</h2>
+        <p
+          v-if="health?.version"
+          class="mt-2 inline-block max-w-full rounded-lg border border-(--about-border) bg-panel px-2.5 py-1 text-xs font-medium wrap-anywhere"
         >
-          <summary class="cursor-pointer rounded-sm">
+          {{
+            sourceCommit
+              ? $t('aboutSourceCommit', { commit: sourceCommit })
+              : $t('aboutPinPilotVersion', { version: health.version })
+          }}
+        </p>
+        <p class="mt-3 max-w-prose text-sm leading-relaxed text-slate-400">
+          {{ $t('aboutPinPilotDescription') }}
+        </p>
+        <div class="mt-4 flex flex-wrap items-center gap-x-5 gap-y-2 text-sm">
+          <AppLink
+            variant="plain"
+            :href="releaseTag ? releaseUrl(releaseTag) : releasesUrl"
+            class="rounded-lg border border-(--about-border) bg-panel px-3 py-2 font-semibold hover:bg-control"
+          >
+            {{
+              releaseTag
+                ? $t('aboutLatestPublishedRelease', { tag: releaseTag })
+                : $t('aboutGitHubReleases')
+            }}
+          </AppLink>
+          <AppLink
+            v-if="/^https?:\/\//i.test(repositoryUrl)"
+            variant="plain"
+            :href="repositoryUrl"
+            class="underline underline-offset-4"
+          >
+            {{ $t('sourceRepository') }}
+          </AppLink>
+        </div>
+      </div>
+    </header>
+
+    <section aria-labelledby="about-changelog" class="panel">
+      <h3 id="about-changelog" class="font-semibold">{{ $t('aboutChangelog') }}</h3>
+      <div v-if="changelog.length" class="mt-3 divide-y divide-(--about-border)">
+        <details
+          v-for="release in changelog"
+          :key="release.tag"
+          class="py-2.5 text-sm"
+        >
+          <summary class="cursor-pointer rounded-sm py-1 hover:text-(--brand)">
             <span class="font-semibold">{{ release.tag }}</span>
             <time :datetime="release.publishedAt" class="ms-2 text-slate-400">
               {{ release.date }}
             </time>
             <span
               v-if="health?.version === release.tag.replace(/^v/, '')"
-              class="ms-2 text-slate-300"
+              class="ms-2 font-semibold text-(--brand)"
             >
               {{ $t('aboutChangelogInstalled') }}
             </span>
@@ -112,7 +119,7 @@ const sourceCommit = computed(
           </div>
         </details>
       </div>
-      <p v-else class="text-sm text-slate-400" role="status">
+      <p v-else class="mt-3 text-sm text-slate-400" role="status">
         {{
           $t(
             releasesStatus === 'error'
@@ -124,71 +131,84 @@ const sourceCommit = computed(
         }}
       </p>
     </section>
-    <AppText variant="plain" class="text-sm leading-relaxed text-slate-400">
-      {{ $t('aboutPinPilotLicense') }}
-    </AppText>
-    <AppLink
-      variant="plain"
-      v-if="/^https?:\/\//i.test(repositoryUrl)"
-      :href="repositoryUrl"
-      class="secondary inline-flex"
-    >
-      {{ $t('sourceRepository') }}
-    </AppLink>
-    <details class="text-sm">
-      <summary class="cursor-pointer">MIT License</summary>
-      <pre
-        class="mt-3 max-h-56 overflow-auto whitespace-pre-wrap break-words text-xs leading-relaxed"
-        tabindex="0"
+
+    <section aria-labelledby="about-licenses" class="panel">
+      <h3 id="about-licenses" class="font-semibold">{{ $t('aboutLicenses') }}</h3>
+      <p class="mt-1 text-sm leading-relaxed text-slate-400">
+        {{ $t('aboutPinPilotLicense') }}
+      </p>
+      <details class="mt-3 border-t border-(--about-border) pt-3 text-sm">
+        <summary class="cursor-pointer rounded-sm font-medium hover:text-(--brand)">MIT License</summary>
+        <pre
+          class="mt-3 max-h-56 overflow-auto whitespace-pre-wrap wrap-anywhere text-xs leading-relaxed"
+          tabindex="0"
         >{{ licenseText }}</pre>
-    </details>
-    <AppText variant="plain" as="h4" class="font-semibold">
-      {{ $t('aboutThirdPartyLicenses') }}
-    </AppText>
-    <AppText variant="plain" class="text-sm leading-relaxed text-slate-400">
-      {{ $t('aboutThirdPartyDescription') }}
-    </AppText>
-    <ul class="list-disc space-y-2 pl-5 text-sm">
-      <li>
-        <a href="/licenses/frontend-dependencies.txt" class="underline">
-          {{ $t('aboutFrontendLicenses') }}
-        </a>
-      </li>
-      <li>
-        <a href="/licenses/backend-dependencies.txt" class="underline">
-          {{ $t('aboutBackendLicenses') }}
-        </a>
-      </li>
-      <li>
-        <a href="/licenses/atkinson-hyperlegible-next.txt" class="underline">
-          Atkinson Hyperlegible Next (OFL-1.1)
-        </a>
-      </li>
-      <li>
-        <a href="/licenses/ibm-plex-sans.txt" class="underline">
-          IBM Plex Sans (OFL-1.1)
-        </a>
-      </li>
-    </ul>
-    <details class="text-sm">
-      <summary class="cursor-pointer">GPIO Zero (BSD-3-Clause)</summary>
-      <pre
-        class="mt-3 max-h-56 overflow-auto whitespace-pre-wrap break-words text-xs leading-relaxed"
-        tabindex="0"
-        >{{ gpioZeroLicenseText }}</pre>
-    </details>
-    <section
-      class="rounded-lg border border-amber-400/30 p-4 text-sm leading-relaxed"
-    >
-      <AppText variant="plain" as="h4" class="mb-2 font-semibold">
-        {{ $t('safetyDisclaimerTitle') }}
-      </AppText>
-      <AppText variant="plain">{{ $t('safetyDisclaimer') }}</AppText>
+      </details>
+      <details class="mt-3 border-t border-(--about-border) pt-3 text-sm">
+        <summary class="cursor-pointer rounded-sm font-medium hover:text-(--brand)">
+          {{ $t('aboutThirdPartyLicenses') }}
+        </summary>
+        <div class="mt-3 space-y-3 ps-4">
+          <AppText variant="plain" class="text-sm leading-relaxed text-slate-400">
+            {{ $t('aboutThirdPartyDescription') }}
+          </AppText>
+          <ul class="grid gap-2 text-sm @md:grid-cols-2">
+            <li>
+              <a href="/licenses/frontend-dependencies.txt" class="underline">
+                {{ $t('aboutFrontendLicenses') }}
+              </a>
+            </li>
+            <li>
+              <a href="/licenses/backend-dependencies.txt" class="underline">
+                {{ $t('aboutBackendLicenses') }}
+              </a>
+            </li>
+            <li>
+              <a href="/licenses/atkinson-hyperlegible-next.txt" class="underline">
+                Atkinson Hyperlegible Next (OFL-1.1)
+              </a>
+            </li>
+            <li>
+              <a href="/licenses/ibm-plex-sans.txt" class="underline">
+                IBM Plex Sans (OFL-1.1)
+              </a>
+            </li>
+          </ul>
+          <details class="text-sm">
+            <summary class="cursor-pointer">GPIO Zero (BSD-3-Clause)</summary>
+            <pre
+              class="mt-3 max-h-56 overflow-auto whitespace-pre-wrap break-words text-xs leading-relaxed"
+              tabindex="0"
+              >{{ gpioZeroLicenseText }}</pre>
+          </details>
+        </div>
+      </details>
+    </section>
+
+    <section aria-labelledby="about-safety" class="panel about-safety flex items-start gap-3">
+      <AppIcon name="info" class="shrink-0" />
+      <div>
+        <h3 id="about-safety" class="font-semibold">{{ $t('safetyDisclaimerTitle') }}</h3>
+        <p class="mt-1 text-sm leading-relaxed text-slate-400">{{ $t('safetyDisclaimer') }}</p>
+      </div>
     </section>
   </div>
 </template>
 
 <style scoped>
+.about-page {
+  --about-border: rgb(var(--overlay-rgb) / 0.14);
+}
+
+.about-hero {
+  padding: clamp(1rem, 5cqi, 2rem);
+  background: linear-gradient(125deg, color-mix(in srgb, var(--brand) 13%, var(--color-panel)), var(--color-panel) 75%);
+}
+
+.about-safety {
+  border-inline-start: 3px solid var(--color-amber-500);
+}
+
 .release-notes {
   overflow-wrap: anywhere;
 }
