@@ -79,10 +79,22 @@ class SensorHistory:
         with closing(connect()) as db:
             return [dict(row) for row in db.execute(statement("sensor_history.recordings_select"))]
 
-    def polling_devices(self):
+    def sampling_intervals(self, devices):
+        by_id = {device["id"]: device for device in devices}
+        intervals = {}
         with closing(connect()) as db:
-            return {row[0] for row in db.execute(
-                statement("sensor_history.polling_devices_select"))}
+            for row in db.execute(statement("sensor_history.sampling_intervals_select")):
+                device_id, port = row["device_id"], row["port"]
+                device = by_id.get(device_id)
+                if device is None or not any(
+                    schema["name"] == port and schema.get("history_mode", "sampled") == "sampled"
+                    for schema in device["configured_outputs"]
+                ):
+                    continue
+                # Zero requests the fastest cadence allowed by the measurement action.
+                interval = 0 if row["use_polling_interval"] else row["interval_seconds"]
+                intervals[device_id] = min(intervals.get(device_id, interval), interval)
+        return intervals
 
     def history(self, device_id: str, port: str, hours: float = Query(24, ge=5 / 60, le=168)):
         schema = self.port(device_id, port)
