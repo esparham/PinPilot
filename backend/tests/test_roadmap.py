@@ -242,6 +242,28 @@ class RoadmapTests(unittest.TestCase):
         self.assertFalse(custom["use_polling_interval"])
         self.assertEqual(custom["interval_seconds"], 30)
 
+    def test_custom_interval_history_samples_without_a_workflow(self):
+        device = self.request("POST", "/api/devices", {"kind": "system_clock", "name": "Clock"})
+        history = f"/api/sensors/{device['id']}/timestamp/history"
+        recording = self.request("PUT", history, {
+            "enabled": True, "interval_seconds": 1, "use_polling_interval": False,
+        })
+        self.assertTrue(recording["enabled"])
+        self.assertFalse(recording["use_polling_interval"])
+
+        deadline = time.monotonic() + 5
+        samples = []
+        while time.monotonic() < deadline:
+            samples = self.request("GET", history)["samples"]
+            if len(samples) >= 2:
+                break
+            time.sleep(0.05)
+        self.assertGreaterEqual(len(samples), 2)
+        first, second = samples[:2]
+        self.assertGreater(second["value"], first["value"])
+        self.assertGreaterEqual(second["at"] - first["at"], 1)
+        self.assertEqual([first["interval_seconds"], second["interval_seconds"]], [1, 1])
+
     def test_system_monitor_samples_without_a_workflow(self):
         device = self.request("POST", "/api/devices", {"kind": "system_monitor", "name": "Host"})
         deadline = time.monotonic() + 3
