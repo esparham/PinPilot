@@ -119,14 +119,15 @@ class TimedTriggers:
         with closing(connect()) as db, db:
             rows = db.execute(statement("timed_triggers.scheduled_select"), (SCHEDULE,)).fetchall()
             for row in rows:
-                stamp = next_occurrence(trigger_config(row), max(self.last_tick, row["trigger_armed_at"]))
-                if stamp > now:
-                    continue
-                claimed = db.execute(
-                    statement("timed_triggers.claimed_insert"),
-                    (stamp, row["id"], row["published_revision"], row["trigger_armed_at"]))
-                if claimed.rowcount:
-                    ready.append((row, {"scheduled_at": datetime.fromtimestamp(stamp, timezone.utc).isoformat()}))
+                config = trigger_config(row)
+                stamp = next_occurrence(config, max(self.last_tick, row["trigger_armed_at"]))
+                while stamp <= now:
+                    claimed = db.execute(
+                        statement("timed_triggers.claimed_insert"),
+                        (stamp, row["id"], row["published_revision"], row["trigger_armed_at"]))
+                    if claimed.rowcount:
+                        ready.append((row, {"scheduled_at": datetime.fromtimestamp(stamp, timezone.utc).isoformat()}))
+                    stamp = next_occurrence(config, stamp)
         self.last_tick = max(self.last_tick, now)
         return ready
 
