@@ -6,6 +6,7 @@ from backend.sql import statement
 import asyncio
 import json
 import time
+from contextlib import closing
 from uuid import uuid4
 from backend.storage.db import connect
 from backend.runtime.javascript import run_js_function
@@ -18,9 +19,10 @@ from backend.automation.graph import ancestors, iteration_owners, step_name, val
 
 async def execute_run(self, draft, trigger, steps, payload, *, mode, selected, previous,
                    workflow_id, revision, chain, path, replay, progress_id,
-                   budget=None, parent_run=None, returned=None):
-    ident = uuid4().hex
-    started = time.time()
+                   budget=None, parent_run=None, returned=None, event_run=None, event_samples=None):
+    root = event_run.run if event_run and parent_run is None else None
+    ident = root["id"] if root is not None else uuid4().hex
+    started = root["started_at"] if root is not None else time.time()
     live = mode == "live"
     pins = {} if live else draft.pins
     data = {trigger.id: {"payload": payload}, **(previous or {}), **pins}
@@ -39,8 +41,11 @@ async def execute_run(self, draft, trigger, steps, payload, *, mode, selected, p
     for step in draft.steps:
         if step.kind != "merge":
             children.setdefault(step.after, []).append(step)
-    run = {"id": ident, "workflow_id": workflow_id, "revision": revision, "mode": mode,
-           "started_at": started, "status": "running", "steps": statuses, "trigger_id": trigger.id}
+    run = root if root is not None else {
+        "id": ident, "workflow_id": workflow_id, "revision": revision, "mode": mode,
+        "started_at": started, "status": "running",
+    }
+    run.update(steps=statuses, trigger_id=trigger.id)
     if parent_run:
         run["parent_run_id"] = parent_run
     needed = set(steps)
@@ -90,6 +95,8 @@ async def execute_run(self, draft, trigger, steps, payload, *, mode, selected, p
         statuses[step.id] = status
         try:
             await report_step(step.id, True)
+            if event_run:
+                event_run.check_cancelled()
             budget[0] += 1
             if budget[0] > MAX_STEP_EXECUTIONS:
                 raise ValueError(f"A workflow run can execute up to {MAX_STEP_EXECUTIONS} steps")
@@ -141,7 +148,7 @@ async def execute_run(self, draft, trigger, steps, payload, *, mode, selected, p
                         resolve_input(field_name)
                 if not inspecting and not scripted_condition and step.kind not in {"foreach", "transform"}:
                     status["inputs"] = inputs
-                validate_logic(step, active_inputs if case_condition else inputs)
+                validate_logic(step, active_inputs if case_condition or step.kind == "wait_event" else inputs)
                 if step.kind == "action":
                     values = {**inputs}
                     fields = action.get("parameters", [])
@@ -173,7 +180,8 @@ async def execute_run(self, draft, trigger, steps, payload, *, mode, selected, p
                     else:
                         output = {}
                         child = await self.call_subworkflow(step.capability, inputs, live=live, chain=chain or ident,
-                                                            path=path, budget=budget, parent_run=ident, output=output)
+                                                            path=path, budget=budget, parent_run=ident, output=output,
+                                                            event_run=event_run, event_samples=event_samples)
                         status["subworkflow_run"] = {"id": child["id"], "workflow_id": step.capability,
                                                      "revision": child["revision"], "status": child["status"]}
                         if not live:
@@ -241,6 +249,20 @@ async def execute_run(self, draft, trigger, steps, payload, *, mode, selected, p
                     data[step.id] = previous_output
                     parent_output = statuses.get(step.after, {}).get("output")
                     status["output"] = recorded(previous_output) if parent_output is None else parent_output
+                elif step.kind == "wait_event":
+                    self.capability(step)
+                    if replay:
+                        if step.id not in (previous or {}):
+                            raise ValueError("Replay requires a recorded event wait output")
+                        data[step.id] = previous[step.id]
+                    else:
+                        if live:
+                            status["status"] = "waiting"
+                            event_payload = await self.wait_for_event(event_run, step, inputs["seconds"])
+                            status["status"] = "succeeded"
+                        else:
+                            event_payload = (event_samples or {}).get(step.id)
+                        data[step.id] = {"payload": event_payload, "result": {"received": event_payload is not None}}
                 elif step.kind == "foreach":
                     items = inputs["items"]
                     if not isinstance(items, list):
@@ -279,16 +301,23 @@ async def execute_run(self, draft, trigger, steps, payload, *, mode, selected, p
                     data[step.id] = {"result": inputs["value"]}
                 else:
                     data[step.id] = {"result": inputs}
+            if event_run:
+                event_run.check_cancelled()
             if shared_value or case_condition:
                 selected_route = lookup(data[step.id], ["result", "branch"])
             elif step.kind == "if":
                 selected_route = "true" if lookup(data[step.id], ["result", "matched"]) else "false"
+            elif step.kind == "wait_event":
+                selected_route = "received" if lookup(data[step.id], ["result", "received"]) else "timeout"
             payload_bytes += len(dump(data[step.id]).encode())
             if payload_bytes > MAX_RUN_BYTES:
                 raise ValueError("Workflow outputs exceed the run size limit")
             if "output" not in status:
                 status["output"] = recorded(redact_options(fields, inputs, data[step.id]))
             ready = True
+        except asyncio.CancelledError:
+            status["status"] = (event_run.cancel_status if event_run else None) or "interrupted"
+            raise
         except Exception as exc:
             completed_routes.pop(step.id, None)
             data.pop(step.id, None)
@@ -312,6 +341,8 @@ async def execute_run(self, draft, trigger, steps, payload, *, mode, selected, p
     await visit(steps[selected] if mode == "step" else trigger)
     if mode != "step":
         await run_merges(None)
+    if event_run:
+        event_run.check_cancelled()
     for step in steps:
         if step in needed and step not in statuses:
             statuses[step] = {"status": "skipped", "name": step_name(steps[step])}
@@ -325,23 +356,28 @@ async def execute_run(self, draft, trigger, steps, payload, *, mode, selected, p
             returned.update(data[return_step.id]["result"])
     run["duration_ms"] = round((time.time() - started) * 1000)
     if live:
-        try:
-            encoded = dump(run)
-        except ValueError:
-            # Prioritize display steps when their source outputs would duplicate the snapshot.
-            summaries = {key: {k: v for k, v in item.items() if k not in {"inputs", "output"}}
-                         for key, item in statuses.items()}
-            displays = {key: item for key, item in statuses.items() if key in inspection_steps}
-            try:
-                encoded = dump({**run, "steps": {**summaries, **displays}})
-            except ValueError:
-                encoded = dump({**run, "steps": summaries})
-        with connect() as db:
-            inserted = db.execute(statement("workflow_execution.execute_run_insert"), (ident, encoded, workflow_id))
-            if inserted.rowcount:
-                db.execute(statement("workflow_execution.execute_run_delete"),
-                           (workflow_id, workflow_id))
+        save_run(run, inspection_steps)
         self.activity("workflow", f"'{draft.name}' {run['status']}",
                       level="error" if run["status"] == "failed" else "info",
                       detail={"workflow_id": workflow_id, "run_id": ident})
     return run
+
+
+def save_run(run, inspection_steps=()):
+    try:
+        encoded = dump(run)
+    except ValueError:
+        # Prioritize display steps when their source outputs duplicate the snapshot.
+        summaries = {key: {k: v for k, v in item.items() if k not in {"inputs", "output"}}
+                     for key, item in run["steps"].items()}
+        displays = {key: item for key, item in run["steps"].items() if key in inspection_steps}
+        try:
+            encoded = dump({**run, "steps": {**summaries, **displays}})
+        except ValueError:
+            retry = {key: {"name": item["name"], "status": item["status"]} for key, item in summaries.items()}
+            encoded = dump({**run, "steps": retry})
+    workflow_id = run["workflow_id"]
+    with closing(connect()) as db, db:
+        inserted = db.execute(statement("workflow_execution.execute_run_insert"), (run["id"], encoded, workflow_id))
+        if inserted.rowcount:
+            db.execute(statement("workflow_execution.execute_run_delete"), (workflow_id, workflow_id))

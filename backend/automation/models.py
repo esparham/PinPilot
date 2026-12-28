@@ -46,6 +46,8 @@ MAX_STEP_EXECUTIONS = 1000
 
 MAX_TRIGGER_SAMPLES = 64
 
+MAX_EVENT_WAIT_SECONDS = 300
+
 Comparison = Literal["eq", "ne", "gt", "ge", "lt", "le"]
 
 COMPARISONS = {"eq": operator.eq, "ne": operator.ne, "gt": operator.gt,
@@ -70,10 +72,10 @@ class StepPosition(BaseModel):
 class Step(BaseModel):
     id: str = Field(min_length=1, max_length=80)
     name: str = Field(default="", max_length=100)
-    kind: Literal["trigger", "action", "fields", "if", "show", "switch", "transform", "foreach", "wait", "merge", "gap", "call", "return"]
+    kind: Literal["trigger", "action", "fields", "if", "show", "switch", "transform", "foreach", "wait", "wait_event", "merge", "gap", "call", "return"]
     after: str | None = None
     merge_from: list[str] = Field(default_factory=list, max_length=MAX_STEPS - 2)
-    route: str = Field(default="next", pattern=r"^(next|true|false|default|each|case_[1-9][0-9]{0,5})$")
+    route: str = Field(default="next", pattern=r"^(next|true|false|default|each|received|timeout|case_[1-9][0-9]{0,5})$")
     device_id: str | None = None
     capability: str | None = None
     inputs: dict[str, Any] = Field(default_factory=dict)
@@ -111,6 +113,8 @@ class Step(BaseModel):
             return ("true", "false")
         if self.kind == "foreach":
             return ("each", "next")
+        if self.kind == "wait_event":
+            return ("received", "timeout")
         return ("next",)
 
     def connections(self):
@@ -138,6 +142,7 @@ class TestRun(BaseModel):
     step_id: str | None = None
     sample: dict[str, Any] | None = None
     fallback_sample: dict[str, Any] | None = None
+    event_samples: dict[str, dict[str, Any]] = Field(default_factory=dict, max_length=MAX_STEPS)
     previous: dict[str, dict[str, Any]] = Field(default_factory=dict)
     replay: bool = False
     progress_id: str | None = Field(default=None, pattern=r"^[a-f0-9]{32}$")

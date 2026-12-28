@@ -133,7 +133,7 @@ def button_callback(device_id: str, event: str):
             payload: dict[str, Any] = dict(kwargs)
             if len(args) == 1 and isinstance(args[0], dict): payload.update(args[0])
             elif len(args) == 1 and isinstance(args[0], (str, int, float, bool, type(None))): payload["value"] = args[0]
-            loop.call_soon_threadsafe(enqueue_event, device_id, event, payload, chain, path)
+            loop.call_soon_threadsafe(enqueue_event, device_id, event, payload, chain, path, time.monotonic())
     return callback
 
 
@@ -197,17 +197,19 @@ def log_activity(
     return entry
 
 
-def enqueue_event(device_id, event, payload, chain=None, path=()):
+def enqueue_event(device_id, event, payload, chain=None, path=(), received_at=None):
     global pending_events
     if pending_events >= 256:
         log_activity("event", "Event queue full", level="error", device_id=device_id)
         return
     pending_events += 1
+    received_at = time.monotonic() if received_at is None else received_at
+    active_workflows = set(workflows.event_runs)
 
     async def deliver():
         global pending_events
         try:
-            await dispatch_event(device_id, event, payload, chain, path)
+            await dispatch_event(device_id, event, payload, chain, path, received_at, active_workflows)
         finally:
             pending_events -= 1
 
@@ -230,7 +232,7 @@ async def publish_action(device_id, action, state, chain=None, path=(), draft=Fa
     return result
 
 
-async def dispatch_event(device_id, event, payload=None, chain=None, path=()):
+async def dispatch_event(device_id, event, payload=None, chain=None, path=(), received_at=None, active_workflows=()):
     try:
         state = manager.describe(device_id)
     except KeyError:
@@ -238,12 +240,13 @@ async def dispatch_event(device_id, event, payload=None, chain=None, path=()):
     chain = chain or str(uuid4())
     payload = payload or {}
     state["name"] = next((d["name"] for d in stored_devices() if d["id"] == device_id), device_id)
-    workflows.capture_event(device_id, event, payload)
+    active_workflows = set(active_workflows) | workflows.event_runs.keys()
+    workflows.capture_event(device_id, event, payload, received_at)
     await sio.emit("device_event", {"device": state, "event": event, "payload": payload,
                                     "event_id": str(uuid4()), "chain_id": chain})
     await sio.emit("device_state", {"device": state})
     with connect() as db:
-        published = workflows.triggered(db, device_id, event)
+        published = [row for row in workflows.triggered(db, device_id, event) if row["id"] not in active_workflows]
 
     potentiometer_reading = state["kind"] == "rotary_potentiometer" and event == VALUE_CHANGED
     state_machines.device_event(device_id, event, payload, chain, path)
@@ -278,8 +281,7 @@ async def telemetry_loop(stopping: asyncio.Event) -> None:
             next_tick = now + 0.2
             watched, sampled = triggers.measurement_devices()
             sampled.update(state_machines.sampled_devices())
-            sampled.update(source for source, event, future in workflows.captures.values()
-                           if event == SAMPLED_READING and not future.done())
+            sampled.update(workflows.sampled_devices())
             recording = sensor_history.sampling_intervals(devices)
             sampling = set()
             for device in devices:
@@ -318,7 +320,8 @@ async def telemetry_loop(stopping: asyncio.Event) -> None:
             for row, payload in triggers.sensor_events(
                 [device for device in devices if device["id"] not in failures], now
             ):
-                asyncio.create_task(workflows.dispatch([row], payload, str(uuid4()), ()))
+                if row["id"] not in workflows.event_runs:
+                    asyncio.create_task(workflows.dispatch([row], payload, str(uuid4()), ()))
             for device in devices:
                 ident = device["id"]
                 fingerprint = (device.get("reading_at"), device.get("sensor_error"), device.get("available"))
@@ -338,13 +341,15 @@ async def schedule_loop(stopping: asyncio.Event) -> None:
         mqtt.refresh()
         state_machines.deadlines()
         for row, payload in triggers.scheduled(time.time()):
-            asyncio.create_task(workflows.dispatch([row], payload, str(uuid4()), ()))
+            if row["id"] not in workflows.event_runs:
+                asyncio.create_task(workflows.dispatch([row], payload, str(uuid4()), ()))
         await asyncio.sleep(0.5)
 
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
     initialize_database()
+    workflows.recover()
     state_machines.recover()
     await workflows.cleanup_devices()
     board_model = get_setting("board_model")
@@ -385,6 +390,7 @@ async def lifespan(_: FastAPI):
                     gpio_sessions.pop(ident, None)
             await log_writer
             await asyncio.gather(poller, scheduler)
+            await workflows.stop()
             await state_machines.stop()
         finally:
             try:

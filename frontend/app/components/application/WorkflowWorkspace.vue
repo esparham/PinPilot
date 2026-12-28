@@ -6,6 +6,7 @@ const {
   hasGaps,
   invalidBindings,
   invalidMerges,
+  incompleteEventWait,
   hasEffects,
   trigger,
   busy,
@@ -81,6 +82,13 @@ const canvasLocked = computed(
           class="mt-1 text-xs text-amber-200"
         >
           {{ $t('reviewMergeBranches') }}
+        </AppText>
+        <AppText
+          variant="plain"
+          v-if="incompleteEventWait"
+          class="mt-1 text-xs text-amber-200"
+        >
+          {{ $t('workflowCompleteEventWait') }}
         </AppText>
         <AppText
           variant="plain"

@@ -82,8 +82,10 @@ const {
       </div>
       <div v-if="selectedRun" class="space-y-2">
         <AppText variant="plain" class="text-xs text-slate-400">
-          {{ $t('revision') }} {{ selectedRun.revision }} ·
-          {{ selectedRun.duration_ms }} ms
+          {{ $t('revision') }} {{ selectedRun.revision }}
+          <template v-if="selectedRun.duration_ms !== undefined">
+            · {{ selectedRun.duration_ms }} ms
+          </template>
         </AppText>
         <WorkflowStepRunDetails
           v-for="[id, item] in Object.entries(selectedRun.steps)"
@@ -91,7 +93,7 @@ const {
           :item="item"
           :name="item.name || (stepMap.get(id) ? label(stepMap.get(id)!) : id)"
           :status="runStatusLabel(item.status)"
-          :can-replay="stepMap.has(id)"
+          :can-replay="stepMap.has(id) && item.status !== 'waiting'"
           :busy="!!busy"
           @replay="prepareReplay(id)"
         />

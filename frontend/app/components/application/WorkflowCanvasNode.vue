@@ -11,6 +11,9 @@ const statusMarks: Record<StepRun['status'], string> = {
   failed: '!',
   pinned: '◆',
   skipped: '–',
+  waiting: '◷',
+  cancelled: '×',
+  interrupted: '!',
 }
 
 // Keep plugin-provided symbols, and draw the built-in step symbols at any zoom.
@@ -251,6 +254,7 @@ const emit = defineEmits<{
 .workflow-node[data-kind='if'],
 .workflow-node[data-kind='switch'],
 .workflow-node[data-kind='wait'],
+.workflow-node[data-kind='wait_event'],
 .workflow-node[data-kind='foreach'] {
   --node-accent: var(--color-amber-300);
 }
@@ -381,10 +385,12 @@ const emit = defineEmits<{
   background: var(--color-slate-400);
 }
 [data-route='true'] .port-label::before,
+[data-route='received'] .port-label::before,
 [data-route='each'] .port-label::before {
   background: var(--color-emerald-300);
 }
-[data-route='false'] .port-label::before {
+[data-route='false'] .port-label::before,
+[data-route='timeout'] .port-label::before {
   background: var(--color-amber-300);
 }
 .input-port,

@@ -1,4 +1,7 @@
 <script setup lang="ts">
+import WorkflowEventTestSettings from './WorkflowEventTestSettings.vue';
+import { maxEventWaitSeconds } from '~/utils/workflow';
+
 const {
   draft,
   selected,
@@ -7,6 +10,9 @@ const {
   label,
   parentBranches,
   actionOptions,
+  waitDeviceOptions,
+  setWaitDevice,
+  setWaitEvent,
   changeBranch,
   setCapability,
   usesPluginForm,
@@ -200,6 +206,48 @@ const {
         class="min-w-0 space-y-4"
         :disabled="!!busy || sourceBuilder?.saving"
       >
+        <template v-if="selected.kind === 'wait_event'">
+          <div class="field-label">
+            {{ $t('device') }}
+            <AppSelect
+              :label="$t('device')"
+              :placeholder="$t('workflowChooseEventDevice')"
+              :model-value="selected.device_id || ''"
+              :options="waitDeviceOptions"
+              :disabled="!!busy"
+              required
+              @update:model-value="setWaitDevice"
+            />
+          </div>
+          <div class="field-label">
+            {{ $t('event') }}
+            <AppSelect
+              :label="$t('event')"
+              :placeholder="$t('chooseAnEvent')"
+              :model-value="selected.capability || ''"
+              :options="actionOptions"
+              :disabled="!!busy || !selected.device_id"
+              required
+              @update:model-value="setWaitEvent"
+            />
+          </div>
+          <div class="space-y-1">
+            <AppInput
+              :label="$t('workflowEventTimeoutSeconds')"
+              type="number"
+              :value="selected.inputs.seconds ?? ''"
+              :min="1"
+              :max="maxEventWaitSeconds"
+              step="any"
+              required
+              @input="setInput('seconds', ($event.target as HTMLInputElement).valueAsNumber || undefined)"
+            />
+            <p class="text-xs text-slate-400">
+              {{ $t('workflowEventTimeoutRange', [maxEventWaitSeconds]) }}
+            </p>
+          </div>
+          <WorkflowEventTestSettings :step="selected" />
+        </template>
         <template v-if="selected.kind === 'show'">
           <div
             class="field-label"
@@ -316,7 +364,7 @@ const {
           </div>
         </section>
         <section
-          v-else-if="inputFields.length && !usesPluginForm"
+          v-else-if="inputFields.length && !usesPluginForm && selected.kind !== 'wait_event'"
           class="space-y-2"
           :aria-label="$t('inputs')"
         >

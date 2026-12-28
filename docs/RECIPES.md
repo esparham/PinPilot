@@ -117,6 +117,35 @@ corresponding step. Keep credentials out of `print()` and `console.log()`.
   Use **Load older logs** to see earlier retained entries. For service output
   when the UI is unavailable, use `sudo journalctl -u pinpilot -n 50 --no-pager`.
 
+## Wait for a confirmation button
+
+In mock GPIO mode, add an LED named **Ready LED** and a push button named
+**Confirm** under **Hardware**. Add a **File logger** under **Data sources**.
+
+1. In **Automations**, create a workflow with a **Manual** trigger. Add the
+   action that turns on **Ready LED**.
+2. Add **Wait for event** after that action. Choose **Confirm** as the device
+   and **Pressed** as the event. Set **Timeout in seconds** to 30. The
+   supported range is 1 to 300 seconds.
+3. On the **Event received** branch, turn off **Ready LED**, then use
+   **Log a line** to record `Confirmed`. Later steps can bind to the wait
+   step's `payload` fields, such as `payload.value` for the button press.
+4. On the **Timed out** branch, turn off **Ready LED**, then use **Log a line**
+   to record `No response`.
+5. Publish the workflow and choose **Run now**. After the countdown appears,
+   open **Hardware** and hold **Test** on **Confirm** briefly. Return to the
+   workflow and check **Run history**. Run it again without pressing **Test**
+   to exercise the timeout branch.
+
+Open **Event wait test settings** to try either branch in a draft. Choose
+**Supply a sample event** and enter `{"value": true}`, or choose
+**Simulate timeout**. Then choose **Test whole workflow**. The wait resolves
+immediately in a draft test, and the LED and logger actions still execute.
+
+You can leave the editor and return while a live run is waiting. Choose
+**Cancel run** to end it early. PinPilot records a waiting run as
+**Interrupted** if the service restarts.
+
 ## Store records in SQLite
 
 Add **SQLite Database** in **Data sources** and choose a storage key such as
@@ -148,7 +177,10 @@ and making it readable by the PinPilot service. Reopen the source and choose
 Choose **Webhook received** as the trigger, add workflow steps, and publish.
 Open the trigger and choose **Webhook connection** for the URL. Select **Show token**. Send an HTTP POST with
 the `X-PinPilot-Token` header and a JSON object. Its fields become the trigger
-payload. A successful run returns HTTP 204. Paused workflows reject requests.
+payload. A successfully completed run returns HTTP 204. For workflows that
+use **Wait for event**, HTTP 204 acknowledges the trigger immediately. Check
+**Run history** for the outcome. Overlapping requests are acknowledged and
+skipped while a run is active. Paused workflows reject requests.
 In the workflow result viewer, select **Webhook received** to inspect the
 request. Add **Show result** to display the payload or another step output
 when the run finishes. In **Edit trigger sample**, choose
