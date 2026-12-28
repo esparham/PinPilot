@@ -6,7 +6,7 @@ import json
 from contextlib import closing
 from functools import cache
 from typing import Any, Literal
-from urllib.parse import urlsplit, urlunsplit
+from urllib.parse import unquote_plus, urlsplit, urlunsplit
 from uuid import uuid4
 
 from pydantic import BaseModel, Field
@@ -20,7 +20,7 @@ from backend.plugins.core.interfaces import InterfaceBinding, connected_definiti
 from backend.plugins.v2 import KINDS, configuration_options, public_options
 from backend.automation.workflows import Draft, SENSITIVE_KEYS, dump
 from backend.automation.graph import check_reference_cycles
-from backend.automation.models import STATE_MACHINE_EVENT
+from backend.automation.models import STATE_MACHINE_EVENT, WEBHOOK_SEND
 from backend.automation.state_machines import Machine, StateMachines, calls, sql as machine_sql, validate_definition
 
 
@@ -60,6 +60,29 @@ class ImportRequest(BaseModel):
     mapping: dict[str, str] = Field(default_factory=dict)
 
 
+def is_webhook_secret(name):
+    name = name.lower().replace("-", "_")
+    return (
+        name in SENSITIVE_KEYS | {"auth", "key", "sig", "signature", "username"}
+        or name.endswith(("_api_key", "_password", "_secret", "_signature", "_token"))
+    )
+
+
+def clean_url(value, *, keep_query=False):
+    try:
+        parsed = urlsplit(value)
+    except ValueError:
+        return ""
+    query = ""
+    if keep_query:
+        # Keep the original encoding and order of each retained parameter.
+        query = "&".join(
+            item for item in parsed.query.split("&")
+            if not is_webhook_secret(unquote_plus(item.partition("=")[0]))
+        )
+    return urlunsplit((parsed.scheme, parsed.netloc.rsplit("@", 1)[-1], parsed.path, query, ""))
+
+
 def clean_configuration(value):
     if isinstance(value, dict):
         return {name: clean_configuration(item) for name, item in value.items()
@@ -67,11 +90,7 @@ def clean_configuration(value):
     if isinstance(value, list):
         return [clean_configuration(item) for item in value]
     if isinstance(value, str) and value.lower().startswith(("http://", "https://")):
-        try:
-            parsed = urlsplit(value)
-        except ValueError:
-            return ""
-        return urlunsplit((parsed.scheme, parsed.netloc.rsplit("@", 1)[-1], parsed.path, "", ""))
+        return clean_url(value)
     return value
 
 
@@ -79,7 +98,17 @@ def export_draft(raw):
     draft = Draft.model_validate_json(raw)
     draft.pins = {}
     for step in draft.steps:
-        step.inputs = clean_configuration(step.inputs)
+        inputs = step.inputs
+        step.inputs = clean_configuration(inputs)
+        if step.kind == "action" and step.capability == WEBHOOK_SEND and step.device_id is None:
+            url = inputs.get("url")
+            if isinstance(url, str) and url.lower().startswith(("http://", "https://")):
+                step.inputs["url"] = clean_url(url, keep_query=True)
+            headers = inputs.get("headers")
+            if isinstance(headers, dict):
+                step.inputs["headers"] = {
+                    name: value for name, value in headers.items() if not is_webhook_secret(name)
+                }
     return draft
 
 

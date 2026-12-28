@@ -13,6 +13,7 @@ from pathlib import Path
 from unittest.mock import patch
 from zoneinfo import ZoneInfo
 
+import httpx
 from fastapi.testclient import TestClient
 
 from backend import main as application
@@ -636,6 +637,46 @@ class RoadmapTests(unittest.TestCase):
         self.assertEqual(self.request("POST", "/api/project/import", {"project": good}), {"devices": 1, "workflows": 1})
         flows = self.request("GET", "/api/workflows")
         self.assertEqual(sum(not flow["enabled"] for flow in flows), 1)
+
+    def test_project_round_trip_preserves_outbound_webhook_request(self):
+        target = "https://example.test/events?format=compact&tag=a%2Bb&tag=second"
+        headers = {"X-Request-Format": "compact"}
+        flow = self.workflow({"capability": "manual"}, {
+            "capability": "__webhook_send",
+            "inputs": {
+                "url": target + "&%74oken=query-secret",
+                "headers": {**headers, "AUTHORIZATION": "Bearer header-secret", "X-Api-Key": "header-secret"},
+            },
+        })
+        draft = flow["draft"]
+        draft_target = "https://example.test/events?format=pretty"
+        draft["steps"][1]["inputs"] = {"url": draft_target, "headers": {"X-Request-Format": "pretty"}}
+        self.request("PUT", f"/api/workflows/{flow['id']}", {**draft, "revision": flow["revision"]})
+
+        project = self.request("GET", "/api/project/export")
+        snapshot = project["workflows"][0]
+        self.assertEqual(snapshot["draft"]["steps"][1]["inputs"], draft["steps"][1]["inputs"])
+        self.assertEqual(snapshot["published"]["steps"][1]["inputs"], {"url": target, "headers": headers})
+        payload = {"project": project}
+        self.assertEqual(self.request("POST", "/api/project/preview", payload)["errors"], [])
+        self.assertEqual(self.request("POST", "/api/project/import", payload), {"devices": 0, "workflows": 1})
+        imported = next(row for row in self.request("GET", "/api/workflows") if row["id"] != flow["id"])
+        self.assertFalse(imported["enabled"])
+        self.assertEqual(imported["draft"]["steps"][1]["inputs"], draft["steps"][1]["inputs"])
+
+        path = f"/api/workflows/{imported['id']}"
+        self.request("POST", f"{path}/resume")
+        with patch.object(httpx.HTTPTransport, "handle_request", autospec=True,
+                          return_value=httpx.Response(202, json={})) as send:
+            result = self.request("POST", f"{path}/run")
+            self.assertEqual(result["status"], "succeeded", result)
+        send.assert_called_once()
+        request = send.call_args.args[1]
+        self.assertEqual(request.method, "POST")
+        self.assertEqual(str(request.url), target)
+        self.assertEqual(request.headers["X-Request-Format"], headers["X-Request-Format"])
+        self.assertNotIn("Authorization", request.headers)
+        self.assertNotIn("X-Api-Key", request.headers)
 
 
 class ScheduleClockTests(unittest.TestCase):

@@ -126,7 +126,7 @@ def request_sample(options: dict[str, Any], inputs: dict[str, Any] | None = None
         content = {"json": body}
     try:
         with httpx.Client(timeout=request["timeout"], follow_redirects=False) as client:
-            with client.stream(request["method"], url, headers=headers, params=query, auth=auth, **content) as response:
+            with client.stream(request["method"], url, headers=headers, params=query or None, auth=auth, **content) as response:
                 chunks = []
                 size = 0
                 for chunk in response.iter_bytes():
