@@ -12,8 +12,8 @@ INSERT INTO sensor_samples(device_id, port, bucket, at, value, unit, interval_se
 -- name: recordings_select
 SELECT device_id, port FROM sensor_recording WHERE enabled=1
 
--- name: polling_devices_select
-SELECT DISTINCT device_id FROM sensor_recording WHERE enabled=1 AND use_polling_interval=1
+-- name: sampling_intervals_select
+SELECT device_id, port, interval_seconds, use_polling_interval FROM sensor_recording WHERE enabled=1
 
 -- name: history_select
 SELECT enabled, interval_seconds, use_polling_interval FROM sensor_recording WHERE device_id=? AND port=?
