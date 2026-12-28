@@ -15,12 +15,14 @@ import {
   bindingKey,
   bindingValue,
   isManualTrigger,
+  maxEventWaitSeconds,
   pathLabel,
   readDraggedOutput,
   usesSharedValue,
   useWorkflowLabels,
   workflowIcon,
   workflowOutputDragType,
+  type ActiveWorkflowRun,
   type Binding,
   type ConditionMode,
   type FieldChoice,
@@ -138,6 +140,8 @@ export function useWorkflowEditor() {
   const runLogOpen = ref(false);
   const logStep = ref('');
   const liveRun = ref<WorkflowRun>();
+  const activeRun = ref<ActiveWorkflowRun | null>(null);
+  const clockSeconds = ref(Date.now() / 1000);
   const showingLiveRun = ref(false);
   const displayedResults = computed(() =>
     showingLiveRun.value && liveRun.value ? liveRun.value.steps : results.value,
@@ -195,6 +199,11 @@ export function useWorkflowEditor() {
   }
   const picked = ref<Binding | null>(null);
   const sampleText = ref('');
+  const eventTestRoutes = ref<Record<string, string>>({});
+  const eventSampleText = ref<Record<string, string>>({});
+  const eventWaitSteps = computed(
+    () => draft.value?.steps.filter((step) => step.kind === 'wait_event') ?? [],
+  );
   const fieldName = ref('');
   const outputs = ref<Record<string, Record<string, any>>>({});
   const results = ref<Record<string, StepRun>>({});
@@ -446,7 +455,7 @@ export function useWorkflowEditor() {
           ]
         : [];
     }
-    if (step.kind !== 'trigger') {
+    if (step.kind !== 'trigger' && step.kind !== 'wait_event') {
       if (pendingSource.value?.stepId === step.id)
         return sourceActions(pendingSource.value.definition);
       if (step.capability === '__state_machine_event')
@@ -456,7 +465,7 @@ export function useWorkflowEditor() {
       return deviceActions(device);
     }
     const special = step.capability || '';
-    if (specialTriggers.includes(special)) {
+    if (step.kind === 'trigger' && specialTriggers.includes(special)) {
       const fields =
         special === '__subworkflow'
           ? Object.keys(step.inputs)
@@ -500,6 +509,7 @@ export function useWorkflowEditor() {
   }
   function label(step: WorkflowStep) {
     if (isManualTrigger(step)) return step.name || t('manual');
+    if (step.kind === 'wait_event') return step.name || stepLabel(step.kind);
     const sourceName =
       step.kind === 'trigger' && step.capability === sampledReading
         ? store.devices.find((device) => device.id === step.device_id)?.name
@@ -557,7 +567,7 @@ export function useWorkflowEditor() {
     invalidBindings,
     invalidFields,
     stepInputErrors,
-    draftTestBlocked,
+    draftTestBlocked: graphTestBlocked,
     nextSteps,
     nextStepOptions,
     iterationPath,
@@ -760,6 +770,55 @@ export function useWorkflowEditor() {
     workflowDevices.value.filter(
       (device) => definitionFor(store.board, device)?.events?.length,
     ),
+  );
+  const waitDeviceOptions = computed(() =>
+    triggerDevices.value.map((device) => ({
+      value: device.id,
+      label: device.name,
+    })),
+  );
+  function eventWaitReady(step: WorkflowStep) {
+    const seconds = step.inputs.seconds;
+    return !!capability(step) && Number.isFinite(seconds) &&
+      seconds >= 1 && seconds <= maxEventWaitSeconds;
+  }
+  const incompleteEventWait = computed(() =>
+    eventWaitSteps.value.some((step) => !eventWaitReady(step)),
+  );
+  const draftTestBlocked = computed(() =>
+    graphTestBlocked.value || incompleteEventWait.value,
+  );
+  function setWaitDevice(id: string) {
+    const step = selected.value;
+    if (step?.kind !== 'wait_event' || step.device_id === id) return;
+    step.device_id = id;
+    const events = capabilities(step);
+    setWaitEvent(events.length === 1 ? events[0]!.name : null);
+  }
+  function setWaitEvent(event: string | null) {
+    const step = selected.value;
+    if (step?.kind !== 'wait_event') return;
+    step.capability = event;
+    delete eventSampleText.value[step.id];
+    delete draft.value?.pins[step.id];
+    invalidate(step.id);
+  }
+  const waitingMessage = computed(() => {
+    const waiting = activeRun.value?.waiting;
+    if (!waiting) return '';
+    const device = store.devices.find((item) => item.id === waiting.device_id);
+    const event = definitionFor(store.board, device)?.events?.find(
+      (item) => item.name === waiting.event,
+    );
+    return t('workflowWaitingForEvent', {
+      device: device?.name || waiting.device_id,
+      event: event?.name === sampledReading
+        ? t('readingReceived')
+        : event?.label || waiting.event,
+    });
+  });
+  const waitSecondsRemaining = computed(() =>
+    Math.max(0, Math.ceil((activeRun.value?.waiting?.deadline ?? 0) - clockSeconds.value)),
   );
   const chosenTriggerSource = computed(() =>
     workflowDevices.value.find(
@@ -985,6 +1044,7 @@ export function useWorkflowEditor() {
         | 'transform'
         | 'foreach'
         | 'wait'
+        | 'wait_event'
         | 'return';
       title: string;
       detail: string;
@@ -1030,6 +1090,12 @@ export function useWorkflowEditor() {
         kind: 'wait' as const,
         title: t('workflowWait'),
         detail: t('workflowWaitHint'),
+      },
+      {
+        id: 'wait_event',
+        kind: 'wait_event',
+        title: t('workflowWaitEvent'),
+        detail: t('workflowWaitEventHint'),
       },
     ];
     if (
@@ -1417,14 +1483,14 @@ export function useWorkflowEditor() {
       ];
     if (step.kind === 'foreach')
       return [{ name: 'items', label: t('arrayToProcess'), type: 'array' }];
-    if (step.kind === 'wait')
+    if (step.kind === 'wait' || step.kind === 'wait_event')
       return [
         {
           name: 'seconds',
-          label: t('workflowWaitSeconds'),
+          label: t(step.kind === 'wait' ? 'workflowWaitSeconds' : 'workflowEventTimeoutSeconds'),
           type: 'number',
-          min: 0,
-          max: 300,
+          min: step.kind === 'wait' ? 0 : 1,
+          max: step.kind === 'wait' ? 300 : maxEventWaitSeconds,
           literalOnly: true,
         },
       ];
@@ -1468,9 +1534,7 @@ export function useWorkflowEditor() {
     );
   }
   const stepNeedsInput = computed(() => inputFields.value.some(needsValue));
-  const canTestStep = computed(() => {
-    const item = selected.value;
-    if (!item) return false;
+  function stepsThrough(item: WorkflowStep) {
     const path = [item, ...ancestors(item)];
     const fullLoops = new Set(
       path
@@ -1486,19 +1550,24 @@ export function useWorkflowEditor() {
         )
         .map((node) => node.id),
     );
-    const needed = (draft.value?.steps ?? []).filter(
+    return (draft.value?.steps ?? []).filter(
       (node) =>
         path.includes(node) ||
         loopScope(node).some((id) => id && fullLoops.has(id)),
     );
+  }
+  const canTestStep = computed(() => {
+    const item = selected.value;
+    if (!item) return false;
     return (
       !hasGapOnPath.value &&
       !invalidFields.value.length &&
       !stepNeedsInput.value &&
-      !needed.some(
+      !stepsThrough(item).some(
         (node) =>
           invalidMerges.value.has(node.id) ||
-          invalidBindings.value.has(node.id),
+          invalidBindings.value.has(node.id) ||
+          (node.kind === 'wait_event' && !eventWaitReady(node)),
       ) &&
       (item.kind !== 'fields' || !!inputFields.value.length) &&
       (!['action', 'call'].includes(item.kind) || !!capability(item)) &&
@@ -1547,8 +1616,11 @@ export function useWorkflowEditor() {
     webhookDetailsOpen.value = false;
     pendingSource.value = undefined;
     current.value = item;
+    activeRun.value = null;
     draft.value = JSON.parse(JSON.stringify(item.draft));
     sampleText.value = triggerExample();
+    eventTestRoutes.value = {};
+    eventSampleText.value = {};
     outputs.value = {};
     results.value = {};
     liveRun.value = undefined;
@@ -1919,10 +1991,22 @@ export function useWorkflowEditor() {
   }
   async function runManual(item: Workflow) {
     await requestWork(t('runningWorkflow'), async () => {
-      const result = await $fetch<WorkflowRun>(
+      const result = await $fetch<WorkflowRun | { status: 'skipped' }>(
         `/api/workflows/${item.id}/run`,
         { method: 'POST' },
       );
+      if (!('id' in result)) {
+        announce(t('workflowRunAlreadyActive'));
+        return;
+      }
+      if (result.status === 'running') {
+        if (current.value?.id === item.id) {
+          activeRun.value = result;
+          await refreshActiveRun(item.id);
+        }
+        announce(t('workflowRunStarted'));
+        return;
+      }
       if (current.value?.id === item.id && stage.value === 'runs') {
         history.value = [result, ...history.value].slice(0, 30);
         selectedRun.value = result;
@@ -1934,6 +2018,22 @@ export function useWorkflowEditor() {
           true,
         );
       } else announce(t('workflowRunFinished'));
+    });
+  }
+  async function cancelRun() {
+    const workflowId = current.value?.id;
+    const runId = activeRun.value?.id;
+    if (!workflowId || !runId) return;
+    await requestWork(t('workflowCancelRun'), async () => {
+      const run = await $fetch<WorkflowRun>(
+        `/api/workflows/${workflowId}/runs/${runId}/cancel`,
+        { method: 'POST' },
+      );
+      if (current.value?.id === workflowId) {
+        activeRun.value = null;
+        displayLiveRun(run);
+      }
+      announce(t('workflowRunCancelled'));
     });
   }
   async function removeWorkflow(item: Workflow) {
@@ -2339,6 +2439,7 @@ export function useWorkflowEditor() {
             | 'transform'
             | 'foreach'
             | 'wait'
+            | 'wait_event'
             | 'show'
             | 'merge'
             | 'return';
@@ -2407,7 +2508,9 @@ export function useWorkflowEditor() {
         node.inputs[inspectsOutput(node) ? 'value' : 'data'] = binding;
     }
     if (node.kind === 'wait') node.inputs.seconds = 1;
-    const defaultChildRoute = node.kind === 'if' ? 'true' : 'next';
+    if (node.kind === 'wait_event') node.inputs.seconds = 30;
+    const defaultChildRoute = node.kind === 'if' ? 'true' :
+      node.kind === 'wait_event' ? 'received' : 'next';
     if (gap) {
       draft.value.steps = draft.value.steps.map((item) =>
         item.id === gap.id ? node : item,
@@ -2620,6 +2723,20 @@ export function useWorkflowEditor() {
     const testDraft = draft.value;
     const workflowId = current.value.id;
     await requestWork(t('running'), async () => {
+      const event_samples: Record<string, Record<string, unknown>> = {};
+      const selectedStep = stepMap.value.get(stepId);
+      const eventTestSteps = mode === 'workflow' ? eventWaitSteps.value :
+        mode === 'through' && selectedStep ? stepsThrough(selectedStep) : [];
+      for (const step of eventTestSteps) {
+        if (step.kind !== 'wait_event' || eventTestRoutes.value[step.id] !== 'received') continue;
+        try {
+          const sample = JSON.parse(eventSampleText.value[step.id] || '{}');
+          if (!sample || typeof sample !== 'object' || Array.isArray(sample)) throw new Error();
+          event_samples[step.id] = sample;
+        } catch {
+          throw new Error(t('workflowEventSampleInvalid', [label(step)]));
+        }
+      }
       const triggerPinned =
         !!trigger.value && Object.hasOwn(testDraft.pins, trigger.value.id);
       const sample = triggerPinned ? undefined : parseSample();
@@ -2641,6 +2758,7 @@ export function useWorkflowEditor() {
           step_id: stepId,
           sample,
           fallback_sample,
+          event_samples,
           progress_id: progressId,
         },
       });
@@ -2731,31 +2849,69 @@ export function useWorkflowEditor() {
       )?.id,
   );
 
+  function displayLiveRun(run: WorkflowRun) {
+    if (run.id === liveRun.value?.id && run.status === liveRun.value.status)
+      return;
+    liveRun.value = run;
+    showingLiveRun.value = true;
+    runLogOpen.value = true;
+    if (stage.value === 'runs') {
+      history.value = [
+        run,
+        ...history.value.filter((item) => item.id !== run.id),
+      ].slice(0, 30);
+      if (!selectedRun.value || selectedRun.value.id === run.id)
+        selectedRun.value = run;
+    }
+  }
+  async function refreshLiveRun(id: string, signal?: AbortSignal) {
+    try {
+      const [run] = await $fetch<WorkflowRun[]>(`/api/workflows/${id}/runs`, {
+        query: { limit: 1 },
+        signal,
+      });
+      if (run && !signal?.aborted && current.value?.id === id)
+        displayLiveRun(run);
+    } catch {
+      // Retry on the next run update.
+    }
+  }
+  async function refreshActiveRun(id: string) {
+    try {
+      const run = await $fetch<ActiveWorkflowRun | null>(`/api/workflows/${id}/active-run`);
+      if (current.value?.id !== id) return;
+      const completed = activeRun.value && !run;
+      activeRun.value = run;
+      if (completed) await refreshLiveRun(id);
+    } catch {
+      // Keep the last known run during a connection interruption.
+    }
+  }
   watch(
-    [() => current.value?.id, latestRunActivity],
-    async ([id, activityId], _, onCleanup) => {
+    [() => current.value?.id, () => current.value?.published_revision, latestRunActivity],
+    ([id], _, onCleanup) => {
       if (!id || !current.value?.published_revision) return;
       const controller = new AbortController();
       onCleanup(() => controller.abort());
-      try {
-        const [run] = await $fetch<WorkflowRun[]>(`/api/workflows/${id}/runs`, {
-          query: { limit: 1 },
-          signal: controller.signal,
-        });
-        if (!run || controller.signal.aborted || run.id === liveRun.value?.id)
-          return;
-        liveRun.value = run;
-        showingLiveRun.value = true;
-        runLogOpen.value = true;
-        if (stage.value === 'runs' && activityId) {
-          history.value = [
-            run,
-            ...history.value.filter((item) => item.id !== run.id),
-          ].slice(0, 30);
-        }
-      } catch {
-        // Background refresh can retry on the next completed run.
+      void refreshLiveRun(id, controller.signal);
+    },
+  );
+  watch(
+    [() => current.value?.id, () => current.value?.published_revision],
+    ([id, revision], _, onCleanup) => {
+      if (!id || !revision) return;
+      let disposed = false;
+      let timer: ReturnType<typeof setTimeout>;
+      async function poll() {
+        clockSeconds.value = Date.now() / 1000;
+        await refreshActiveRun(id!);
+        if (!disposed) timer = setTimeout(poll, 1000);
       }
+      void poll();
+      onCleanup(() => {
+        disposed = true;
+        clearTimeout(timer);
+      });
     },
   );
 
@@ -2861,6 +3017,17 @@ export function useWorkflowEditor() {
     workflowLocation,
     workflowStatus,
     runManual,
+    activeRun,
+    waitingMessage,
+    waitSecondsRemaining,
+    cancelRun,
+    eventWaitSteps,
+    incompleteEventWait,
+    eventTestRoutes,
+    eventSampleText,
+    waitDeviceOptions,
+    setWaitDevice,
+    setWaitEvent,
     toggleWorkflow,
     removeWorkflow,
     formatNextRun,

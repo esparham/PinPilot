@@ -81,7 +81,7 @@ export function useWorkflowGraph({
     const origin = outputOrigin(step);
     if (!isManualTrigger(origin))
       return bindingFor(step.id, [
-        origin.kind === 'trigger' ? 'payload' : 'result',
+        origin.kind === 'trigger' || origin.kind === 'wait_event' ? 'payload' : 'result',
       ]);
   }
   const predecessors = computed(() => ancestors(selected.value, true));

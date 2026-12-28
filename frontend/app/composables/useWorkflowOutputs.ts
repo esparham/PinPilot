@@ -160,6 +160,8 @@ export function useWorkflowOutputs({
         payload: skeleton(spec?.payload ?? device?.configured_outputs ?? []),
       };
     }
+    if (step.kind === 'wait_event')
+      return { payload: skeleton(spec?.payload ?? []), result: { received: null } };
     if (step.kind === 'call') return { result: skeleton(spec?.result || []) };
     if (step.kind === 'action') {
       const device = store.devices.find((item) => item.id === step.device_id);
@@ -251,7 +253,9 @@ export function useWorkflowOutputs({
   }
   const bindingChoices = computed<FieldChoice[]>(() =>
     inputSources.value.flatMap(({ step, output: sample }) => {
-      const output = sample ?? declaredOutput(step);
+      const output = outputOrigin(step).kind === 'wait_event' && sample?.payload === null
+        ? { ...sample, payload: declaredOutput(step).payload }
+        : sample ?? declaredOutput(step);
       const choices: FieldChoice[] = [];
       const addChoice = (path: OutputPath) => {
         const binding = bindingFor(step.id, path);

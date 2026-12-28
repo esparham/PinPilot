@@ -1,7 +1,7 @@
 """Workflow graph connections and logic validation."""
 
 from __future__ import annotations
-from backend.automation.models import Step, SUBWORKFLOW_TRIGGER
+from backend.automation.models import MAX_EVENT_WAIT_SECONDS, Step, SUBWORKFLOW_TRIGGER
 from backend.automation.values import map_values, reference
 
 
@@ -104,7 +104,8 @@ def graph(draft, *, check_bindings=True):
             origin = steps[source]
             while origin.kind == "wait":
                 origin = steps[origin.after]
-            available = {"trigger": {"payload"}, "action": {"result", "state"}}.get(origin.kind, {"result"})
+            available = {"trigger": {"payload"}, "action": {"result", "state"},
+                         "wait_event": {"payload", "result"}}.get(origin.kind, {"result"})
             if path and path[0] not in available:
                 raise ValueError(f"Step '{step.name or step.id}' references an unknown output section")
 
@@ -115,6 +116,8 @@ def graph(draft, *, check_bindings=True):
 
 
 def step_name(step: Step):
+    if step.kind == "wait_event":
+        return step.name or "Wait for event"
     return step.name or step.capability or {"show": "Show result", "foreach": "For each", "wait": "Wait",
                                           "merge": "Merge branches"}.get(step.kind, step.kind)
 
@@ -148,3 +151,7 @@ def validate_logic(step, inputs):
         seconds = inputs.get("seconds")
         if keys != {"seconds"} or type(seconds) not in (int, float) or not 0 <= seconds <= 300:
             raise ValueError("Wait duration must be a number from 0 to 300 seconds")
+    elif step.kind == "wait_event":
+        seconds = inputs.get("seconds")
+        if keys != {"seconds"} or type(seconds) not in (int, float) or not 1 <= seconds <= MAX_EVENT_WAIT_SECONDS:
+            raise ValueError(f"Event timeout must be a number from 1 to {MAX_EVENT_WAIT_SECONDS} seconds")

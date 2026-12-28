@@ -7,8 +7,9 @@ from backend.sql import statement
 import asyncio
 import json
 import time
-from collections import OrderedDict
-from contextlib import closing
+from collections import Counter, OrderedDict
+from contextlib import closing, contextmanager
+from dataclasses import dataclass
 from functools import wraps
 from urllib.parse import urlsplit
 from uuid import uuid4
@@ -28,7 +29,7 @@ from backend.automation.values import (
     redact, reference, resolve_action_input as resolve_action_input,
 )
 from backend.automation.graph import ancestors, check_reference_cycles, graph, iteration_owners, step_name, validate_logic
-from backend.automation.execution import execute_run
+from backend.automation.execution import execute_run, save_run
 from backend.security.auth import require_user
 from backend.storage.db import connect, device_name_keys
 from backend.plugins.base import SAMPLED_READING
@@ -96,6 +97,31 @@ def _public(row):
             "manual_trigger": is_manual_trigger(row["trigger_device_id"], row["trigger_event"])}
 
 
+MAX_EXECUTING_RUNS = 16
+MAX_EVENT_RUNS = 64
+
+
+@dataclass
+class EventRun:
+    run: dict
+    task: asyncio.Task | None = None
+    has_slot: bool = True
+    cancel_status: str | None = None
+
+    def check_cancelled(self):
+        if self.cancel_status:
+            raise asyncio.CancelledError
+
+
+@dataclass
+class EventWait:
+    device_id: str
+    event: str
+    started: float
+    deadline: float
+    future: asyncio.Future
+
+
 class Workflows:
     def __init__(self, definition, invoke, activity, detach_device=None, device_lock=None, on_device_renamed=None,
                  on_step_progress=None):
@@ -107,6 +133,12 @@ class Workflows:
         self.trigger_samples: OrderedDict[tuple[str, str], str] = OrderedDict()
         self.sampled_runs = {}
         self.running = 0
+        self.capacity = asyncio.Event()
+        self.capacity.set()
+        self.live_counts = Counter()
+        self.event_runs: dict[str, EventRun] = {}
+        self.event_waits: dict[str, EventWait] = {}
+        self.stopping = False
         self.detach_device = detach_device
         self.on_device_renamed = on_device_renamed
         self.device_lock = device_lock if device_lock is not None else asyncio.Lock()
@@ -120,9 +152,11 @@ class Workflows:
             ("/{workflow_id}/resume", self.resume, "POST"),
             ("/{workflow_id}/run", self.run_manual, "POST"),
             ("/{workflow_id}/runs", self.runs, "GET"),
+            ("/{workflow_id}/active-run", self.active_run, "GET"),
+            ("/{workflow_id}/runs/{run_id}/cancel", self.cancel_run, "POST"),
             ("/{workflow_id}/revisions", self.revisions, "GET"),
             ("/{workflow_id}/revisions/{revision}/restore", self.restore_revision, "POST"),
-            ("/{workflow_id}", self.delete, "DELETE"),
+            ("/{workflow_id}", self.delete_checked, "DELETE"),
         ):
             if handler in (self.publish, self.restore_revision, self.resume):
                 handler = self._with_device_lock(handler)
@@ -155,7 +189,9 @@ class Workflows:
         finally:
             self.captures.pop(ident, None)
 
-    def capture_event(self, device_id, event, payload):
+    def capture_event(self, device_id, event, payload, received_at=None):
+        if received_at is None:
+            received_at = time.monotonic()
         if payload:
             try:
                 sample = dump(redact(payload))
@@ -170,6 +206,17 @@ class Workflows:
         for source, capability, future in self.captures.values():
             if (source, capability) == (device_id, event) and not future.done():
                 future.set_result(payload)
+        for wait in self.event_waits.values():
+            if ((device_id, event) == (wait.device_id, wait.event)
+                    and wait.started <= received_at < wait.deadline and not wait.future.done()):
+                wait.future.set_result(payload)
+
+    def sampled_devices(self):
+        return (
+            {source for source, event, future in self.captures.values() if event == SAMPLED_READING and not future.done()}
+            | {wait.device_id for wait in self.event_waits.values()
+               if wait.event == SAMPLED_READING and not wait.future.done()}
+        )
 
     def capability(self, step, *, definition_for=None):
         if definition_for is None:
@@ -208,8 +255,9 @@ class Workflows:
             if step.inputs["port"] not in numeric_ports(definition):
                 raise ValueError("Select a numeric port published by the threshold device")
             return {"name": THRESHOLD}
+        is_event = step.kind in {"trigger", "wait_event"}
         if not step.device_id or not step.capability:
-            raise ValueError(f"Select a device and {'event' if step.kind == 'trigger' else 'action'} for '{step.name or step.id}'")
+            raise ValueError(f"Select a device and {'event' if is_event else 'action'} for '{step.name or step.id}'")
         try:
             definition = definition_for(step.device_id)
         except (KeyError, ValueError) as exc:
@@ -219,7 +267,7 @@ class Workflows:
             if isinstance(port, str) and port not in numeric_ports(definition):
                 raise ValueError("Select a numeric port to record")
             return RECORD_SPEC
-        choices = definition.events if step.kind == "trigger" else definition.actions
+        choices = definition.events if is_event else definition.actions
         spec = next((item for item in choices if item["name"] == step.capability), None)
         if spec is None:
             raise ValueError(f"'{step.name or step.id}' references an unavailable device capability")
@@ -318,6 +366,8 @@ class Workflows:
                 raise ValueError(f"'{step.name or step.id}' needs at least one field")
             else:
                 try:
+                    if step.kind == "wait_event":
+                        self.capability(step, definition_for=definition_for)
                     validate_logic(step, step.active_inputs())
                 except ValueError as exc:
                     raise ValueError(f"'{step_name(step)}': {exc}") from exc
@@ -373,7 +423,7 @@ class Workflows:
                         if archived == unused:
                             break
                 unreferenced = unused - archived
-                deferred = unreferenced if self.running else set()
+                deferred = unreferenced if self.running or self.event_runs else set()
                 removed = []
                 for ident in unreferenced - deferred:
                     row = db.execute(statement("workflows.cleanup_devices_delete"), (ident,)).fetchone()
@@ -508,6 +558,12 @@ class Workflows:
             db.execute(statement("workflows.resume_update"), (time.time(), workflow_id))
             return _public(_row(workflow_id, db))
 
+    async def delete_checked(self, workflow_id: str, background_tasks: BackgroundTasks,
+                             device_ids_to_discard: list[str] | None = None):
+        if workflow_id in self.event_runs:
+            raise HTTPException(status_code=409, detail="Cancel or finish the active workflow run before deleting it.")
+        return self.delete(workflow_id, background_tasks, device_ids_to_discard)
+
     def delete(self, workflow_id: str, background_tasks: BackgroundTasks, device_ids_to_discard: list[str] | None = None):
         with connect() as db:
             db.execute(statement("workflows.delete_begin"))
@@ -538,6 +594,18 @@ class Workflows:
                               (workflow_id, limit)).fetchall()
             return [json.loads(row["run_json"]) for row in rows]
 
+    async def active_run(self, workflow_id: str):
+        active = self.event_runs.get(workflow_id)
+        if active and active.run["workflow_id"] == workflow_id:
+            return {key: active.run[key] for key in ("id", "status", "waiting") if key in active.run}
+        return None
+
+    async def cancel_run(self, workflow_id: str, run_id: str):
+        active = self.event_runs.get(workflow_id)
+        if not active or active.run["id"] != run_id or active.run["workflow_id"] != workflow_id:
+            raise HTTPException(status_code=409, detail="This workflow run is no longer active.")
+        return await self.stop_event_run(active, "cancelled")
+
     async def test(self, request: TestRun):
         try:
             dump(request.model_dump())
@@ -565,7 +633,7 @@ class Workflows:
                 sample = {**trigger.inputs, **(sample or {})}
             return await self.execute(request.draft, trigger, steps, sample or {}, mode=request.mode,
                                       selected=request.step_id, previous=request.previous, replay=request.replay,
-                                      progress_id=request.progress_id,
+                                      progress_id=request.progress_id, event_samples=request.event_samples,
                                       path=(request.workflow_id,) if request.workflow_id else ())
         except ValueError as exc:
             raise HTTPException(status_code=422, detail=str(exc)) from exc
@@ -583,10 +651,22 @@ class Workflows:
             raise HTTPException(status_code=422, detail=str(exc)) from exc
 
     async def execute_published(self, row, payload, chain, path):
+        ident = row["id"]
+        if ident in self.event_runs:
+            return {"status": "skipped"}
         draft = Draft.model_validate_json(row["published_json"])
         trigger, steps = graph(draft)
-        return await self.execute(draft, trigger, steps, payload, mode="live", workflow_id=row["id"],
-                                  revision=row["published_revision"], chain=chain, path=(*path, row["id"]))
+        options = dict(mode="live", selected=None, previous=None, workflow_id=ident,
+                       revision=row["published_revision"], chain=chain, path=(*path, ident),
+                       replay=False, progress_id=None)
+        if self.waits_for_events(draft):
+            if self.live_counts[ident]:
+                return {"status": "skipped"}
+            active = self.start_event_run(
+                row, draft, lambda run: execute_run(self, draft, trigger, steps, payload, event_run=run, **options)
+            )
+            return {**active.run}
+        return await self.execute(draft, trigger, steps, payload, **options)
 
     def triggered(self, db, device, event):
         return db.execute(statement("workflows.triggered_select"), (device, event)).fetchall()
@@ -604,6 +684,8 @@ class Workflows:
         sampled_tasks = []
         for row in rows:
             ident = row["id"]
+            if ident in self.event_runs:
+                continue
             if ident in path or len(path) >= 16:
                 self.activity("workflow", "Workflow stopped at a cycle or chain depth limit", level="error",
                               detail={"workflow_id": ident, "chain_id": chain})
@@ -619,6 +701,8 @@ class Workflows:
 
     async def dispatch_sampled(self, row, payload, chain, path):
         ident = row["id"]
+        if ident in self.event_runs:
+            return
         if ident in self.sampled_runs:
             # Keep the latest reading while this workflow is waiting.
             self.sampled_runs[ident] = (row["published_revision"], payload, chain, path)
@@ -648,17 +732,31 @@ class Workflows:
         return row
 
     async def call_machine_action(self, row, inputs, chain, path, budget):
-        if self.running >= 16:
-            raise ValueError("Workflow run queue is full")
-        self.running += 1
+        ident = row["id"]
+        draft = Draft.model_validate_json(row["published_json"])
+        if self.waits_for_events(draft):
+            if ident in self.event_runs or self.live_counts[ident]:
+                raise ValueError("Subworkflow already has an active run")
+            active = self.start_event_run(
+                row, draft, lambda run: self.execute_subworkflow(row, inputs, live=True, chain=chain,
+                                                                 path=path, budget=budget, event_run=run)
+            )
+            try:
+                return await asyncio.shield(active.task)
+            except asyncio.CancelledError:
+                await self.stop_event_run(active, "interrupted")
+                raise
+        if ident in self.event_runs:
+            raise ValueError("Subworkflow already has an active run")
+        self.take_slot()
         try:
             return await self.execute_subworkflow(row, inputs, live=True, chain=chain, path=path, budget=budget)
         finally:
-            self.running -= 1
-            if self.pending_cleanup and not self.running:
-                await self.cleanup_devices(())
+            self.release_slot()
+            await self.finish_cleanup()
 
-    async def call_subworkflow(self, target, inputs, *, live, chain, path, budget, parent_run, output):
+    async def call_subworkflow(self, target, inputs, *, live, chain, path, budget, parent_run, output,
+                               event_run=None, event_samples=None):
         if target in path or len(path) >= 16:
             raise ValueError("Subworkflow references contain a cycle or exceed the nesting limit")
         with closing(connect()) as db:
@@ -666,9 +764,11 @@ class Workflows:
         if not row or not row["published_json"] or (live and not row["enabled"]):
             raise ValueError("Subworkflow must be published and enabled")
         return await self.execute_subworkflow(row, inputs, live=live, chain=chain, path=path, budget=budget,
-                                              parent_run=parent_run, output=output)
+                                              parent_run=parent_run, output=output, event_run=event_run,
+                                              event_samples=event_samples)
 
-    async def execute_subworkflow(self, row, inputs, *, live, chain, path, budget, parent_run=None, output=None):
+    async def execute_subworkflow(self, row, inputs, *, live, chain, path, budget, parent_run=None, output=None,
+                                  event_run=None, event_samples=None):
         target = row["id"]
         if target in path or len(path) >= 16:
             raise ValueError("Subworkflow references contain a cycle or exceed the nesting limit")
@@ -677,22 +777,187 @@ class Workflows:
         if not signature or set(inputs) - signature["inputs"].keys():
             raise ValueError("Subworkflow inputs no longer match its published definition")
         trigger, steps = graph(draft)
-        return await execute_run(self, draft, trigger, steps, {**trigger.inputs, **inputs},
-                                 mode="live" if live else "workflow", selected=None, previous=None,
-                                 workflow_id=target if live else None, revision=row["published_revision"],
-                                 chain=chain, path=(*path, target), replay=False, progress_id=None,
-                                 budget=budget, parent_run=parent_run, returned=output)
+        managed_root = event_run is not None and parent_run is None
+        with self.live_execution(target if live and not managed_root else None,
+                                 event_run if live and not managed_root and self.waits_for_events(draft) else None):
+            return await execute_run(self, draft, trigger, steps, {**trigger.inputs, **inputs},
+                                     mode="live" if live else "workflow", selected=None, previous=None,
+                                     workflow_id=target if live else None, revision=row["published_revision"],
+                                     chain=chain, path=(*path, target), replay=False, progress_id=None,
+                                     budget=budget, parent_run=parent_run, returned=output, event_run=event_run,
+                                     event_samples=event_samples)
 
     async def execute(self, draft, trigger, steps, payload, *, mode, selected=None, previous=None,
-                      workflow_id=None, revision=None, chain=None, path=(), replay=False, progress_id=None):
-        if self.running >= 16:
+                      workflow_id=None, revision=None, chain=None, path=(), replay=False, progress_id=None,
+                      event_samples=None):
+        self.take_slot()
+        try:
+            with self.live_execution(workflow_id if mode == "live" else None):
+                return await execute_run(self, draft, trigger, steps, payload, mode=mode, selected=selected,
+                                         previous=previous, workflow_id=workflow_id, revision=revision, chain=chain, path=path,
+                                         replay=replay, progress_id=progress_id, event_samples=event_samples)
+        finally:
+            self.release_slot()
+            await self.finish_cleanup()
+
+    def take_slot(self):
+        if self.running >= MAX_EXECUTING_RUNS:
             raise ValueError("Workflow run queue is full")
         self.running += 1
+        if self.running == MAX_EXECUTING_RUNS:
+            self.capacity.clear()
+
+    def release_slot(self):
+        self.running -= 1
+        self.capacity.set()
+
+    async def finish_cleanup(self):
+        if self.pending_cleanup and not self.running and not self.event_runs:
+            await self.cleanup_devices(())
+
+    @contextmanager
+    def live_execution(self, workflow_id, event_run=None):
+        if workflow_id is None:
+            yield
+            return
+        if workflow_id in self.event_runs or (event_run and self.live_counts[workflow_id]):
+            raise ValueError("Subworkflow already has an active run")
+        self.live_counts[workflow_id] += 1
+        if event_run:
+            self.event_runs[workflow_id] = event_run
         try:
-            return await execute_run(self, draft, trigger, steps, payload, mode=mode, selected=selected,
-                                       previous=previous, workflow_id=workflow_id, revision=revision, chain=chain, path=path,
-                                       replay=replay, progress_id=progress_id)
+            yield
         finally:
-            self.running -= 1
-            if self.pending_cleanup and not self.running:
-                await self.cleanup_devices(())
+            self.live_counts[workflow_id] -= 1
+            if not self.live_counts[workflow_id]:
+                del self.live_counts[workflow_id]
+            if event_run:
+                del self.event_runs[workflow_id]
+
+    def waits_for_events(self, draft):
+        visited = set()
+
+        def walk(snapshot, db):
+            if any(step.kind == "wait_event" for step in snapshot.steps):
+                return True
+            for step in snapshot.steps:
+                if step.kind == "call" and step.capability not in visited:
+                    visited.add(step.capability)
+                    row = db.execute(statement("workflows.row_select"), (step.capability,)).fetchone()
+                    if row and row["published_json"] and walk(Draft.model_validate_json(row["published_json"]), db):
+                        return True
+            return False
+
+        if any(step.kind == "call" for step in draft.steps):
+            with closing(connect()) as db:
+                return walk(draft, db)
+        return any(step.kind == "wait_event" for step in draft.steps)
+
+    def start_event_run(self, row, draft, execute):
+        if self.stopping:
+            raise ValueError("PinPilot is stopping")
+        if sum(ident == active.run["workflow_id"] for ident, active in self.event_runs.items()) >= MAX_EVENT_RUNS:
+            raise ValueError("Too many workflows are waiting to finish")
+        self.take_slot()
+        workflow_id = row["id"]
+        run = {"id": uuid4().hex, "workflow_id": workflow_id, "revision": row["published_revision"],
+               "started_at": time.time(), "mode": "live", "status": "running", "steps": {}}
+        active = EventRun(run)
+
+        async def deliver():
+            try:
+                try:
+                    active.check_cancelled()
+                    return await execute(active)
+                except asyncio.CancelledError:
+                    run["status"] = active.cancel_status or "interrupted"
+                except Exception as exc:
+                    run.update(status="failed", error=str(exc)[:1000])
+                run.pop("waiting", None)
+                run["duration_ms"] = round((time.time() - run["started_at"]) * 1000)
+                save_run(run)
+                self.activity("workflow", f"'{draft.name}' {run['status']}",
+                              level="error" if run["status"] == "failed" else "info",
+                              detail={"workflow_id": workflow_id, "run_id": run["id"]})
+                return run
+            finally:
+                if active.has_slot:
+                    self.release_slot()
+                del self.event_runs[workflow_id]
+                await self.finish_cleanup()
+
+        try:
+            save_run(run)
+        except Exception:
+            self.release_slot()
+            raise
+        self.event_runs[workflow_id] = active
+        active.task = asyncio.create_task(deliver())
+        return active
+
+    async def wait_for_event(self, active, step, seconds):
+        if active is None:
+            raise ValueError("The published subworkflow changed during this run. Start a new run to wait for events.")
+        run = active.run
+        ident = run["id"]
+        loop = asyncio.get_running_loop()
+        future = loop.create_future()
+        started = time.monotonic()
+        deadline = started + seconds
+        wait = EventWait(step.device_id, step.capability, started, deadline, future)
+        self.event_waits[ident] = wait
+        run.update(status="waiting", waiting={"step_id": step.id, "device_id": step.device_id,
+                                              "event": step.capability, "deadline": time.time() + seconds})
+
+        def expire():
+            if not future.done():
+                future.set_result(None)
+
+        timer = loop.call_later(max(0, deadline - time.monotonic()), expire)
+        try:
+            save_run(run)
+            self.release_slot()
+            active.has_slot = False
+            payload = await future
+        finally:
+            timer.cancel()
+            del self.event_waits[ident]
+            future.cancel()
+            run.pop("waiting", None)
+        run["status"] = "running"
+        while self.running >= MAX_EXECUTING_RUNS:
+            await self.capacity.wait()
+        self.take_slot()
+        active.has_slot = True
+        return payload
+
+    async def stop_event_run(self, active, status):
+        if active.task.done():
+            return active.task.result()
+        if active.cancel_status is None:
+            active.cancel_status = status
+            # A parked run can be woken immediately. An executing step keeps its slot
+            # until its action finishes and the executor reaches a cancellation check.
+            if not active.has_slot:
+                active.task.cancel()
+        return await asyncio.shield(active.task)
+
+    def recover(self):
+        self.stopping = False
+        self.capacity = asyncio.Event()
+        self.capacity.set()
+        with closing(connect()) as db, db:
+            rows = db.execute(statement("workflow_execution.unfinished_runs")).fetchall()
+            for row in rows:
+                run = json.loads(row["run_json"])
+                run.pop("waiting", None)
+                run.update(status="interrupted", duration_ms=round((time.time() - run["started_at"]) * 1000))
+                for step in run["steps"].values():
+                    if step["status"] == "waiting":
+                        step["status"] = "interrupted"
+                db.execute(statement("workflow_execution.update_run"), (dump(run), run["id"]))
+
+    async def stop(self):
+        self.stopping = True
+        roots = [active for ident, active in self.event_runs.items() if active.run["workflow_id"] == ident]
+        await asyncio.gather(*(self.stop_event_run(active, "interrupted") for active in roots))

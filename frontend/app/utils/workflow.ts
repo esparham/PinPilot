@@ -8,6 +8,7 @@ export type StepKind =
   | 'transform'
   | 'foreach'
   | 'wait'
+  | 'wait_event'
   | 'merge'
   | 'gap'
   | 'call'
@@ -23,6 +24,7 @@ const stepIcons: Record<StepKind, string> = {
   transform: '{ }',
   foreach: '↻',
   wait: '◷',
+  wait_event: '◷',
   merge: '⋈',
   gap: '+',
   call: '↳',
@@ -50,7 +52,9 @@ export function workflowIcon(
 }
 
 export type Route =
-  'next' | 'true' | 'false' | 'each' | 'default' | `case_${number}`;
+  'next' | 'true' | 'false' | 'each' | 'default' | 'received' | 'timeout' | `case_${number}`;
+
+export const maxEventWaitSeconds = 300;
 export type ConditionMode =
   'comparison' | 'javascript' | 'all' | 'any' | 'cases' | 'match';
 export interface SwitchCase {
@@ -123,7 +127,7 @@ export function usesSharedValue(step?: WorkflowStep) {
   );
 }
 export interface StepRun {
-  status: 'succeeded' | 'failed' | 'pinned' | 'skipped';
+  status: 'succeeded' | 'failed' | 'pinned' | 'skipped' | 'waiting' | 'cancelled' | 'interrupted';
   inputs?: Record<string, any>;
   output?: Record<string, any>;
   error?: string;
@@ -144,10 +148,17 @@ export interface WorkflowRun {
   status: string;
   revision: number | null;
   started_at: number;
-  duration_ms: number;
+  duration_ms?: number;
   steps: Record<string, StepRun>;
   trigger_id?: string;
+  waiting?: {
+    step_id: string;
+    device_id: string;
+    event: string;
+    deadline: number;
+  };
 }
+export type ActiveWorkflowRun = Pick<WorkflowRun, 'id' | 'status' | 'waiting'>;
 export interface FieldChoice {
   value: string;
   label: string;
@@ -168,6 +179,7 @@ export function useWorkflowLabels() {
       transform: 'transform',
       foreach: 'forEach',
       wait: 'workflowWait',
+      wait_event: 'workflowWaitEvent',
       merge: 'mergeBranches',
       gap: 'emptyWorkflowStep',
       call: 'callSubworkflow',
@@ -200,6 +212,11 @@ export function useWorkflowLabels() {
       return [
         { value: 'each', label: t('forEveryItem') },
         { value: 'next', label: t('afterTheLoop') },
+      ];
+    if (step?.kind === 'wait_event')
+      return [
+        { value: 'received', label: t('workflowEventReceived') },
+        { value: 'timeout', label: t('workflowEventTimedOut') },
       ];
     return [];
   }

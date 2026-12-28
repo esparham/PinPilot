@@ -47,6 +47,17 @@ Socket.IO authenticates the same cookie at connection time on `/socket.io`. The 
 
 [`automation/workflows.py`](../backend/automation/workflows.py) manages workflow routes and persistence. [`automation/`](../backend/automation/) separates request models, value bindings, graph validation, and execution. Validation checks a graph of steps linked by `after` and `route`. Steps include a trigger, device or integration actions, branching, loops, fields, transforms, and result display. Inputs can be literal values or `{"$ref":{"step":"step-id","path":["result","field"]}}` bindings to an earlier step. Publish validates the graph and its device capabilities, saves a separate revision, and arms the trigger. Active runs use the published graph. Draft tests can use captured trigger samples, pinned outputs, or replay fixtures. Ordinary draft tests can still call external services and device actions. Live attempts and revisions have bounded histories, and recorded values pass through redaction.
 
+**Wait for event** subscribes to a declared device event through the same
+dispatch used by workflow triggers and event capture. A matching event
+received after the subscription starts selects **Event received** and
+exposes its `payload` for bindings. The 1–300 second deadline selects
+**Timed out** if it expires first. The executor releases its execution slot
+while the run is waiting and reacquires a slot before continuing. A
+wait-enabled workflow allows one active run and skips overlapping triggers.
+The wait subscription lives in memory and the run status is saved in
+`workflow_runs`. Startup marks unfinished runs as interrupted. Draft tests
+resolve event waits immediately with a supplied sample or a simulated timeout.
+
 [`automation/timed_triggers.py`](../backend/automation/timed_triggers.py) calculates interval or local calendar occurrences and persists claims to avoid dispatching a scheduled occurrence twice. Downtime occurrences are skipped. Thresholds evaluate fresh numeric readings independently of recording and use a persisted armed state, a minimum duration, and optional reset hysteresis. [`storage/sensor_history.py`](../backend/storage/sensor_history.py) separately keeps seven days of opt-in numeric or JSON port samples. Periodic recording uses a per-port interval of 1–3,600 seconds, with a default of 60 seconds. Ports that declare published history record individual readings, including multiple readings within a second. Workflow recording actions accept numeric ports and keep at most one action sample per port per minute.
 
 [`automation/state_machines.py`](../backend/automation/state_machines.py) handles durable state, device and named events, and timeouts. Transitions evaluate in priority order and can run subworkflows for exit, transition, and entry actions. PinPilot records transition attempts and commits the new state after the actions succeed. The workspace exposes faults and lets an administrator resume or reset the machine.

@@ -55,13 +55,16 @@ async def receive_webhook(workflow_id: str, request: Request,
     if row is None:
         raise HTTPException(status_code=404, detail="Webhook workflow is unavailable")
 
+    overlapping = workflow_id in service.workflows.event_runs
     await service.sio.emit("workflow_webhook_received", {
         "workflow_id": workflow_id, "received_at": time.time(), "payload": recorded(payload),
     })
+    if overlapping:
+        return Response(status_code=204)
     try:
         run = await service.workflows.execute_published(row, payload, uuid4().hex, ())
     except ValueError as exc:
         raise HTTPException(status_code=503, detail="Workflow is temporarily unavailable") from exc
-    if run["status"] != "succeeded":
+    if run["status"] not in {"succeeded", "running", "skipped"}:
         raise HTTPException(status_code=500, detail="Workflow failed. See Automations run history.")
     return Response(status_code=204)

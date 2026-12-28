@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import WorkflowEventTestSettings from './WorkflowEventTestSettings.vue';
+
 const {
   draft,
   current,
@@ -7,6 +9,12 @@ const {
   formatNextRun,
   busy,
   runManual,
+  activeRun,
+  waitingMessage,
+  waitSecondsRemaining,
+  cancelRun,
+  eventWaitSteps,
+  label,
   toggleWorkflow,
   removeWorkflow,
   stage,
@@ -55,7 +63,7 @@ const {
             v-if="current.enabled && current.manual_trigger"
             type="button"
             class="workflow-button workflow-button-accent"
-            :disabled="!!busy"
+            :disabled="!!busy || !!activeRun"
             @click="runManual(current)"
           >
             {{ $t('runNow') }}
@@ -80,6 +88,25 @@ const {
             {{ $t('deleteWorkflow') }}
           </AppButton>
         </div>
+      </div>
+      <div v-if="activeRun" class="workflow-toolbar gap-3">
+        <div class="space-y-1">
+          <p role="status" class="text-sm font-medium">
+            {{ waitingMessage || $t('runStatus.running') }}
+          </p>
+          <p v-if="activeRun.waiting" class="text-xs text-slate-400">
+            {{ $t('workflowWaitTimeRemaining', [waitSecondsRemaining]) }}
+          </p>
+        </div>
+        <AppButton
+          variant="plain"
+          type="button"
+          class="workflow-button workflow-button-danger"
+          :disabled="!!busy"
+          @click="cancelRun"
+        >
+          {{ $t('workflowCancelRun') }}
+        </AppButton>
       </div>
       <div v-if="stage !== 'runs'" class="workflow-toolbar">
         <div class="workflow-identity">
@@ -155,6 +182,22 @@ const {
           </AppButton>
         </div>
       </div>
+      <details
+        v-if="stage !== 'runs' && eventWaitSteps.length"
+        class="workflow-detail mt-2"
+      >
+        <summary>{{ $t('workflowEventTestSettings') }}</summary>
+        <div class="mt-2 grid gap-3 sm:grid-cols-2">
+          <div
+            v-for="step in eventWaitSteps"
+            :key="step.id"
+            class="space-y-2"
+          >
+            <p class="text-sm font-medium">{{ label(step) }}</p>
+            <WorkflowEventTestSettings :step="step" />
+          </div>
+        </div>
+      </details>
     </header>
   </template>
 </template>
