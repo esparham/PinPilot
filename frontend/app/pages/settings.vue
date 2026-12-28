@@ -367,14 +367,7 @@ function selectLanguage(value: string) {
       >
         <ProjectTransfer />
       </section>
-      <AppCard
-        variant="plain"
-        as="section"
-        v-show="activeSection === 'about'"
-        class="panel"
-      >
-        <AboutPinPilot v-if="activeSection === 'about'" />
-      </AppCard>
+      <AboutPinPilot v-if="activeSection === 'about'" />
     </div>
   </div>
 </template>
