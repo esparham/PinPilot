@@ -1,3 +1,4 @@
+import { spawn } from 'node:child_process'
 import * as vscode from 'vscode'
 import * as fs from 'node:fs/promises'
 import * as path from 'node:path'
@@ -7,6 +8,8 @@ import { panelExample } from './panelExample'
 
 type Files = Record<string, string | { base64: string }>
 class PluginView implements vscode.WebviewViewProvider, vscode.Disposable {
+  private testOutput?: vscode.OutputChannel
+  private runningTests = false
   private base = ''
   private cookie = ''
   private directory = ''
@@ -190,10 +193,12 @@ class PluginView implements vscode.WebviewViewProvider, vscode.Disposable {
   private async files() {
     if (!this.directory) throw new Error('Open a plugin folder first')
     const files: Files = {}
+    const isTestFile = (name: string) => name === 'tests' || name.startsWith('tests/') || name === 'requirements-test.txt'
     const visit = async (directory: string, prefix = '') => {
       for (const entry of await fs.readdir(directory, { withFileTypes: true })) {
         if (entry.name.startsWith('.') || ['node_modules','__pycache__','out'].includes(entry.name)) continue
         const name = path.posix.join(prefix, entry.name)
+        if (isTestFile(name)) continue
         if (entry.isDirectory()) await visit(path.join(directory, entry.name), name)
         else if (entry.isFile()) {
           const bytes = await fs.readFile(path.join(directory, entry.name))
@@ -205,7 +210,8 @@ class PluginView implements vscode.WebviewViewProvider, vscode.Disposable {
     await visit(this.directory)
     for (const document of vscode.workspace.textDocuments) {
       if (document.uri.scheme === 'file' && document.uri.fsPath.startsWith(this.directory + path.sep)) {
-        files[path.relative(this.directory, document.uri.fsPath).split(path.sep).join('/')] = document.getText()
+        const name = path.relative(this.directory, document.uri.fsPath).split(path.sep).join('/')
+        if (!isTestFile(name)) files[name] = document.getText()
       }
     }
     return files
@@ -241,6 +247,10 @@ class PluginView implements vscode.WebviewViewProvider, vscode.Disposable {
     await vscode.commands.executeCommand('vscode.open', vscode.Uri.file(path.join(target, 'plugin.json')))
   }
   private async handle(m: any, source?: vscode.Webview) {
+    if (m.command === 'runPluginTests') {
+      await this.runPluginTests()
+      return
+    }
     if (m.command === 'ready') {
       const media = path.join(this.context.extensionPath, 'media/sdk')
       let credentials
@@ -524,10 +534,116 @@ def open_device(kind, options, context):
       else { const state = await (await this.request(`/api/developer/gpio/${this.claim}`)).json(); this.value = m.command === 'pulse' ? true : !state.value; this.send({ status: await (await this.request(`/api/developer/gpio/${this.claim}`, 'PUT', { value: this.value, pulse_ms: m.command === 'pulse' ? 250 : 0 })).text() }) }; return
     }
   }
+  private async pluginTestTarget(selected: string) {
+    const folders = vscode.workspace.workspaceFolders ?? []
+    const contains = (root: string) => {
+      const relative = path.relative(root, selected)
+      return relative !== '..' && !relative.startsWith('..' + path.sep) && !path.isAbsolute(relative)
+    }
+    const workspace = folders.filter(folder => contains(folder.uri.fsPath))
+      .sort((a, b) => b.uri.fsPath.length - a.uri.fsPath.length)[0]
+    if (!workspace) throw new Error('Open the plugin source repository as a VS Code workspace.')
+
+    const stat = (file: string) => fs.stat(file).catch(() => undefined)
+    const hasRunner = async (directory: string) => (await stat(path.join(directory, 'tests', '__main__.py')))?.isFile()
+    const name = path.basename(selected)
+    const root = workspace.uri.fsPath
+    const standalone = selected === root ? selected : path.dirname(selected)
+    const hasOwnTests = (await stat(path.join(selected, 'tests')))?.isDirectory()
+    for (let cwd = standalone; ; cwd = path.dirname(cwd)) {
+      if (await hasRunner(cwd)) {
+        if (hasOwnTests && cwd !== selected) return { workspace, cwd, args: ['-m', 'tests', name] }
+        if (cwd === standalone) return { workspace, cwd, args: ['-m', 'tests'] }
+      }
+      if (!path.relative(root, cwd)) break
+    }
+
+    const category = path.dirname(selected)
+    const plugins = path.dirname(category)
+    const backend = path.dirname(plugins)
+    if (path.basename(backend) === 'backend' && path.basename(plugins) === 'plugins') {
+      for (const testWorkspace of folders) {
+        const cwd = testWorkspace.uri.fsPath
+        const suite = path.join(cwd, 'bundled', path.basename(category), name, 'tests')
+        if (await hasRunner(cwd) && (await stat(suite))?.isDirectory()) {
+          return { workspace: testWorkspace, cwd, args: ['-m', 'tests', name], host: path.dirname(backend) }
+        }
+      }
+      throw new Error('Add the PinPilot-Plugins repository to this workspace to run the bundled plugin suite.')
+    }
+    throw new Error('No test suite for this plugin. Open the source repository and add a sibling tests/ directory with tests/__main__.py from the PinPilot plugin starter.')
+  }
+  async runPluginTests() {
+    const report = (message: string, success = false) => {
+      this.send({ status: message })
+      if (success) void vscode.window.showInformationMessage(message)
+      else void vscode.window.showErrorMessage(message)
+    }
+    if (!vscode.workspace.isTrusted) {
+      report('Trust this workspace before running plugin tests.')
+      return
+    }
+    if (this.runningTests) {
+      this.testOutput?.show(true)
+      return
+    }
+    this.runningTests = true
+    try {
+      await this.initialize()
+      if (!this.directory) throw new Error('Open a plugin folder in the PinPilot development view first.')
+      const { workspace, cwd, args, host } = await this.pluginTestTarget(this.directory)
+      if (!await vscode.workspace.saveAll()) throw new Error('Save your changes before running plugin tests.')
+      const venv = process.platform === 'win32' ? path.join(cwd, '.venv', 'Scripts', 'python.exe')
+        : path.join(cwd, '.venv', 'bin', 'python')
+      const python = vscode.workspace.getConfiguration('pinpilot', workspace.uri).get<string>('testPython')
+        || ((await fs.stat(venv).catch(() => undefined))?.isFile() ? venv : process.platform === 'win32' ? 'python' : 'python3')
+      const testArgs = args
+      const output = this.testOutput ??= vscode.window.createOutputChannel('PinPilot Plugin Tests')
+      output.clear()
+      output.appendLine(`Running ${python} ${testArgs.join(' ')} in ${cwd}\n`)
+      output.show(true)
+      this.send({ status: 'Running plugin tests…' })
+      let tail = ''
+      let missingDependency = false
+      const exit = await new Promise<{ code: number | null; signal: NodeJS.Signals | null }>((resolve, reject) => {
+        const env = { ...process.env, ...(host ? { PINPILOT_HOST: host } : {}), PYTHONUNBUFFERED: '1' }
+        const child = spawn(python, testArgs, { cwd, env })
+        for (const stream of [child.stdout, child.stderr]) {
+          stream.setEncoding('utf8').on('data', (chunk: string) => {
+            output.append(chunk)
+            const text = tail + chunk
+            missingDependency ||= /(?:ModuleNotFoundError|ImportError|No module named|Executable doesn't exist|Cannot find (?:package|module))/.test(text)
+            tail = text.slice(-60)
+          })
+        }
+        child.once('error', reject)
+        child.once('close', (code, signal) => resolve({ code, signal }))
+      }).catch((error: NodeJS.ErrnoException) => {
+        output.appendLine(String(error))
+        if (error.code === 'ENOENT') throw new Error('Python could not start. Create the workspace .venv or set PinPilot: Test Python to your interpreter.')
+        throw error
+      })
+      if (exit.code === 0) {
+        output.appendLine('\nPlugin tests passed.')
+        report('PinPilot plugin tests passed.', true)
+      } else {
+        const result = exit.signal ? `signal ${exit.signal}` : `exit code ${exit.code}`
+        const setup = missingDependency ? ' Install the plugin and test dependencies for the selected Python environment.' : ''
+        const message = `PinPilot plugin tests failed (${result}).${setup} See PinPilot Plugin Tests output.`
+        output.appendLine(`\n${message}`)
+        report(message)
+      }
+    } catch (error) {
+      report(error instanceof Error ? error.message : String(error))
+    } finally {
+      this.runningTests = false
+    }
+  }
   private async release() { clearInterval(this.heartbeat); if (this.claim) { const id = this.claim; this.claim = ''; await this.request(`/api/developer/gpio/${id}`, 'DELETE') } }
-  dispose() { this.workbench?.dispose(); clearInterval(this.statePoll); clearTimeout(this.timer); void this.release().catch(() => {}) }
+  dispose() { this.workbench?.dispose(); this.testOutput?.dispose(); clearInterval(this.statePoll); clearTimeout(this.timer); void this.release().catch(() => {}) }
 }
 export function activate(context: vscode.ExtensionContext) {
   const provider = new PluginView(context)
   context.subscriptions.push(provider, vscode.window.registerWebviewViewProvider('pinpilot.plugins', provider), vscode.commands.registerCommand('pinpilot.newPlugin', () => vscode.commands.executeCommand('pinpilot.plugins.focus')), vscode.commands.registerCommand('pinpilot.preview', () => provider.openWorkbench()))
+  context.subscriptions.push(vscode.commands.registerCommand('pinpilot.runPluginTests', () => provider.runPluginTests()))
 }

@@ -1,0 +1,38 @@
+{
+  "protocol": 2,
+  "plugin_id": "test-output-interface",
+  "name": "Fixture output interface",
+  "version": "1.0.0",
+  "entry": "plugin.py",
+  "devices": [{
+    "kind": "fixture_output_interface",
+    "category": "hardware",
+    "direction": "bus",
+    "name": "Fixture output interface",
+    "pin_roles": ["digital"],
+    "hardware_interface": {
+      "pin_state": true,
+      "pins": [
+        {"id": "IN", "label": "Input", "position": 1, "role": "signal"},
+        {"id": "Q0", "label": "Q0", "position": 2, "role": "digital_write"},
+        {"id": "Q1", "label": "Q1", "position": 3, "role": "digital_write"},
+        {"id": "Q2", "label": "Q2", "position": 4, "role": "digital_write"}
+      ],
+      "upstream": ["IN"],
+      "endpoints": [
+        {"id": "Q0", "pin": "Q0", "capabilities": ["digital_write"]},
+        {"id": "Q1", "pin": "Q1", "capabilities": ["digital_write"]},
+        {"id": "Q2", "pin": "Q2", "capabilities": ["digital_write"]}
+      ]
+    },
+    "events": [{
+      "name": "output_changed",
+      "label": "Output changed",
+      "payload": [
+        {"name": "pin", "type": "string", "required": true},
+        {"name": "previous", "type": "boolean", "required": true},
+        {"name": "value", "type": "boolean", "required": true}
+      ]
+    }]
+  }]
+}

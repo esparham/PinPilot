@@ -16,6 +16,28 @@ Use **Run mock test** to open a draft instance or invoke a manifest action on th
 
 The hardware bench can invoke an explicitly selected active device's actions. It can also claim unused BCM pins, read inputs, toggle outputs, and pulse outputs for 250 ms. PinPilot checks board support and existing claims. Claims expire after 30 seconds without a heartbeat and close when the extension is disposed or the service stops.
 
+## Run plugin behavior tests
+
+Open the plugin **source repository** as a trusted VS Code workspace and select
+its package folder in the PinPilot development view. Use **PinPilot: Run Plugin
+Tests** from the Command Palette or **Run plugin tests** in the view. The
+extension saves your changes, runs the test command in the workspace, and
+streams results to **PinPilot Plugin Tests** in Output. For Remote SSH, install
+the test environment on the remote host. The extension uses the repository's
+`.venv` if present. Set `pinpilot.testPython` to use another Python executable.
+
+Run `python -m tests` from the source repository root before pushing. In a
+multi-plugin repository such as PinPilot-Plugins, run
+`python -m tests <package-folder-name>` for the selected package's
+`plugins/<category>/<package-folder-name>/tests/` suite. For bundled plugins,
+add both PinPilot and PinPilot-Plugins to the same trusted workspace and select
+the package under PinPilot's `backend/plugins/`. The extension runs the matching
+`bundled/<category>/<package-folder-name>/tests/` suite from PinPilot-Plugins
+against the selected PinPilot checkout. The [plugin starter](../docs/examples/plugin-starter/)
+includes the runner, a mock action test, and a GitHub Actions example. Add
+`test_*.py` files under `tests/` and put test dependencies in
+`requirements-test.txt` at the repository root.
+
 ## Build the VSIX
 
 Run from the PinPilot repository root with Node.js 22.22+.

@@ -113,6 +113,12 @@ From the root, run the backend suite in a subshell with disposable state and
 mock GPIO. Some integration fixtures bind local sockets, so allow loopback
 connections. Run the standalone response-mapping checks after unittest discovery.
 
+Plugin-specific behavior suites are maintained in the
+[PinPilot-Plugins source repository](https://github.com/esparham/PinPilot-Plugins#test-before-pushing).
+From that checkout, run `python -m tests <package-folder>` for one plugin or
+`python -m tests` for all plugins. Set `PINPILOT_HOST` to the PinPilot checkout
+you want to test when it is outside the default sibling location.
+
 ```sh
 (
   set -e

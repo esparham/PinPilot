@@ -21,13 +21,16 @@ from backend.runtime import service as main
 from backend.storage.db import connect, initialize_database
 from backend.runtime.diagnostics import MAX_ENTRIES, RETENTION_SECONDS
 from backend.devices.hardware import HardwareManager
-from backend.plugins.base import SAMPLED_READING
-from backend.plugins.v2 import KINDS
+from backend.tests.plugins.fixtures import READINGS, registered_package
 from backend.storage.sensor_history import SensorHistory
 from backend.automation.timed_triggers import TimedTriggers, next_occurrence, validate_schedule
 
 
 class RoadmapTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.enterClassContext(registered_package(READINGS))
+
     def setUp(self):
         folder = Path(self.enterContext(tempfile.TemporaryDirectory()))
         self.enterContext(patch.dict(os.environ, {
@@ -182,40 +185,6 @@ class RoadmapTests(unittest.TestCase):
         self.assertLess(older["entries"][0]["id"], cursor)
         self.assertEqual(older["entries"][0]["message"], f"Fixture {MAX_ENTRIES + 1}")
 
-    def test_script_helpers_in_preview_and_saved_workflow(self):
-        runtimes = [
-            ("quickjs", "function run() { return {value: expand(3)} }",
-             [("double.js", "const double = n => n * 2;  // helper"),
-              ("expand.js", "const expand = n => double(n) + 1;")]),
-            ("python", "from expand import expand\ndef run(data): return {'value': expand(3)}",
-             [("double.py", "def double(n): return n * 2"),
-              ("expand.py", "from double import double\ndef expand(n): return double(n) + 1")]),
-        ]
-        if shutil.which("node"):
-            runtimes.append(
-                ("node", "import { expand } from './expand.mjs'; function run() { return {value: expand(3)} }",
-                 [("double.mjs", "export const double = n => n * 2;"),
-                  ("expand.mjs", "import { double } from './double.mjs'; export const expand = n => double(n) + 1;")])
-            )
-        for runtime, code, helpers in runtimes:
-            with self.subTest(runtime=runtime):
-                options = {"runtime": runtime, "code": code, "helper_files": {
-                    runtime: [{"name": name, "code": source} for name, source in helpers],
-                }}
-                url = "/api/plugin-packages/preview/script_source"
-                self.assertEqual(self.request("POST", url, {"options": options})["preview"], {"value": 7})
-                device = self.request("POST", "/api/devices", {
-                    "kind": "script_source", "name": f"{runtime} multi-file script", "options": options,
-                })
-                flow = self.workflow({"capability": "manual"}, {"device_id": device["id"], "capability": "run"})
-                step = self.request("POST", f"/api/workflows/{flow['id']}/run")["steps"]["action"]
-                self.assertEqual(step["status"], "succeeded", step)
-                self.assertEqual(step["output"]["result"], {"value": 7})
-                options["helper_files"][runtime][0]["name"] = "../" + helpers[0][0]
-                response = self.client.post(url, json={"options": options})
-                self.assertEqual(response.status_code, 422, response.text)
-                self.assertIn("Invalid", response.json()["detail"])
-
     def test_schedule_claims_and_threshold_state_survive_restart(self):
         self.enterContext(patch.object(main.manager, "list_devices", return_value=[]))
         device = self.request("POST", "/api/devices", {"kind": "system_clock", "name": "Clock"})
@@ -325,36 +294,32 @@ class RoadmapTests(unittest.TestCase):
         self.assertGreaterEqual(second["at"] - first["at"], 1)
         self.assertEqual([first["interval_seconds"], second["interval_seconds"]], [1, 1])
 
-    def test_system_monitor_samples_without_a_workflow(self):
-        device = self.request("POST", "/api/devices", {"kind": "system_monitor", "name": "Host"})
-        deadline = time.monotonic() + 3
-        while time.monotonic() < deadline:
-            state = main.manager.describe(device["id"])
-            if state["reading_at"] is not None:
-                break
-            time.sleep(.025)
-        self.assertIsNotNone(state["reading_at"])
-        self.assertGreater(state["ports"]["uptime_seconds"], 0)
-
-    @unittest.skipUnless("dht22" in KINDS, "Requires official DHT plugin")
-    def test_hardware_samples_without_a_workflow_and_shares_reads_with_thresholds(self):
+    def test_sensor_samples_without_a_workflow_and_shares_reads_with_thresholds(self):
         led = self.request("POST", "/api/devices", {"kind": "led", "name": "Alert", "pin": 18})
         action = {"device_id": led["id"], "capability": "on"}
-        with patch.object(main, "run_device_action", wraps=main.run_device_action) as runner:
-            device = self.request("POST", "/api/devices", {"kind": "dht22", "name": "Temperature", "pin": 17})
+        reads = []
+        run_device_action = main.run_device_action
+
+        async def track_action(device_id, action_name, *args, **kwargs):
+            if action_name == "read":
+                reads.append((device_id, time.monotonic(), kwargs.get("background", False)))
+            return await run_device_action(device_id, action_name, *args, **kwargs)
+
+        with patch.object(main, "run_device_action", side_effect=track_action):
+            device = self.request("POST", "/api/devices", {"kind": "fixture_sampled_readings", "name": "Sensor"})
             ident = device["id"]
-            deadline = time.monotonic() + 1.8
+            deadline = time.monotonic() + 3
             while time.monotonic() < deadline and main.manager.describe(ident)["reading_at"] is None:
                 time.sleep(.025)
             initial = main.manager.describe(ident)["reading_at"]
             self.assertIsNotNone(initial)
-            self.assertGreater(main.manager.describe(ident)["ports"]["temperature_c"], 20)
+            self.assertEqual(main.manager.describe(ident)["ports"]["value"], 0)
             trigger = {"device_id": ident, "capability": "__threshold",
-                       "inputs": {"port": "temperature_c", "direction": "above", "value": 20, "reset": 19, "seconds": 0}}
+                       "inputs": {"port": "value", "direction": "below", "value": 0.2, "reset": 0.4, "seconds": 0}}
             first = self.workflow(trigger, action)
             second = self.workflow(trigger, action)
             completed = self.workflow({"device_id": ident, "capability": "completed_read"}, action)
-            deadline = time.monotonic() + 1.8
+            deadline = time.monotonic() + 5
             while time.monotonic() < deadline:
                 if all(self.request("GET", f"/api/workflows/{flow['id']}/runs") for flow in (first, second)):
                     break
@@ -362,189 +327,18 @@ class RoadmapTests(unittest.TestCase):
             for flow in (first, second):
                 self.assertTrue(self.request("GET", f"/api/workflows/{flow['id']}/runs"))
                 self.request("POST", f"/api/workflows/{flow['id']}/pause")
-            reads = [call for call in runner.await_args_list if call.args[:2] == (ident, "read")]
-            self.assertEqual(len(reads), 1)
-            deadline = time.monotonic() + 3
-            while time.monotonic() < deadline and main.manager.describe(ident)["reading_at"] == initial:
+            last = main.manager.describe(ident)["reading_at"]
+            deadline = time.monotonic() + 5
+            while time.monotonic() < deadline and main.manager.describe(ident)["reading_at"] == last:
                 time.sleep(.025)
-            self.assertGreater(main.manager.describe(ident)["reading_at"], initial)
+            self.assertGreater(main.manager.describe(ident)["reading_at"], last)
+            started = [at for device, at, _ in reads if device == ident]
+            self.assertGreaterEqual(len(started), 2)
+            self.assertTrue(all(background for device, _, background in reads if device == ident))
+            # Both workflows share the sensor's two-second sampling cadence.
+            for before, after in zip(started, started[1:]):
+                self.assertGreaterEqual(after - before, 1.8)
             self.assertEqual(self.request("GET", f"/api/workflows/{completed['id']}/runs"), [])
-
-    @unittest.skipUnless("mcp3008_interface" in KINDS, "Requires MCP3008 interface")
-    def test_analog_interfaces_publish_threshold_ports_and_keep_pico_sampling(self):
-        adc = self.request("POST", "/api/devices", {"kind": "mcp3008_interface", "name": "ADC"})
-        pico = self.request("POST", "/api/devices", {"kind": "pico_interface", "name": "Pico",
-                            "options": {"monitor_analog": ["GP26", "GP28"], "monitor_gpio": "GP2"}})
-        led = self.request("POST", "/api/devices", {"kind": "led", "name": "Alert", "pin": 18})
-        action = {"device_id": led["id"], "capability": "on"}
-        deadline = time.monotonic() + 4
-        while time.monotonic() < deadline:
-            if all(main.manager.describe(device["id"])["reading_at"] is not None for device in (adc, pico)):
-                break
-            time.sleep(.025)
-        previous = main.manager.describe(pico["id"])["reading_at"]
-        self.assertIsNotNone(previous)
-        self.assertEqual(set(main.manager.describe(adc["id"])["ports"]), {f"CH{i}" for i in range(8)})
-        self.assertEqual(set(main.manager.describe(pico["id"])["ports"]), {"GP26", "GP28"})
-        listed = {device["id"]: device for device in self.request("GET", "/api/devices")}
-        self.assertEqual({field["name"] for field in listed[adc["id"]]["configured_outputs"]}, {f"CH{i}" for i in range(8)})
-        self.assertEqual({field["name"] for field in listed[pico["id"]]["configured_outputs"]}, {"GP26", "GP28"})
-        self.assertEqual(listed[pico["id"]]["options"]["monitor_analog"], ["GP26", "GP28"])
-        flows = []
-        for device, port, cadence in ((adc, "CH3", 1), (pico, "GP28", 60)):
-            flows.append(self.workflow({"device_id": device["id"], "capability": "__threshold", "inputs": {
-                "port": port, "direction": "below", "value": 0.2, "reset": 0.4, "seconds": 0,
-                "sample_seconds": cadence,
-            }}, action))
-        previous = main.manager.describe(pico["id"])["reading_at"]
-        deadline = time.monotonic() + 4
-        while time.monotonic() < deadline:
-            runs = [self.request("GET", f"/api/workflows/{flow['id']}/runs") for flow in flows]
-            if all(runs) and main.manager.describe(pico["id"])["reading_at"] > previous:
-                break
-            time.sleep(.05)
-        self.assertTrue(all(runs))
-        self.assertGreater(main.manager.describe(pico["id"])["reading_at"], previous)
-
-    @unittest.skipUnless("rc522" in KINDS, "Requires official RC522 plugin")
-    def test_rc522_polls_and_triggers_once_per_tag_presentation(self):
-        reader = self.request("POST", "/api/devices", {
-            "kind": "rc522", "name": "Reader", "pins": [10, 9, 11, 8, 25],
-        })
-        ident = reader["id"]
-        led = self.request("POST", "/api/devices", {"kind": "led", "name": "Alert", "pin": 18})
-        flow = self.workflow({"device_id": ident, "capability": "tag_scanned"},
-                             {"device_id": led["id"], "capability": "on"})
-        completed = self.workflow({"device_id": ident, "capability": "completed_scan_tag"},
-                                  {"device_id": led["id"], "capability": "on"})
-        runs_path = f"/api/workflows/{flow['id']}/runs"
-        completed_runs_path = f"/api/workflows/{completed['id']}/runs"
-
-        def present(uid):
-            self.request("POST", f"/api/devices/{ident}/actions", {
-                "action": "_simulate_tag", "parameters": {"uid": uid},
-            })
-
-        uid = "04123456789ABC"
-        present(uid)
-        deadline = time.monotonic() + 2
-        while time.monotonic() < deadline and not self.request("GET", runs_path):
-            time.sleep(.025)
-        self.assertEqual(main.manager.describe(ident)["ports"]["uid"], uid)
-        time.sleep(.45)
-        self.assertEqual(self.request("GET", completed_runs_path), [])
-        scan = self.request("POST", f"/api/devices/{ident}/actions", {"action": "scan_tag"})
-        self.assertEqual(scan["action_result"], {"uid": uid})
-        deadline = time.monotonic() + 2
-        while time.monotonic() < deadline and not self.request("GET", completed_runs_path):
-            time.sleep(.025)
-        self.assertEqual(len(self.request("GET", completed_runs_path)), 1)
-        self.assertEqual(len(self.request("GET", runs_path)), 1)
-        present(None)
-        deadline = time.monotonic() + 2
-        while time.monotonic() < deadline and main.manager.describe(ident)["ports"]["uid"] is not None:
-            time.sleep(.025)
-        self.assertIsNone(main.manager.describe(ident)["ports"]["uid"])
-        present(uid)
-        deadline = time.monotonic() + 2
-        while time.monotonic() < deadline and len(self.request("GET", runs_path)) < 2:
-            time.sleep(.025)
-        self.assertEqual(len(self.request("GET", runs_path)), 2)
-
-    @unittest.skipUnless("rc522" in KINDS, "Requires official RC522 plugin")
-    def test_rc522_block_actions_validate_target_and_skip_sector_trailers(self):
-        reader = self.request("POST", "/api/devices", {
-            "kind": "rc522", "name": "Reader", "pins": [10, 9, 11, 8, 25],
-            "options": {"key": "123456ABCDEF"},
-        })
-        listed = next(device for device in self.request("GET", "/api/devices") if device["id"] == reader["id"])
-        self.assertNotIn("key", listed["options"])
-        self.assertEqual(listed["configured_secret_options"], ["key"])
-        self.request("PUT", f"/api/devices/{reader['id']}", {
-            "kind": "rc522", "name": "Renamed reader", "pins": [10, 9, 11, 8, 25],
-            "options": {"key_type": "B"},
-        })
-        listed = next(device for device in self.request("GET", "/api/devices") if device["id"] == reader["id"])
-        self.assertNotIn("key", listed["options"])
-        self.assertEqual(listed["configured_secret_options"], ["key"])
-        path = f"/api/devices/{reader['id']}/actions"
-        uid = "04123456789ABC"
-        no_tag = self.client.post(path, json={"action": "read_presented_blocks", "parameters": {}})
-        self.assertEqual(no_tag.status_code, 422)
-        self.assertEqual(no_tag.json()["detail"], "Present a tag to the reader")
-        self.request("POST", path, {"action": "_simulate_tag", "parameters": {"uid": uid}})
-
-        def action(name, **parameters):
-            return self.request("POST", path, {"action": name, "parameters": parameters})["action_result"]
-
-        self.assertEqual(action("scan_tag"), {"uid": uid})
-        data = "A5" * 16 + "5A" * 16
-        written = action("write_blocks", uid=uid, block=2, data_hex=data)
-        self.assertEqual(written, {"uid": uid, "blocks": [2, 4], "data_hex": data})
-        self.assertEqual(action("read_blocks", uid=uid, block=2, count=2), {**written, "text": None})
-        for parameters in ({"uid": "11223344", "block": 2}, {"uid": uid, "block": 3},
-                           {"uid": uid, "block": 62, "count": 2}):
-            response = self.client.post(path, json={"action": "clear_blocks", "parameters": parameters})
-            self.assertEqual(response.status_code, 422, response.text)
-        self.assertEqual(action("read_blocks", uid=uid, block=2, count=2), {**written, "text": None})
-        self.assertEqual(action("clear_blocks", uid=uid, block=2)["data_hex"], "00" * 16)
-        self.assertEqual(action("read_blocks", uid=uid, block=2, count=2)["data_hex"], "00" * 16 + "5A" * 16)
-        self.assertEqual(action("write_presented_blocks", block=2, data_hex=data), written)
-        self.assertEqual(action("read_presented_blocks", block=2, count=2), {**written, "text": None})
-        message = "123456789012345é café"
-        text_write = action("write_presented_blocks", block=2, text=message)
-        self.assertEqual(text_write["blocks"], [2, 4])
-        self.assertEqual(text_write["data_hex"], message.encode("utf-8").ljust(32, b"\x00").hex().upper())
-        self.assertEqual(action("read_presented_blocks", block=2, count=2), {**text_write, "text": message})
-        for inputs in ({}, {"text": "replacement", "data_hex": data}):
-            response = self.client.post(path, json={"action": "write_presented_blocks", "parameters": inputs})
-            self.assertEqual(response.status_code, 422, response.text)
-        self.assertEqual(action("read_blocks", uid=uid, block=2, count=2)["text"], message)
-        self.assertEqual(action("set_antenna", enabled=False), {"antenna_enabled": False})
-        self.assertEqual(action("scan_tag"), {"uid": None})
-        self.assertEqual(action("reset_reader"), {"antenna_enabled": True})
-        self.assertEqual(action("scan_tag"), {"uid": uid})
-
-    def test_clock_history_records_explicit_reads_at_their_observation_time(self):
-        device = self.request("POST", "/api/devices", {"kind": "system_clock", "name": "Clock"})
-        ident = device["id"]
-        path = f"/api/sensors/{ident}/timestamp/history"
-        self.request("PUT", path, {"enabled": True, "interval_seconds": 1})
-        self.assertEqual(self.request("GET", path)["samples"], [])
-        observed = self.request("POST", f"/api/devices/{ident}/actions", {"action": "read"})
-        deadline = time.monotonic() + 3
-        while time.monotonic() < deadline:
-            if self.request("GET", path)["samples"]:
-                break
-            time.sleep(.05)
-        time.sleep(1.05)
-        samples = self.request("GET", path)["samples"]
-        self.assertEqual(len(samples), 1)
-        self.assertEqual(samples[0]["at"], observed["last_read_at"])
-        self.assertEqual(samples[0]["value"], observed["action_result"]["timestamp"])
-
-    def test_cpu_temperature_can_trigger_on_a_reading_without_a_threshold(self):
-        temperature = Path(self.enterContext(tempfile.TemporaryDirectory())) / "temperature"
-        temperature.write_text("45000")
-        source = self.request("POST", "/api/devices", {
-            "kind": "cpu_temperature", "name": "CPU", "options": {"path": str(temperature)},
-        })
-        ident = source["id"]
-        event = next(item for item in source["definition"]["events"] if item["name"] == SAMPLED_READING)
-        self.assertEqual([field["name"] for field in event["payload"]], ["temperature_c"])
-        captured = self.request("GET", f"/api/workflows/capture?device_id={ident}&event={SAMPLED_READING}")
-        self.assertEqual(captured["payload"], {"temperature_c": 45})
-
-        flow = self.workflow({"device_id": ident, "capability": SAMPLED_READING},
-                             {"device_id": ident, "capability": "__record_reading", "inputs": {"port": "temperature_c"}})
-        path = f"/api/workflows/{flow['id']}/runs"
-        deadline = time.monotonic() + 5
-        runs = self.request("GET", path)
-        while not runs and time.monotonic() < deadline:
-            time.sleep(.025)
-            runs = self.request("GET", path)
-        self.assertTrue(runs)
-        self.assertEqual(runs[0]["steps"]["trigger"]["output"]["payload"], {"temperature_c": 45})
 
     def test_plugin_draft_simulates_gpio_while_live_mode_keeps_running(self):
         led = self.request("POST", "/api/devices", {

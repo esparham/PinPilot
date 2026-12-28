@@ -33,6 +33,10 @@
       {
         "command": "pinpilot.preview",
         "title": "PinPilot: Open Preview Panel"
+      },
+      {
+        "command": "pinpilot.runPluginTests",
+        "title": "PinPilot: Run Plugin Tests"
       }
     ],
     "viewsContainers": {
@@ -43,6 +47,17 @@
           "icon": "resources/pinpilot.svg"
         }
       ]
+    },
+    "configuration": {
+      "title": "PinPilot",
+      "properties": {
+        "pinpilot.testPython": {
+          "type": "string",
+          "default": "",
+          "scope": "machine-overridable",
+          "description": "Python executable for plugin behavior tests. Defaults to the repository .venv, then Python on PATH."
+        }
+      }
     }
   },
   "scripts": {
