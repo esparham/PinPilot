@@ -1,0 +1,68 @@
+{
+  "protocol": 2,
+  "plugin_id": "test-readings",
+  "name": "Fixture readings",
+  "version": "1.0.0",
+  "entry": "plugin.py",
+  "devices": [{
+    "kind": "fixture_readings",
+    "category": "source",
+    "name": "Fixture readings",
+    "panels": { "source": "panel.html" },
+    "options": [
+      { "name": "mode", "type": "text", "default": "default" },
+      { "name": "token", "type": "secret" }
+    ],
+    "outputs": [
+      { "name": "value", "type": "number" },
+      { "name": "label", "type": "text" }
+    ],
+    "status": { "outputs": [
+      { "output": "label", "format": "text" },
+      { "output": "value", "format": "text" }
+    ] },
+    "actions": [{
+      "name": "read",
+      "label": "Read",
+      "result": [
+        { "name": "value", "type": "number" },
+        { "name": "label", "type": "text" }
+      ]
+    }, {
+      "name": "send",
+      "label": "Send an event",
+      "parameters": [
+        { "name": "event", "type": "text", "required": true },
+        { "name": "label", "type": "text", "required": true }
+      ]
+    }],
+    "events": [{
+      "name": "sample",
+      "label": "Sample",
+      "sample_from_outputs": true,
+      "payload": [{ "name": "label", "type": "text", "required": true }]
+    }, {
+      "name": "cleared",
+      "label": "Cleared",
+      "payload": [{ "name": "label", "type": "text", "required": true }]
+    }]
+  }, {
+    "kind": "fixture_sampled_readings",
+    "category": "hardware",
+    "direction": "sensor",
+    "name": "Fixture sampled readings",
+    "outputs": [
+      { "name": "value", "type": "number" },
+      { "name": "label", "type": "text" }
+    ],
+    "actions": [{
+      "name": "read",
+      "label": "Read",
+      "sample_interval_ms": 2000,
+      "result": [
+        { "name": "value", "type": "number" },
+        { "name": "label", "type": "text" }
+      ]
+    }]
+  }]
+}

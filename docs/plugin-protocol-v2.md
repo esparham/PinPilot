@@ -4,6 +4,11 @@ A hardware or data source plugin is a Python package with a JSON device contract
 
 Packages written for the earlier protocol 2 contract need to rename their `invoke` hook to `run` and remove polling settings and hooks. Open the original ZIP with **Import ZIP** in the [PinPilot extension for VS Code](../vscode-extension/README.md) to update the package.
 
+For a standalone plugin repository with behavior tests and a release workflow,
+start with the [plugin starter](examples/plugin-starter/). Run `python -m tests`
+before pushing or use **PinPilot: Run Plugin Tests** from the
+[VS Code extension](../vscode-extension/README.md#run-plugin-behavior-tests).
+
 ## Build and install
 
 Start from [the message template](examples/plugin-v2). Put `plugin.json` and the entry point at the archive root. Choose unique, stable values for `plugin_id` and device `kind`. In **Plugins → Installed**, upload the resulting `.pinpilot.zip` file.

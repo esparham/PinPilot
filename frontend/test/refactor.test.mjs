@@ -71,7 +71,7 @@ Object.assign(globalThis, Vue, {
     return {}
   },
 })
-for (const name of ['usePinpilot', 'usePluginSearch', 'useWorkflowGraph', 'useWorkflowOutputs', 'useWorkflowHistory']) {
+for (const name of ['usePinpilot', 'usePluginSearch', 'usePluginPagination', 'useWorkflowGraph', 'useWorkflowOutputs', 'useWorkflowHistory']) {
   globalThis[name] = (await import(new URL(`composables/${name}.ts`, appRoot)))[name]
 }
 
@@ -136,7 +136,7 @@ function mount(setup) {
   return { app, root }
 }
 
-test('plugin catalog tabs read and update the URL together', async () => {
+test('plugin catalog category updates the URL and preserves unrelated query fields', async () => {
   reset()
   const { usePluginCatalog } = await import('../app/composables/usePluginCatalog.ts')
   route.path = '/plugins'
@@ -145,17 +145,16 @@ test('plugin catalog tabs read and update the URL together', async () => {
   const useRouter = globalThis.useRouter
   globalThis.useRouter = () => ({ replace: async location => Object.assign(route, location) })
   try {
-    const { activeCategory, activeOrigin } = usePluginCatalog()
+    const { activeCategory, origin } = usePluginCatalog()
     assert.equal(activeCategory.value, 'data_sources')
-    assert.equal(activeOrigin.value, 'third-party')
+    assert.equal(origin.value, 'all')
+    origin.value = 'installed'
+    assert.equal(route.query.category, 'data_sources')
     activeCategory.value = 'hardware'
-    assert.deepEqual(route.query, { category: 'hardware', origin: 'third-party', other: 'keep' })
-    activeOrigin.value = 'builtin'
-    assert.deepEqual(route.query, { category: 'hardware', origin: 'builtin', other: 'keep' })
+    assert.deepEqual(route.query, { category: 'hardware', origin: undefined, other: 'keep' })
     assert.equal(route.hash, '#test')
-    route.query = { category: 'unknown', origin: ['third-party'] }
-    assert.equal(activeCategory.value, 'hardware')
-    assert.equal(activeOrigin.value, 'builtin')
+    route.query = { category: 'unknown' }
+    assert.equal(activeCategory.value, 'all')
   } finally { globalThis.useRouter = useRouter }
 })
 
@@ -521,44 +520,44 @@ test('workflow inputs can bind the trigger and preceding action independently', 
   const { app } = mount(() => { editor = useWorkflowEditor(); return () => null })
   try {
     await settle()
-    state.value.devices.push({ id: 'telegram', kind: 'telegram_bot', name: 'Telegram', direction: 'source', pin: null,
-      definition: { kind: 'telegram_bot', outputs: [], events: [{ name: 'message_received', label: 'Message received',
-        payload: [{ name: 'chat_id', type: 'text' }] }], actions: [{ name: 'send_message', label: 'Send message', parameters: [
-          { name: 'chat_id', type: 'text' }, { name: 'text', type: 'text', required: true },
+    state.value.devices.push({ id: 'messages', kind: 'fixture_message_source', name: 'Message source', direction: 'source', pin: null,
+      definition: { kind: 'fixture_message_source', outputs: [], events: [{ name: 'message_received', label: 'Message received',
+        payload: [{ name: 'channel_id', type: 'text' }] }], actions: [{ name: 'send_message', label: 'Send message', parameters: [
+          { name: 'channel_id', type: 'text' }, { name: 'text', type: 'text', required: true },
         ] }] } })
     state.value.devices.push({ id: 'cpu', kind: 'cpu_temperature', name: 'CPU temperature', direction: 'source', pin: null,
       definition: { kind: 'cpu_temperature', outputs: [], actions: [{ name: 'read', label: 'Read temperature',
         result: [{ name: 'temperature_c', type: 'number' }] }] } })
     const start = editor.draft.value.steps[0]
-    Object.assign(start, { device_id: 'telegram', capability: 'message_received' })
+    Object.assign(start, { device_id: 'messages', capability: 'message_received' })
     editor.draft.value.steps.splice(1, 1,
       { id: 'cpu', kind: 'action', after: 'trigger', route: 'next', device_id: 'cpu', capability: 'read', inputs: {} },
-      { id: 'send', kind: 'action', after: 'cpu', route: 'next', device_id: 'telegram', capability: 'send_message', inputs: {} },
+      { id: 'send', kind: 'action', after: 'cpu', route: 'next', device_id: 'messages', capability: 'send_message', inputs: {} },
       { id: 'sibling', kind: 'fields', after: 'trigger', route: 'next', inputs: { value: 'unavailable' } },
       { id: 'show', kind: 'show', after: 'send', route: 'next', inputs: {} },
     )
     editor.openStep('send')
     assert.deepEqual(editor.inputSources.value.map(({ step }) => step.id), ['cpu', 'trigger'])
     assert.equal(editor.canEditTriggerSample.value, true)
-    const chat = { $ref: { step: 'trigger', path: ['payload', 'chat_id'] } }
+    const channel = { $ref: { step: 'trigger', path: ['payload', 'channel_id'] } }
     const temp = { $ref: { step: 'cpu', path: ['result', 'temperature_c'] } }
-    assert.equal(editor.inputSourceLabel(editor.inputSources.value[1].step), 'Telegram · Message received')
-    assert.equal(editor.bindingChoices.value.find(choice => choice.value === JSON.stringify(['trigger', 'payload', 'chat_id']))?.label,
-      'Telegram · Message received · payload.chat_id')
+    assert.equal(editor.inputSourceLabel(editor.inputSources.value[1].step), 'Message source · Message received')
+    assert.equal(editor.bindingChoices.value.find(choice => choice.value === JSON.stringify(['trigger', 'payload', 'channel_id']))?.label,
+      'Message source · Message received · payload.channel_id')
     assert.equal(editor.bindingChoices.value.find(choice => choice.value === JSON.stringify(['cpu', 'result', 'temperature_c']))?.label,
       'CPU temperature · Read temperature · result.temperature_c')
-    editor.pickOutput(chat)
-    assert.deepEqual(editor.picked.value, chat)
-    editor.setInput('chat_id', chat)
+    editor.pickOutput(channel)
+    assert.deepEqual(editor.picked.value, channel)
+    editor.setInput('channel_id', channel)
     editor.setInput('text', temp)
     assert.deepEqual(editor.invalidFields.value, [])
     assert(!editor.bindingChoices.value.some(choice => ['sibling', 'send', 'show'].includes(choice.binding.$ref.step)))
     editor.openStep('show')
     editor.dropShownOutput({ preventDefault() {}, dataTransfer: { types: [workflowOutputDragType],
-      getData: () => JSON.stringify(chat) } })
-    assert.deepEqual(editor.selected.value.inputs.value, chat)
+      getData: () => JSON.stringify(channel) } })
+    assert.deepEqual(editor.selected.value.inputs.value, channel)
     editor.pickOutput({ $ref: { step: 'sibling', path: ['result', 'value'] } })
-    assert.deepEqual(editor.selected.value.inputs.value, chat)
+    assert.deepEqual(editor.selected.value.inputs.value, channel)
   } finally { app.unmount() }
 })
 

@@ -1,0 +1,54 @@
+name: Test and release plugin
+on:
+  pull_request:
+  push:
+    tags: ['v*']
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install plugin test dependencies
+        run: |
+          python -m pip install -r requirements-test.txt
+          if [[ -f message_source/requirements.txt ]]; then
+            python -m pip install -r message_source/requirements.txt
+          fi
+      - run: python -m tests
+
+  release:
+    needs: test
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: esparham/PinPilot
+          path: host
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -r host/backend/requirements.txt
+      - run: python build_zip.py
+      - name: Validate the release ZIP
+        env:
+          PYTHONPATH: host
+        run: python -m backend.plugins.validate_package dist/starter-message.pinpilot.zip --check-runtime
+      - name: Publish the validated ZIP
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" dist/starter-message.pinpilot.zip --verify-tag --generate-notes

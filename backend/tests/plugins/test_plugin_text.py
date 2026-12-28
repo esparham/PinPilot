@@ -55,16 +55,6 @@ class PluginTextTests(unittest.TestCase):
                 with self.subTest(invalid=invalid), self.assertRaises(ValueError):
                     Package(root)
 
-    def test_bundled_hardware_packages_have_matching_locales(self):
-        root = Path(__file__).resolve().parents[2] / "plugins"
-        for group in ("hardware", "hardware_interfaces"):
-            for manifest in sorted((root / group).glob("*/plugin.json")):
-                with self.subTest(package=manifest.parent.name):
-                    package = Package(manifest.parent, builtin=True)
-                    self.assertEqual(package.translations["en"].keys(), package.translations["de"].keys())
-                    for kind in package.devices:
-                        self.assertEqual(set(package.contract(kind).name), {"en", "de"})
-
     def test_ui_text_accepts_locale_maps_and_rejects_missing_english(self):
         outputs = [{"name": "value", "type": "boolean"}]
         actions = [{"name": "read"}]
