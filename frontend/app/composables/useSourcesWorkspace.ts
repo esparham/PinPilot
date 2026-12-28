@@ -66,9 +66,8 @@ export function useSourcesWorkspace() {
       return;
     try {
       await store.deleteDevice(device.id);
-    } catch (error: any) {
-      store.error =
-        error?.data?.detail || error?.message || t('couldNotRemoveThisSource');
+    } catch {
+      // The shared store displays the deletion error in the layout.
     }
   }
 

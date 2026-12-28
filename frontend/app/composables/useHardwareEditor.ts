@@ -744,8 +744,8 @@ export function useHardwareEditor() {
     try {
       await task();
       flash.value = t('saved');
-    } catch (e: any) {
-      flash.value = e?.data?.detail || e?.message || t('actionFailed');
+    } catch {
+      // The shared store displays the API error in the layout.
     } finally {
       busy.value = false;
       setTimeout(() => (flash.value = ''), 3500);

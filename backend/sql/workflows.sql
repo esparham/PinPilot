@@ -4,6 +4,9 @@ SELECT * FROM workflows WHERE id=?
 -- name: list_select
 SELECT * FROM workflows ORDER BY rowid DESC
 
+-- name: enabled_published_snapshots
+SELECT published_json FROM workflows WHERE enabled=1 AND published_json IS NOT NULL
+
 -- name: create_insert
 INSERT INTO workflows(id,draft_json) VALUES(?,?)
 

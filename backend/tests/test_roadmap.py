@@ -62,6 +62,66 @@ class RoadmapTests(unittest.TestCase):
             time.sleep(0.05)
         self.fail(f"Diagnostics did not receive {message!r}")
 
+    def test_device_removal_checks_enabled_published_workflow_actions(self):
+        led = self.request("POST", "/api/devices", {"kind": "led", "name": "Status LED", "pin": 17})
+        device_path = f"/api/devices/{led['id']}"
+        trigger = {"id": "start", "kind": "trigger", "capability": "manual"}
+        action = {"id": "light", "kind": "action", "after": "start", "device_id": led["id"], "capability": "on"}
+
+        paths = []
+        for name in ("Turn on status LED", "Show ready"):
+            draft = self.request("POST", "/api/workflows", {"name": name, "steps": [trigger, action]})
+            path = f"/api/workflows/{draft['id']}"
+            self.assertTrue(self.request("POST", f"{path}/publish", {"revision": draft["revision"]})["enabled"])
+            paths.append(path)
+
+        def check_blocked():
+            response = self.client.delete(device_path)
+            self.assertEqual(response.status_code, 409, response.text)
+            detail = response.json()["detail"]
+            self.assertIn("Turn on status LED", detail)
+            self.assertIn("Show ready", detail)
+            self.assertNotIn("Replacement draft", detail)
+            self.assertIn(led["id"], {device["id"] for device in self.request("GET", "/api/devices")})
+            self.request("POST", f"{device_path}/output", {"value": False})
+            run = self.request("POST", f"{paths[0]}/run")
+            self.assertEqual(run["status"], "succeeded", run)
+            self.assertTrue(main.manager.describe(led["id"])["value"])
+
+        check_blocked()
+        self.request("PUT", paths[0], {"name": "Replacement draft", "revision": 1, "steps": [
+            trigger, {"id": "done", "kind": "fields", "after": "start", "inputs": {"ok": True}},
+        ]})
+        check_blocked()
+
+        spare = self.request("POST", "/api/devices", {"kind": "led", "name": "Spare LED", "pin": 18})
+        self.assertEqual(self.client.delete(f"/api/devices/{spare['id']}").status_code, 204)
+        self.assertNotIn(spare["id"], {device["id"] for device in self.request("GET", "/api/devices")})
+        with self.assertRaises(KeyError):
+            main.manager.definition(spare["id"])
+
+        for path in paths:
+            self.request("POST", f"{path}/pause")
+        self.assertEqual(self.client.delete(device_path).status_code, 204)
+        self.assertEqual(self.client.post(f"{paths[0]}/resume").status_code, 422)
+
+    def test_device_removal_checks_published_event_and_threshold_sources(self):
+        button = self.request("POST", "/api/devices", {"kind": "button", "name": "Start button", "pin": 17})
+        clock = self.request("POST", "/api/devices", {"kind": "system_clock", "name": "Clock"})
+        finish = {"id": "done", "kind": "fields", "after": "start", "inputs": {"ok": True}}
+        for name, device, trigger in (
+            ("Button pressed", button, {"capability": "pressed"}),
+            ("Time threshold", clock, {"capability": "__threshold",
+                                       "inputs": {"port": "timestamp", "direction": "above",
+                                                  "value": 20, "reset": 19, "seconds": 0}}),
+        ):
+            source = {"id": "start", "kind": "trigger", "device_id": device["id"], **trigger}
+            draft = self.request("POST", "/api/workflows", {"name": name, "steps": [source, finish]})
+            self.request("POST", f"/api/workflows/{draft['id']}/publish", {"revision": draft["revision"]})
+            response = self.client.delete(f"/api/devices/{device['id']}")
+            self.assertEqual(response.status_code, 409, response.text)
+            self.assertIn(name, response.json()["detail"])
+
     def test_logs_and_script_output_are_bounded_and_separate(self):
         logging.getLogger("backend.test.fixture").warning("token=fixture-secret")
         self.wait_for_log("token=[redacted]")
