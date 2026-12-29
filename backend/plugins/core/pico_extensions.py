@@ -2,6 +2,7 @@
 
 from hashlib import sha256
 import json
+from pathlib import PurePosixPath
 import re
 
 from backend.plugins.core.contracts import ID, _path
@@ -11,6 +12,45 @@ GPIO = {f"GP{pin}" for pin in (*range(23), 26, 27, 28)}
 LEGACY_CAPABILITY = "addressable_led_write"
 NAME = re.compile(r"[a-z][a-z0-9_]{0,47}")
 MAX_SOURCE_BYTES = 16_384
+MAX_BUNDLE_BYTES = 65_536
+MODULE = re.compile(r"[A-Za-z_][A-Za-z0-9_]{0,47}")
+
+
+def read_source(directory, file):
+    source_path = _path(directory, file).resolve()
+    if not source_path.is_relative_to(directory) or not source_path.is_file():
+        raise ValueError(f"Missing Pico extension file: {file}")
+    with source_path.open("rb") as stream:
+        source = stream.read(MAX_SOURCE_BYTES + 1)
+    if len(source) > MAX_SOURCE_BYTES:
+        raise ValueError("Pico extension files must be at most 16384 bytes")
+    try:
+        return source.decode("utf-8")
+    except UnicodeDecodeError:
+        raise ValueError(f"Pico extension file must be UTF-8: {file}") from None
+
+
+def read_dependencies(directory, entry, files):
+    if not isinstance(files, list) or len(files) > 16:
+        raise ValueError("Pico extension dependencies must list up to 16 Python files")
+    dependencies = {}
+    for file in files:
+        if not isinstance(file, str) or not file.endswith(".py"):
+            raise ValueError("Pico extension dependencies must be Python source files")
+        path = PurePosixPath(file)
+        if (file != path.as_posix() or file in (entry, "__init__.py") or file in dependencies
+                or len(path.parts) > 4 or len(file) > 144
+                or not all(MODULE.fullmatch(part) for part in (*path.parts[:-1], path.stem))):
+            raise ValueError(f"Invalid Pico extension dependency path: {file}")
+        dependencies[file] = read_source(directory, file)
+
+    for file in dependencies:
+        for folder in PurePosixPath(file).parents:
+            if folder == PurePosixPath("."):
+                break
+            if (folder / "__init__.py").as_posix() not in dependencies or folder.with_suffix(".py").as_posix() in dependencies:
+                raise ValueError(f"Pico dependency package needs an unambiguous __init__.py: {folder}")
+    return dependencies
 
 
 def parse_extensions(root, plugin_id, entries):
@@ -42,29 +82,29 @@ def parse_extensions(root, plugin_id, entries):
                     or len(pins) != len(set(pins))):
                 raise ValueError(f"Invalid Pico extension capability: {capability}")
         directory = (root / "pico").resolve()
-        source_path = _path(directory, file).resolve()
-        if not source_path.is_relative_to(directory) or not source_path.is_file():
-            raise ValueError(f"Missing Pico extension file: {file}")
-        with source_path.open("rb") as stream:
-            source = stream.read(MAX_SOURCE_BYTES + 1)
-        if not source or len(source) > MAX_SOURCE_BYTES:
-            raise ValueError("Pico extension source must be 1–16384 bytes")
-        try:
-            source = source.decode("utf-8")
-        except UnicodeDecodeError:
-            raise ValueError("Pico extension source must be UTF-8") from None
+        if not directory.is_relative_to(root.resolve()):
+            raise ValueError("Pico extension files must be inside the plugin package")
+        source = read_source(directory, file)
+        if not source:
+            raise ValueError("Pico extension entry point must be nonempty")
+        dependencies = read_dependencies(directory, PurePosixPath(file).as_posix(), entry.get("dependencies", []))
+        if sum(len(item.encode()) for item in (source, *dependencies.values())) > MAX_BUNDLE_BYTES:
+            raise ValueError("Pico extension source and dependencies exceed 65536 bytes")
         key = f"{plugin_id}/{name}"
         metadata = {"id": key, "version": version, "loader_api": api, "capabilities": capabilities}
         encoded = json.dumps(metadata, sort_keys=True, separators=(",", ":"))
-        revision = sha256((encoded + "\n" + source).encode()).hexdigest()
+        content = encoded + "\n" + source
+        if dependencies:
+            content += "\0" + json.dumps(dependencies, sort_keys=True, separators=(",", ":"))
+        revision = sha256(content.encode()).hexdigest()
         extensions[name] = {**metadata, "boards": boards, "revision": revision, "source": source,
-                            "slot": sha256(key.encode()).hexdigest()[:24]}
+                            "dependencies": dependencies, "slot": sha256(key.encode()).hexdigest()[:24]}
         claimed.update(capabilities)
     return extensions
 
 
 def public_extension(extension):
-    return {key: value for key, value in extension.items() if key not in {"source", "slot"}}
+    return {key: value for key, value in extension.items() if key not in {"source", "dependencies", "slot"}}
 
 
 def interface_with_extensions(interface, board, extensions):

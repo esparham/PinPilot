@@ -401,3 +401,29 @@ test the ARGB module on an extension-capable board with USB recovery available,
 set `BUILTIN_ADDRESSABLE_LED = False` in the board's `settings.py` and restart
 before running setup. Extensions run as trusted MicroPython on the selected
 board. Mock mode simulates installation and write acknowledgments.
+
+### Bundle MicroPython dependencies
+
+An extension can add a `dependencies` array alongside `file` in its manifest
+entry. List every MicroPython-compatible source file it needs, including
+transitive dependencies. Paths are relative to `pico/` in the same plugin ZIP.
+
+```json
+{
+  "file": "pulse.py",
+  "dependencies": ["timing.py", "codec/__init__.py", "codec/frame.py"]
+}
+```
+
+PinPilot loads the entry file as the root of the bundle. In `pulse.py`, use
+`from .timing import delay` or `from .codec.frame import encode`. Every
+dependency subpackage needs its own listed `__init__.py`. MicroPython built-ins
+such as `machine`, `time`, and `binascii` use normal imports and need no manifest
+entries. Host requirements still go in `requirements.txt`.
+
+PinPilot uploads the entry point and dependency files together over USB. Each
+installation uses its own import namespace. Changing a dependency changes the
+extension revision, and rollback restores the previous entry point with its
+matching dependencies. The Pico upload uses the files from the ZIP and can run
+offline. An extension can list up to 16 dependency files. Each source file can
+be up to 16 KiB, with up to 64 KiB total per extension.

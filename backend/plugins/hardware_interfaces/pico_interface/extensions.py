@@ -7,6 +7,7 @@ import subprocess
 import sys
 import tempfile
 import time
+from uuid import uuid4
 
 from backend.plugins.core.pico_extensions import LEGACY_CAPABILITY
 
@@ -26,7 +27,62 @@ def extension_status(hello, spec):
     return "failed" if spec["slot"] in hello.get("extension_errors", {}) else "install_required"
 
 
+def make_upload(directory, spec):
+    metadata = {key: spec[key] for key in ("id", "version", "loader_api", "capabilities", "revision")}
+    source = spec["source"]
+    dependencies = spec.get("dependencies", {})
+    if dependencies:
+        bundle = f"_pp_{spec['slot']}_{uuid4().hex[:12]}"
+        metadata["bundle"] = bundle
+        for file, contents in {**dependencies, "__init__.py": source}.items():
+            target = directory / "bundle" / file
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_bytes(contents.encode())
+        # The existing loader executes the shim just like any single-file extension.
+        # Each upload has its own import namespace, including when a backup loads.
+        source = (
+            "import sys\n"
+            f"if {DIRECTORY!r} not in sys.path:\n sys.path.append({DIRECTORY!r})\n"
+            f"handlers = __import__({bundle!r}).handlers\n"
+        )
+    descriptor = directory / "extension.py"
+    descriptor.write_bytes(("# " + json.dumps(metadata) + "\n" + source).encode())
+    return descriptor, metadata.get("bundle")
+
+
+def cleanup_script(slot):
+    """Delete an interrupted upload and bundles outside the active and backup slots."""
+    return (
+        "import json, os\n"
+        f"directory = {DIRECTORY!r}\n"
+        f"slot = {slot!r}\n"
+        "def remove_tree(path):\n"
+        " for name in os.listdir(path):\n"
+        "  child = path + '/' + name\n"
+        "  if os.stat(child)[0] & 0x4000:\n"
+        "   remove_tree(child)\n"
+        "  else:\n"
+        "   os.remove(child)\n"
+        " os.rmdir(path)\n"
+        "def prune_bundles():\n"
+        " keep = set()\n"
+        " for suffix in ('.py', '.bak'):\n"
+        "  try:\n"
+        "   with open(directory + '/' + slot + suffix) as f:\n"
+        "    descriptor = json.loads(f.readline()[2:])\n"
+        "    if isinstance(descriptor, dict):\n"
+        "     keep.add(descriptor.get('bundle'))\n"
+        "  except (OSError, ValueError):\n"
+        "   pass\n"
+        " for name in os.listdir(directory):\n"
+        "  if name == slot + '.bundle-next' or (name.startswith('_pp_' + slot + '_') and name not in keep):\n"
+        "   remove_tree(directory + '/' + name)\n"
+        "prune_bundles()\n"
+    )
+
+
 def install(pico, spec):
+    started = time.monotonic()
     hello = pico.transfer("hello", {})
     state = extension_status(hello, spec)
     if state in {"current", "builtin"}:
@@ -40,22 +96,24 @@ def install(pico, spec):
                 f"assert (BOARD_ID, TRANSPORT) == {(pico.options['board_id'], settings_transport)!r}\n")
     pico.close()
     with tempfile.TemporaryDirectory(prefix="pinpilot-pico-extension-") as directory:
-        source = Path(directory) / "extension.py"
-        metadata = {key: spec[key] for key in ("id", "version", "loader_api", "capabilities", "revision")}
-        source.write_text("# " + json.dumps(metadata) + "\n" + spec["source"], encoding="utf-8")
+        local = Path(directory)
+        descriptor, bundle = make_upload(local, spec)
+        stage = base + ".bundle-next"
+        cleanup = cleanup_script(spec["slot"])
 
-        def mp(*args):
+        def mp(*args, timeout=12):
             subprocess.run([sys.executable, "-m", "mpremote", "connect", path, "resume", *args],
                            env={**os.environ, "XDG_CONFIG_HOME": directory}, stdin=subprocess.DEVNULL,
-                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=True, timeout=12)
+                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=True, timeout=timeout)
 
         prepare = identity + (
             "import os\n"
-            f"if 'pinpilot_extensions' not in os.listdir('/'):\n os.mkdir({DIRECTORY!r})\n"
+            f"try:\n os.mkdir({DIRECTORY!r})\nexcept OSError:\n pass\n"
             f"files = os.listdir({DIRECTORY!r})\n"
             "assert len({n.split('.')[0] for n in files if n.endswith('.py') or n.endswith('.bak')}"
             f" | {{{spec['slot']!r}}}) <= 8\n"
         )
+        prepare += cleanup
         installed = hello.get("extensions", {}).get(spec["id"], {})
         previous = None if installed.get("fallback") else installed.get("revision")
         # A failed candidate can coexist with a working backup from the prior boot.
@@ -64,20 +122,26 @@ def install(pico, spec):
             f"if {spec['slot'] + '.py'!r} in os.listdir({DIRECTORY!r}):\n"
             " try:\n"
             f"  with open({base + '.py'!r}) as f:\n"
-            "   revision = json.loads(f.readline()[2:]).get('revision')\n"
+            "   header = json.loads(f.readline()[2:])\n"
+            "   revision = header.get('revision') if isinstance(header, dict) else None\n"
             " except (OSError, ValueError):\n"
             "  revision = None\n"
             f" if revision and revision == {previous!r}:\n"
             f"  os.rename({base + '.py'!r}, {base + '.bak'!r})\n"
             f"os.rename({base + '.next'!r}, {base + '.py'!r})"
         )
+        upload = []
+        if bundle:
+            prepare += f"os.mkdir({stage!r})\n"
+            upload = ["fs", "cp", "-r", str(local / "bundle"), ":" + stage, "+"]
+            promote = f"import os\nos.rename({(stage + '/bundle')!r}, {(DIRECTORY + '/' + bundle)!r})\n" + promote
         try:
-            mp("exec", prepare, "+", "fs", "cp", str(source), ":" + base + ".next",
-               "+", "exec", promote, "reset")
+            mp("exec", prepare, "+", *upload, "fs", "cp", str(descriptor), ":" + base + ".next",
+               "+", "exec", promote + "\n" + cleanup, "reset", timeout=24 if bundle else 12)
         except (OSError, subprocess.SubprocessError):
             raise ValueError("Pico extension upload failed. Check USB access and the Pico board ID.") from None
 
-        deadline = time.monotonic() + 16
+        deadline = min(time.monotonic() + 16, started + 36)
         time.sleep(1)
         while time.monotonic() < deadline:
             try:
@@ -97,7 +161,7 @@ def install(pico, spec):
             f" os.rename({base + '.bak'!r}, {base + '.py'!r})"
         )
         try:
-            mp("exec", rollback, "reset")
+            mp("exec", rollback + "\n" + cleanup, "reset")
         except (OSError, subprocess.SubprocessError):
             raise ValueError("Pico extension could not be verified or rolled back over USB.") from None
         raise ValueError("Pico extension could not be verified. The change was rolled back.")

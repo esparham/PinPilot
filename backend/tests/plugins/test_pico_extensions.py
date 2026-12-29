@@ -2,17 +2,20 @@
 
 import json
 from pathlib import Path
+import shutil
+import subprocess
+import sys
 import tempfile
 from types import ModuleType, SimpleNamespace
 import unittest
 from unittest.mock import patch
-import sys
 
 from fastapi.testclient import TestClient
 
 from backend import main as application
 from backend.devices.hardware import HardwareManager
 from backend.plugins import v2
+from backend.plugins.hardware_interfaces.pico_interface import extensions
 from backend.plugins.hardware_interfaces.pico_interface.firmware import MAIN
 from backend.runtime import service
 from backend.security.auth import require_user
@@ -93,6 +96,28 @@ class PicoExtensionTests(unittest.TestCase):
         slot = extension["slot"]
         (root / f"{slot}.bak").write_text("# " + json.dumps(metadata) + "\n" + SOURCE)
         (root / f"{slot}.py").write_text("# " + json.dumps(metadata) + "\nraise ValueError('bad module')\n")
+        self.mock_machine()
+        scope = self.firmware(root)
+        exchange = scope["exchange"]
+        hello = exchange("hello", {})
+        self.assertIn(slot, hello["extension_errors"])
+        self.assertEqual(hello["extensions"][EXTENSION_ID]["revision"], extension["revision"])
+        self.assertEqual(exchange(CAPABILITY, {"GP2": True}, extension["revision"]), {"GP2": True})
+        with self.assertRaisesRegex(ValueError, "version"):
+            exchange(CAPABILITY, {"GP2": True}, "old")
+        with self.assertRaisesRegex(ValueError, "endpoint"):
+            exchange(CAPABILITY, {"GP3": True}, extension["revision"])
+
+
+    def firmware(self, root):
+        scope = {}
+        firmware = MAIN.read_text().split("extension_errors = load_extensions()", 1)[0]
+        exec(compile(firmware, str(MAIN), "exec"), scope)
+        scope["EXTENSION_DIRECTORY"] = str(root)
+        scope["extension_errors"] = scope["load_extensions"]() or {}
+        return scope
+
+    def mock_machine(self):
         machine = ModuleType("machine")
         for name in ("ADC", "PWM", "SoftI2C", "SoftSPI", "UART", "disable_irq", "enable_irq", "time_pulse_us"):
             setattr(machine, name, None)
@@ -107,17 +132,102 @@ class PicoExtensionTests(unittest.TestCase):
         machine.Pin = Pin
         settings = SimpleNamespace(BOARD_ID="test", TRANSPORT="usb")
         self.enterContext(patch.dict(sys.modules, {"machine": machine, "settings": settings}))
-        scope = {}
-        firmware = MAIN.read_text().split("extension_errors = load_extensions()", 1)[0]
-        exec(compile(firmware, str(MAIN), "exec"), scope)
-        scope["EXTENSION_DIRECTORY"] = str(root)
-        scope["extension_errors"] = scope["load_extensions"]()
-        exchange = scope["exchange"]
-        hello = exchange("hello", {})
-        self.assertIn(slot, hello["extension_errors"])
-        self.assertEqual(hello["extensions"][EXTENSION_ID]["revision"], extension["revision"])
-        self.assertEqual(exchange(CAPABILITY, {"GP2": True}, extension["revision"]), {"GP2": True})
-        with self.assertRaisesRegex(ValueError, "version"):
-            exchange(CAPABILITY, {"GP2": True}, "old")
-        with self.assertRaisesRegex(ValueError, "endpoint"):
-            exchange(CAPABILITY, {"GP3": True}, extension["revision"])
+
+        self.enterContext(patch.object(sys, "path", sys.path.copy()))
+        self.enterContext(patch.object(sys, "dont_write_bytecode", True))
+
+    def dependency_package(self):
+        package = self.package()
+        manifest_path = package / "plugin.json"
+        manifest = json.loads(manifest_path.read_text())
+        manifest["pico_extensions"][0]["dependencies"] = ["helpers/__init__.py", "helpers/timing.py"]
+        manifest_path.write_text(json.dumps(manifest))
+        (package / "pico/signal.py").write_text(
+            "from .helpers import value\n"
+            f"def handlers(context):\n    return {{{CAPABILITY!r}: lambda numbers, values: value}}\n"
+        )
+        (package / "pico/helpers").mkdir()
+        (package / "pico/helpers/__init__.py").write_text("from .timing import value\n")
+        return package
+
+    def test_dependency_paths_are_validated(self):
+        package = self.dependency_package()
+        helper = package / "pico/helpers/timing.py"
+        with self.assertRaisesRegex(ValueError, "Missing Pico extension file"):
+            v2.Package(package)
+        helper.write_text("value = 1\n")
+        (package / "pico/helpers/__init__.py").write_text("")
+        self.assertEqual(v2.Package(package).pico_extensions["signal"]["dependencies"]["helpers/__init__.py"], "")
+        manifest = json.loads((package / "plugin.json").read_text())
+        manifest["pico_extensions"][0]["dependencies"] = ["../plugin.py"]
+        (package / "plugin.json").write_text(json.dumps(manifest))
+        with self.assertRaisesRegex(ValueError, "dependency path"):
+            v2.Package(package)
+
+    def test_usb_upload_updates_dependencies_and_rolls_back_the_previous_bundle(self):
+        package = self.dependency_package()
+        helper = package / "pico/helpers/timing.py"
+        root = Path(self.enterContext(tempfile.TemporaryDirectory())) / "pinpilot_extensions"
+        self.mock_machine()
+        self.enterContext(patch.object(extensions, "DIRECTORY", str(root)))
+        self.enterContext(patch("backend.plugins.hardware_interfaces.pico_interface.extensions.time.sleep"))
+        scope = self.firmware(root)
+        interrupted = False
+
+        def mp(command, **kwargs):
+            nonlocal scope
+            args = iter(command[6:])
+            for operation in args:
+                if operation == "exec":
+                    exec(next(args), {})
+                elif operation == "fs":
+                    self.assertEqual(next(args), "cp")
+                    source = next(args)
+                    if source == "-r":
+                        source = Path(next(args))
+                        target = Path(next(args)[1:]) / source.name
+                        if interrupted:
+                            target.mkdir()
+                            raise subprocess.CalledProcessError(1, command)
+                        shutil.copytree(source, target)
+                    else:
+                        shutil.copyfile(source, next(args)[1:])
+                elif operation == "reset":
+                    scope = self.firmware(root)
+                else:
+                    self.assertEqual(operation, "+")
+
+        self.enterContext(patch("backend.plugins.hardware_interfaces.pico_interface.extensions.subprocess.run", side_effect=mp))
+        pico = SimpleNamespace(
+            options={"transport": "serial", "board_id": "test"},
+            close=lambda: None, firmware_usb_port=lambda: "/dev/test",
+            transfer=lambda capability, values: scope["exchange"](capability, values),
+        )
+
+        def spec():
+            return v2.Package(package).pico_extensions["signal"]
+
+        helper.write_text("value = 1\n")
+        first = spec()
+        self.assertEqual(extensions.install(pico, first), "current")
+        public = v2.Package(package).contract("pico_test").pico_extensions[0]
+        self.assertNotIn("dependencies", public)
+        self.assertEqual(public["revision"], first["revision"])
+
+        helper.write_text("value = 2\n")
+        second = spec()
+        self.assertNotEqual(first["revision"], second["revision"])
+        interrupted = True
+        with self.assertRaisesRegex(ValueError, "upload failed"):
+            extensions.install(pico, second)
+        self.assertEqual(scope["exchange"](CAPABILITY, {"GP2": True}, first["revision"]), 1)
+
+        interrupted = False
+        self.assertEqual(extensions.install(pico, second), "current")
+        self.assertEqual(scope["exchange"](CAPABILITY, {"GP2": True}, second["revision"]), 2)
+
+        helper.write_text("raise ValueError('bad dependency')\n")
+        with self.assertRaisesRegex(ValueError, "rolled back"):
+            extensions.install(pico, spec())
+        self.assertEqual(scope["exchange"](CAPABILITY, {"GP2": True}, second["revision"]), 2)
+        self.assertEqual(len([path for path in root.iterdir() if path.is_dir()]), 1)
