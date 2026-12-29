@@ -16,6 +16,12 @@ export type RecordingSettings = {
 export type History = RecordingSettings & {
   unit: string | null;
   samples: Sample[];
+  sample_ids: number[];
+  has_older: boolean;
+  chart: Sample[];
+  chart_start: number;
+  chart_bucket_seconds: number;
+  cleared_at: number;
   start: number;
   end: number;
 };

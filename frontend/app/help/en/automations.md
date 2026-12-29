@@ -79,6 +79,14 @@ For a published run, open the caller's **Run history**, expand the call step, an
 - **Transform** runs `function transform(data)` and exposes the JSON result as `result.value`.
 - **For each** accepts up to 100 items. **For every item** exposes `result.item` and the zero-based `result.index`. **After the loop** runs after successful completion and can use `result.count` and `result.iterations`. A failed item stops the loop. Use **Run to here** for tests inside it.
 
+## Wait for a device event
+
+Add **Wait for event** after the step that starts the operation. Select a device and event, then enter a **Timeout in seconds** from 1 to 300. Connect the next steps to **Event received** or **Timed out**. The wait listens for events that arrive after the step starts. Steps on the received path can bind fields under the wait step's `payload`, such as `payload.value` from a button press.
+
+When a published run reaches the wait, the editor shows the event it is waiting for and the time remaining. You can leave the editor and return while it waits. Use **Cancel run** to end it early. A workflow with an event wait runs one live instance at a time and skips overlapping triggers.
+
+To test a branch, open **Event wait test settings**. Choose **Supply a sample event** and enter a JSON object such as `{"value": true}`, or choose **Simulate timeout**. Then run the draft test. The wait resolves immediately, and the other steps in the test still execute.
+
 ## Test, publish, and pause
 
 **Run step** uses available draft samples. **Run to here** executes the selected path up to that step. Both can change hardware, write files, send requests, or perform other real operations. Use mock hardware and disposable destinations during development.

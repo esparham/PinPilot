@@ -6,12 +6,16 @@ A state machine remembers its current state. Events move it to a new state when 
 
 1. Open **Automations → State machines → New state machine**. Name the machine and its initial state, for example **Motion light** and **Idle**.
 2. Select **Add state** to create **Lit**. Drag the state cards to arrange the diagram, or focus a card and move it with the arrow keys. Select a state and use **Set as initial state** to choose where the machine starts.
-3. Select **Add transition** and set **From** to Idle, **To** to Lit and **Trigger** to **Named event**. Enter `motion` as the event name.
+3. Drag the **+** connector on **Idle** onto **Lit** to preselect the destination. Choose **Named event** in the picker and enter `motion` in the transition settings. You can also click **+** and choose the destination under **To**.
 4. Add a transition from Lit to Idle, choose **Timeout**, and enter 60 seconds. To extend the timer on repeated motion, add a Lit-to-Lit transition with the same motion event.
-5. Under **Preview event**, select Idle, Named event and motion, then select **Preview event**. Check that the destination is Lit. Preview evaluates conditions without running actions or changing the published machine.
+5. Use **Save draft** in the sidebar to save the settings, then select **Done** to return to the diagram. Under **Preview event**, select Idle, Named event and motion, then select **Preview event**. Check that the destination is Lit. Preview evaluates conditions without running actions or changing the published machine.
 6. Select **Publish**. The first publication initializes the machine in Idle. Use **Send live event** to send motion to the running machine and watch the active state change.
 
 For a real sensor or button, choose **Device event** on the transition, then select the device and event. An ordinary workflow can forward its own schedule, MQTT, webhook or threshold event with the **Send live event** action. Select the destination machine and event name, and supply any payload fields. Testing that workflow previews the action without sending the live event.
+
+## Edit the diagram
+
+The diagram uses the same canvas controls, tiles, picker, and settings sidebar as [Workflows](automations.md#arrange-and-connect-steps). Drag the background to pan, use the zoom controls or **Fit to view**, and drag a state tile or focus it and use the arrow keys to move it. Select a state or transition to open its settings. **Save draft** keeps the settings and layout. **Done** closes the sidebar.
 
 ## Add conditions and reusable actions
 

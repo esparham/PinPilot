@@ -16,11 +16,62 @@ SELECT device_id, port FROM sensor_recording WHERE enabled=1
 SELECT device_id, port, interval_seconds, use_polling_interval FROM sensor_recording WHERE enabled=1
 
 -- name: history_select
-SELECT enabled, interval_seconds, use_polling_interval FROM sensor_recording WHERE device_id=? AND port=?
+SELECT enabled, interval_seconds, use_polling_interval, cleared_at FROM sensor_recording WHERE device_id=? AND port=?
 
--- name: history_select_2
+-- name: raw_page
+SELECT id, at FROM sensor_samples
+WHERE device_id=:device AND port=:port AND at BETWEEN :start AND MIN(:end,:before_at)
+  AND (at,id) < (:before_at,:before_id)
+ORDER BY at DESC,id DESC LIMIT 26
+
+-- name: page_values
 SELECT id,at,value,unit,interval_seconds,json_value,bucket IS NULL AND interval_seconds IS NULL AS published
-                   FROM sensor_samples WHERE device_id=? AND port=? AND at BETWEEN ? AND ? ORDER BY at,id
+FROM sensor_samples WHERE id IN (SELECT value FROM json_each(?)) ORDER BY at,id
+
+-- name: chart_resolution
+SELECT
+    (SELECT at FROM sensor_samples
+     WHERE device_id=:device AND port=:port AND at BETWEEN :start AND :end
+       AND json_value IS NULL ORDER BY at LIMIT 1) AS first_at,
+    (SELECT at FROM sensor_samples
+     WHERE device_id=:device AND port=:port AND at BETWEEN :start AND :end
+       AND json_value IS NULL ORDER BY at DESC LIMIT 1) AS last_at,
+    EXISTS(SELECT 1 FROM sensor_samples
+           WHERE device_id=:device AND port=:port AND at BETWEEN :start AND :end
+             AND json_value IS NULL LIMIT 1 OFFSET :capacity) AS dense
+
+-- name: chart_raw
+SELECT id,at,value,unit,interval_seconds,bucket IS NULL AND interval_seconds IS NULL AS published
+FROM sensor_samples
+WHERE device_id=:device AND port=:port AND at BETWEEN :start AND :end AND json_value IS NULL
+ORDER BY at,id LIMIT :capacity
+
+-- name: chart
+-- Each epoch-aligned bucket contributes its endpoints and its actual extrema.
+WITH RECURSIVE buckets(lo) AS (
+    SELECT :first
+    UNION ALL SELECT lo+:width FROM buckets WHERE lo+:width <= :end
+), bounds AS (
+    SELECT MAX(:start,lo) AS lo,lo+:width AS hi FROM buckets
+), points AS (
+    SELECT (SELECT id FROM sensor_samples
+            WHERE device_id=:device AND port=:port AND at>=lo AND at<hi AND at<=:end
+              AND json_value IS NULL ORDER BY at,id LIMIT 1) FROM bounds
+    UNION
+    SELECT (SELECT id FROM sensor_samples
+            WHERE device_id=:device AND port=:port AND at>=lo AND at<hi AND at<=:end
+              AND json_value IS NULL ORDER BY at DESC,id DESC LIMIT 1) FROM bounds
+    UNION
+    SELECT (SELECT id FROM sensor_samples
+            WHERE device_id=:device AND port=:port AND at>=lo AND at<hi AND at<=:end
+              AND json_value IS NULL ORDER BY value,at,id LIMIT 1) FROM bounds
+    UNION
+    SELECT (SELECT id FROM sensor_samples
+            WHERE device_id=:device AND port=:port AND at>=lo AND at<hi AND at<=:end
+              AND json_value IS NULL ORDER BY value DESC,at,id LIMIT 1) FROM bounds
+)
+SELECT id,at,value,unit,interval_seconds,bucket IS NULL AND interval_seconds IS NULL AS published
+FROM sensor_samples WHERE id IN (SELECT * FROM points) ORDER BY at,id
 
 -- name: configure_insert
 INSERT INTO sensor_recording(device_id, port, enabled, interval_seconds, use_polling_interval)
@@ -31,7 +82,8 @@ INSERT INTO sensor_recording(device_id, port, enabled, interval_seconds, use_pol
                                 RETURNING interval_seconds, use_polling_interval
 
 -- name: delete_readings_update
-UPDATE sensor_recording SET cleared_at=? WHERE device_id=? AND port=?
+INSERT INTO sensor_recording(device_id,port,enabled,use_polling_interval,cleared_at)
+VALUES(?,?,0,?,?) ON CONFLICT(device_id,port) DO UPDATE SET cleared_at=excluded.cleared_at
 
 -- name: delete_readings_delete
 DELETE FROM sensor_samples WHERE device_id=? AND port=?

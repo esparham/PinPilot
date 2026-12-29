@@ -33,6 +33,14 @@ Use **Open plugin** for an existing folder or **Import ZIP** to unpack an archiv
 
 Each test opens a fresh instance with mock GPIO. Draft Python runs with the PinPilot service account's access and can still use files and network APIs. The test worker uses the service's Python dependencies. Package installation uses `requirements.txt` to populate a separate virtual environment.
 
+## Run plugin behavior tests
+
+In the plugin source repository, install the test dependencies from `requirements-test.txt` and run `python -m tests` from the repository root. In a multi-plugin checkout such as PinPilot-Plugins, run `python -m tests <package-folder-name>` to test one package.
+
+In a trusted VS Code workspace, select the package and choose **Run plugin tests** in the PinPilot development view or **PinPilot: Run Plugin Tests** from the Command Palette. The extension runs the same tests and shows the results in **PinPilot Plugin Tests** in Output. A repository-local `.venv` lets the terminal and extension use the same Python environment.
+
+The [plugin starter](https://github.com/esparham/PinPilot/tree/main/docs/examples/plugin-starter) includes the test runner and a GitHub Actions example. Official add-on releases require passing behavior tests and runtime validation of the release ZIPs.
+
 ## Write the manifest
 
 Create a directory outside the checkout for the files. Save the following as `plugin.json`. The plugin ID identifies the package across upgrades. The device kind identifies the source used by saved configurations and workflows. Choose your own unique identifiers when you publish a package.
