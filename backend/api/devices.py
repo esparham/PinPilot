@@ -271,6 +271,26 @@ def pico_firmware_status(device_id: str):
     return {"status": firmware.status(device_id, options, installed), "mock": service.manager.mock}
 
 
+@router.get("/api/devices/{device_id}/pico-extensions", dependencies=[Depends(require_user)])
+def pico_extension_status(device_id: str, kind: str):
+    try:
+        return service.manager.pico_extensions(device_id, kind)
+    except KeyError as exc:
+        raise HTTPException(404, error_message(exc)) from exc
+    except (ValueError, RuntimeError, OSError) as exc:
+        raise HTTPException(409, error_message(exc)) from exc
+
+
+@router.post("/api/devices/{device_id}/pico-extensions", dependencies=[Depends(require_user)])
+def install_pico_extension(device_id: str, kind: str, extension_id: str):
+    try:
+        return service.manager.pico_extensions(device_id, kind, extension_id)
+    except KeyError as exc:
+        raise HTTPException(404, error_message(exc)) from exc
+    except (ValueError, RuntimeError, OSError) as exc:
+        raise HTTPException(409, error_message(exc)) from exc
+
+
 @router.get("/api/pico-mqtt", dependencies=[Depends(require_user)])
 def pico_discovery():
     from backend.plugins.hardware_interfaces.pico_interface.setup import scan

@@ -115,7 +115,7 @@ export function useHardwareEditor() {
     }
     return true;
   }
-  function freeEndpoints(device: Device) {
+  function freeEndpoints(device: Device, consumer = chosenDevice.value) {
     const hardware = definitionFor(device)?.hardware_interface;
     if (!hardware) return [];
     const taken = new Set(
@@ -132,9 +132,19 @@ export function useHardwareEditor() {
         .filter((endpoint) => taken.has(endpoint.id))
         .map((endpoint) => endpoint.pin),
     );
-    return hardware.endpoints.filter(
-      (endpoint) => !takenPins.has(endpoint.pin),
-    );
+    const endpoints = hardware.endpoints.filter((endpoint) => !takenPins.has(endpoint.pin));
+    const extensions = consumer?.pico_extensions?.filter((item) => item.boards.includes(device.kind));
+    if (!extensions?.length) return endpoints;
+    return endpoints.map((endpoint) => {
+      const capabilities = new Set(endpoint.capabilities);
+      for (const extension of extensions) {
+        for (const [capability, pins] of Object.entries(extension.capabilities)) {
+          if (pins.includes(endpoint.pin)) capabilities.add(capability);
+          else capabilities.delete(capability);
+        }
+      }
+      return { ...endpoint, capabilities: [...capabilities] };
+    });
   }
   function hasCompatiblePins(
     endpoints: ReturnType<typeof freeEndpoints>,
@@ -385,16 +395,12 @@ export function useHardwareEditor() {
     const parent = parentInterface.value;
     if (!interfacePin.value || !parent || parent.available === false)
       return bindings;
-    const endpoints = freeEndpoints(parent);
-    const clicked = endpoints.filter(
-      (endpoint) => endpoint.pin === interfacePin.value,
-    );
-    const remaining = endpoints.filter(
-      (endpoint) => endpoint.pin !== interfacePin.value,
-    );
     for (const component of deviceKinds.value) {
       if (usesDataSourcesPage(component) || !component.terminals?.length)
         continue;
+      const endpoints = freeEndpoints(parent, component);
+      const clicked = endpoints.filter((endpoint) => endpoint.pin === interfacePin.value);
+      const remaining = endpoints.filter((endpoint) => endpoint.pin !== interfacePin.value);
       for (const terminal of component.terminals) {
         const endpoint = clicked.find((item) =>
           item.capabilities.includes(terminal.capability),
@@ -608,13 +614,78 @@ export function useHardwareEditor() {
   const duplicateName = computed(() =>
     deviceNameTaken(store.devices, name.value, editingDeviceId.value),
   );
+  type ExtensionStatus = 'checking' | 'unavailable' | 'current' | 'builtin' | 'firmware_required' | 'install_required' | 'failed';
+  const extensionStatuses = ref<Record<string, ExtensionStatus>>({});
+  const selectedExtensions = computed(() => {
+    const parent = parentInterface.value;
+    if (!parent || !isPicoInterface(parent.kind)) return [];
+    return chosenDevice.value?.pico_extensions?.filter((item) => item.boards.includes(parent.kind)) ?? [];
+  });
+  const pendingExtensions = computed(() => selectedExtensions.value.flatMap((extension) => {
+    const status = extensionStatuses.value[extension.id] ?? 'checking';
+    return status === 'current' || status === 'builtin' ? [] : [{ ...extension, status }];
+  }));
+  let extensionRequest = 0;
+
+  async function checkExtensions() {
+    const request = ++extensionRequest;
+    const parent = interfaceId.value;
+    const deviceKind = kind.value;
+    extensionStatuses.value = {};
+    if (!deviceModalOpen.value || !selectedExtensions.value.length) return;
+    try {
+      const result = await $fetch<{ extensions: Record<string, ExtensionStatus> }>(
+        `/api/devices/${encodeURIComponent(parent)}/pico-extensions`,
+        { query: { kind: deviceKind } },
+      );
+      if (request === extensionRequest) extensionStatuses.value = result.extensions;
+    } catch {
+      if (request === extensionRequest) extensionStatuses.value = Object.fromEntries(
+        selectedExtensions.value.map((item) => [item.id, 'unavailable']),
+      );
+    }
+  }
+
+  const selectedExtensionRevisions = computed(() => selectedExtensions.value.map((item) => item.revision).join(','));
+  watch([kind, interfaceId, selectedExtensionRevisions, deviceModalOpen], checkExtensions);
+
+  async function installExtension(extensionId: string) {
+    const parent = parentInterface.value;
+    if (!parent || busy.value) return;
+    const deviceKind = kind.value;
+    busy.value = true;
+    saveError.value = '';
+    try {
+      if (!(await ask({
+        title: t('picoExtension.install'),
+        description: t('picoExtension.confirm', { board: parent.name, extension: extensionId }),
+        action: t('picoExtension.install'),
+      }))) return;
+      await $fetch(`/api/devices/${encodeURIComponent(parent.id)}/pico-extensions`, {
+        method: 'POST',
+        query: { kind: deviceKind, extension_id: extensionId },
+      });
+    } catch (error: unknown) {
+      saveError.value = apiErrorMessage(error, t('actionFailed'));
+    } finally {
+      await checkExtensions();
+      busy.value = false;
+    }
+  }
+
   const canSave = computed(
     () =>
       !busy.value &&
       validPanel.value &&
       !duplicateName.value &&
       !!name.value.trim() &&
-      connectionComplete.value,
+      connectionComplete.value &&
+      (!pendingExtensions.value.length ||
+        (editingDevice.value?.kind === kind.value &&
+          editingDevice.value?.connection?.interface_id === interfaceId.value &&
+          connectedTerminals.value.every((terminal) =>
+            terminalMap.value[terminal.id] === editingDevice.value?.connection?.terminals[terminal.id],
+          ))),
   );
 
   type FirmwareStatus = 'unknown' | 'current' | 'required' | 'checking' | 'unavailable'
@@ -940,6 +1011,9 @@ export function useHardwareEditor() {
     picoStatus,
     firmwareRequired,
     checkFirmware,
+    pendingExtensions,
+    checkExtensions,
+    installExtension,
     validPanel,
     editingDevice,
     optionsText,

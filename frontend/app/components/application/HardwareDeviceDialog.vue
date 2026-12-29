@@ -59,6 +59,9 @@ const {
   runningSetupAction,
   picoStatus,
   firmwareRequired,
+  pendingExtensions,
+  checkExtensions,
+  installExtension,
   componentTypeField,
 } = useHardwareEditorContext();
 </script>
@@ -193,6 +196,18 @@ const {
               >
                 {{ $t('noCompatibleHardwareInterface') }}
               </span>
+            </div>
+            <div v-for="extension in pendingExtensions" :key="extension.id"
+              class="space-y-2 rounded-xl border border-amber-400/30 p-3 text-sm text-amber-200">
+              <p role="status">{{ $t('picoExtension.' + extension.status, { extension: extension.id }) }}</p>
+              <AppButton v-if="extension.status === 'install_required' || extension.status === 'failed'"
+                type="button" :disabled="busy" @click="installExtension(extension.id)">
+                {{ $t('picoExtension.install') }}
+              </AppButton>
+              <AppButton v-else-if="extension.status === 'unavailable'" type="button" :disabled="busy"
+                @click="checkExtensions">
+                {{ $t('picoExtension.retry') }}
+              </AppButton>
             </div>
             <details
               v-if="chosenDevice?.setup_help"

@@ -358,3 +358,46 @@ In an **If** step, choose **Compare values** for a comparison or **JavaScript** 
 - **For each** runs the **For every item** branch in order for up to 100 items. Inside the loop, bind `result.item` and the zero-based `result.index`. The **After the loop** branch runs once after successful completion and can use `result.count` and `result.iterations`. A failed item ends the loop. Tests inside a loop use **Run to here** to supply the current item.
 
 **Run step** uses the draft's available samples. **Run to here** executes the selected path up to that step. Device actions in tests can perform real operations. Pin an output to reuse it in draft runs. Publishing activates the saved revision for live events and live runs use fresh outputs. Open **More options → Run history** from the workflow outline to see recent executions and their redacted step details.
+
+## Extend a Pico
+
+A device that needs a new Pico operation can include a MicroPython source file under
+`pico/` in its plugin ZIP. Declare the module in the top-level `pico_extensions`
+array. A device requests the capability on a terminal and calls it with
+`context.access()` as it would any other hardware interface operation.
+
+```json
+{
+  "pico_extensions": [{
+    "id": "pulse",
+    "file": "pulse.py",
+    "version": "1.0.0",
+    "loader_api": 1,
+    "boards": ["pico_interface", "pico_wired_interface"],
+    "capabilities": {"example-plugin.pulse": ["GP2", "GP3"]}
+  }]
+}
+```
+
+Prefix new capabilities with the package's `plugin_id` and a dot. The device's
+terminal capability must match that full name. List the physical GPIO endpoints
+eligible for each capability. Existing pin assignments and transport reservations
+still apply. `pico_interface` is the Pico W device kind and `pico_wired_interface`
+is the wired Pico device kind.
+
+The module exports `handlers(context)` and returns a mapping from each declared
+capability to a callable. Each handler receives `(numbers, values)`. Both
+arguments use GPIO endpoint IDs as keys. `numbers` maps them to GPIO numbers
+and `values` holds the JSON request values. Return `None` or a JSON-serializable
+mapping keyed by endpoint. Validate the request before touching hardware. Use
+`context["prepare"](pin_number)` before taking over a GPIO to release cached
+firmware drivers on that pin. Keep startup free of hardware side effects and
+complete each request within the Pico's reply window.
+
+The Hardware editor checks the selected Pico for the module and prompts for USB
+installation when needed. The board restarts and reports the loaded revision.
+An existing built-in ARGB capability satisfies the first-party ARGB plugin. To
+test the ARGB module on an extension-capable board with USB recovery available,
+set `BUILTIN_ADDRESSABLE_LED = False` in the board's `settings.py` and restart
+before running setup. Extensions run as trusted MicroPython on the selected
+board. Mock mode simulates installation and write acknowledgments.

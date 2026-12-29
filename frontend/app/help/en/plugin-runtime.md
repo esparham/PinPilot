@@ -173,6 +173,10 @@ A setup panel receives `init` with the device kind and public options. It sends 
 
 Panels run in sandboxed iframes. Communicate with the parent through the v2 message contract and keep payloads JSON-compatible. The host scopes actions to the panel's device. Use the protocol reference for the complete message shapes. [V2 panel messages](https://github.com/esparham/PinPilot/blob/main/docs/plugin-protocol-v2.md#panel-messages)
 
+## Add a Pico capability
+
+Put the MicroPython module under `pico/` in the plugin ZIP and declare it in the manifest's `pico_extensions` array. Use the plugin ID as the prefix for the capability name, declare the matching device terminal, and call the capability through `context.access()`. Follow the [Pico extension API](https://github.com/esparham/PinPilot/blob/main/docs/plugin-protocol-v2.md#extend-a-pico) for the module entry point and manifest fields. Users apply the module on the selected board in [Hardware](hardware.md#install-a-pico-extension).
+
 ## Package dependencies and publish an update
 
 Use a root-level `requirements.txt` for Python dependencies. Add helper modules and panel assets to the same draft or ZIP. Install the package on a disposable instance to check that the dependencies and OS drivers are available to the service account. An editor test uses the host's existing Python dependencies.

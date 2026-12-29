@@ -133,7 +133,8 @@ def main():
         elif method == "exchange":
             local.notifications = []
             try:
-                value = instances[ident].exchange(args["capability"], args["values"])
+                options = {"extension_revision": args["extension_revision"]} if "extension_revision" in args else {}
+                value = instances[ident].exchange(args["capability"], args["values"], **options)
                 return {"value": value, "notifications": local.notifications}
             except Exception as exc:
                 return {"error": error_message(exc)[:4096],
