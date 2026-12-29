@@ -41,6 +41,7 @@ for router in (
 ):
     api.include_router(router)
 
+api.add_middleware(service.ResetRequestGate)
 api.add_middleware(
     CORSMiddleware,
     allow_origins=service.configured_origins.split(",") if service.configured_origins else ["*"],

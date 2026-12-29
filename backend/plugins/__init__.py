@@ -121,6 +121,19 @@ def package_directory():
     return plugin_directory() / "packages"
 
 
+def reload_packages():
+    """Rebuild the catalog after the runtime has closed the old packages."""
+    from .v2 import KINDS, PACKAGES
+
+    global DEVICE_PLUGINS
+    DEVICE_PLUGINS = ()
+    DEVICE_DEFINITIONS.clear()
+    PLUGIN_FILES.clear()
+    KINDS.clear()
+    PACKAGES.clear()
+    load_packages()
+
+
 def load_packages():
     from .v2 import PACKAGES, Package, register
     from . import bundled

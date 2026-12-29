@@ -65,7 +65,7 @@ const view = ref('installed')
             <AppPagination v-if="pages > 1" v-model="page" class="mt-6 justify-center" :pages="pages"
               :label="$t('market.pagination')" :previous-label="$t('market.previousPage')"
               :next-label="$t('market.nextPage')" />
-            <div v-if="store.pluginErrors.length"
+            <div v-if="store.pluginErrors.length" id="plugin-loading-errors"
               class="mt-4 rounded-xl border border-rose-300/20 bg-rose-300/[.05] p-4">
               <AppText class="text-xs font-semibold text-rose-200">
                 {{ $t('somePluginFilesCouldNotBeLoaded') }}

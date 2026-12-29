@@ -139,6 +139,8 @@ class Workflows:
         self.event_runs: dict[str, EventRun] = {}
         self.event_waits: dict[str, EventWait] = {}
         self.stopping = False
+        self.resetting = False
+        self.delays: set[asyncio.Task] = set()
         self.detach_device = detach_device
         self.on_device_renamed = on_device_renamed
         self.device_lock = device_lock if device_lock is not None else asyncio.Lock()
@@ -806,6 +808,25 @@ class Workflows:
         self.running += 1
         if self.running == MAX_EXECUTING_RUNS:
             self.capacity.clear()
+
+    async def delay(self, seconds):
+        if self.resetting:
+            raise ValueError("PinPilot is resetting")
+        wait = asyncio.create_task(asyncio.sleep(seconds))
+        self.delays.add(wait)
+        try:
+            await wait
+        except asyncio.CancelledError:
+            if self.resetting:
+                raise ValueError("PinPilot is resetting") from None
+            raise
+        finally:
+            self.delays.discard(wait)
+
+    def interrupt_for_reset(self):
+        self.resetting = True
+        for wait in self.delays:
+            wait.cancel()
 
     def release_slot(self):
         self.running -= 1

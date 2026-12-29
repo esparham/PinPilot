@@ -27,6 +27,15 @@ pending_lock = Lock()
 storage_logger = logging.getLogger("pinpilot.diagnostics")
 write_failed = False
 instance = uuid4().hex
+
+
+def reset_log_stream():
+    global instance
+    with pending_lock:
+        pending.clear()
+        instance = uuid4().hex
+
+
 _credentials = re.compile(
     r"""(?im)(\b(?:(?:proxy[-_])?authorization|cookie|set[-_]cookie|password|passwd|(?:x[-_]pinpilot[-_])?secret|(?:access[-_])?token|api[-_ ]?key(?:[-_]value)?)["']?\s*[:=]\s*).*$"""
 )

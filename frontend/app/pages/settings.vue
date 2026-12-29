@@ -23,6 +23,7 @@ const settingsGroups = [
       { id: 'account', label: 'account' },
       { id: 'credentials', label: 'credentials' },
       { id: 'project-transfer', label: 'settingsProjectTransfer' },
+      { id: 'factory-reset', label: 'factoryReset.title' },
     ],
   },
   {
@@ -367,6 +368,7 @@ function selectLanguage(value: string) {
       >
         <ProjectTransfer />
       </section>
+      <FactoryResetSettings v-if="activeSection === 'factory-reset'" />
       <AboutPinPilot v-if="activeSection === 'about'" />
     </div>
   </div>

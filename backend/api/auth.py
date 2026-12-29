@@ -18,7 +18,8 @@ from backend.security.auth import (
 )
 from backend.storage.db import connect
 from fastapi import APIRouter, Depends
-from backend.api.models import LoginPayload, SetupPayload, TwoFactorPayload
+from backend.api.models import FactoryResetPayload, LoginPayload, SetupPayload, TwoFactorPayload
+from backend.runtime import service
 from backend.security import two_factor as factor
 import qrcode
 import qrcode.image.svg
@@ -80,7 +81,34 @@ async def login(payload: LoginPayload, request: Request, response: Response) -> 
 @router.post("/api/auth/logout")
 async def logout(response: Response, pinpilot_session: str | None = Cookie(default=None, alias=COOKIE_NAME)) -> dict[str, bool]:
     revoke_session(pinpilot_session)
+    clear_session_cookie(response)
+    return {"ok": True}
+
+
+def clear_session_cookie(response: Response) -> None:
     response.delete_cookie(COOKIE_NAME, path="/", httponly=True, samesite="lax", secure=os.getenv("PINPILOT_COOKIE_SECURE", "0") == "1")
+
+
+@router.post(service.FACTORY_RESET_PATH)
+async def factory_reset(payload: FactoryResetPayload, request: Request, response: Response,
+                        pinpilot_session: str | None = Cookie(default=None, alias=COOKIE_NAME)):
+    with closing(connect()) as db, db:
+        db.execute(statement("auth.create_first_admin_begin"))
+        user = session_user(pinpilot_session, connection=db)
+        if not user:
+            raise HTTPException(401, "Authentication required")
+        keys = factor.subjects(user["username"], request.client.host if request.client else "unknown")
+        factor.check_attempts(db, keys)
+        account = db.execute(statement("api_auth.user_select"), (user["username"],)).fetchone()
+        if not verify_password(payload.password, account["password_hash"]):
+            factor.failed_auth(db, keys)
+        state = db.execute(statement("two_factor.state"), (user["id"],)).fetchone()
+        if state and state["secret"] and not factor.verify_factor(db, user["id"], payload.code):
+            factor.failed_auth(db, keys)
+
+    await service.factory_reset(request.app)
+    response.headers["Cache-Control"] = "no-store"
+    clear_session_cookie(response)
     return {"ok": True}
 
 
@@ -155,6 +183,5 @@ async def manage_two_factor(operation: str, payload: TwoFactorPayload, request: 
             token = create_session(user["id"], account["password_hash"], connection=db)
     if token:
         set_session_cookie(response, token)
-        from backend.runtime import service
         await service.disconnect_revoked_sessions()
     return result
