@@ -125,7 +125,7 @@ export function useWorkflowEditor() {
     { value: 'le', label: t('atMost') },
   ]);
   const stageHeading = ref<Focusable | null>(null);
-  const dialogHeading = ref<HTMLHeadingElement | null>(null);
+  const dialogHeading = ref<{ focus: (options?: FocusOptions) => void } | null>(null);
   const pickerOpen = computed(
     () => stage.value === 'trigger' || stage.value === 'pick',
   );

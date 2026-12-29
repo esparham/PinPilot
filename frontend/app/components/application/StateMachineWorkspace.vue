@@ -30,6 +30,20 @@ const error = ref('');
 const history = ref<MachineAttempt[]>([]);
 const revisions = ref<MachineRevision[]>([]);
 const details = ref('diagram');
+const inspectorOpen = ref(false);
+const wide = useAutomationDesktop();
+const inspectorExpanded = ref(false);
+const docked = computed(() => wide.value && !inspectorExpanded.value);
+const inspectorHeading = ref<{ focus: (options?: FocusOptions) => void }>();
+watch(docked, () =>
+  nextTick(() => inspectorHeading.value?.focus({ preventScroll: true })),
+);
+const transitionSource = ref<string>();
+const transitionTarget = ref<string>();
+const pickerHeading = ref<HTMLElement>();
+const pickerTitle = useId();
+let pickerOpener: HTMLElement | null = null;
+let inspectorOpener: HTMLElement | null = null;
 const previewOpen = ref(false);
 const eventName = ref('');
 const eventPayload = ref('{}');
@@ -64,9 +78,15 @@ const events = (id: string | null) =>
     store.board,
     store.devices.find((item) => item.id === id),
   )?.events?.map((item) => ({ value: item.name, label: item.label })) ?? [];
+const transitionKinds = [
+  { value: 'event', icon: '↯' },
+  { value: 'device', icon: '⌁' },
+  { value: 'timeout', icon: '◷' },
+] as const;
 const kindOptions = computed(() =>
-  ['event', 'device', 'timeout'].map((value) => ({
+  transitionKinds.map(({ value, icon }) => ({
     value,
+    icon,
     label: t('smKind' + value),
   })),
 );
@@ -134,6 +154,8 @@ function open(item: Machine) {
   current.value = item;
   draft.value = structuredClone(toRaw(item.draft));
   selected.value = draft.value.initial;
+  closeInspector(false);
+  closePicker(false);
   previewState.value = draft.value.initial;
   previewResult.value = '';
   previewConditions.value = [];
@@ -270,7 +292,7 @@ async function remove(item = current.value) {
   });
 }
 function addState() {
-  if (!draft.value) return;
+  if (!draft.value || busy.value || draft.value.states.length >= 50) return;
   const id = newId();
   const n = draft.value.states.length;
   let number = n + 1;
@@ -287,33 +309,74 @@ function addState() {
     entry: null,
     exit: null,
   });
-  selected.value = id;
+  editItem(id);
 }
-function addTransition(sourceId?: string) {
-  if (!draft.value) return;
+function editItem(id: string) {
+  if (busy.value || (selected.value === id && inspectorOpen.value)) return;
+  inspectorOpener =
+    pickerOpener ?? (document.activeElement as HTMLElement | null);
+  closePicker(false);
+  selected.value = id;
+  inspectorOpen.value = true;
+  nextTick(() => inspectorHeading.value?.focus({ preventScroll: true }));
+}
+function closeInspector(restoreFocus = true) {
+  inspectorOpen.value = false;
+  inspectorExpanded.value = false;
+  invalidInputs.clear();
+  const opener = inspectorOpener;
+  inspectorOpener = null;
+  if (restoreFocus) nextTick(() => opener?.focus({ preventScroll: true }));
+}
+function chooseTransition(sourceId?: string, targetId?: string) {
+  if (!draft.value || busy.value || draft.value.transitions.length >= 200)
+    return;
+  pickerOpener = document.activeElement as HTMLElement | null;
+  closeInspector(false);
+  transitionSource.value = sourceId ?? state.value?.id ?? draft.value.initial;
+  transitionTarget.value = targetId;
+  nextTick(() => pickerHeading.value?.focus());
+}
+function closePicker(restoreFocus = true) {
+  transitionSource.value = undefined;
+  transitionTarget.value = undefined;
+  const opener = pickerOpener;
+  pickerOpener = null;
+  if (restoreFocus) nextTick(() => opener?.focus({ preventScroll: true }));
+}
+function addTransition(kind: MachineTransition['kind']) {
+  const source = transitionSource.value;
+  if (
+    !draft.value ||
+    !source ||
+    busy.value ||
+    draft.value.transitions.length >= 200
+  )
+    return;
   const id = newId();
-  const source = sourceId ?? state.value?.id ?? draft.value.initial;
   const target =
-    draft.value.states.find((item) => item.id !== source)?.id ?? source;
+    transitionTarget.value ??
+    draft.value.states.find((item) => item.id !== source)?.id ??
+    source;
   draft.value.transitions.push({
     id,
     source,
     target,
-    kind: 'event',
+    kind,
     event: '',
     device_id: null,
     seconds: 60,
     condition: null,
     action: null,
   });
-  selected.value = id;
+  editItem(id);
 }
 function move(id: string, position: NonNullable<MachineState['position']>) {
   const item = draft.value?.states.find((item) => item.id === id);
   if (item) item.position = position;
 }
 function removeSelected() {
-  if (!draft.value) return;
+  if (!draft.value || busy.value) return;
   if (state.value && draft.value.states.length > 1) {
     draft.value.states = draft.value.states.filter(
       (item) => item.id !== selected.value,
@@ -328,6 +391,8 @@ function removeSelected() {
     draft.value.transitions = draft.value.transitions.filter(
       (item) => item.id !== selected.value,
     );
+  closeInspector(false);
+  if (transitionSource.value) closePicker(false);
   selected.value = draft.value.initial;
 }
 function reorder(delta: number) {
@@ -467,6 +532,8 @@ onBeforeRouteUpdate(async (to, from) => {
   return await ask({ title: t('smDiscard'), action: t('smDiscard') });
 });
 watch(details, () => {
+  closeInspector(false);
+  closePicker(false);
   if (current.value) void refresh().catch(() => {});
 });
 onMounted(() => {
@@ -487,7 +554,11 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <AppAlert v-if="error && !previewOpen" :message="error" urgent />
+  <AppAlert
+    v-if="error && !previewOpen && !inspectorOpen"
+    :message="error"
+    urgent
+  />
   <template v-if="!draft || !current">
     <header class="flex flex-wrap items-center justify-between gap-4 py-2">
       <AppText
@@ -710,81 +781,368 @@ onBeforeUnmount(() => {
         </div>
       </div>
     </header>
-    <div class="workflow-board-bar">
-      <AppText
-        variant="plain"
-        as="h2"
-        class="text-base font-semibold text-white"
-      >
-        {{
-          $t(
-            details === 'diagram'
-              ? 'smDiagram'
-              : details === 'history'
-                ? 'smHistory'
-                : 'smRevisions',
-          )
-        }}
-      </AppText>
-      <div class="flex flex-wrap gap-2">
-        <AppButton
-          v-if="details !== 'diagram'"
-          variant="plain"
-          class="workflow-button"
-          @click="details = 'diagram'"
-        >
-          ‹ {{ $t('smDiagram') }}
-        </AppButton>
-        <AppButton
-          v-if="details === 'diagram'"
-          variant="plain"
-          class="workflow-button"
-          :disabled="busy || draft.states.length >= 50"
-          @click="addState"
-        >
-          + {{ $t('smAddState') }}
-        </AppButton>
-        <AppButton
-          v-if="details === 'diagram'"
-          variant="plain"
-          class="workflow-button"
-          :disabled="busy || draft.transitions.length >= 200"
-          @click="addTransition()"
-        >
-          + {{ $t('smAddTransition') }}
-        </AppButton>
-        <AppButton
-          v-if="details !== 'history'"
-          variant="plain"
-          class="workflow-button"
-          @click="details = 'history'"
-        >
-          {{ $t('smHistory') }}
-        </AppButton>
-        <AppButton
-          v-if="details !== 'revisions'"
-          variant="plain"
-          class="workflow-button"
-          @click="details = 'revisions'"
-        >
-          {{ $t('smRevisions') }}
-        </AppButton>
-      </div>
-    </div>
-    <section
-      v-if="details === 'diagram'"
-      class="workflow-workspace machine-workspace"
+    <AutomationBoardBar
+      :title="
+        $t(
+          details === 'diagram'
+            ? 'smDiagram'
+            : details === 'history'
+              ? 'smHistory'
+              : 'smRevisions',
+        )
+      "
     >
+      <AppButton
+        v-if="details !== 'diagram'"
+        variant="plain"
+        class="workflow-button"
+        @click="details = 'diagram'"
+      >
+        ‹ {{ $t('smDiagram') }}
+      </AppButton>
+      <AppButton
+        v-if="details === 'diagram'"
+        variant="plain"
+        class="workflow-button"
+        :disabled="busy || draft.states.length >= 50"
+        @click="addState"
+      >
+        + {{ $t('smAddState') }}
+      </AppButton>
+      <AppButton
+        v-if="details === 'diagram'"
+        variant="plain"
+        class="workflow-button"
+        :disabled="busy || draft.transitions.length >= 200"
+        @click="chooseTransition()"
+      >
+        + {{ $t('smAddTransition') }}
+      </AppButton>
+      <AppButton
+        v-if="details !== 'history'"
+        variant="plain"
+        class="workflow-button"
+        @click="details = 'history'"
+      >
+        {{ $t('smHistory') }}
+      </AppButton>
+      <AppButton
+        v-if="details !== 'revisions'"
+        variant="plain"
+        class="workflow-button"
+        @click="details = 'revisions'"
+      >
+        {{ $t('smRevisions') }}
+      </AppButton>
+    </AutomationBoardBar>
+    <section v-if="details === 'diagram'" class="workflow-workspace">
       <div class="min-w-0">
         <StateMachineCanvas
           :key="current.id"
           :draft="draft"
           :current="current.current_state"
           :selected="selected"
-          @select="selected = $event"
+          :disabled="busy"
+          @edit="editItem"
+          @remove-state="removeSelected"
           @move="move"
-          @add-transition="addTransition"
-        />
+          @add-transition="chooseTransition"
+        >
+          <template #inspector>
+            <AutomationInspector
+              ref="inspectorHeading"
+              :open="inspectorOpen && !!(state || edge)"
+              :docked="docked"
+              :title="
+                state?.name ??
+                (edge ? nameOf(edge.source) + ' → ' + nameOf(edge.target) : '')
+              "
+              modal-class="h-[min(52rem,calc(100dvh-1.5rem))] max-w-[44rem]"
+              :close-label="$t('close')"
+              :resize-label="
+                wide
+                  ? $t(
+                      docked
+                        ? 'expandAutomationSettings'
+                        : 'dockAutomationSettings',
+                    )
+                  : undefined
+              "
+              :busy="busy"
+              @resize="inspectorExpanded = !inspectorExpanded"
+              @dismiss="closeInspector()"
+            >
+              <template #description>
+                <div v-if="dirty" class="workflow-unsaved">
+                  {{ $t('unsavedChanges') }}
+                </div>
+                <p class="mt-0.5 break-words text-xs text-slate-400">
+                  {{ $t(state ? 'smState' : 'smTransition') }}
+                </p>
+              </template>
+              <AppAlert
+                v-if="error"
+                class="workflow-dialog-status"
+                :message="error"
+                urgent
+              />
+              <section
+                v-if="state"
+                class="workflow-dialog-body machine-inspector-body"
+              >
+                <div class="machine-field">
+                  <AppInput
+                    v-model="state.name"
+                    :label="$t('smName')"
+                    maxlength="100"
+                  />
+                </div>
+                <AppButton
+                  v-if="draft.initial !== state.id"
+                  variant="plain"
+                  class="workflow-button self-start"
+                  @click="draft.initial = state.id"
+                >
+                  {{ $t('smSetInitial') }}
+                </AppButton>
+                <AppBadge
+                  v-else
+                  variant="plain"
+                  class="workflow-status workflow-status-running self-start"
+                >
+                  {{ $t('smInitial') }}
+                </AppBadge>
+                <StateMachineAction
+                  :key="state.id + 'entry'"
+                  v-model="state.entry"
+                  :label="$t('smEntry')"
+                  :workflows="store.workflows"
+                  @invalid="markInvalid('entry', $event)"
+                />
+                <StateMachineAction
+                  :key="state.id + 'exit'"
+                  v-model="state.exit"
+                  :label="$t('smExit')"
+                  :workflows="store.workflows"
+                  @invalid="markInvalid('exit', $event)"
+                />
+              </section>
+              <section
+                v-else-if="edge"
+                class="workflow-dialog-body machine-inspector-body"
+              >
+                <div class="machine-field">
+                  <AppText variant="plain" class="field-label">
+                    {{ $t('smFrom') }}
+                  </AppText>
+                  <AppSelect
+                    v-model="edge.source"
+                    :label="$t('smFrom')"
+                    :options="states"
+                  />
+                </div>
+                <div class="machine-field">
+                  <AppText variant="plain" class="field-label">
+                    {{ $t('smTo') }}
+                  </AppText>
+                  <AppSelect
+                    v-model="edge.target"
+                    :label="$t('smTo')"
+                    :options="states"
+                  />
+                </div>
+                <div class="machine-field">
+                  <AppText variant="plain" class="field-label">
+                    {{ $t('smTrigger') }}
+                  </AppText>
+                  <AppSelect
+                    v-model="edge.kind"
+                    :label="$t('smTrigger')"
+                    :options="kindOptions"
+                    @change="edge.event = ''"
+                  />
+                </div>
+                <div v-if="edge.kind === 'event'" class="machine-field">
+                  <AppInput v-model="edge.event" :label="$t('smEvent')" />
+                </div>
+                <template v-else-if="edge.kind === 'device'">
+                  <div class="machine-field">
+                    <AppText variant="plain" class="field-label">
+                      {{ $t('smDevice') }}
+                    </AppText>
+                    <AppSelect
+                      :model-value="edge.device_id ?? ''"
+                      :label="$t('smDevice')"
+                      :options="devices"
+                      @update:model-value="
+                        edge.device_id = $event;
+                        edge.event = '';
+                      "
+                    />
+                  </div>
+                  <div class="machine-field">
+                    <AppText variant="plain" class="field-label">
+                      {{ $t('smEvent') }}
+                    </AppText>
+                    <AppSelect
+                      v-model="edge.event"
+                      :label="$t('smEvent')"
+                      :options="events(edge.device_id)"
+                    />
+                  </div>
+                </template>
+                <div v-else class="machine-field">
+                  <AppInput
+                    v-model.number="edge.seconds"
+                    type="number"
+                    min="0.001"
+                    :label="$t('smSeconds')"
+                  />
+                </div>
+                <div class="machine-field">
+                  <AppText variant="plain" class="field-label">
+                    {{ $t('smCondition') }}
+                  </AppText>
+                  <AppSelect
+                    :label="$t('smCondition')"
+                    :model-value="edge.condition?.mode ?? 'none'"
+                    :options="
+                      ['none', 'all', 'any', 'javascript'].map((value) => ({
+                        value,
+                        label: $t('smCondition' + value),
+                      }))
+                    "
+                    @update:model-value="condition"
+                  />
+                </div>
+                <template v-if="edge.condition">
+                  <AppCodeEditor
+                    v-if="edge.condition.mode === 'javascript'"
+                    v-model="edge.condition.javascript"
+                    :label="$t('smConditionjavascript')"
+                  />
+                  <template v-else>
+                    <div
+                      v-for="(rule, index) in edge.condition.rules"
+                      :key="index"
+                      class="machine-rule machine-field"
+                    >
+                      <AppInput
+                        :model-value="JSON.stringify(rule.left)"
+                        :label="$t('smLeft')"
+                        @change="ruleValue(rule, 'left', $event.target.value)"
+                      />
+                      <AppSelect
+                        v-model="rule.comparison"
+                        :options="
+                          ['eq', 'ne', 'gt', 'ge', 'lt', 'le'].map(
+                            (value, i) => ({
+                              value,
+                              label: ['=', '≠', '>', '≥', '<', '≤'][i]!,
+                            }),
+                          )
+                        "
+                      />
+                      <AppInput
+                        :model-value="JSON.stringify(rule.right)"
+                        :label="$t('smRight')"
+                        @change="ruleValue(rule, 'right', $event.target.value)"
+                      />
+                      <AppButton
+                        variant="plain"
+                        class="workflow-secondary"
+                        @click="
+                          edge.condition.rules.splice(index, 1);
+                          invalidInputs.clear();
+                        "
+                      >
+                        {{ $t('smRemoveRule') }}
+                      </AppButton>
+                    </div>
+                    <AppText variant="plain" class="text-xs text-slate-400">
+                      {{ $t('smBindingHelp') }}
+                    </AppText>
+                    <AppButton
+                      variant="plain"
+                      class="workflow-button self-start"
+                      @click="
+                        edge.condition.rules.push({
+                          left: {
+                            $ref: {
+                              step: 'event',
+                              path: ['payload', 'value'],
+                            },
+                          },
+                          comparison: 'eq',
+                          right: true,
+                        })
+                      "
+                    >
+                      {{ $t('smAddRule') }}
+                    </AppButton>
+                  </template>
+                </template>
+                <StateMachineAction
+                  :key="edge.id"
+                  v-model="edge.action"
+                  :label="$t('smAction')"
+                  :workflows="store.workflows"
+                  @invalid="markInvalid('action', $event)"
+                />
+              </section>
+              <template v-if="edge" #footer-start>
+                <AppMenu
+                  :label="
+                    $t('workflowStepActions', [
+                      nameOf(edge.source) + ' → ' + nameOf(edge.target),
+                    ])
+                  "
+                  :items="[
+                    {
+                      value: 'earlier',
+                      label: $t('smEarlier'),
+                      disabled: busy || draft.transitions[0]?.id === edge.id,
+                    },
+                    {
+                      value: 'later',
+                      label: $t('smLater'),
+                      disabled:
+                        busy || draft.transitions.at(-1)?.id === edge.id,
+                    },
+                    {
+                      value: 'remove',
+                      label: $t('smRemoveTransition'),
+                      disabled: busy,
+                    },
+                  ]"
+                  @select="
+                    (value) =>
+                      value === 'remove'
+                        ? removeSelected()
+                        : reorder(value === 'earlier' ? -1 : 1)
+                  "
+                >
+                  <span aria-hidden="true">···</span>
+                </AppMenu>
+              </template>
+              <template #footer-end>
+                <AppButton :disabled="busy" @click="closeInspector()">
+                  {{ $t('done') }}
+                </AppButton>
+                <AppButton
+                  variant="plain"
+                  class="workflow-primary"
+                  :disabled="
+                    busy || !dirty || !!invalidInputs.size || !draft.name.trim()
+                  "
+                  @click="work(save)"
+                >
+                  {{ $t('saveDraft') }}
+                </AppButton>
+              </template>
+            </AutomationInspector>
+          </template>
+        </StateMachineCanvas>
         <section class="machine-transition-list">
           <div class="flex items-center justify-between gap-2 px-4 py-3">
             <AppText variant="plain" as="h3" class="text-sm font-semibold">
@@ -807,7 +1165,7 @@ onBeforeUnmount(() => {
             variant="plain"
             class="machine-transition-row"
             :aria-pressed="selected === item.id"
-            @click="selected = item.id"
+            @click="editItem(item.id)"
           >
             <span class="text-xs tabular-nums text-slate-400">
               {{ index + 1 }}
@@ -826,245 +1184,54 @@ onBeforeUnmount(() => {
           </AppButton>
         </section>
       </div>
-      <aside class="machine-inspector" data-select-overlay>
-        <div class="machine-inspector-header">
-          <AppText variant="plain" as="h3" class="text-sm font-semibold">
-            {{ $t(state ? 'smState' : 'smTransition') }}
-          </AppText>
-          <AppText variant="plain" class="truncate text-xs text-slate-400">
-            {{
-              state?.name ??
-              (edge ? nameOf(edge.source) + ' → ' + nameOf(edge.target) : '')
-            }}
-          </AppText>
+      <AutomationPicker
+        :open="!!transitionSource"
+        :labelledby="pickerTitle"
+        @dismiss="closePicker()"
+      >
+        <template #header>
+          <div class="min-w-0">
+            <h2
+              :id="pickerTitle"
+              ref="pickerHeading"
+              tabindex="-1"
+              class="text-base font-semibold"
+            >
+              {{ $t('smAddTransition') }}
+            </h2>
+            <p
+              v-if="transitionSource"
+              class="mt-1 break-words text-xs text-slate-400"
+            >
+              {{
+                transitionTarget
+                  ? nameOf(transitionSource) + ' → ' + nameOf(transitionTarget)
+                  : $t('smFrom') + ' ' + nameOf(transitionSource)
+              }}
+            </p>
+          </div>
+          <AppButton
+            variant="plain"
+            class="workflow-secondary px-2 text-xl leading-none"
+            :aria-label="$t('close')"
+            @click="closePicker()"
+          >
+            ×
+          </AppButton>
+        </template>
+        <div class="workflow-picker-content">
+          <div class="workflow-picker-options">
+            <WorkflowStepPickerOption
+              v-for="option in kindOptions"
+              :key="option.value"
+              :title="option.label"
+              :icon="option.icon"
+              :disabled="busy"
+              @select="addTransition(option.value)"
+            />
+          </div>
         </div>
-        <section v-if="state" class="machine-inspector-body">
-          <div class="machine-field">
-            <AppInput
-              v-model="state.name"
-              :label="$t('smName')"
-              maxlength="100"
-            />
-          </div>
-          <AppButton
-            v-if="draft.initial !== state.id"
-            variant="plain"
-            class="workflow-button self-start"
-            @click="draft.initial = state.id"
-          >
-            {{ $t('smSetInitial') }}
-          </AppButton>
-          <AppBadge
-            v-else
-            variant="plain"
-            class="workflow-status workflow-status-running self-start"
-          >
-            {{ $t('smInitial') }}
-          </AppBadge>
-          <StateMachineAction
-            :key="state.id + 'entry'"
-            v-model="state.entry"
-            :label="$t('smEntry')"
-            :workflows="store.workflows"
-            @invalid="markInvalid('entry', $event)"
-          />
-          <StateMachineAction
-            :key="state.id + 'exit'"
-            v-model="state.exit"
-            :label="$t('smExit')"
-            :workflows="store.workflows"
-            @invalid="markInvalid('exit', $event)"
-          />
-          <AppButton
-            variant="plain"
-            class="workflow-button workflow-button-danger self-start"
-            :disabled="draft.states.length < 2"
-            @click="removeSelected"
-          >
-            {{ $t('smRemoveState') }}
-          </AppButton>
-        </section>
-        <section v-else-if="edge" class="machine-inspector-body">
-          <div class="machine-field">
-            <AppText variant="plain" class="field-label">
-              {{ $t('smFrom') }}
-            </AppText>
-            <AppSelect
-              v-model="edge.source"
-              :label="$t('smFrom')"
-              :options="states"
-            />
-          </div>
-          <div class="machine-field">
-            <AppText variant="plain" class="field-label">
-              {{ $t('smTo') }}
-            </AppText>
-            <AppSelect
-              v-model="edge.target"
-              :label="$t('smTo')"
-              :options="states"
-            />
-          </div>
-          <div class="machine-field">
-            <AppText variant="plain" class="field-label">
-              {{ $t('smTrigger') }}
-            </AppText>
-            <AppSelect
-              v-model="edge.kind"
-              :label="$t('smTrigger')"
-              :options="kindOptions"
-              @change="edge.event = ''"
-            />
-          </div>
-          <div v-if="edge.kind === 'event'" class="machine-field">
-            <AppInput v-model="edge.event" :label="$t('smEvent')" />
-          </div>
-          <template v-else-if="edge.kind === 'device'">
-            <div class="machine-field">
-              <AppText variant="plain" class="field-label">
-                {{ $t('smDevice') }}
-              </AppText>
-              <AppSelect
-                :model-value="edge.device_id ?? ''"
-                :label="$t('smDevice')"
-                :options="devices"
-                @update:model-value="
-                  edge.device_id = $event;
-                  edge.event = '';
-                "
-              />
-            </div>
-            <div class="machine-field">
-              <AppText variant="plain" class="field-label">
-                {{ $t('smEvent') }}
-              </AppText>
-              <AppSelect
-                v-model="edge.event"
-                :label="$t('smEvent')"
-                :options="events(edge.device_id)"
-              />
-            </div>
-          </template>
-          <div v-else class="machine-field">
-            <AppInput
-              v-model.number="edge.seconds"
-              type="number"
-              min="0.001"
-              :label="$t('smSeconds')"
-            />
-          </div>
-          <div class="machine-field">
-            <AppText variant="plain" class="field-label">
-              {{ $t('smCondition') }}
-            </AppText>
-            <AppSelect
-              :label="$t('smCondition')"
-              :model-value="edge.condition?.mode ?? 'none'"
-              :options="
-                ['none', 'all', 'any', 'javascript'].map((value) => ({
-                  value,
-                  label: $t('smCondition' + value),
-                }))
-              "
-              @update:model-value="condition"
-            />
-          </div>
-          <template v-if="edge.condition">
-            <AppCodeEditor
-              v-if="edge.condition.mode === 'javascript'"
-              v-model="edge.condition.javascript"
-              :label="$t('smConditionjavascript')"
-            />
-            <template v-else>
-              <div
-                v-for="(rule, index) in edge.condition.rules"
-                :key="index"
-                class="machine-rule machine-field"
-              >
-                <AppInput
-                  :model-value="JSON.stringify(rule.left)"
-                  :label="$t('smLeft')"
-                  @change="ruleValue(rule, 'left', $event.target.value)"
-                />
-                <AppSelect
-                  v-model="rule.comparison"
-                  :options="
-                    ['eq', 'ne', 'gt', 'ge', 'lt', 'le'].map((value, i) => ({
-                      value,
-                      label: ['=', '≠', '>', '≥', '<', '≤'][i]!,
-                    }))
-                  "
-                />
-                <AppInput
-                  :model-value="JSON.stringify(rule.right)"
-                  :label="$t('smRight')"
-                  @change="ruleValue(rule, 'right', $event.target.value)"
-                />
-                <AppButton
-                  variant="plain"
-                  class="workflow-secondary"
-                  @click="
-                    edge.condition.rules.splice(index, 1);
-                    invalidInputs.clear();
-                  "
-                >
-                  {{ $t('smRemoveRule') }}
-                </AppButton>
-              </div>
-              <AppText variant="plain" class="text-xs text-slate-400">
-                {{ $t('smBindingHelp') }}
-              </AppText>
-              <AppButton
-                variant="plain"
-                class="workflow-button self-start"
-                @click="
-                  edge.condition.rules.push({
-                    left: {
-                      $ref: { step: 'event', path: ['payload', 'value'] },
-                    },
-                    comparison: 'eq',
-                    right: true,
-                  })
-                "
-              >
-                {{ $t('smAddRule') }}
-              </AppButton>
-            </template>
-          </template>
-          <StateMachineAction
-            :key="edge.id"
-            v-model="edge.action"
-            :label="$t('smAction')"
-            :workflows="store.workflows"
-            @invalid="markInvalid('action', $event)"
-          />
-          <div class="flex flex-wrap gap-2">
-            <AppButton
-              variant="plain"
-              class="workflow-button"
-              :disabled="draft.transitions[0]?.id === edge.id"
-              @click="reorder(-1)"
-            >
-              {{ $t('smEarlier') }}
-            </AppButton>
-            <AppButton
-              variant="plain"
-              class="workflow-button"
-              :disabled="draft.transitions.at(-1)?.id === edge.id"
-              @click="reorder(1)"
-            >
-              {{ $t('smLater') }}
-            </AppButton>
-          </div>
-          <AppButton
-            variant="plain"
-            class="workflow-button workflow-button-danger self-start"
-            @click="removeSelected"
-          >
-            {{ $t('smRemoveTransition') }}
-          </AppButton>
-        </section>
-      </aside>
+      </AutomationPicker>
     </section>
     <section v-else class="workflow-workspace">
       <template v-if="details === 'history'">

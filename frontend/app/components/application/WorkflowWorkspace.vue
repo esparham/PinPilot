@@ -53,15 +53,8 @@ const canvasLocked = computed(
 
 <template>
   <template v-if="draft && current">
-    <div v-if="stage !== 'runs'" class="workflow-board-bar mt-4">
-      <div class="min-w-0">
-        <AppText
-          variant="plain"
-          as="h2"
-          class="text-base font-semibold text-white"
-        >
-          {{ $t('workflowCanvas') }}
-        </AppText>
+    <AutomationBoardBar v-if="stage !== 'runs'" :title="$t('workflowCanvas')">
+      <template #description>
         <AppText
           variant="plain"
           v-if="hasGaps"
@@ -97,29 +90,27 @@ const canvasLocked = computed(
         >
           {{ $t('testsExecuteDeviceActionsAndCanSend') }}
         </AppText>
-      </div>
-      <div class="flex flex-wrap gap-2">
-        <AppButton
-          variant="plain"
-          v-if="trigger?.capability"
-          type="button"
-          class="workflow-button"
-          :disabled="canvasLocked"
-          @click="openStep(trigger.id)"
-        >
-          {{ $t('editTrigger') }}
-        </AppButton>
-        <AppButton
-          variant="plain"
-          type="button"
-          class="workflow-button"
-          :disabled="canvasLocked"
-          @click="showHistory"
-        >
-          {{ $t('runHistory') }}
-        </AppButton>
-      </div>
-    </div>
+      </template>
+      <AppButton
+        variant="plain"
+        v-if="trigger?.capability"
+        type="button"
+        class="workflow-button"
+        :disabled="canvasLocked"
+        @click="openStep(trigger.id)"
+      >
+        {{ $t('editTrigger') }}
+      </AppButton>
+      <AppButton
+        variant="plain"
+        type="button"
+        class="workflow-button"
+        :disabled="canvasLocked"
+        @click="showHistory"
+      >
+        {{ $t('runHistory') }}
+      </AppButton>
+    </AutomationBoardBar>
     <section v-if="stage !== 'runs'" ref="workspace" class="workflow-workspace">
       <div class="min-w-0">
         <WorkflowCanvas
