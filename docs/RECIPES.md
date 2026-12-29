@@ -92,6 +92,33 @@ process environment.
 Workflow runs include bounded Node.js and Python console output in the
 corresponding step. Keep credentials out of `print()` and `console.log()`.
 
+## Record and inspect output history
+
+1. Open **Output history** and choose a hardware device or data source, then
+   choose its output. The URL saves the device, output, and time range so you
+   can bookmark that view.
+2. For sampled outputs, enter a **Recording interval (seconds)** from 1 to 3,600
+   and select **Save**. The default is 60 seconds unless the plugin supplies
+   a polling interval. When the input shows a plugin default, leave it blank
+   to use that cadence. Published outputs record each new publication, such as a
+   completed HTTP response or a successful file write.
+3. Use the labeled **Start recording** or **Stop recording** icon. The toolbar
+   shows the current recording status. Use **Refresh** to check for new
+   readings. **Delete readings** asks for confirmation before clearing the
+   selected output's stored samples across all dates. An active recording
+   continues collecting readings afterward.
+4. Open **Recorded values** to browse pages of 25 readings with **Older** and
+   **Newer**, including text and JSON values. **Back to latest** returns to the
+   live page. Published readings show milliseconds. PinPilot retains readings
+   for seven days.
+5. For numeric outputs, hover or tap a chart point, or focus the chart and use
+   the arrow keys to inspect its timestamp, value, and unit. **Zoom to recorded
+   period** fits the time axis around the collected readings. Dense charts
+   retain the endpoints and extremes of each time bucket.
+
+A workflow can also use **Record numeric output** to collect a numeric value
+during a published run.
+
 ## Automate and diagnose
 
 - Use **Schedule** for fixed intervals in seconds, minutes, or hours, or for
@@ -99,12 +126,8 @@ corresponding step. Keep credentials out of `print()` and `console.log()`.
   schedules skip months that lack the selected day. PinPilot skips
   occurrences during downtime and skips nonexistent local times in spring.
   It runs once for repeated local times in autumn.
-- Use **Output history** to record output values from hardware and data sources.
-  Periodic recording defaults to 60 seconds per port and supports intervals
-  from 1 to 3,600 seconds. Published outputs record each new reading, such as a
-  completed HTTP response or a successful file write. Samples are retained for
-  seven days. A workflow can also record a numeric sample. Threshold triggers
-  evaluate live readings and support a minimum duration and a reset threshold.
+- Threshold triggers evaluate live readings and support a minimum duration and
+  a reset threshold.
 - In **Run history**, replay a failed step with recorded inputs and fixtures
   without invoking device actions. Restore a previous published revision
   while keeping the current draft and pause state.

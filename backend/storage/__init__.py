@@ -1,1 +1,1 @@
-"""SQLite persistence, sensor history, and project transfer."""
+"""SQLite persistence, output history, and project transfer."""

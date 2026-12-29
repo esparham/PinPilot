@@ -27,7 +27,7 @@ Ship diagnostics first, then build a complete sensor-automation release around s
 
 **Acceptance** — Both trigger types appear in Run History, edits to a draft leave the active schedule intact, and one published occurrence runs at most once across a restart. A paused workflow stays paused after restart.
 
-## 3. Sensor history and threshold triggers
+## 3. Output history and threshold triggers
 
 - Let users opt in per numeric device port. Store sampled values with timestamps and units, use a bounded sampling rate and retention window, and add 24-hour and 7-day charts to device details. Represent missing samples as gaps. Provide a workflow action that records a numeric reading into the same history so a scheduled workflow can set the sampling cadence.
 - Add **Crosses above** and **Crosses below** triggers with a minimum duration and a separate reset threshold. Evaluate them from live readings independently of whether storage is enabled. Reset the duration check if readings become stale, and emit one event per crossing until the trigger re-arms.

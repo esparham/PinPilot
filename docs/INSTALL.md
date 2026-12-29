@@ -99,7 +99,10 @@ sudo bash deploy/install.sh
 
 The installer builds the frontend, creates the `pinpilot` system user and
 systemd unit, and stores the database and session key under `/var/lib/pinpilot`.
-It restarts the service with the updated code when run again.
+To upgrade, run the installer from a checkout of the newer release. It removes
+obsolete bundled plugin files, rebuilds bundled recovery copies from that
+release, and restarts the service. User-installed plugins under
+`/var/lib/pinpilot` are preserved.
 
 ### Set up and manage PinPilot
 

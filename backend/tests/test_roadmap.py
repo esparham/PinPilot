@@ -248,6 +248,54 @@ class RoadmapTests(unittest.TestCase):
         self.assertEqual(len(stopped["samples"]), 2)
         self.assertEqual(self.request("PUT", history, {"enabled": True})["interval_seconds"], 1)
 
+    def test_output_history_pages_extrema_and_incremental_updates(self):
+        device = self.request("POST", "/api/devices", {"kind": "system_clock", "name": "Clock"})
+        path = f"/api/sensors/{device['id']}/timestamp/history"
+        self.request("PUT", path, {"enabled": False})
+        start = int(time.time()) - 7200
+        with closing(connect()) as db, db:
+            db.executemany("INSERT INTO sensor_samples(device_id,port,at,value) VALUES (?,'timestamp',?,?)",
+                           [(device["id"], start + i / 100, i) for i in range(60)])
+        sparse = self.request("GET", f"{path}?hours=168")
+        self.assertEqual(sparse["chart_bucket_seconds"], 0)
+        self.assertEqual([sample["value"] for sample in sparse["chart"]], list(range(60)))
+        self.assertEqual(len(sparse["samples"]), 25)
+        with closing(connect()) as db, db:
+            db.execute("DELETE FROM sensor_samples WHERE device_id=?", (device["id"],))
+            db.executemany("INSERT INTO sensor_samples(device_id,port,at,value) VALUES (?,'timestamp',?,?)",
+                           [(device["id"], start + i / 100, i % 53) for i in range(1200)])
+        head = self.request("GET", f"{path}?since={sparse['end']}&chart_bucket_seconds=0")
+        self.assertEqual(head["chart_start"], head["start"])
+        self.assertEqual(len(head["samples"]), 25)
+        self.assertGreater(len(head["chart"]), 25)
+        self.assertLessEqual(len(head["chart"]), 964)
+        self.assertEqual({min(s["value"] for s in head["chart"]), max(s["value"] for s in head["chart"])},
+                         {0, 52})
+        cursor = head["samples"][0]
+        older = self.request("GET", f"{path}?before_at={cursor['at']}&before_id={cursor['id']}&end_at={head['end']}")
+        self.assertEqual(older["chart"], [])
+        self.assertEqual(older["sample_ids"], list(range(cursor["id"] - 25, cursor["id"])))
+        self.assertTrue(older["has_older"])
+        known = ",".join(f"{row['id']}@{row['at']}" for row in head["samples"])
+        refresh = f"{path}?since={head['end']}&known={known}&chart_bucket_seconds={head['chart_bucket_seconds']}"
+        delta = self.request("GET", refresh)
+        self.assertEqual(delta["samples"], [])
+        self.assertEqual(delta["chart"], [])
+        self.assertEqual(delta["sample_ids"], head["sample_ids"])
+        with closing(connect()) as db, db:
+            db.execute("INSERT INTO sensor_samples(device_id,port,at,value) VALUES (?,'timestamp',?,?)",
+                       (device["id"], time.time(), 1234))
+        delta = self.request("GET", refresh)
+        self.assertEqual([s["value"] for s in delta["samples"]], [1234])
+        self.assertNotEqual(delta["chart_bucket_seconds"], head["chart_bucket_seconds"])
+        self.assertEqual(delta["chart_start"], delta["start"])
+        self.assertEqual(delta["chart"][-1]["value"], 1234)
+        self.assertEqual(self.client.delete(path).status_code, 204)
+        cleared = self.request("GET", f"{path}?since={head['end']}&known={known}")
+        self.assertEqual(cleared["chart_start"], cleared["start"])
+        self.assertEqual(cleared["sample_ids"], [])
+        self.assertEqual(self.client.get(f"{path}?before_id=1").status_code, 422)
+
     def test_history_can_follow_a_measurement_action_without_a_workflow(self):
         device = self.request("POST", "/api/devices", {"kind": "system_clock", "name": "Clock"})
         history = f"/api/sensors/{device['id']}/timestamp/history"

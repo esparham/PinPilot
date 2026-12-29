@@ -3,6 +3,7 @@
 from backend.sql import statement
 
 import json
+import math
 import time
 from contextlib import closing
 
@@ -16,7 +17,9 @@ from backend.automation.timed_triggers import numeric
 RECORD = "__record_reading"
 RETENTION = 7 * 86400
 DEFAULT_INTERVAL = 60
-RECORD_SPEC = {"name": RECORD, "label": "Record sensor reading",
+CHART_BUCKETS = 240
+CHART_CAPACITY = (CHART_BUCKETS + 1) * 4
+RECORD_SPEC = {"name": RECORD, "label": "Record numeric output",
                "parameters": [{"name": "port", "label": "Numeric port", "type": "text"}],
                "result": [{"name": "value", "type": "number"}]}
 
@@ -96,17 +99,45 @@ class SensorHistory:
                 intervals[device_id] = min(intervals.get(device_id, interval), interval)
         return intervals
 
-    def history(self, device_id: str, port: str, hours: float = Query(24, ge=5 / 60, le=168)):
+    def history(self, device_id: str, port: str, hours: float = Query(24, ge=5 / 60, le=168),
+                since: float | None = Query(None, ge=0, allow_inf_nan=False),
+                known: str = Query("", max_length=1500),
+                chart_bucket_seconds: float | None = Query(None, ge=0, allow_inf_nan=False),
+                end_at: float | None = Query(None, ge=0, allow_inf_nan=False),
+                before_at: float | None = Query(None, ge=0, allow_inf_nan=False),
+                before_id: int | None = Query(None, ge=1, le=2**63 - 1)):
         schema = self.port(device_id, port)
         cadence = self.cadence(device_id, port, schema)
-        end = time.time()
-        start = end - hours * 3600
+        if (before_at is None) != (before_id is None):
+            raise HTTPException(422, "A reading cursor requires both timestamp and ID")
+        # SQLite can reuse a row ID after deletion and update a sampled bucket in place.
+        # Pair the ID with its observation time when identifying cached raw values.
+        try:
+            tokens = known.split(",") if known else []
+            if len(tokens) > 25:
+                raise ValueError
+            cached = {(int(row_id), float(at)) for row_id, at in (token.split("@") for token in tokens)}
+        except ValueError as exc:
+            raise HTTPException(422, "Invalid cached reading list") from exc
+        now = time.time()
+        end = min(end_at, now) if end_at is not None else now
+        start = max(now - RETENTION, end - hours * 3600)
         with closing(connect()) as db, db:
+            db.execute("BEGIN")
             recording = db.execute(statement("sensor_history.history_select"),
                                    (device_id, port)).fetchone()
-            samples = [dict(row) for row in db.execute(
-                statement("sensor_history.history_select_2"),
-                (device_id, port, start, end))]
+            if recording and since is not None and recording["cleared_at"] >= since:
+                since = None
+            params = {"device": device_id, "port": port, "start": start, "end": end,
+                      "before_at": before_at if before_at is not None else end + 1,
+                      "before_id": before_id or 0}
+            rows = db.execute(statement("sensor_history.raw_page"), params).fetchall()
+            page = list(reversed(rows[:25]))
+            ids = [row["id"] for row in page if since is None or (row["id"], row["at"]) not in cached]
+            samples = [dict(row) for row in db.execute(statement("sensor_history.page_values"), (json.dumps(ids),))]
+            chart, chart_start, width = [], start, 0
+            if before_at is None and schema.get("type") in {"number", "integer"}:
+                chart, chart_start, width = self.chart(db, params, since, chart_bucket_seconds)
         for sample in samples:
             serialized = sample.pop("json_value")
             if serialized is not None:
@@ -116,7 +147,35 @@ class SensorHistory:
                 "polling_interval_ms": cadence,
                 "use_polling_interval": bool(cadence and (recording is None or recording["use_polling_interval"])),
                 "mode": schema.get("history_mode", "sampled"),
-                "unit": schema.get("unit"), "samples": samples, "start": start, "end": end}
+                "unit": schema.get("unit"), "samples": samples, "start": start, "end": end,
+                "sample_ids": [row["id"] for row in page], "has_older": len(rows) > 25,
+                "cleared_at": recording["cleared_at"] if recording else 0,
+                "chart": chart, "chart_start": chart_start, "chart_bucket_seconds": width}
+
+    def chart(self, db, params, since, previous_width):
+        params = {**params, "capacity": CHART_CAPACITY}
+        coverage = db.execute(statement("sensor_history.chart_resolution"), params).fetchone()
+        start, end = params["start"], params["end"]
+        width = 0
+        if coverage["dense"]:
+            # Size buckets from the occupied span. Powers of two keep bucket edges
+            # stable across refreshes and exactly representable for subsecond data.
+            target_width = (coverage["last_at"] - coverage["first_at"]) / CHART_BUCKETS
+            width = 2 ** math.ceil(math.log2(max(1 / 1024, target_width)))
+        # Revisit the open bucket and any workflow reading replaced in the last minute.
+        tail = start if since is None or previous_width != width else max(start, min(since, end) - 60)
+        if not width:
+            rows = db.execute(statement("sensor_history.chart_raw"), {**params, "start": tail})
+            return [dict(row) for row in rows], tail, width
+
+        first = math.floor(max(tail, coverage["first_at"]) / width) * width
+        chart_start = max(start, math.floor(tail / width) * width)
+        last = coverage["last_at"]
+        if first > last:
+            return [], chart_start, width
+        rows = db.execute(statement("sensor_history.chart"),
+                          {**params, "start": max(start, first), "end": last, "first": first, "width": width})
+        return [dict(row) for row in rows], chart_start, width
 
     def cadence(self, device_id, port, schema):
         if schema.get("history_mode", "sampled") == "sampled":
@@ -141,10 +200,11 @@ class SensorHistory:
                 "polling_interval_ms": cadence, "use_polling_interval": bool(cadence and row["use_polling_interval"])}
 
     async def delete_readings(self, device_id: str, port: str):
-        self.port(device_id, port)
+        schema = self.port(device_id, port)
+        cadence = self.cadence(device_id, port, schema)
         with closing(connect()) as db, db:
             db.execute(statement("sensor_history.delete_readings_update"),
-                       (time.time(), device_id, port))
+                       (device_id, port, bool(cadence), time.time()))
             db.execute(statement("sensor_history.delete_readings_delete"), (device_id, port))
 
     def publish(self, device_id, readings, now):

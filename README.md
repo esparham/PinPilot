@@ -23,7 +23,7 @@ PinPilot brings your pins, sensors, data sources, and workflows into one browser
 | --- | --- |
 | **Wire and inspect hardware** | See connections and live pin states for the host GPIO header, a 74HC595, or a Raspberry Pi Pico. [Hardware guide](frontend/app/help/en/hardware.md) |
 | **Build and test automations** | Trigger visual workflows from device events, schedules, thresholds, MQTT, or webhooks. Inspect runs, reuse subworkflows, and model persistent state. [Automations](frontend/app/help/en/automations.md) · [State machines](frontend/app/help/en/state-machines.md) |
-| **Bring in data and record outputs** | Use HTTP, files, scripts, AI, and other sources. Record port values over time or store workflow results in SQLite. [Data sources](frontend/app/help/en/sources.md) · [Output history](frontend/app/help/en/history.md) |
+| **Bring in data and record outputs** | Use HTTP, files, scripts, AI, and other sources. Record and browse output values over time or store workflow results in SQLite. [Data sources](frontend/app/help/en/sources.md) · [Output history](docs/RECIPES.md#record-and-inspect-output-history) |
 | **Add integrations** | Install official add-ons from **Plugins → Marketplace**, upload a trusted v2 package, or develop your own in VS Code. [Manage plugins](frontend/app/help/en/plugins.md) · [Write a plugin](frontend/app/help/en/plugin-development.md) |
 
 ## Install as a Linux service
