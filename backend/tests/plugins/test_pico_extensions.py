@@ -14,7 +14,7 @@ from fastapi.testclient import TestClient
 
 from backend import main as application
 from backend.devices.hardware import HardwareManager
-from backend.plugins import v2
+from backend.plugins import development, v2
 from backend.plugins.hardware_interfaces.pico_interface import extensions
 from backend.plugins.hardware_interfaces.pico_interface.firmware import MAIN
 from backend.runtime import service
@@ -39,6 +39,7 @@ class PicoExtensionTests(unittest.TestCase):
             "    def __init__(self, context):\n"
             "        self.context = context\n\n"
             "    def run(self, action, inputs):\n"
+            f"        assert {CAPABILITY!r} in self.context.terminal_capabilities['OUT']\n"
             f"        self.context.access({CAPABILITY!r}, {{'OUT': True}})\n"
         )
         manifest = {
@@ -56,9 +57,17 @@ class PicoExtensionTests(unittest.TestCase):
         (root / "plugin.json").write_text(json.dumps(manifest))
         return root
 
+    def copied_package(self, package):
+        draft = development.copy_package(package)
+        files = development.DraftFiles.model_validate(draft).files
+        root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        return v2.stage(root, development.validate(files, export=True))
+
     def test_api_install_and_dispatch_use_the_package_declaration(self):
         root = self.package()
         self.enterContext(registered_package(root))
+        copied = self.copied_package(v2.Package(root))
+        self.enterContext(registered_package(copied.root))
         folder = self.enterContext(tempfile.TemporaryDirectory())
         self.enterContext(patch.dict("os.environ", {"PINPILOT_DB_PATH": str(Path(folder) / "pinpilot.db")}))
         manager = HardwareManager("mock")
@@ -84,6 +93,17 @@ class PicoExtensionTests(unittest.TestCase):
         self.assertEqual(device.status_code, 201, device.text)
         conflict = client.post("/api/devices", json={**body, "name": "Second pulse"})
         self.assertIn("already assigned", conflict.json()["detail"])
+        action = client.post(f"/api/devices/{device.json()['id']}/actions", json={"action": "pulse", "parameters": {}})
+        self.assertEqual(action.status_code, 200, action.text)
+
+        deleted = client.delete(f"/api/devices/{device.json()['id']}")
+        self.assertLess(deleted.status_code, 300, deleted.text)
+        copied_kind, = copied.devices
+        copy_query = {"kind": copied_kind, "extension_id": copied.pico_extensions["signal"]["id"]}
+        result = client.post(endpoint, params=copy_query)
+        self.assertEqual(result.status_code, 200, result.text)
+        device = client.post("/api/devices", json={**body, "kind": copied_kind})
+        self.assertEqual(device.status_code, 201, device.text)
         action = client.post(f"/api/devices/{device.json()['id']}/actions", json={"action": "pulse", "parameters": {}})
         self.assertEqual(action.status_code, 200, action.text)
 
@@ -149,6 +169,30 @@ class PicoExtensionTests(unittest.TestCase):
         (package / "pico/helpers").mkdir()
         (package / "pico/helpers/__init__.py").write_text("from .timing import value\n")
         return package
+
+    def test_copy_registers_a_legacy_pico_handler_under_the_new_plugin_id(self):
+        package = self.package()
+        manifest_path = package / "plugin.json"
+        manifest = json.loads(manifest_path.read_text())
+        manifest["plugin_id"] = "pinpilot-neopixel"
+        manifest_path.write_text(json.dumps(manifest).replace(CAPABILITY, "addressable_led_write"))
+        (package / "pico/signal.py").write_text(SOURCE.replace(CAPABILITY, "addressable_led_write"))
+
+        original = v2.Package(package)
+        copied = self.copied_package(self.copied_package(original))
+        extension = copied.pico_extensions["signal"]
+        capability = f"{copied.id}.addressable_led_write"
+        self.assertEqual(extension["runtime_capabilities"], {capability: "addressable_led_write"})
+        self.assertEqual(extension["source"], original.pico_extensions["signal"]["source"])
+        self.assertEqual(next(iter(copied.devices.values()))["terminals"][0]["capability"], capability)
+
+        root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        descriptor, _ = extensions.make_upload(root, extension)
+        descriptor.rename(root / f"{extension['slot']}.py")
+        self.mock_machine()
+        scope = self.firmware(root)
+        self.assertIn("addressable_led_write", scope["exchange"]("hello", {})["capabilities"])
+        self.assertEqual(scope["exchange"](capability, {"GP2": True}, extension["revision"]), {"GP2": True})
 
     def test_dependency_paths_are_validated(self):
         package = self.dependency_package()

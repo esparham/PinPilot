@@ -45,6 +45,14 @@ def make_upload(directory, spec):
             f"if {DIRECTORY!r} not in sys.path:\n sys.path.append({DIRECTORY!r})\n"
             f"handlers = __import__({bundle!r}).handlers\n"
         )
+    if runtime := spec.get("runtime_capabilities"):
+        names = {original: wire for wire, original in runtime.items()}
+        source += (
+            "\n_pinpilot_handlers = handlers\n"
+            "def handlers(context):\n"
+            f" names = {names!r}\n"
+            " return {names.get(name, name): handler for name, handler in _pinpilot_handlers(context).items()}\n"
+        )
     descriptor = directory / "extension.py"
     descriptor.write_bytes(("# " + json.dumps(metadata) + "\n" + source).encode())
     return descriptor, metadata.get("bundle")

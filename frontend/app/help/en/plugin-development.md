@@ -24,6 +24,8 @@ Use **Open plugin** for an existing folder or **Import ZIP** to unpack an archiv
 2. A normal copy has its own plugin ID and device kinds. Its devices use `runtime_kind` to preserve the identifiers used by the original Python hooks. Check code outside those hooks for any hard-coded IDs. If you choose a package marked **Failed to load**, the editor opens a recovery draft with the original ID so you can repair it.
 3. Validate and test the draft. Use **Build and install** to make it available in PinPilot, or **Export ZIP** to share it. A copied plugin can be configured as a separate device.
 
+If the plugin bundles a Pico extension, the copy gets its own capability names. The driver and MicroPython source can keep using their original names. When attaching a device from the copy to a Pico, use **Install Pico extension** in [Hardware](hardware.md#install-a-pico-extension) when prompted.
+
 ## Test a draft
 
 1. Select the device kind under **Live preview → Preview settings** and enter its **Options JSON**. Use `{}` to take defaults.

@@ -13,6 +13,7 @@ LEGACY_CAPABILITY = "addressable_led_write"
 NAME = re.compile(r"[a-z][a-z0-9_]{0,47}")
 MAX_SOURCE_BYTES = 16_384
 MAX_BUNDLE_BYTES = 65_536
+CAPABILITY = re.compile(r"[a-z][a-z0-9_.-]{0,119}")
 MODULE = re.compile(r"[A-Za-z_][A-Za-z0-9_]{0,47}")
 
 
@@ -58,6 +59,7 @@ def parse_extensions(root, plugin_id, entries):
         raise ValueError("pico_extensions must be an array of up to eight extensions")
     extensions = {}
     claimed = set()
+    runtime_claimed = set()
     for entry in entries:
         if not isinstance(entry, dict):
             raise ValueError("Invalid Pico extension declaration")
@@ -81,6 +83,14 @@ def parse_extensions(root, plugin_id, entries):
                     or any(not isinstance(pin, str) or pin not in GPIO for pin in pins)
                     or len(pins) != len(set(pins))):
                 raise ValueError(f"Invalid Pico extension capability: {capability}")
+        runtime = entry.get("runtime_capabilities", {})
+        if (not isinstance(runtime, dict) or runtime.keys() - capabilities.keys()
+                or any(not isinstance(value, str) or not CAPABILITY.fullmatch(value)
+                       or "." not in value and value != LEGACY_CAPABILITY for value in runtime.values())):
+            raise ValueError("Invalid Pico extension runtime capabilities")
+        runtime_names = {runtime.get(capability, capability) for capability in capabilities}
+        if len(runtime_names) != len(capabilities) or runtime_names & runtime_claimed:
+            raise ValueError("Duplicate Pico extension runtime capability")
         directory = (root / "pico").resolve()
         if not directory.is_relative_to(root.resolve()):
             raise ValueError("Pico extension files must be inside the plugin package")
@@ -92,6 +102,8 @@ def parse_extensions(root, plugin_id, entries):
             raise ValueError("Pico extension source and dependencies exceed 65536 bytes")
         key = f"{plugin_id}/{name}"
         metadata = {"id": key, "version": version, "loader_api": api, "capabilities": capabilities}
+        if runtime:
+            metadata["runtime_capabilities"] = runtime
         encoded = json.dumps(metadata, sort_keys=True, separators=(",", ":"))
         content = encoded + "\n" + source
         if dependencies:
@@ -100,11 +112,12 @@ def parse_extensions(root, plugin_id, entries):
         extensions[name] = {**metadata, "boards": boards, "revision": revision, "source": source,
                             "dependencies": dependencies, "slot": sha256(key.encode()).hexdigest()[:24]}
         claimed.update(capabilities)
+        runtime_claimed.update(runtime_names)
     return extensions
 
 
 def public_extension(extension):
-    return {key: value for key, value in extension.items() if key not in {"source", "dependencies", "slot"}}
+    return {key: value for key, value in extension.items() if key not in {"source", "dependencies", "slot", "runtime_capabilities"}}
 
 
 def interface_with_extensions(interface, board, extensions):

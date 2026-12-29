@@ -200,7 +200,7 @@ class HardwareManager:
             raise ValueError(f"{english_text(definition.name)} requires BCM pins {', '.join(map(str, fixed))} in the declared signal order")
         with self._lock:
             interface_call = None
-            capabilities = None
+            driver_capabilities = None
             if binding:
                 parent = self._devices.get(binding.interface_id)
                 interface = parent["definition"].hardware_interface if parent else None
@@ -219,11 +219,24 @@ class HardwareManager:
                 }
                 capabilities, endpoint_pins = resolve_binding(definition, interface, binding.terminals, parent["kind"])
                 definition = connected_definition(definition, capabilities)
+                bound_names = {name for names in capabilities.values() for name in names}
+                runtime_names = {
+                    wire: runtime
+                    for extension in package.pico_extensions.values() if parent["kind"] in extension["boards"]
+                    for wire, runtime in extension.get("runtime_capabilities", {}).items()
+                    if wire in bound_names
+                }
+                wire_names = {runtime: wire for wire, runtime in runtime_names.items()}
+                driver_capabilities = {
+                    terminal: [runtime_names.get(name, name) for name in names]
+                    for terminal, names in capabilities.items()
+                }
                 for ident, item in self._devices.items():
                     if (ident != device_id and item.get("connection", {}).get("interface_id") == binding.interface_id
                             and endpoint_pins.intersection(item["endpoint_pins"])):
                         raise ValueError("An interface pin is already assigned")
                 def interface_call(capability, values):
+                    capability = wire_names.get(capability, capability)
                     if not isinstance(values, dict) or not values or any(
                         capability not in capabilities.get(name, ()) for name in values
                     ):
@@ -283,7 +296,7 @@ class HardwareManager:
                 raise
         try:
             obj = Instance(package, definition, device_id, options, pins, resources, self.mock, on_event, interface_call=interface_call,
-                           terminal_capabilities=capabilities)
+                           terminal_capabilities=driver_capabilities)
         except Exception:
             with self._lock:
                 self.release_resources(device_id, pins)
