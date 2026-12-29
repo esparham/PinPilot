@@ -121,6 +121,47 @@ def import_archive(archive):
         return imported_draft(root)
 
 
+def rename_copied_pico_capabilities(metadata):
+    renamed = {}
+    prefix = metadata["plugin_id"] + "."
+    limit = 120 - len(prefix)
+    for extension in metadata.get("pico_extensions", ()):
+        for capability in extension["capabilities"]:
+            base = capability.rsplit(".", 1)[-1]
+            name = prefix + base[:limit]
+            index = 2
+            while name in renamed.values():
+                suffix = f"_{index}"
+                name = prefix + base[:limit - len(suffix)] + suffix
+                index += 1
+            renamed[capability] = name
+    if not renamed:
+        return
+    metadata["pico_extensions"] = [
+        {**extension,
+         "capabilities": {renamed[name]: pins for name, pins in extension["capabilities"].items()},
+         "runtime_capabilities": {
+             renamed[name]: extension.get("runtime_capabilities", {}).get(name, name)
+             for name in extension["capabilities"]
+         }}
+        for extension in metadata["pico_extensions"]
+    ]
+    for device in metadata["devices"]:
+        if "terminals" in device:
+            device["terminals"] = [
+                {**terminal, "capability": renamed.get(terminal["capability"], terminal["capability"]),
+                 **({"optional_capabilities": [renamed.get(name, name) for name in terminal["optional_capabilities"]]}
+                    if "optional_capabilities" in terminal else {})}
+                for terminal in device["terminals"]
+            ]
+        if "actions" in device:
+            device["actions"] = [
+                {**action, "interface_capability": renamed[action["interface_capability"]]}
+                if action.get("interface_capability") in renamed else action
+                for action in device["actions"]
+            ]
+
+
 def copy_package(package):
     files = draft_files(package.root)
     suffix = uuid4().hex[:12]
@@ -134,6 +175,7 @@ def copy_package(package):
             for index, device in enumerate(package.devices.values(), start=1)
         ],
     }
+    rename_copied_pico_capabilities(metadata)
     files["plugin.json"] = json.dumps(metadata, indent=2, ensure_ascii=False) + "\n"
     draft = {"id": uuid4().hex, "files": files, "originalPluginId": package.id}
     if len(json.dumps(draft, ensure_ascii=False).encode()) > DRAFT_LIMIT:

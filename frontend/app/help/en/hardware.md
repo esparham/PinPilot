@@ -25,6 +25,12 @@ If a component requires several pins, assign each role explicitly. Selecting a u
 
 Install optional packages such as MCP3008, PCA9685, L293D, or ULN2003 from [Marketplace](plugins.md#install-from-marketplace). In **Hardware**, select **Add hardware interface** and configure the board or chip. PinPilot includes the 74HC595 and Pico interfaces. Use [Pico MQTT setup](https://github.com/esparham/PinPilot/blob/main/docs/PICO_MQTT.md) to provision a wireless Pico. When adding a device, select the interface under **Connected through** and map its terminals. To read a single MCP3008 channel, add an **Analog input** and map it to one of CH0–CH7.
 
+### Install a Pico extension
+
+Some plugins include a module that adds a capability to the Pico. When adding the plugin's device, select your Pico under **Connected through**. If PinPilot asks for a firmware update, edit the Pico interface and run **Install firmware** over USB, then return to the device form.
+
+If the form offers **Install Pico extension**, connect the selected Pico to the server by USB and confirm the installation. For a Pico using GPIO UART or MQTT, set its **Firmware USB path** in the Pico interface settings. The Pico briefly restarts. When the check finishes, map the device's terminals and save. A Pico with built-in support for addressable LED data can use the LED plugin immediately.
+
 ## Test inputs and outputs
 
 Use the controls on the device card where available. Switch an LED on or off and verify the corresponding state. In mock mode, hold **Test** on a button to simulate a press or use **Simulate motion** and **Clear simulated motion** on a motion sensor. In real mode, actuate the physical input. An input may publish a state value, emit an event for Automations, or do both.

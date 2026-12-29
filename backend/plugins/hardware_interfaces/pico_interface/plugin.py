@@ -16,6 +16,7 @@ from pathlib import Path
 from uuid import uuid4
 
 from .settings import firmware_settings
+from . import extensions
 import paho.mqtt.client as mqtt
 
 from backend.plugins.runtime.hardware_protocols import CAPABILITIES as EXTENDED_CAPABILITIES, mock_transaction, transaction
@@ -53,6 +54,7 @@ class Pico:
         self.options = options
         self.context = context
         self.pin_states = {}
+        self.mock_extensions = {}
         self.analog_above = {}
         self.edge_sessions = {}
         self.monitor_request = {"pull": "up", "debounce_us": 0, "subscription": uuid4().hex}
@@ -161,9 +163,9 @@ class Pico:
             self.context.publish_status(status)
             self.connection_status = status
 
-    def exchange(self, capability, values):
+    def exchange(self, capability, values, extension_revision=None):
         try:
-            result = self.transfer(capability, values)
+            result = self.transfer(capability, values, extension_revision)
         except (ValueError, RuntimeError, OSError):
             self.analog_above.clear()
             self.edge_sessions.clear()
@@ -196,7 +198,7 @@ class Pico:
                 self.edge_sessions.pop(pin, None)
         return result
 
-    def transfer(self, capability, values):
+    def transfer(self, capability, values, extension_revision=None):
         self.paused = False
         if capability in EXTENDED_CAPABILITIES:
             key, peer, _ = transaction(capability, values)
@@ -208,9 +210,18 @@ class Pico:
                 if self.options.get("transport") == "uart" and uart_id == 0:
                     raise ValueError("UART0 is reserved for PinPilot transport")
         if self.context.mock:
+            if extension_revision and capability != "addressable_led_write":
+                for spec in self.mock_extensions.values():
+                    if spec["revision"] == extension_revision and capability in spec["capabilities"]:
+                        if not values or any(pin not in spec["capabilities"][capability] for pin in values):
+                            raise ValueError("GPIO endpoint is unavailable to this Pico extension")
+                        return None
+                raise ValueError("Install the required Pico extension")
             return self.mock_exchange(capability, values)
         request = {"version": 1, "id": uuid4().hex, "board": self.options["board_id"],
                    "capability": capability, "values": values}
+        if extension_revision:
+            request["extension_revision"] = extension_revision
         try:
             reply = self.serial(request) if self.options["transport"] != "mqtt" else self.network(request)
         except (OSError, termios.error, queue.Empty) as exc:
@@ -235,9 +246,10 @@ class Pico:
 
     def mock_exchange(self, capability, values):
         if capability == "hello":
-            return {"capabilities": ["digital_write", "shift_write", "i2c_write", "digital_edges", "analog_read",
+            additional = [cap for spec in self.mock_extensions.values() for cap in spec["capabilities"]]
+            return {"extension_api": extensions.API, "extensions": self.mock_extensions, "capabilities": ["digital_write", "shift_write", "i2c_write", "digital_edges", "analog_read",
                                      "dht_read", "pwm_write", "servo_write", "gpio_edges", "distance_read",
-                                     "rc_read", "i2c_transfer", "spi_transfer", "addressable_led_write", *EXTENDED_CAPABILITIES],
+                                     "rc_read", "i2c_transfer", "spi_transfer", "addressable_led_write", *EXTENDED_CAPABILITIES, *additional],
                     "diagnostics": {"pins": self.pin_states,
                                     "pin_status_note": "Simulated pin states; no physical pin readings."}}
         if capability in EXTENDED_CAPABILITIES:
@@ -385,6 +397,19 @@ class Pico:
         return result
 
     def run(self, operation, inputs):
+        if operation == "_pico_extension_status":
+            hello = self.transfer("hello", {})
+            return {spec["id"]: extensions.extension_status(hello, spec) for spec in inputs["extensions"]}
+        if operation == "_pico_extension_install":
+            if self.context.mock:
+                state = extensions.extension_status(self.transfer("hello", {}), inputs)
+                if state == "install_required":
+                    self.mock_extensions[inputs["id"]] = {
+                        key: inputs[key] for key in ("version", "revision", "capabilities")
+                    }
+                    return "current"
+                return state
+            return extensions.install(self, inputs)
         if operation not in {"__read_state", "check_connection", "install_firmware"}:
             return self.command(operation, inputs)
         if operation == "check_connection":
@@ -438,9 +463,7 @@ class Pico:
                 state["simulated"] = True
             return state
 
-    def install_firmware(self):
-        if self.context.mock:
-            raise ValueError("Firmware upload requires PinPilot to run in real hardware mode")
+    def firmware_usb_port(self):
         try:
             from serial.tools.list_ports import comports
         except ImportError:
@@ -452,6 +475,13 @@ class Pico:
         serial_path = os.path.realpath(path)
         if not any(port.device == serial_path and (port.vid, port.pid) == (0x2E8A, 0x0005) for port in comports()):
             raise ValueError(f"No MicroPython Pico was found at {path}. Connect it over USB in normal mode.")
+        return path
+
+    def install_firmware(self):
+        if self.context.mock:
+            raise ValueError("Firmware upload requires PinPilot to run in real hardware mode")
+        path = self.firmware_usb_port()
+        transport = self.options["transport"]
         if transport == "mqtt" and not self.options.get("wifi_ssid"):
             raise ValueError("Set the Pico Wi-Fi network name before installing MQTT firmware")
 

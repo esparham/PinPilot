@@ -12,6 +12,7 @@ from backend.plugins.core.interfaces import declarations
 from backend.plugins.core.compatibility import compatibility_error, parse_requirement
 from backend.plugins.sdk import ResolveOverrides
 from backend.plugins.core.state import READ_STATE
+from backend.plugins.core.pico_extensions import parse_extensions, public_extension
 from backend.plugins.core.contracts import (
     FIELD, ID, _control_specs, _field_specs, _https_url, _localized_text, _named, _path, _pin_ui,
     _status_spec, configuration_options, fields, redact, resolve_credentials,
@@ -45,6 +46,7 @@ class Package:
             if not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9_.-]{0,159}", filename) or not isinstance(asset, str):
                 raise ValueError(f"Invalid download: {filename!r}")
             self.download_path(filename)
+        self.pico_extensions = parse_extensions(root, self.id, meta.get("pico_extensions", []))
         self.devices = {}
         self.worker = None
         self.interface_worker = None
@@ -198,6 +200,7 @@ class Package:
             hardware_interface = {**hardware_interface, "endpoints": remaining}
         return DeviceDefinition(
             hardware_interface=hardware_interface, terminals=terminals,
+            pico_extensions=self.device_pico_extensions(terminals),
             setup_help=self.setup_help(spec, actions),
             kind=kind, name=resolve_text(spec["name"], self.texts), direction=direction,
             interface=spec.get("interface", DeviceInterface.GPIO if pins else DeviceInterface.VIRTUAL),
@@ -212,6 +215,12 @@ class Package:
             controls=controls, pin_ui=_pin_ui(spec.get("pin_ui", {}), len(pins), f"{kind}.pin_ui"),
             protocol=2, preview=spec.get("preview", False), panels={name: f"/api/plugin-assets/{self.id}/{asset}" for name, asset in spec.get("panels", {}).items()},
         )
+
+    def device_pico_extensions(self, terminals):
+        capabilities = {name for terminal in terminals
+                        for name in (terminal["capability"], *terminal.get("optional_capabilities", ()))}
+        return tuple(public_extension(extension) for extension in self.pico_extensions.values()
+                     if capabilities.intersection(extension["capabilities"]))
 
     def declaration(self):
         return DevicePlugin(self.id, self.metadata["name"], self.metadata["version"],

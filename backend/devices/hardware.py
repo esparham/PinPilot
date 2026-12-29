@@ -20,6 +20,7 @@ from backend.plugins.core.translations import english_text
 from backend.plugins.core.contracts import action_inputs
 from backend.plugins.core.interfaces import InterfaceBinding, connected_definition, interface_order, resolve_binding
 from backend.plugins.sdk import ResourceClaim
+from backend.plugins.hardware_interfaces.pico_interface import PICO_KINDS
 from backend.plugins.v2 import Instance, KINDS
 
 logger = logging.getLogger(__name__)
@@ -199,7 +200,7 @@ class HardwareManager:
             raise ValueError(f"{english_text(definition.name)} requires BCM pins {', '.join(map(str, fixed))} in the declared signal order")
         with self._lock:
             interface_call = None
-            capabilities = None
+            driver_capabilities = None
             if binding:
                 parent = self._devices.get(binding.interface_id)
                 interface = parent["definition"].hardware_interface if parent else None
@@ -211,13 +212,31 @@ class HardwareManager:
                 if not interface:
                     raise ValueError("Select an active hardware interface")
                 resources = []
-                capabilities, endpoint_pins = resolve_binding(definition, interface, binding.terminals)
+                extension_revisions = {
+                    capability: extension["revision"]
+                    for extension in definition.pico_extensions if parent["kind"] in extension["boards"]
+                    for capability in extension["capabilities"]
+                }
+                capabilities, endpoint_pins = resolve_binding(definition, interface, binding.terminals, parent["kind"])
                 definition = connected_definition(definition, capabilities)
+                bound_names = {name for names in capabilities.values() for name in names}
+                runtime_names = {
+                    wire: runtime
+                    for extension in package.pico_extensions.values() if parent["kind"] in extension["boards"]
+                    for wire, runtime in extension.get("runtime_capabilities", {}).items()
+                    if wire in bound_names
+                }
+                wire_names = {runtime: wire for wire, runtime in runtime_names.items()}
+                driver_capabilities = {
+                    terminal: [runtime_names.get(name, name) for name in names]
+                    for terminal, names in capabilities.items()
+                }
                 for ident, item in self._devices.items():
                     if (ident != device_id and item.get("connection", {}).get("interface_id") == binding.interface_id
                             and endpoint_pins.intersection(item["endpoint_pins"])):
                         raise ValueError("An interface pin is already assigned")
                 def interface_call(capability, values):
+                    capability = wire_names.get(capability, capability)
                     if not isinstance(values, dict) or not values or any(
                         capability not in capabilities.get(name, ()) for name in values
                     ):
@@ -227,7 +246,8 @@ class HardwareManager:
                         raise ValueError("Hardware interface is unavailable")
                     try:
                         result = active_parent["object"].exchange(
-                            capability, {binding.terminals[name]: value for name, value in values.items()}
+                            capability, {binding.terminals[name]: value for name, value in values.items()},
+                            extension_revision=extension_revisions.get(capability),
                         )
                     except (ValueError, RuntimeError) as exc:
                         if item := self._devices.get(device_id):
@@ -247,7 +267,7 @@ class HardwareManager:
                 interface = definition.hardware_interface
                 if not interface:
                     raise ValueError("Disconnect attached devices before removing interface capabilities")
-                child_capabilities, child_pins = resolve_binding(child["definition"], interface, connection["terminals"])
+                child_capabilities, child_pins = resolve_binding(child["definition"], interface, connection["terminals"], kind)
                 if child_capabilities != child["terminal_capabilities"] or child_pins != child["endpoint_pins"]:
                     raise ValueError("Disconnect attached devices before changing their interface endpoints")
             self._remove(device_id)
@@ -276,7 +296,7 @@ class HardwareManager:
                 raise
         try:
             obj = Instance(package, definition, device_id, options, pins, resources, self.mock, on_event, interface_call=interface_call,
-                           terminal_capabilities=capabilities)
+                           terminal_capabilities=driver_capabilities)
         except Exception:
             with self._lock:
                 self.release_resources(device_id, pins)
@@ -287,6 +307,44 @@ class HardwareManager:
                 self._devices[device_id].update(connection=binding.model_dump(), endpoint_pins=endpoint_pins,
                                                 terminal_capabilities=capabilities)
             return self.describe(device_id)
+
+    def pico_extensions(self, device_id, kind, extension_id=None):
+        with self._lock:
+            item = self._devices.get(device_id)
+            if not item or item["kind"] not in PICO_KINDS:
+                raise KeyError("Pico interface not found")
+            package = KINDS.get(kind)
+            if package is None:
+                raise KeyError("Plugin device kind not found")
+            obj = item["object"]
+            extensions = {
+                extension["id"]: extension
+                for extension in package.contract(kind).pico_extensions
+                if item["kind"] in extension["boards"]
+            }
+            if extension_id is not None:
+                if extension_id not in extensions:
+                    raise ValueError("This device kind has no matching Pico extension")
+                active = next(ext for ext in package.pico_extensions.values() if ext["id"] == extension_id)
+                for child in self._devices.values():
+                    if child.get("connection", {}).get("interface_id") != device_id:
+                        continue
+                    for spec in child["definition"].pico_extensions:
+                        if spec["id"] == extension_id and spec["revision"] != active["revision"]:
+                            raise ValueError("The live device still uses a previous plugin version. Reload the device before updating the extension.")
+            else:
+                active = None
+        with obj.lock:
+            obj.ensure_open()
+            if active is not None:
+                return {"status": obj.call("run", name="_pico_extension_install",
+                                          parameters=active, action_timeout=60)}
+            if not extensions:
+                return {"extensions": {}}
+            slots = {ext["id"]: ext["slot"] for ext in package.pico_extensions.values()}
+            specs = [{**spec, "slot": slots[spec["id"]]} for spec in extensions.values()]
+            status = obj.call("run", name="_pico_extension_status", parameters={"extensions": specs})
+            return {"extensions": status}
 
     def release_resources(self, device_id, pins):
         self._resources.pop(device_id, None)

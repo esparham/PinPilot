@@ -143,7 +143,7 @@ class Instance:
                 clean = redact(self.definition.options_schema, self.args["options"], diagnostics[start:])
                 diagnostics[start:] = redact(action_schema, args["parameters"], clean) if action_schema else clean
 
-    def exchange(self, capability, values):
+    def exchange(self, capability, values, *, extension_revision=None):
         with self.lock:
             self.ensure_open()
             endpoints = {endpoint["id"]: endpoint["pin"] for endpoint in self.definition.hardware_interface["endpoints"]}
@@ -151,7 +151,8 @@ class Instance:
             for endpoint in values:
                 if endpoint in endpoints:
                     self.interface_pin_cache.pop(endpoints[endpoint], None)
-            result = self.call("exchange", capability=capability, values=values, draft=DRAFT_ACTION.get())
+            args = {"extension_revision": extension_revision} if extension_revision else {}
+            result = self.call("exchange", capability=capability, values=values, draft=DRAFT_ACTION.get(), **args)
             for endpoint, value in values.items():
                 reading = exchange_pin_reading(capability, value, result.get(endpoint) if isinstance(result, dict) else None)
                 if reading is not None and endpoint in endpoints:

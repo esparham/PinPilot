@@ -52,6 +52,16 @@
     "reinstall": "Reinstall firmware (optional)",
     "update": "Save and update firmware"
   },
+  "picoExtension": {
+    "checking": "Checking Pico extension {extension}…",
+    "unavailable": "Could not check {extension}. Check the Pico connection and try again.",
+    "firmware_required": "Open the Pico’s hardware settings and update its firmware before installing {extension}.",
+    "install_required": "Connect the Pico by USB to install {extension}.",
+    "failed": "The Pico could not load {extension}. Connect it by USB to try again.",
+    "install": "Install Pico extension",
+    "retry": "Check again",
+    "confirm": "Install {extension} on {board}? Only install code from a plugin you trust. The Pico will restart and briefly stop its connected devices."
+  },
   "picoWizard": {
     "installBroker": "Install Mosquitto",
     "confirmInstall": "Update the server’s APT package lists and install Mosquitto, its client tools and iproute2 with administrator privileges? This may take several minutes. LAN access is configured later when you run setup.",

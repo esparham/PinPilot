@@ -178,6 +178,7 @@ class DeviceDefinition:
 
     hardware_interface: dict[str, Any] | None = None
     terminals: tuple[dict[str, Any], ...] = ()
+    pico_extensions: tuple[dict[str, Any], ...] = ()
     setup_help: dict[str, Any] | None = None
     translations: dict[str, dict[str, str]] = field(default_factory=dict)
 
@@ -208,6 +209,7 @@ class DeviceDefinition:
                 **({"pin_ui": self.pin_ui} if self.pin_ui else {}),
                 **({"hardware_interface": self.hardware_interface} if self.hardware_interface else {}),
                 **({"terminals": list(self.terminals)} if self.terminals else {}),
+                **({"pico_extensions": list(self.pico_extensions)} if self.pico_extensions else {}),
                 **({"setup_help": self.setup_help} if self.setup_help else {}),
                 **({"translations": self.translations} if self.translations else {})}
 

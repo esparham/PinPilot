@@ -201,10 +201,11 @@ def preview_project(request, manager, workflows):
         connection = by_id[device_id].connection
         if connection is None:
             return connected_definition(definition)
-        interface = resolved_definition(connection.interface_id).hardware_interface
+        provider = resolved_definition(connection.interface_id)
+        interface = provider.hardware_interface
         if not interface:
             raise ValueError("Provider is not a hardware interface")
-        capabilities, _ = resolve_binding(definition, interface, connection.terminals)
+        capabilities, _ = resolve_binding(definition, interface, connection.terminals, provider.kind)
         return connected_definition(definition, capabilities)
 
     for snapshots in ({item.id: item.draft for item in request.project.workflows if item.id}, published_workflows):
@@ -277,7 +278,7 @@ def preview_project(request, manager, workflows):
                         interface = resolved_definition(parent.id).hardware_interface
                     if not interface:
                         raise ValueError("Provider is not a hardware interface")
-                    _, pins = resolve_binding(definition, interface, item.connection.terminals)
+                    _, pins = resolve_binding(definition, interface, item.connection.terminals, mapped["kind"] if mapped else parent.kind)
                     claims = {(request.mapping.get(parent.id, parent.id), pin) for pin in pins}
                     if claims.intersection(endpoint_owners):
                         raise ValueError("An interface pin is already assigned")

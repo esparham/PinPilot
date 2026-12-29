@@ -8,6 +8,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from backend.plugins.core.contracts import _localized_text
 from backend.plugins.sdk import PinStateSource
+from backend.plugins.core.pico_extensions import interface_with_extensions
 
 
 class PinReading(BaseModel):
@@ -140,7 +141,8 @@ def declarations(spec, location):
     return interface, tuple(terminals or ())
 
 
-def resolve_binding(definition, interface, mapping):
+def resolve_binding(definition, interface, mapping, provider_kind=None):
+    interface = interface_with_extensions(interface, provider_kind, definition.pico_extensions)
     terminals = {terminal["id"]: terminal for terminal in definition.terminals}
     if not terminals or terminals.keys() != mapping.keys():
         raise ValueError("Map each required terminal to an interface endpoint")

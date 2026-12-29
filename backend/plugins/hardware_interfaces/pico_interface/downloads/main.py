@@ -8,6 +8,7 @@ import os
 import select
 import sys
 import time
+import settings
 from array import array
 
 from machine import ADC, PWM, Pin, SoftI2C, SoftSPI, UART, disable_irq, enable_irq, time_pulse_us
@@ -24,9 +25,15 @@ pio_programs = None
 edge_order = 0
 EDGE_LIMIT = 128
 MAX_REQUEST_BYTES = 9216  # A 1024-pixel RGBW frame uses 8192 hex characters.
+EXTENSION_API = 1
+EXTENSION_DIRECTORY = "/pinpilot_extensions"
+BUILTIN_ADDRESSABLE_LED = getattr(settings, "BUILTIN_ADDRESSABLE_LED", True)
+extensions, extension_handlers = {}, {}
 CAPABILITIES = ("board_command", "digital_write", "shift_write", "i2c_write", "digital_edges", "analog_read", "dht_read",
-                "pwm_write", "servo_write", "gpio_edges", "distance_read", "rc_read", "i2c_transfer", "spi_transfer", "addressable_led_write",
+                "pwm_write", "servo_write", "gpio_edges", "distance_read", "rc_read", "i2c_transfer", "spi_transfer",
                 "uart_transfer", "onewire_transfer", "tone_write", "stepper_write", "encoder_read", "frequency_read", "ir_send")
+if BUILTIN_ADDRESSABLE_LED:
+    CAPABILITIES += ("addressable_led_write",)
 OUTPUT_WRITES = ("digital_write", "shift_write", "pwm_write", "servo_write", "i2c_write", "addressable_led_write", "tone_write", "stepper_write", "ir_send")
 try:
     status_led = Pin("LED", Pin.OUT, value=0)
@@ -535,11 +542,61 @@ def after_reply():
             pass
 
 
-def exchange(capability, values):
+def record_addressable_led(pin, frequency):
+    pin_modes[pin] = "addressable_led_output"
+    led_frequencies[pin] = frequency
+
+
+def load_extension(path, fallback):
+    with open(path) as file:
+        descriptor = json.loads(file.readline()[2:])
+        source = file.read()
+    capabilities = descriptor["capabilities"]
+    if descriptor["loader_api"] != EXTENSION_API or not capabilities:
+        raise ValueError("Incompatible Pico extension")
+    if descriptor["id"] in extensions or any(name in CAPABILITIES or name in extension_handlers for name in capabilities):
+        raise ValueError("Pico extension capability already registered")
+    namespace = {"__name__": "pinpilot_extension"}
+    exec(source, namespace)
+    handlers = namespace["handlers"]({"prepare": prepare, "record_addressable_led": record_addressable_led})
+    if set(handlers) != set(capabilities) or not all(callable(handler) for handler in handlers.values()):
+        raise ValueError("Pico extension handlers do not match the manifest")
+    for capability, handler in handlers.items():
+        extension_handlers[capability] = (descriptor["revision"], capabilities[capability], handler)
+    extensions[descriptor["id"]] = {
+        "version": descriptor["version"], "revision": descriptor["revision"], "fallback": fallback,
+    }
+
+
+def load_extensions():
+    try:
+        files = os.listdir(EXTENSION_DIRECTORY)
+    except OSError:
+        return
+    slots = sorted({name[:-3] if name.endswith(".py") else name[:-4]
+                    for name in files if name.endswith(".py") or name.endswith(".bak")})
+    errors = {}
+    for slot in slots[:8]:
+        prefix = EXTENSION_DIRECTORY + "/" + slot
+        for suffix in (".py", ".bak"):
+            if slot + suffix not in files:
+                continue
+            try:
+                load_extension(prefix + suffix, suffix == ".bak")
+                break
+            except Exception:
+                errors[slot] = "Extension failed to load"
+        gc.collect()
+    return errors
+
+
+def exchange(capability, values, revision=None):
     if capability == "board_command":
         return {"output": board_command(values)}
     if capability == "hello":
-        result = {"capabilities": CAPABILITIES}
+        result = {"capabilities": CAPABILITIES + tuple(extension_handlers),
+                  "extension_api": EXTENSION_API, "extensions": extensions,
+                  "extension_errors": extension_errors}
         if values.get("inspect"):
             result["diagnostics"] = diagnostics()
         return result
@@ -548,7 +605,17 @@ def exchange(capability, values):
         raise ValueError("Unknown GPIO endpoint")
     if capability in ("uart_transfer", "onewire_transfer", "tone_write", "stepper_write", "encoder_read", "frequency_read", "ir_send"):
         return extended_exchange(capability, numbers, values)
-    if capability == "addressable_led_write":
+    if capability in extension_handlers:
+        installed, pins, handler = extension_handlers[capability]
+        if revision != installed and not (revision is None and capability == "addressable_led_write"):
+            raise ValueError("Install the required Pico extension version")
+        if not numbers or any(key not in pins or TRANSPORT == "uart" and pin in (0, 1)
+                              for key, pin in numbers.items()):
+            raise ValueError("GPIO endpoint is unavailable to this Pico extension")
+        return handler(numbers, values)
+    if revision is not None and not (capability == "addressable_led_write" and BUILTIN_ADDRESSABLE_LED):
+        raise ValueError("Install the required Pico extension")
+    if capability == "addressable_led_write" and BUILTIN_ADDRESSABLE_LED:
         if len(values) != 1:
             raise ValueError("An addressable LED write needs one GPIO endpoint")
         key = next(iter(values))
@@ -564,8 +631,7 @@ def exchange(capability, values):
         signal = Pin(pin, Pin.OUT, value=0)
         machine.bitstream(signal, 0, timings[frequency], frame)
         time.sleep_us(300)
-        pin_modes[pin] = "addressable_led_output"
-        led_frequencies[pin] = frequency
+        record_addressable_led(pin, frequency)
         return None
     if capability == "shift_write":
         data_pins = [key for key, value in values.items() if type(value) is int and 0 <= value <= 255]
@@ -741,16 +807,19 @@ def response(line):
         reply = {"id": request["id"], "version": 1, "board": BOARD_ID}
     except (ValueError, TypeError, KeyError):
         return None
+    capability = request.get("capability")
     try:
-        capability = request["capability"]
-        reply["result"] = exchange(capability, request["values"])
+        reply["result"] = exchange(capability, request["values"], request.get("extension_revision"))
+        encoded = json.dumps(reply)
     except Exception as exc:
+        reply.pop("result", None)
         reply["error"] = str(exc)[:512] or type(exc).__name__
+        encoded = json.dumps(reply)
     last_contact = time.ticks_ms()
     if "error" not in reply and capability in OUTPUT_WRITES:
         if last_activity is None or time.ticks_diff(last_contact, last_activity) >= 500:
             last_activity = last_contact
-    return json.dumps(reply)
+    return encoded
 
 
 def serial():
@@ -827,6 +896,8 @@ def wireless():
             tick()
             time.sleep_ms(20)
 
+
+extension_errors = load_extensions() or {}
 
 if TRANSPORT == "mqtt":
     wireless()

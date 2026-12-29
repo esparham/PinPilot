@@ -52,6 +52,16 @@
     "reinstall": "Firmware erneut installieren (optional)",
     "update": "Speichern und Firmware aktualisieren"
   },
+  "picoExtension": {
+    "checking": "Pico-Erweiterung {extension} wird geprüft…",
+    "unavailable": "{extension} konnte nicht geprüft werden. Prüfe die Pico-Verbindung und versuche es erneut.",
+    "firmware_required": "Öffne die Hardwareeinstellungen des Pico und aktualisiere die Firmware, bevor du {extension} installierst.",
+    "install_required": "Verbinde den Pico per USB, um {extension} zu installieren.",
+    "failed": "Der Pico konnte {extension} nicht laden. Verbinde ihn per USB, um es erneut zu versuchen.",
+    "install": "Pico-Erweiterung installieren",
+    "retry": "Erneut prüfen",
+    "confirm": "{extension} auf {board} installieren? Installiere nur Code aus einem Plugin, dem du vertraust. Der Pico startet neu und unterbricht kurz den Betrieb verbundener Geräte."
+  },
   "picoWizard": {
     "installBroker": "Mosquitto installieren",
     "confirmInstall": "APT-Paketlisten auf dem Server aktualisieren und Mosquitto, Client-Tools und iproute2 mit Administratorrechten installieren? Dies kann einige Minuten dauern. Der LAN-Zugriff wird erst bei der MQTT-Einrichtung konfiguriert.",

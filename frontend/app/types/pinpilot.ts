@@ -137,6 +137,13 @@ export interface DeviceDefinition {
     actions?: PluginSetupAction[];
   };
   hardware_interface?: HardwareInterface;
+  pico_extensions?: Array<{
+    id: string;
+    version: string;
+    revision: string;
+    boards: string[];
+    capabilities: Record<string, string[]>;
+  }>;
   terminals?: Array<{
     id: string;
     label: string;
