@@ -691,45 +691,55 @@ export function useHardwareEditor() {
   type FirmwareStatus = 'unknown' | 'current' | 'required' | 'checking' | 'unavailable'
   const firmwareStatus = ref<FirmwareStatus>('unknown')
   const mockPico = ref(false)
+  const wirelessFirmware = ref<boolean | null>(null)
   let statusRequest = 0
 
   async function checkFirmware() {
     const request = ++statusRequest
     const id = editingDeviceId.value
     mockPico.value = false
+    wirelessFirmware.value = null
     if (!deviceModalOpen.value || !isPicoInterface(kind.value) || !id) {
       firmwareStatus.value = 'unknown'
       return
     }
     firmwareStatus.value = 'checking'
     try {
-      const result = await $fetch<{ status: FirmwareStatus, mock: boolean }>(
+      const result = await $fetch<{ status: FirmwareStatus, mock: boolean, wireless?: boolean }>(
         `/api/devices/${id}/pico-firmware`,
+        { query: { check_wireless: editingDevice.value?.options?.transport === 'mqtt' }, timeout: 15000, retry: 0 },
       )
       if (request !== statusRequest) return
       firmwareStatus.value = result.status
       mockPico.value = result.mock
+      wirelessFirmware.value = result.wireless ?? false
     } catch {
-      if (request === statusRequest) firmwareStatus.value = 'unavailable'
+      if (request === statusRequest) {
+        firmwareStatus.value = 'unavailable'
+        wirelessFirmware.value = false
+      }
     }
   }
 
   watch([kind, editingDeviceId, deviceModalOpen], checkFirmware)
 
+  const picoSettingsChanged = computed(() => {
+    const draft = pluginOptions.value
+    const saved = defaultsFor(kind.value, editingDevice.value?.options)
+    const keys = ['transport', 'board_id', 'allow_python']
+    if (draft.transport === 'mqtt')
+      keys.push('wifi_ssid', 'wifi_password', 'broker', 'port', 'username', 'password', 'tls')
+    return keys.some(key => {
+      if (key === 'port') return Number(saved[key]) !== Number(draft[key])
+      return JSON.stringify(saved[key] ?? '') !== JSON.stringify(draft[key] ?? '')
+    })
+  })
+
   const picoStatus = computed(() => {
     if (!isPicoInterface(kind.value) || !editingDeviceId.value) return ''
     if (mockPico.value) return 'mock'
     if (firmwareStatus.value === 'checking') return 'checking'
-    const draft = pluginOptions.value
-    const saved = defaultsFor(kind.value, editingDevice.value?.options)
-    const keys = ['transport', 'board_id']
-    if (draft.transport === 'mqtt')
-      keys.push('wifi_ssid', 'wifi_password', 'broker', 'port', 'username', 'password')
-    for (const key of keys) {
-      if (key === 'port' && Number(saved[key]) === Number(draft[key])) continue
-      if (JSON.stringify(saved[key] ?? '') !== JSON.stringify(draft[key] ?? '')) return 'required'
-    }
-    return firmwareStatus.value
+    return picoSettingsChanged.value ? 'required' : firmwareStatus.value
   })
   const firmwareRequired = computed(() =>
     ['checking', 'required', 'unavailable'].includes(picoStatus.value),
@@ -1009,6 +1019,8 @@ export function useHardwareEditor() {
     pluginOptions,
     addDevice,
     picoStatus,
+    picoSettingsChanged,
+    wirelessFirmware,
     firmwareRequired,
     checkFirmware,
     pendingExtensions,

@@ -26,6 +26,11 @@
             "name": "install_firmware",
             "label": "setup.installFirmware",
             "confirm": "setup.installFirmwareConfirm"
+          },
+          {
+            "name": "update_firmware_mqtt",
+            "label": "setup.updateFirmwareMqtt",
+            "confirm": "setup.updateFirmwareMqttConfirm"
           }
         ],
         "links": [
@@ -1203,6 +1208,19 @@
           "label": "label.install_firmware",
           "hidden": true,
           "timeout_seconds": 45
+        },
+        {
+          "name": "update_firmware_mqtt",
+          "label": "setup.updateFirmwareMqtt",
+          "hidden": true,
+          "timeout_seconds": 60
+        },
+        {
+          "name": "_check_firmware_mqtt",
+          "label": "setup.updateFirmwareMqtt",
+          "inspection_only": true,
+          "hidden": true,
+          "result": [{"name": "available", "label": "label.connected", "type": "boolean", "required": true}]
         },
         {
           "name": "check_connection",

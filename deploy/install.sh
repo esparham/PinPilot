@@ -78,6 +78,7 @@ chmod -R a+rX "${INSTALL_DIR}"
 chown "${APP_USER}:${APP_USER}" "${STATE_DIR}"
 install -m 0644 "${SOURCE_DIR}/deploy/pinpilot.service" /etc/systemd/system/pinpilot.service
 install -m 0644 "${SOURCE_DIR}/deploy/pinpilot-mosquitto.socket" "${SOURCE_DIR}/deploy/pinpilot-mosquitto@.service" /etc/systemd/system/
+install -m 0644 "${SOURCE_DIR}/deploy/pinpilot-pi-interfaces.socket" "${SOURCE_DIR}/deploy/pinpilot-pi-interfaces@.service" /etc/systemd/system/
 install -d -m 0755 /usr/local/bin
 install -m 0755 "${SOURCE_DIR}/deploy/pinpilot" /usr/local/bin/pinpilot
 systemctl daemon-reload

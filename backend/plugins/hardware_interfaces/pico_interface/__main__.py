@@ -43,6 +43,8 @@ def main():
     def progress(event):
         category = "errors" if event.startswith("error:") else "events"
         message = messages.get(category, {}).get(event.removeprefix("error:"), "")
+        if event == "done":
+            message = "USB verification complete. The Pico rebooted."
         print(event, message, flush=True)
 
     if not setup_pico_mqtt(options, progress, diagnostics=args.diagnostics, manage=not args.external, env=args.sync_env):

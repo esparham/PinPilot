@@ -147,6 +147,19 @@ UI on the same origin as the API. Browser checks live in `frontend/test/` and re
 
 ## Test on a Raspberry Pi
 
+To use the Raspberry Pi controls under **Settings → Board** from a development
+checkout on the Pi, install the standalone helper and run the backend in real
+GPIO mode:
+
+```sh
+sudo sh deploy/install-pi-interfaces-dev.sh
+PINPILOT_GPIO_MODE=real ./dev-backend.sh
+```
+
+The helper grants access only to the local account that invoked sudo. If the
+backend is already running in real GPIO mode, refresh the settings after
+installing the helper.
+
 From the Mac checkout, run the automated backend suite on the Pi over SSH.
 Replace `pi.local` with your SSH alias or `user@hostname` if needed.
 

@@ -591,6 +591,8 @@ def load_extensions():
 
 
 def exchange(capability, values, revision=None):
+    if capability == "firmware_update" and firmware_update is not None:
+        return firmware_update.request(values)
     if capability == "board_command":
         return {"output": board_command(values)}
     if capability == "hello":
@@ -852,7 +854,7 @@ def serial():
 
 def wireless():
     import network
-    from umqtt.simple import MQTTClient
+    from umqtt.simple import MQTTClient, MQTTException
     from settings import WIFI_SSID, WIFI_PASSWORD, MQTT_HOST, MQTT_PORT, MQTT_USERNAME, MQTT_PASSWORD
 
     topic = ("pinpilot/pico/" + BOARD_ID).encode()
@@ -863,16 +865,24 @@ def wireless():
 
     def receive(topic_in, payload):
         if reply := response(payload):
-            client.publish(topic + b"/reply", reply.encode())
+            try:
+                client.publish(topic + b"/reply", reply.encode())
+            finally:
+                if firmware_update is not None:
+                    firmware_update.after_reply()
             after_reply()
 
     client.set_callback(receive)
     while True:
         try:
+            if trial:
+                feed_trial()
             if not wlan.isconnected():
                 wlan.connect(WIFI_SSID, WIFI_PASSWORD)
                 deadline = time.ticks_add(time.ticks_ms(), 15000)
                 while not wlan.isconnected():
+                    if trial:
+                        feed_trial()
                     tick()
                     time.sleep_ms(20)
                     if time.ticks_diff(deadline, time.ticks_ms()) <= 0:
@@ -881,13 +891,15 @@ def wireless():
             client.subscribe(topic + b"/request")
             last_ping = time.ticks_ms()
             while wlan.isconnected():
+                if trial:
+                    feed_trial()
                 tick()
                 client.check_msg()
                 if time.ticks_diff(time.ticks_ms(), last_ping) >= 10000:
                     client.ping()
                     last_ping = time.ticks_ms()
                 time.sleep_ms(5)
-        except OSError:
+        except (OSError, MQTTException):
             pass
         finally:
             if client.sock:
@@ -896,6 +908,14 @@ def wireless():
             tick()
             time.sleep_ms(20)
 
+
+firmware_update = None
+trial = __name__ == "pinpilot_trial"
+if __name__ in ("pinpilot_app", "pinpilot_trial") and getattr(settings, "UPDATE_KEY", None):
+    from pinpilot_ota import FirmwareUpdate, feed_trial
+
+    firmware_update = FirmwareUpdate(settings.UPDATE_KEY, machine.reset, trial)
+    CAPABILITIES += ("firmware_update",)
 
 extension_errors = load_extensions() or {}
 

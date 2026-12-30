@@ -64,6 +64,17 @@ const {
   installExtension,
   componentTypeField,
 } = useHardwareEditorContext();
+
+const picoMqtt = computed(() => kind.value === 'pico_interface' && pluginOptions.value.transport === 'mqtt');
+const deviceFields = computed(() => {
+  const fields = chosenDevice.value?.options_schema ?? [];
+  return picoMqtt.value ? fields.filter((field) => field.name === 'transport') : fields;
+});
+const setupActions = computed(() =>
+  (chosenDevice.value?.setup_help?.actions ?? []).filter((action) =>
+    action.name !== 'update_firmware_mqtt' && (!picoMqtt.value || action.name !== 'install_firmware'),
+  ),
+);
 </script>
 
 <template>
@@ -138,6 +149,7 @@ const {
                 :search-options="matchingDeviceOptions"
                 :label="$t('componentType')"
                 :placeholder="$t('searchPlugins')"
+                :disabled="busy && picoMqtt"
                 :empty-search-label="
                   interfacePin && !componentTypes.length
                     ? $t('noCompatibleDevicesForPin')
@@ -170,6 +182,7 @@ const {
                 variant="plain"
                 v-model="name"
                 required
+                :disabled="busy && picoMqtt"
                 maxlength="100"
                 :aria-invalid="duplicateName || undefined"
                 class="field-control"
@@ -210,7 +223,7 @@ const {
               </AppButton>
             </div>
             <details
-              v-if="chosenDevice?.setup_help"
+              v-if="chosenDevice?.setup_help && !picoMqtt"
               :key="kind"
               :open="!editingDeviceId"
               class="rounded-xl border border-white/[.08] p-3"
@@ -256,15 +269,14 @@ const {
               @draft="pluginOptions = $event"
               @valid="validPanel = $event"
             />
-            <PluginFields
-              v-else-if="chosenDevice"
-              v-model="pluginOptions"
-              :schema="chosenDevice.options_schema || []"
-              :configured-secrets="editingDevice?.configured_secret_options"
-            />
-            <PicoMqttWizard
-              v-if="kind === 'pico_interface' && pluginOptions.transport === 'mqtt'"
-            />
+            <fieldset v-else-if="chosenDevice" class="min-w-0" :disabled="busy && picoMqtt">
+              <PluginFields
+                v-model="pluginOptions"
+                :schema="deviceFields"
+                :configured-secrets="editingDevice?.configured_secret_options"
+              />
+            </fieldset>
+            <PicoMqttWizard v-if="picoMqtt" />
             <details
               v-if="chosenDevice?.bundled"
               class="rounded-xl border border-white/[.08] p-3"
@@ -426,7 +438,7 @@ const {
           </AppText>
           <p v-if="picoStatus" role="status" class="text-sm"
             :class="firmwareRequired ? 'text-amber-200' : 'text-slate-300'">
-            {{ $t('picoFirmware.' + picoStatus) }}
+            {{ $t('picoFirmware.' + (picoMqtt && picoStatus === 'required' ? 'wirelessRequired' : picoStatus)) }}
           </p>
           <div class="flex flex-wrap justify-end gap-3">
             <AppButton
@@ -436,9 +448,10 @@ const {
               :disabled="busy"
               @click="closeDeviceModal"
             >
-              {{ $t('cancel') }}
+              {{ $t(picoMqtt ? 'close' : 'cancel') }}
             </AppButton>
             <AppButton
+              v-if="!picoMqtt"
               variant="plain"
               type="submit"
               :disabled="!canSave || firmwareRequired"
@@ -448,7 +461,7 @@ const {
             </AppButton>
             <AppButton
               variant="plain"
-              v-for="action in chosenDevice?.setup_help?.actions"
+              v-for="action in setupActions"
               :key="action.name"
               type="submit"
               :data-setup-action="action.name"

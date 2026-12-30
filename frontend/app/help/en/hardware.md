@@ -8,7 +8,7 @@ Use **Hardware** to assign devices to GPIO, configure buses, and inspect live in
 
 ## Choose the board and pins
 
-Check **Settings → Board profile** first. Match the physical board if you are wiring hardware. **BCM** is the GPIO identifier PinPilot uses, while the physical number is the position on the connector. On a 40-pin Raspberry Pi header, BCM 17 is physical pin 11. The pin map marks power, ground, reserved pins, and pins already in use.
+Open **Settings → Board** and check **Board profile** first. Match the physical board if you are wiring hardware. **BCM** is the GPIO identifier PinPilot uses, while the physical number is the position on the connector. On a 40-pin Raspberry Pi header, BCM 17 is physical pin 11. The pin map marks power, ground, reserved pins, and pins already in use.
 
 For a real Pi, power down before changing wiring. Verify the device's supply and logic voltage and connect its ground. A typical LED needs a series resistor. Use the component's wiring instructions and appropriate drivers for motors or other loads.
 
@@ -43,6 +43,6 @@ For recordable device outputs, open [Output history](history.md). Device actions
 
 ## Work with I2C and SPI
 
-Enable the relevant interface on the host and verify the PinPilot service user can access its Linux device node. Select the matching plugin and use the bus and address or chip select from the peripheral's documentation. I²C devices can share the standard bus at distinct addresses. SPI peripherals on a shared bus need distinct chip selects. Start with a documented, safe read before writing to a register.
+Enable the relevant interface on the host and verify the PinPilot service user can access its Linux device node. On Raspberry Pi, use the **Interfaces** tab under [Settings → Board](settings.md#raspberry-pi-settings). Select the matching plugin and use the bus and address or chip select from the peripheral's documentation. I²C devices can share the standard bus at distinct addresses. SPI peripherals on a shared bus need distinct chip selects. Start with a documented, safe read before writing to a register.
 
 If a device is unavailable, check the board profile, the pin or bus claims, host permissions, and wiring. Mock mode can help verify configuration and workflow bindings. Verify actual reads, wiring, electrical behavior, and driver access on the Pi.
