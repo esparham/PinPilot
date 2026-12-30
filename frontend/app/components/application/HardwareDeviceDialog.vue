@@ -184,11 +184,11 @@ const setupActions = computed(() =>
                 required
                 :disabled="busy && picoMqtt"
                 maxlength="100"
-                :aria-invalid="duplicateName || undefined"
+                :aria-invalid="(!busy && duplicateName) || undefined"
                 class="field-control"
                 :placeholder="chosenDevice?.name || $t('myDevice')"
               />
-              <span v-if="duplicateName" class="text-xs text-rose-300">
+              <span v-if="!busy && duplicateName" class="text-xs text-rose-300">
                 {{ $t('deviceNameTaken') }}
               </span>
             </AppText>
