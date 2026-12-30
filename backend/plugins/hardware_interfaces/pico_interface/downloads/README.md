@@ -1,10 +1,12 @@
 # PinPilot Pico firmware
 
-Install the MicroPython UF2 for your Pico model, then connect it to the Pi in normal mode using a USB data cable. With PinPilot running in real hardware mode, open **Hardware → Add hardware interface**, select **Raspberry Pi Pico (RP2040)** or **Raspberry Pi Pico W (RP2040)** and enter the interface settings. Choose **Install firmware** and confirm. PinPilot saves the interface, builds `settings.py` from its saved options, uploads it with `main.py`, and restarts the board. To update an existing Pico, edit its interface and choose **Install firmware** again. [Raspberry Pi MicroPython installation](https://www.raspberrypi.com/documentation/microcontrollers/micropython.html)
+Install the matching MicroPython UF2 for your Pico, then connect it to the PinPilot server in normal mode with a USB data cable. In real hardware mode, open **Hardware → Add hardware interface** and choose **Raspberry Pi Pico (RP2040)** for a wired Pico or **Raspberry Pi Pico W (RP2040)** for a Pico W or Pico 2 W. [Raspberry Pi MicroPython installation](https://www.raspberrypi.com/documentation/microcontrollers/micropython.html)
 
-For MQTT, choose **Save and set up MQTT** in the Pico MQTT configuration. PinPilot finds the USB port, installs umqtt.simple, syncs both files, and checks Wi-Fi and MQTT. Use a Pico W or Pico 2 W with matching wireless MicroPython firmware and a 2.4 GHz network. For GPIO UART, enter the Pico USB serial device under **Firmware USB path**.
+- **USB serial or GPIO UART.** Enter the connection settings and choose **Install firmware**. PinPilot generates `settings.py`, uploads it with `main.py`, and restarts the board. For GPIO UART, enter the Pico's USB serial device under **Firmware USB path**. To update the firmware, open the saved interface and choose **Install firmware** again.
+- **MQTT over Wi-Fi.** Select **MQTT** and follow the wizard to connect the Pico, enter the Wi-Fi and broker details, and choose **Install PinPilot firmware and connect**. PinPilot installs the MQTT library if needed, uploads and checks the firmware and settings, then waits for the Pico to reply over MQTT. See the [Pico MQTT setup guide](../../../../../docs/PICO_MQTT.md).
+- **Updates over MQTT.** After one USB setup in PinPilot, use the same **Install PinPilot firmware and connect** button. The wizard shows when it can update wirelessly. The board keeps its saved connection settings and restores the previous app if PinPilot cannot confirm the new app. Use USB to change the connection settings or upgrade MicroPython.
 
-For manual installation, download `main.py` and `settings.example.py` under **Set up Pico firmware**. Rename a copy of the example to `settings.py`, fill in the values, and copy both files to the Pico with a tool such as Thonny.
+For a manual file-based installation, use the supplied `main.py` and `settings.example.py`. Rename a copy of the example to `settings.py`, fill in the values, and copy both files to the Pico with a tool such as Thonny. Run USB setup in PinPilot to enable automatic wireless updates.
 
 | Transport in settings.py | Connection |
 |---|---|

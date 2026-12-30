@@ -161,10 +161,11 @@ class MqttBridge:
             await asyncio.to_thread(client.loop_stop)
 
 
-def create_client(config):
-    from paho.mqtt.client import CallbackAPIVersion, Client, MQTTv5
+def create_client(config, *, mqtt_v5=True):
+    from paho.mqtt.client import CallbackAPIVersion, Client, MQTTv311, MQTTv5
 
-    client = Client(CallbackAPIVersion.VERSION2, client_id=f"pinpilot-{uuid4().hex[:12]}", protocol=MQTTv5)
+    client = Client(CallbackAPIVersion.VERSION2, client_id=f"pinpilot-{uuid4().hex[:12]}",
+                    protocol=MQTTv5 if mqtt_v5 else MQTTv311)
     if config.username:
         client.username_pw_set(config.username, config.password_value())
     if config.tls:
@@ -172,17 +173,18 @@ def create_client(config):
     return client
 
 
-def test_connection(config):
-    """Wait for CONNACK on a temporary client without performing workflow actions."""
+def test_connection(config, *, mqtt_v5=True):
+    """Wait for CONNACK on a temporary client."""
     from paho.mqtt.client import MQTT_ERR_SUCCESS
 
-    client = create_client(config)
+    client = create_client(config, mqtt_v5=mqtt_v5)
     result = []
     client.on_connect = lambda _, __, ___, reason, ____: result.append(reason)
     client.connect_timeout = 4
     host, port, _, _ = config.endpoint
     try:
-        client.connect(host, port, clean_start=True, keepalive=10)
+        connect_options = {"clean_start": True} if mqtt_v5 else {}
+        client.connect(host, port, keepalive=10, **connect_options)
         before = time.monotonic() + 4
         while not result and time.monotonic() < before:
             if client.loop(timeout=0.2) != MQTT_ERR_SUCCESS:

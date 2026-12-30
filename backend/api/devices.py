@@ -19,6 +19,8 @@ from backend.plugins import v2
 from backend.plugins.hardware_interfaces.pico_interface import PICO_KINDS, firmware
 from fastapi import APIRouter
 from backend.runtime import service
+from backend.runtime.mqtt_bridge import test_connection
+from backend.runtime.mqtt_settings import MqttSettings
 from backend.api.models import BusTransaction, DeviceAction, DeviceCommand, DeviceConfig, DeviceCreate
 from backend.automation.workflows import enabled_workflow_names_for_device
 
@@ -210,13 +212,17 @@ async def control_output(device_id: str, command: DeviceCommand) -> dict[str, An
 @router.post("/api/devices/{device_id}/actions", dependencies=[Depends(require_user)])
 async def execute_device_action(device_id: str, command: DeviceAction) -> dict[str, Any]:
     try:
-        installing = command.action == "install_firmware" and service.manager.definition(device_id).kind in PICO_KINDS
+        installing = command.action in {"install_firmware", "update_firmware_mqtt"} and service.manager.definition(device_id).kind in PICO_KINDS
         if installing:
-            stamp = firmware.fingerprint(device_id, pico_options(device_id))
-            service.set_setting(firmware.key(device_id), "pending")
-        state, result, spec = await service.run_device_action(device_id, command.action, command.parameters, manual=True)
-        if installing:
-            service.set_setting(firmware.key(device_id), stamp)
+            # Keep the saved settings and runtime instance stable through verification.
+            async with service.package_lock:
+                stamp = firmware.fingerprint(device_id, pico_options(device_id))
+                if command.action == "install_firmware":
+                    service.set_setting(firmware.key(device_id), "pending")
+                state, result, spec = await service.run_device_action(device_id, command.action, command.parameters, manual=True)
+                service.set_setting(firmware.key(device_id), stamp)
+        else:
+            state, result, spec = await service.run_device_action(device_id, command.action, command.parameters, manual=True)
     except (KeyError, StopIteration) as exc:
         raise HTTPException(status_code=404, detail=error_message(exc)) from exc
     except (ValueError, TypeError, OSError, RuntimeError) as exc:
@@ -265,10 +271,17 @@ def pico_options(device_id):
 
 
 @router.get("/api/devices/{device_id}/pico-firmware", dependencies=[Depends(require_user)])
-def pico_firmware_status(device_id: str):
+async def pico_firmware_status(device_id: str, check_wireless: bool = False):
     options = pico_options(device_id)
     installed = service.get_setting(firmware.key(device_id))
-    return {"status": firmware.status(device_id, options, installed), "mock": service.manager.mock}
+    response = {"status": firmware.status(device_id, options, installed), "mock": service.manager.mock}
+    if check_wireless and options["transport"] == "mqtt" and not service.manager.mock:
+        try:
+            _, result, _ = await service.run_device_action(device_id, "_check_firmware_mqtt", {}, background=True)
+            response["wireless"] = result["available"]
+        except (KeyError, ValueError, RuntimeError, OSError):
+            response["wireless"] = False
+    return response
 
 
 @router.get("/api/devices/{device_id}/pico-extensions", dependencies=[Depends(require_user)])
@@ -301,7 +314,9 @@ def pico_discovery():
 @router.post("/api/devices/{device_id}/pico-mqtt", dependencies=[Depends(require_user)])
 async def provision_pico(device_id: str, diagnostics: bool = False, manage: bool = False, env: bool = False):
     from fastapi.responses import StreamingResponse
-    from backend.plugins.hardware_interfaces.pico_interface.setup import setup_pico_mqtt
+    from backend.plugins.hardware_interfaces.pico_interface.setup import (
+        Failure, report_environment, setup_pico_mqtt, validate_options,
+    )
 
     if service.manager.mock:
         raise HTTPException(409, "USB provisioning requires real hardware mode.")
@@ -312,19 +327,94 @@ async def provision_pico(device_id: str, diagnostics: bool = False, manage: bool
     events = asyncio.Queue()
     loop = asyncio.get_running_loop()
 
-    def report(code):
-        if code in ("sync", "error:drift"):
-            service.set_setting(firmware.key(device_id), "pending")
-        elif code == "done":
-            service.set_setting(firmware.key(device_id), stamp)
-        loop.call_soon_threadsafe(events.put_nowait, code)
+    def run_usb_setup():
+        terminal = "error:interrupted"
+
+        def report(code):
+            nonlocal terminal
+            if code in ("sync", "error:drift"):
+                service.set_setting(firmware.key(device_id), "pending")
+            elif code == "done":
+                service.set_setting(firmware.key(device_id), stamp)
+            if code == "done" or code.startswith("error:"):
+                terminal = code
+            else:
+                loop.call_soon_threadsafe(events.put_nowait, code)
+
+        try:
+            if not manage and not diagnostics:
+                validate_options(options)
+                report("brokerLogin")
+                config = MqttSettings(host=options["broker"], port=options["port"],
+                                      username=options["username"], password=options["password"])
+                try:
+                    failure = test_connection(config, mqtt_v5=False)
+                except OSError:
+                    return "error:mqtt"
+                if failure:
+                    return "error:mqttAuth" if failure in ("Not authorized", "Bad user name or password") else "error:mqtt"
+            setup_pico_mqtt(firmware.usb_options(device_id, options), report,
+                           diagnostics=diagnostics, manage=manage, probe_network=diagnostics)
+        except Failure as exc:
+            terminal = "error:" + str(exc)
+        except Exception:
+            logger.error("Pico MQTT setup exited without a result.")
+        return terminal
+
+    async def verify_running_pico():
+        for attempt in range(12):
+            if attempt:
+                await asyncio.sleep(2)
+            try:
+                _, result, _ = await service.run_device_action(device_id, "__read_state", {}, background=True)
+            except (KeyError, OSError, RuntimeError, ValueError):
+                continue
+            if result and result.get("connected") is True and result.get("board_id") == options["board_id"]:
+                return True
+        return False
+
+    async def run_setup():
+        terminal = "error:interrupted"
+        try:
+            async with service.action_slot(device_id):
+                terminal = await asyncio.to_thread(run_usb_setup)
+            # Diagnostics reports these only after matching the firmware and settings.
+            probe_failed = diagnostics and terminal in {
+                "error:ssid", "error:wifiAuth", "error:wifi", "error:mqtt", "error:mqttAuth", "error:subscribe",
+            }
+            if terminal != "done" and not probe_failed:
+                return
+            if not probe_failed:
+                terminal = "error:link"
+            events.put_nowait("reconnect")
+            if not await asyncio.wait_for(verify_running_pico(), timeout=45):
+                return
+            if probe_failed:
+                await asyncio.to_thread(service.set_setting, firmware.key(device_id), stamp)
+            if not diagnostics:
+                terminal = "error:environment"
+                try:
+                    await asyncio.to_thread(
+                        report_environment, options, lambda code: loop.call_soon_threadsafe(events.put_nowait, code),
+                        update=env,
+                    )
+                except (OSError, ValueError):
+                    return
+            terminal = "done"
+        except asyncio.TimeoutError:
+            pass
+        finally:
+            events.put_nowait(terminal)
 
     async def stream():
         # A browser disconnect must not interrupt a staged firmware upload.
-        worker = asyncio.create_task(asyncio.to_thread(setup_pico_mqtt, options, report,
-                                                      diagnostics=diagnostics, manage=manage, env=env))
+        worker = asyncio.create_task(run_setup())
         while True:
-            code = await events.get()
+            try:
+                code = await asyncio.wait_for(events.get(), timeout=10)
+            except asyncio.TimeoutError:
+                yield "\n"
+                continue
             yield code + "\n"
             if code == "done" or code.startswith("error:"):
                 break

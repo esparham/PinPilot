@@ -16,7 +16,7 @@ from backend import main as application
 from backend.devices.hardware import HardwareManager
 from backend.plugins import development, v2
 from backend.plugins.hardware_interfaces.pico_interface import extensions
-from backend.plugins.hardware_interfaces.pico_interface.firmware import MAIN
+from backend.plugins.hardware_interfaces.pico_interface.settings import MAIN
 from backend.runtime import service
 from backend.security.auth import require_user
 from backend.tests.plugins.fixtures import registered_package
