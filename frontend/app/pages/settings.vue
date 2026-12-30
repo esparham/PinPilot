@@ -1,4 +1,7 @@
 <script setup lang="ts">
+import PiInterfaceSettings from '~/components/application/PiInterfaceSettings.vue';
+import PiLocalisationSettings from '~/components/application/PiLocalisationSettings.vue';
+import PiSystemSettings from '~/components/application/PiSystemSettings.vue';
 import WorkflowMqttSettings from '~/components/application/WorkflowMqttSettings.vue';
 import { accentOptions } from '~/composables/useAppAccent';
 import { usePinpilot } from '~/composables/usePinpilot';
@@ -18,7 +21,7 @@ const settingsGroups = [
   {
     label: 'settingsInstance',
     sections: [
-      { id: 'board', label: 'boardProfile' },
+      { id: 'board', label: 'board' },
       { id: 'workflow-mqtt', label: 'workflowMqtt.title' },
       { id: 'account', label: 'account' },
       { id: 'credentials', label: 'credentials' },
@@ -32,8 +35,16 @@ const settingsGroups = [
 ] as const;
 const route = useRoute();
 const router = useRouter();
+const boardTab = ref('profile');
+const boardTabs = computed(() => [
+  { value: 'profile', label: t('boardProfile') },
+  { value: 'interfaces', label: t('piInterfaces.tab') },
+  { value: 'system', label: t('piSystem.tab') },
+  { value: 'localisation', label: t('piLocalisation.title') },
+]);
 const activeSection = computed(() => {
   const section = route.hash.slice(1);
+  if (section === 'pi-interfaces' || section === 'pi-system') return 'board';
   return settingsGroups.some((group) =>
     group.sections.some(({ id }) => id === section),
   )
@@ -57,6 +68,13 @@ function sectionLocation(section: string) {
 function selectSection(section: string) {
   return router.push(sectionLocation(section));
 }
+
+watch(() => route.hash, (hash) => {
+  if (hash === '#pi-interfaces' || hash === '#pi-system') {
+    boardTab.value = hash === '#pi-interfaces' ? 'interfaces' : 'system';
+    void router.replace(sectionLocation('board'));
+  }
+}, { immediate: true });
 
 const store = usePinpilot();
 const gpioMode = toRef(store, 'gpioMode');
@@ -239,93 +257,99 @@ function selectLanguage(value: string) {
       >
         <WorkspaceCustomization v-if="activeSection === 'customization'" />
       </section>
-      <AppCard
-        variant="plain"
-        as="section"
-        v-show="activeSection === 'board'"
-        class="panel"
-      >
-        <AppText as="h2" variant="heading">{{ $t('boardProfile') }}</AppText>
-        <template v-if="store.board">
-          <AppText variant="plain" class="mt-2 text-sm font-medium">
-            {{ $t('settingsActiveBoard', { model: store.board.name }) }}
-          </AppText>
-          <AppText
-            variant="plain"
-            class="mt-2 text-sm leading-relaxed text-slate-400"
-          >
-            {{
-              store.board.detected
-                ? $t('detectedAutomaticallyFromTheDeviceTreeValue', [
-                    store.board.detected_model,
-                  ])
-                : $t('thisHostCouldNotBeIdentifiedAutomatically')
-            }}
-          </AppText>
-          <div class="mt-6 max-w-md">
-            <AppText variant="plain" class="field-label">
-              {{ $t('raspberryPiModel') }}
+      <AppTabs v-if="activeSection === 'board'" v-model="boardTab" :tabs="boardTabs" :label="$t('board')">
+        <template #profile>
+          <AppText as="h2" variant="heading">{{ $t('boardProfile') }}</AppText>
+          <template v-if="store.board">
+            <AppText variant="plain" class="mt-2 text-sm font-medium">
+              {{ $t('settingsActiveBoard', { model: store.board.name }) }}
             </AppText>
-            <AppSelect
-              :label="$t('raspberryPiModel')"
-              :model-value="store.board.model"
-              :options="boardModelOptions"
-              :disabled="boardSaving || hasAssignedPins"
-              @update:model-value="selectBoard"
-            />
-            <p v-if="boardSaving || boardSaved" role="status" class="mt-2 text-sm">
-              {{ $t(boardSaving ? 'saving' : 'settingsBoardSaved') }}
-            </p>
-            <p
-              v-if="boardError"
-              role="alert"
-              class="mt-2 whitespace-pre-line text-sm text-rose-300"
+            <AppText
+              variant="plain"
+              class="mt-2 text-sm leading-relaxed text-slate-400"
             >
-              {{ boardError }}
-            </p>
-            <div
-              v-if="hasAssignedPins || boardConflict"
-              :role="boardConflict ? 'alert' : undefined"
-              class="mt-2 space-y-1 text-sm text-amber-200"
-            >
-              <p>{{ $t('settingsBoardBlocked') }}</p>
-              <NuxtLink to="/hardware" class="inline-block underline">
-                {{ $t('settingsOpenHardware') }}
-              </NuxtLink>
-            </div>
-          </div>
-          <div class="mt-5 grid grid-cols-2 gap-3">
-            <div class="rounded-xl border border-white/[.07] bg-white/[.025] p-4">
-              <AppText
-                variant="plain"
-                class="text-[10px] uppercase tracking-wider text-slate-500"
+              {{
+                store.board.detected
+                  ? $t('detectedAutomaticallyFromTheDeviceTreeValue', [
+                      store.board.detected_model,
+                    ])
+                  : $t('thisHostCouldNotBeIdentifiedAutomatically')
+              }}
+            </AppText>
+            <div class="mt-6 max-w-md">
+              <AppText variant="plain" class="field-label">
+                {{ $t('raspberryPiModel') }}
+              </AppText>
+              <AppSelect
+                :label="$t('raspberryPiModel')"
+                :model-value="store.board.model"
+                :options="boardModelOptions"
+                :disabled="boardSaving || hasAssignedPins"
+                @update:model-value="selectBoard"
+              />
+              <p v-if="boardSaving || boardSaved" role="status" class="mt-2 text-sm">
+                {{ $t(boardSaving ? 'saving' : 'settingsBoardSaved') }}
+              </p>
+              <p
+                v-if="boardError"
+                role="alert"
+                class="mt-2 whitespace-pre-line text-sm text-rose-300"
               >
-                {{ $t('headerSize') }}
-              </AppText>
-              <AppText variant="plain" class="mt-2 text-xl font-semibold">
-                {{ store.board.header_size }}
-                <span class="text-sm font-normal text-slate-500">
-                  {{ $t('pins') }}
-                </span>
-              </AppText>
-            </div>
-            <div class="rounded-xl border border-white/[.07] bg-white/[.025] p-4">
-              <AppText
-                variant="plain"
-                class="text-[10px] uppercase tracking-wider text-slate-500"
+                {{ boardError }}
+              </p>
+              <div
+                v-if="hasAssignedPins || boardConflict"
+                :role="boardConflict ? 'alert' : undefined"
+                class="mt-2 space-y-1 text-sm text-amber-200"
               >
-                {{ $t('gpioAccess') }}
-              </AppText>
-              <AppText
-                variant="plain"
-                class="mt-2 text-xl font-semibold capitalize"
-              >
-                {{ gpioModeLabel(gpioMode) }}
-              </AppText>
+                <p>{{ $t('settingsBoardBlocked') }}</p>
+                <NuxtLink to="/hardware" class="inline-block underline">
+                  {{ $t('settingsOpenHardware') }}
+                </NuxtLink>
+              </div>
             </div>
-          </div>
+            <div class="mt-5 grid grid-cols-2 gap-3">
+              <div class="rounded-xl border border-white/[.07] bg-white/[.025] p-4">
+                <AppText
+                  variant="plain"
+                  class="text-[10px] uppercase tracking-wider text-slate-500"
+                >
+                  {{ $t('headerSize') }}
+                </AppText>
+                <AppText variant="plain" class="mt-2 text-xl font-semibold">
+                  {{ store.board.header_size }}
+                  <span class="text-sm font-normal text-slate-500">
+                    {{ $t('pins') }}
+                  </span>
+                </AppText>
+              </div>
+              <div class="rounded-xl border border-white/[.07] bg-white/[.025] p-4">
+                <AppText
+                  variant="plain"
+                  class="text-[10px] uppercase tracking-wider text-slate-500"
+                >
+                  {{ $t('gpioAccess') }}
+                </AppText>
+                <AppText
+                  variant="plain"
+                  class="mt-2 text-xl font-semibold capitalize"
+                >
+                  {{ gpioModeLabel(gpioMode) }}
+                </AppText>
+              </div>
+            </div>
+          </template>
         </template>
-      </AppCard>
+        <template #interfaces>
+          <PiInterfaceSettings v-if="boardTab === 'interfaces'" />
+        </template>
+        <template #system>
+          <PiSystemSettings v-if="boardTab === 'system'" />
+        </template>
+        <template #localisation>
+          <PiLocalisationSettings v-if="boardTab === 'localisation'" />
+        </template>
+      </AppTabs>
       <WorkflowMqttSettings v-if="activeSection === 'workflow-mqtt'" />
       <AppCard
         variant="plain"

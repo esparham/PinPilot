@@ -1237,6 +1237,98 @@
   "logTraceback": "Stacktrace",
   "journalFallback": "Für Protokolle bei einem PinPilot-Ausfall ausführen",
   "mqttBroker": "MQTT-Broker",
+  "piSystem": {
+    "title": "Raspberry-Pi-System",
+    "tab": "System",
+    "mock": "Im GPIO-Simulationsmodus sind die Host-Einstellungen nicht verfügbar.",
+    "unsupported": "Die Host-Einstellungen erfordern einen Raspberry Pi mit raspi-config.",
+    "unavailable": "Der Raspberry-Pi-Konfigurationsdienst ist nicht verfügbar oder muss aktualisiert werden.",
+    "busy": "Eine andere Raspberry-Pi-Konfigurationsanfrage wird gerade bearbeitet. Aktualisieren Sie die Ansicht in einem Moment.",
+    "hostname": "Hostname",
+    "hostnameFormat": "Verwenden Sie bis zu 63 Buchstaben, Ziffern oder Bindestriche. Das erste und letzte Zeichen muss ein Buchstabe oder eine Ziffer sein.",
+    "activeHostname": "Aktuell verwendeter Hostname: {hostname}",
+    "hostnameSaved": "Hostname gespeichert. Falls die bisherige Adresse nicht mehr funktioniert, verbinden Sie sich über eine der unten aufgeführten IP-Adressen.",
+    "ssh": "SSH-Zugriff",
+    "sshRunning": "Läuft",
+    "sshStopped": "Gestoppt",
+    "sshOnAtBoot": "Beim Start aktiviert",
+    "sshOffAtBoot": "Beim Start deaktiviert",
+    "sshManagedElsewhere": "Diese SSH-Konfiguration wird vom Host verwaltet.",
+    "disableSsh": "SSH deaktivieren",
+    "disableSshConfirm": "Dadurch wird der SSH-Zugriff auf den Pi beendet. Bestätigen Sie dies nur, wenn der Pi weiterhin über PinPilot oder eine lokale Konsole erreichbar ist.",
+    "addresses": "IP-Adressen",
+    "noAddresses": "Keine IP-Adressen auf aktiven Netzwerkschnittstellen.",
+    "timezone": "Zeitzone des Hosts",
+    "loadFailed": "Die Systemeinstellungen des Raspberry Pi konnten nicht gelesen werden.",
+    "saveFailed": "Die Änderung konnte nicht bestätigt werden. Aktualisieren Sie die Ansicht, um die aktuellen Einstellungen zu prüfen."
+  },
+  "piInterfaces": {
+    "title": "Raspberry-Pi-Schnittstellen",
+    "tab": "Schnittstellen",
+    "description": "Konfigurieren Sie die Hardwareschnittstellen des Raspberry Pi, auf dem PinPilot läuft.",
+    "mock": "Im GPIO-Simulationsmodus sind die Schnittstelleneinstellungen nicht verfügbar.",
+    "unsupported": "Die Schnittstelleneinstellungen erfordern einen Raspberry Pi mit raspi-config.",
+    "unavailable": "Der Dienst zur Schnittstellenkonfiguration ist nicht verfügbar. Installieren Sie ihn in einer Entwicklungsumgebung auf dem Raspberry Pi mit sudo sh deploy/install-pi-interfaces-dev.sh und aktualisieren Sie dann die Ansicht.",
+    "busy": "Eine andere Schnittstellenanfrage wird gerade bearbeitet. Aktualisieren Sie die Ansicht in einem Moment.",
+    "loadFailed": "Die Schnittstelleneinstellungen konnten nicht gelesen werden.",
+    "saveFailed": "Die Änderung konnte nicht bestätigt werden. Prüfen Sie die aktuelle Einstellung, bevor Sie es erneut versuchen.",
+    "settingUnavailable": "Status nicht verfügbar",
+    "reboot": "Starten Sie den Raspberry Pi neu, damit die Änderungen wirksam werden.",
+    "rebootButton": "Raspberry Pi neu starten",
+    "rebootConfirm": "Der Neustart unterbricht laufende Workflows und trennt die Verbindung zu PinPilot, bis der Raspberry Pi wieder verfügbar ist.",
+    "rebooting": "Neustart wird geplant",
+    "rebootScheduled": "Neustart geplant. Öffnen Sie PinPilot erneut, sobald der Raspberry Pi wieder erreichbar ist.",
+    "rebootFailed": "Der Neustart konnte nicht geplant werden. Prüfen Sie, ob der Raspberry-Pi-Konfigurationsdienst aktuell ist, und versuchen Sie es erneut.",
+    "i2c": {
+      "label": "I²C",
+      "description": "Aktiviert die I²C-Schnittstelle für Sensoren und andere Peripheriegeräte."
+    },
+    "spi": {
+      "label": "SPI",
+      "description": "Aktiviert die SPI-Schnittstelle für Peripheriegeräte."
+    },
+    "onewire": {
+      "label": "1-Wire",
+      "description": "Aktiviert die 1-Wire-Schnittstelle für kompatible Geräte."
+    },
+    "serial_hw": {
+      "label": "Serielle Hardware",
+      "description": "Aktiviert die UART-Hardware für serielle Geräte."
+    },
+    "serial_cons": {
+      "label": "Serielle Konsole",
+      "description": "Gibt Startmeldungen und eine Anmelde-Shell über die serielle Schnittstelle aus. Deaktivieren Sie die Konsole, wenn Sie den UART für Peripheriegeräte verwenden."
+    }
+  },
+  "piLocalisation": {
+    "title": "Regionale Einstellungen",
+    "selectValue": "Wert auswählen",
+    "saveSetting": "{setting} speichern",
+    "loadFailed": "Die regionalen Einstellungen des Raspberry Pi konnten nicht gelesen werden.",
+    "saveFailed": "Die Änderung konnte nicht bestätigt werden. Stellen Sie bei Bedarf die Verbindung wieder her und aktualisieren Sie die Ansicht.",
+    "confirmCountry": "WLAN-Land ändern",
+    "countryWarning": "Wählen Sie das Land, in dem sich der Raspberry Pi befindet. Die Änderung kann die WLAN-Verbindung unterbrechen. Stellen Sie sicher, dass Sie den Pi per Ethernet oder über eine lokale Konsole erreichen können.",
+    "timezone": {
+      "label": "Zeitzone",
+      "help": "Gilt für die Uhrzeitanzeige des Hosts. Zeitpläne verwenden die im jeweiligen Workflow gewählte Zeitzone.",
+      "saved": "Die Zeitzone des Hosts wurde gespeichert."
+    },
+    "locale": {
+      "label": "Systemsprache und Region",
+      "help": "Legt die Standardsprache und die regionalen Formate des Hosts fest. Der Raspberry Pi erzeugt das Gebietsschema bei Bedarf.",
+      "saved": "Die Systemeinstellung wurde gespeichert. Neue Sitzungen verwenden die neue Vorgabe."
+    },
+    "keyboard": {
+      "label": "Tastaturbelegung",
+      "help": "Legt die Standardbelegung der physischen Tastatur fest. Benutzereinstellungen des Desktops können sie überschreiben.",
+      "saved": "Die Tastaturbelegung wurde gespeichert. Starten Sie den Pi neu, wenn die aktuelle Sitzung weiterhin die bisherige Belegung verwendet."
+    },
+    "wlan_country": {
+      "label": "WLAN-Land",
+      "help": "Legt die zulässigen WLAN-Frequenzen für das Land fest, in dem der Pi betrieben wird.",
+      "saved": "Das WLAN-Land wurde gespeichert."
+    }
+  },
   "workflowMqtt": {
     "title": "Workflow-MQTT",
     "connectionStatus": "Verbindungsstatus",

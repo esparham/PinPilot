@@ -72,6 +72,8 @@ chmod 0755 "$package_dir/usr/bin/pinpilot"
 sed 's|/opt/pinpilot|/usr/lib/pinpilot|g' "$source_dir/deploy/pinpilot.service" > "$package_dir/usr/lib/systemd/system/pinpilot.service"
 install -m 0644 "$source_dir/deploy/pinpilot-mosquitto.socket" "$package_dir/usr/lib/systemd/system/"
 sed 's|/opt/pinpilot|/usr/lib/pinpilot|g' "$source_dir/deploy/pinpilot-mosquitto@.service" > "$package_dir/usr/lib/systemd/system/pinpilot-mosquitto@.service"
+install -m 0644 "$source_dir/deploy/pinpilot-pi-interfaces.socket" "$package_dir/usr/lib/systemd/system/"
+sed 's|/opt/pinpilot|/usr/lib/pinpilot|g' "$source_dir/deploy/pinpilot-pi-interfaces@.service" > "$package_dir/usr/lib/systemd/system/pinpilot-pi-interfaces@.service"
 install -m 0644 "$source_dir/deploy/deb/sysusers.conf" "$package_dir/usr/lib/sysusers.d/pinpilot.conf"
 install -m 0644 "$source_dir/LICENSE" "$package_dir/usr/share/doc/pinpilot/copyright"
 {

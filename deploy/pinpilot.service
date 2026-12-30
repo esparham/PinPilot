@@ -3,6 +3,8 @@ Description=PinPilot GPIO automation and web dashboard
 After=network.target
 Wants=pinpilot-mosquitto.socket
 After=pinpilot-mosquitto.socket
+Wants=pinpilot-pi-interfaces.socket
+After=pinpilot-pi-interfaces.socket
 
 [Service]
 Type=simple

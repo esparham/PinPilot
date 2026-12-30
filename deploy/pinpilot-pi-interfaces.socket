@@ -1,0 +1,13 @@
+[Unit]
+Description=PinPilot Raspberry Pi interface configuration
+ConditionPathExists=/usr/bin/raspi-config
+ConditionPathExists=/sys/firmware/devicetree/base/model
+PartOf=pinpilot.service
+
+[Socket]
+ListenStream=/run/pinpilot-pi-interfaces.sock
+SocketGroup=pinpilot
+SocketMode=0660
+Accept=yes
+RemoveOnStop=yes
+MaxConnections=4
