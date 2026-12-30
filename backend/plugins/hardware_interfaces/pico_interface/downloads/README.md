@@ -2,7 +2,9 @@
 
 Install the MicroPython UF2 for your Pico model, then connect it to the Pi in normal mode using a USB data cable. With PinPilot running in real hardware mode, open **Hardware → Add hardware interface**, select **Raspberry Pi Pico (RP2040)** or **Raspberry Pi Pico W (RP2040)** and enter the interface settings. Choose **Install firmware** and confirm. PinPilot saves the interface, builds `settings.py` from its saved options, uploads it with `main.py`, and restarts the board. To update an existing Pico, edit its interface and choose **Install firmware** again. [Raspberry Pi MicroPython installation](https://www.raspberrypi.com/documentation/microcontrollers/micropython.html)
 
-For MQTT, choose **Save and set up MQTT** in the Pico MQTT configuration. PinPilot finds the USB port, installs umqtt.simple, syncs both files, and checks Wi-Fi and MQTT. Use a Pico W or Pico 2 W with matching wireless MicroPython firmware and a 2.4 GHz network. For GPIO UART, enter the Pico USB serial device under **Firmware USB path**.
+For MQTT, choose **Install PinPilot firmware and connect** in the Pico MQTT configuration. PinPilot finds the USB port, installs umqtt.simple if needed, uploads the app, launcher, updater and settings, and waits for the rebooted Pico to reply over MQTT. Use a Pico W or Pico 2 W with matching wireless MicroPython firmware and a 2.4 GHz network. For GPIO UART, enter the Pico USB serial device under **Firmware USB path**.
+
+After USB setup in PinPilot, open the saved MQTT interface and choose **Install PinPilot firmware and connect** to install a new PinPilot app. The wizard uses MQTT when the Pico is reachable and its connection settings match. The board keeps its previous app until PinPilot verifies the new one after reboot. Use USB to change settings or upgrade MicroPython.
 
 For manual installation, download `main.py` and `settings.example.py` under **Set up Pico firmware**. Rename a copy of the example to `settings.py`, fill in the values, and copy both files to the Pico with a tool such as Thonny.
 

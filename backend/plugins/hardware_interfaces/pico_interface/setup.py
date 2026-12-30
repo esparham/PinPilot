@@ -5,6 +5,7 @@ import os
 from pathlib import Path
 import platform
 import re
+import shlex
 import shutil
 import socket
 import subprocess
@@ -15,12 +16,12 @@ import time
 
 from serial.tools import list_ports
 
-from . import broker, firmware_settings
+from . import broker
+from .settings import firmware_files, firmware_settings, usb_install_args
 from .linux_broker import replace, validate
 
 PLUGIN = Path(__file__).resolve().parent
 ROOT = PLUGIN.parents[3]
-MAIN = PLUGIN / "downloads/main.py"
 LOCK = threading.Lock()
 PROBE = """import sys
 if sys.implementation.name == 'micropython':
@@ -30,19 +31,24 @@ if sys.implementation.name == 'micropython':
 """
 VERIFY = """import network,time,machine,ubinascii
 from settings import *
-from umqtt.simple import MQTTClient
+from umqtt.simple import MQTTClient, MQTTException
 w=network.WLAN(network.STA_IF)
 w.active(True)
 w.disconnect()
 w.connect(WIFI_SSID,WIFI_PASSWORD)
 for i in range(80):
- if w.status()<0 or w.isconnected(): break
+ if w.isconnected(): break
  time.sleep_ms(250)
-print('PP_WIFI',w.status())
-if w.status()==3:
+connected=w.isconnected()
+print('PP_WIFI',3 if connected else w.status())
+if connected:
  c=MQTTClient(b'check-'+ubinascii.hexlify(machine.unique_id()),MQTT_HOST,port=MQTT_PORT,user=MQTT_USERNAME,password=MQTT_PASSWORD)
  c.set_callback(lambda t,m:None)
- c.connect()
+ try:
+  c.connect()
+ except MQTTException as exc:
+  if exc.args and exc.args[0] in (4,5): print('PP_MQTT_AUTH')
+  raise
  print('PP_CONNACK')
  c.subscribe(('pinpilot/pico/'+BOARD_ID+'/request').encode())
  c.disconnect()
@@ -130,7 +136,11 @@ def lan():
 
 
 def scan():
-    return dict(broker.detect(), ports=ports(), host=lan(), bootsel=bootsel())
+    info = dict(broker.detect(), ports=ports(), host=lan(), bootsel=bootsel())
+    if (info["os"] == "Linux" and not info.get("helper") and not info.get("canInstall")
+            and (ROOT / "deploy/install-pico-broker.sh").is_file()):
+        info["helperInstallCommand"] = f'cd {shlex.quote(str(ROOT))} &&\nsudo sh deploy/install-pico-broker.sh "$(id -gn)"'
+    return info
 
 
 def sync_env(path, options):
@@ -190,7 +200,7 @@ def subscription(options, emit):
         emit("hostSub" if ack else "hostCheck")
 
 
-def provision(options, emit, *, diagnostics=False, manage=False, env=False):
+def validate_options(options):
     if options.get("transport") != "mqtt" or options.get("tls") or options.get("port") != 1883:
         raise Failure("transport")
     if not valid_host(options.get("broker")):
@@ -201,6 +211,30 @@ def provision(options, emit, *, diagnostics=False, manage=False, env=False):
             raise ValueError()
     except ValueError:
         raise Failure("credentials") from None
+
+
+def verify_network(mp, emit):
+    emit("networkProbe")
+    try:
+        result = mp("exec", VERIFY, check=False)
+    except subprocess.TimeoutExpired:
+        raise Failure("mqtt") from None
+    lines = result.splitlines()
+    if b"PP_WIFI 3" not in lines:
+        raise Failure("ssid" if b"PP_WIFI -2" in lines else "wifiAuth" if b"PP_WIFI -3" in lines else "wifi")
+    emit("connected")
+    if b"PP_MQTT_AUTH" in result:
+        raise Failure("mqttAuth")
+    if b"PP_CONNACK" not in result:
+        raise Failure("mqtt")
+    emit("connack")
+    if b"PP_SUBACK" not in result:
+        raise Failure("subscribe")
+    emit("suback")
+
+
+def provision(options, emit, *, diagnostics=False, manage=False, env=False, probe_network=True):
+    validate_options(options)
     path = select_port(options.get("firmware_usb_path"))
     if manage and not diagnostics and platform.system() == "Linux" and not Path(broker.HELPER).is_socket():
         raise Failure("helper")
@@ -226,14 +260,7 @@ def provision(options, emit, *, diagnostics=False, manage=False, env=False):
             expected = firmware_settings(options).encode()
             if not diagnostics:
                 emit("install")
-                for _ in range(2):
-                    try:
-                        mp("mip", "install", "umqtt.simple", timeout=45)
-                        mp("exec", "from umqtt.simple import MQTTClient")
-                        break
-                    except (Failure, subprocess.TimeoutExpired):
-                        continue
-                else:
+                if b"PP_LIB" not in mp("exec", "from umqtt.simple import MQTTClient;print('PP_LIB')", check=False):
                     emit("offline")
                     mp("exec", "import os\nif 'lib' not in os.listdir('/'): os.mkdir('/lib')"
                        "\nif 'umqtt' not in os.listdir('/lib'): os.mkdir('/lib/umqtt')")
@@ -258,44 +285,36 @@ def provision(options, emit, *, diagnostics=False, manage=False, env=False):
                 else:
                     raise Failure("selectPort")
                 settings.write_bytes(expected)
-                mp("fs", "cp", str(settings), ":/.pinpilot-settings.py", "+",
-                   "fs", "cp", str(MAIN), ":/.pinpilot-main.py", "+",
-                   "exec", "import os; os.rename('/.pinpilot-settings.py','/settings.py'); os.rename('/.pinpilot-main.py','/main.py')")
+                mp(*usb_install_args(options, settings))
             emit("verify")
             readback = Path(folder) / "readback"
             try:
                 mp("fs", "cp", ":/settings.py", str(readback))
                 if readback.read_bytes() != expected:
                     raise Failure("drift")
-                mp("fs", "cp", ":/main.py", str(readback))
+                for name, source in firmware_files(options).items():
+                    mp("fs", "cp", ":/" + name, str(readback))
+                    if readback.read_bytes() != source.read_bytes():
+                        raise Failure("drift")
             except Failure:
                 raise Failure("drift") from None
-            if readback.read_bytes() != MAIN.read_bytes():
-                raise Failure("drift")
             emit("matched")
             if b"PP_LIB" not in mp("exec", "from umqtt.simple import MQTTClient;print('PP_LIB')", check=False):
                 raise Failure("library")
-            try:
-                result = mp("exec", VERIFY, check=False)
-            except subprocess.TimeoutExpired:
-                raise Failure("mqtt") from None
-            if b"PP_WIFI 3" not in result:
-                raise Failure("ssid" if b"PP_WIFI -2" in result else "wifiAuth" if b"PP_WIFI -3" in result else "wifi")
-            emit("connected")
-            if b"PP_CONNACK" not in result:
-                raise Failure("mqtt")
-            emit("connack")
-            if b"PP_SUBACK" not in result:
-                raise Failure("subscribe")
-            emit("suback")
-            if env and not diagnostics:
-                emit("environment")
-                sync_env(ROOT / ".env", options)
-                emit("restart")
-            elif any(os.getenv("PINPILOT_MQTT_" + key.upper()) != options[key] for key in ("username", "password")):
-                emit("envDrift")
+            if probe_network:
+                verify_network(mp, emit)
+                report_environment(options, emit, update=env and not diagnostics)
         finally:
             mp("reset")
+
+
+def report_environment(options, emit, *, update):
+    if update:
+        emit("environment")
+        sync_env(ROOT / ".env", options)
+        emit("restart")
+    elif any(os.getenv("PINPILOT_MQTT_" + key.upper()) != options[key] for key in ("username", "password")):
+        emit("envDrift")
 
 
 def setup_pico_mqtt(options, emit, **flags):

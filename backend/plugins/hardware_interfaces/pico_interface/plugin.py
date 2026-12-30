@@ -15,8 +15,8 @@ from contextlib import suppress
 from pathlib import Path
 from uuid import uuid4
 
-from .settings import firmware_settings
-from . import extensions
+from .settings import firmware_settings, usb_install_args
+from . import extensions, firmware, wireless_update
 import paho.mqtt.client as mqtt
 
 from backend.plugins.runtime.hardware_protocols import CAPABILITIES as EXTENDED_CAPABILITIES, mock_transaction, transaction
@@ -118,14 +118,23 @@ class Pico:
             client.username_pw_set(self.options["username"], self.options.get("password"))
         if self.options.get("tls"):
             client.tls_set()
+        ready = self.ready
+
+        def report_ready(error):
+            with suppress(queue.Full):
+                ready.put_nowait(error)
 
         def subscribe(client, userdata, flags, reason, properties):
-            if not reason.is_failure:
+            if reason.is_failure:
+                report_ready(f"MQTT broker rejected the connection: {reason}")
+            else:
                 client.subscribe(self.topic + "/reply")
 
         def subscribed(client, userdata, mid, reasons, properties):
-            if all(not reason.is_failure for reason in reasons) and self.ready.empty():
-                self.ready.put_nowait(True)
+            if any(reason.is_failure for reason in reasons):
+                report_ready("MQTT broker rejected the Pico reply topic subscription")
+            else:
+                report_ready(None)
 
         def receive(client, userdata, message):
             try:
@@ -142,7 +151,10 @@ class Pico:
         client.connect_timeout = 3
         client.connect(self.options["broker"], self.options["port"], keepalive=15)
         client.loop_start()
-        self.ready.get(timeout=3)
+        if error := ready.get(timeout=3):
+            self.close()
+            self.publish_connection(error)
+            raise ValueError(error)
 
     def network(self, request):
         if self.client is None:
@@ -410,6 +422,10 @@ class Pico:
                     return "current"
                 return state
             return extensions.install(self, inputs)
+        if operation == "_check_firmware_mqtt":
+            return {"available": wireless_update.available(self)}
+        if operation == "update_firmware_mqtt":
+            return wireless_update.install(self)
         if operation not in {"__read_state", "check_connection", "install_firmware"}:
             return self.command(operation, inputs)
         if operation == "check_connection":
@@ -489,17 +505,10 @@ class Pico:
         self.close()
         with tempfile.TemporaryDirectory(prefix="pinpilot-firmware-") as directory:
             settings = Path(directory) / "settings.py"
-            settings.write_text(firmware_settings(self.options), encoding="utf-8")
-            main = Path(__file__).with_name("downloads") / "main.py"
-            # Stage both files before replacing the running firmware.
-            install = ("import os; os.rename('/.pinpilot-settings.py', '/settings.py'); "
-                       "os.rename('/.pinpilot-main.py', '/main.py')")
-            command = [
-                sys.executable, "-m", "mpremote", "connect", path, "resume",
-                "fs", "cp", str(settings), ":/.pinpilot-settings.py", "+",
-                "fs", "cp", str(main), ":/.pinpilot-main.py", "+",
-                "exec", install, "reset",
-            ]
+            options = firmware.usb_options(self.context.instance_id, self.options) if transport == "mqtt" else self.options
+            settings.write_text(firmware_settings(options), encoding="utf-8")
+            command = [sys.executable, "-m", "mpremote", "connect", path, "resume",
+                       *usb_install_args(options, settings), "reset"]
             try:
                 # The board can print secrets to its console. Keep updater output private.
                 subprocess.run(command, env={**os.environ, "XDG_CONFIG_HOME": directory},
