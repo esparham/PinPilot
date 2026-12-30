@@ -10,9 +10,19 @@ Open **Settings** and choose a section from the sidebar or the **Settings sectio
 
 Open **Appearance** to choose a theme and accent under **Colors**. Under **Readability**, adjust the font family, interface size, layout density, motion, or contrast. Use **Language** to change the interface language. The browser remembers the choices. Help articles are currently written in English.
 
-Open **Board profile** to see the active profile, detection status, header size, and GPIO access mode. If the detected model is wrong or you are working in mock mode, select the intended profile. The result appears next to the selector.
+Open **Settings → Board** and select **Board profile** to see the active profile, detection status, header size, and GPIO access mode. If the detected model is wrong or you are working in mock mode, select the intended profile. The result appears next to the selector.
 
 If GPIO assignments or other hardware resources block a profile change, choose **Open Hardware** to review the affected devices. Export the project first if you need to move the configuration, then remove the devices using those resources before trying again.
+
+## Raspberry Pi settings
+
+The **Interfaces**, **System**, and **Localisation** tabs under **Settings → Board** configure the Raspberry Pi running PinPilot. They require real GPIO mode and the Raspberry Pi configuration helper. The PinPilot system installation supplies the helper on a Pi with `raspi-config`. For a development checkout on the Pi, run `sudo sh deploy/install-pi-interfaces-dev.sh` to install or update it, then use `PINPILOT_GPIO_MODE=real ./dev-backend.sh`.
+
+- **Interfaces** lets you enable or disable I²C, SPI, 1-Wire, serial hardware, and the serial console. Enable serial hardware and disable the serial console when using UART for a peripheral. Changes save as you toggle each setting. If a change calls for a restart, choose **Reboot Raspberry Pi** and confirm. This interrupts running workflows and disconnects the dashboard until the Pi comes back online.
+- **System** lets you change the **Hostname** and see the Pi’s current IP addresses and host time zone. If the old address stops working after renaming the Pi, reconnect using one of the listed IP addresses. **SSH access** shows whether SSH is running and whether it starts at boot. PinPilot asks for confirmation before disabling it.
+- **Localisation** lets you change the host time zone, system locale, default keyboard layout, and WLAN country. Choose a value and select **Save** for that row. Workflow schedules keep the time zone selected in each workflow. PinPilot generates supported UTF-8 locales when needed, and new sessions use the new default. Choose the WLAN country where the Pi is physically located and make sure you can reach the Pi by Ethernet or a local console before confirming, since the change can interrupt Wi-Fi.
+
+![Board settings with the Localisation tab open and four editable host settings](../../../public/help-images/board-localisation.png)
 
 ## Workflow MQTT
 

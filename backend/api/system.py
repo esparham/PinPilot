@@ -7,8 +7,9 @@ import json
 import shutil
 import time
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 from fastapi import Depends, HTTPException, Request, Response
+from pydantic import BaseModel, ConfigDict, Field, StrictBool
 from cryptography.fernet import InvalidToken
 from backend.security.auth import require_user
 from backend.runtime.activity import activity
@@ -19,6 +20,7 @@ from backend.plugins import device_catalog
 from backend.storage.projects import ImportRequest, export_project, import_project, preview_project
 from fastapi import APIRouter
 from backend.runtime import service
+from backend.runtime.pi_interfaces import HOSTNAME_PATTERN, LOCALISATION_VALUE_PATTERN, request_interfaces
 from backend.runtime.mqtt_bridge import test_connection
 from backend.runtime.mqtt_settings import SETTING as MQTT_SETTING, MqttCredentialError, MqttSettings, encode_settings, host_settings, stored_settings
 from backend.api.models import BoardSelection
@@ -28,6 +30,102 @@ router = APIRouter()
 router.add_api_route("/api/project/export", export_project, methods=["GET"], dependencies=[Depends(require_user)])
 mqtt_settings_lock = asyncio.Lock()
 mqtt_test_lock = asyncio.Lock()
+
+
+class PiInterfaceChange(BaseModel):
+    interface: Literal["i2c", "spi", "onewire", "serial_hw", "serial_cons"]
+    enabled: StrictBool
+
+
+class PiRebootRequest(BaseModel):
+    confirm: StrictBool
+
+
+class PiHostnameChange(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    hostname: str = Field(strict=True, pattern=f"^{HOSTNAME_PATTERN}$")
+
+
+class PiSshChange(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    ssh_enabled: StrictBool
+
+
+class PiLocalisationChange(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    setting: Literal["timezone", "locale", "keyboard", "wlan_country"]
+    value: str = Field(strict=True, pattern=f"^{LOCALISATION_VALUE_PATTERN}$")
+
+
+def _pi_settings_request(payload: dict) -> dict:
+    if service.manager.mock:
+        return {"status": "mock"}
+    try:
+        result = request_interfaces(payload)
+    except (FileNotFoundError, ConnectionRefusedError):
+        return {"status": "unavailable"}
+    except (OSError, ValueError):
+        raise HTTPException(503, "Raspberry Pi settings could not be accessed.")
+    if result.get("status") == "invalid_request":
+        return {"status": "unavailable"}
+    return result
+
+
+@router.get("/api/settings/pi-system", dependencies=[Depends(require_user)])
+def pi_system_settings() -> dict:
+    return _pi_settings_request({"system": True})
+
+
+@router.put("/api/settings/pi-system", dependencies=[Depends(require_user)])
+def change_pi_system_settings(change: PiHostnameChange | PiSshChange) -> dict:
+    return _pi_settings_request({"system": True, **change.model_dump()})
+
+
+@router.get("/api/settings/pi-localisation", dependencies=[Depends(require_user)])
+def pi_localisation_settings() -> dict:
+    return _pi_settings_request({"localisation": True})
+
+
+@router.put("/api/settings/pi-localisation", dependencies=[Depends(require_user)])
+def change_pi_localisation_settings(change: PiLocalisationChange) -> dict:
+    return _pi_settings_request({"localisation": True, **change.model_dump()})
+
+
+@router.get("/api/settings/pi-interfaces", dependencies=[Depends(require_user)])
+def pi_interfaces() -> dict:
+    if service.manager.mock:
+        return {"status": "mock"}
+    try:
+        return request_interfaces()
+    except (FileNotFoundError, ConnectionRefusedError):
+        return {"status": "unavailable"}
+    except (OSError, ValueError):
+        raise HTTPException(503, "Raspberry Pi interface settings could not be read.")
+
+
+@router.put("/api/settings/pi-interfaces", dependencies=[Depends(require_user)])
+def change_pi_interface(change: PiInterfaceChange) -> dict:
+    if service.manager.mock:
+        raise HTTPException(409, "Raspberry Pi interface changes require real hardware mode.")
+    try:
+        return request_interfaces(change.model_dump())
+    except (OSError, ValueError):
+        raise HTTPException(503, "Raspberry Pi interface settings could not be updated.")
+
+
+@router.post("/api/settings/pi-interfaces/reboot", status_code=202, dependencies=[Depends(require_user)])
+def reboot_pi(request: PiRebootRequest) -> dict:
+    if not request.confirm or service.manager.mock:
+        raise HTTPException(409, "Reboot requires confirmation and real hardware mode.")
+    try:
+        result = request_interfaces({"reboot": True})
+    except (OSError, ValueError):
+        raise HTTPException(503, "Raspberry Pi reboot could not be scheduled.")
+    if result["status"] == "busy":
+        raise HTTPException(409, "Another Raspberry Pi interface request is in progress.")
+    if result["status"] != "scheduled":
+        raise HTTPException(503, "Raspberry Pi reboot could not be scheduled.")
+    return result
 
 
 @router.get("/api/diagnostics/mqtt", dependencies=[Depends(require_user)])

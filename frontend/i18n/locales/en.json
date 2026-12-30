@@ -1283,6 +1283,98 @@
   "logTraceback": "Traceback",
   "journalFallback": "For logs when PinPilot is down, run",
   "mqttBroker": "MQTT broker",
+  "piSystem": {
+    "title": "Raspberry Pi System",
+    "tab": "System",
+    "mock": "Host settings are unavailable in mock GPIO mode.",
+    "unsupported": "Host settings require a Raspberry Pi with raspi-config.",
+    "unavailable": "The Raspberry Pi configuration helper is unavailable or needs an update.",
+    "busy": "Another Raspberry Pi configuration request is in progress. Refresh in a moment.",
+    "hostname": "Hostname",
+    "hostnameFormat": "Use up to 63 letters, digits, or hyphens. Start and end with a letter or digit.",
+    "activeHostname": "Current running hostname: {hostname}",
+    "hostnameSaved": "Hostname saved. If the old address stops working, reconnect using an IP address below.",
+    "ssh": "SSH access",
+    "sshRunning": "Running",
+    "sshStopped": "Stopped",
+    "sshOnAtBoot": "Enabled at boot",
+    "sshOffAtBoot": "Disabled at boot",
+    "sshManagedElsewhere": "This SSH configuration is managed by the host.",
+    "disableSsh": "Disable SSH",
+    "disableSshConfirm": "This will stop SSH access to the Pi. Confirm only if you can still reach it through PinPilot or a local console.",
+    "addresses": "IP addresses",
+    "noAddresses": "No IP addresses on active network interfaces.",
+    "timezone": "Host time zone",
+    "loadFailed": "Could not read the Raspberry Pi system settings.",
+    "saveFailed": "Could not confirm the requested change. Refresh to check the current settings."
+  },
+  "piInterfaces": {
+    "title": "Raspberry Pi Interfaces",
+    "tab": "Interfaces",
+    "description": "Configure the hardware interfaces on the Raspberry Pi running PinPilot.",
+    "mock": "Interface settings are unavailable in mock GPIO mode.",
+    "unsupported": "Interface settings require a Raspberry Pi with raspi-config.",
+    "unavailable": "The interface configuration service is unavailable. For a development checkout on a Raspberry Pi, install the helper with sudo sh deploy/install-pi-interfaces-dev.sh, then refresh.",
+    "busy": "Another interface configuration request is in progress. Refresh in a moment.",
+    "loadFailed": "Could not read the interface settings.",
+    "saveFailed": "Could not confirm the requested change. Check the current setting before retrying.",
+    "settingUnavailable": "Status unavailable",
+    "reboot": "Reboot the Raspberry Pi to ensure changes take effect.",
+    "rebootButton": "Reboot Raspberry Pi",
+    "rebootConfirm": "This will interrupt running workflows and disconnect you from PinPilot until the Raspberry Pi starts up again.",
+    "rebooting": "Scheduling reboot",
+    "rebootScheduled": "Reboot scheduled. Reopen PinPilot after the Raspberry Pi comes back online.",
+    "rebootFailed": "Could not schedule the reboot. Check that the Raspberry Pi configuration service is up to date and try again.",
+    "i2c": {
+      "label": "I²C",
+      "description": "Enable the I²C interface for sensors and other peripherals."
+    },
+    "spi": {
+      "label": "SPI",
+      "description": "Enable the SPI interface for peripherals."
+    },
+    "onewire": {
+      "label": "1-Wire",
+      "description": "Enable the 1-Wire interface for compatible devices."
+    },
+    "serial_hw": {
+      "label": "Serial hardware",
+      "description": "Enable the UART hardware for serial devices."
+    },
+    "serial_cons": {
+      "label": "Serial console",
+      "description": "Send boot messages and offer a login shell over serial. Disable this when using the UART for peripherals."
+    }
+  },
+  "piLocalisation": {
+    "title": "Localisation",
+    "selectValue": "Select a value",
+    "saveSetting": "Save {setting}",
+    "loadFailed": "Could not read the Pi’s localisation settings.",
+    "saveFailed": "Could not confirm the requested change. Reconnect if needed, then refresh to check the settings.",
+    "confirmCountry": "Change WLAN country",
+    "countryWarning": "Choose the country where the Pi is physically located. This change can interrupt Wi-Fi. Make sure you can reconnect by Ethernet or use a local console.",
+    "timezone": {
+      "label": "Time zone",
+      "help": "Applies to the host clock display. Workflow schedules use the time zone selected in each workflow.",
+      "saved": "Host time zone saved."
+    },
+    "locale": {
+      "label": "System locale",
+      "help": "Sets the host’s default language and regional formats. The Pi generates the locale if needed.",
+      "saved": "System locale saved. New sessions use the new default."
+    },
+    "keyboard": {
+      "label": "Keyboard layout",
+      "help": "Sets the host’s default physical keyboard layout. Desktop user settings may override it.",
+      "saved": "Keyboard layout saved. Restart the Pi if the current session still uses the previous layout."
+    },
+    "wlan_country": {
+      "label": "WLAN country",
+      "help": "Sets the Wi-Fi regulatory region for the Pi’s location.",
+      "saved": "WLAN country saved."
+    }
+  },
   "workflowMqtt": {
     "title": "Workflow MQTT",
     "connectionStatus": "Connection status",
