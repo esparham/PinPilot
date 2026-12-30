@@ -10,20 +10,21 @@ import logging
 import os
 import sqlite3
 import time
-from contextlib import asynccontextmanager
+from contextlib import AsyncExitStack, asynccontextmanager, contextmanager
 from typing import Any
 from uuid import uuid4
 import socketio
 from fastapi import FastAPI, HTTPException
+from fastapi.responses import JSONResponse
 from backend.security.auth import socket_is_authenticated
 from backend.runtime.activity import activity
 from backend.storage.db import connect, initialize_database
-from backend.runtime.diagnostics import DiagnosticHandler, flush_logs, persist_logs, record_log, scrub
+from backend.runtime.diagnostics import DiagnosticHandler, flush_logs, persist_logs, record_log, reset_log_stream, scrub
 from backend.devices.hardware import HardwareManager
 from backend.plugins.core.contracts import credential_id
 from backend.plugins.core.translations import english_text
 from backend.plugins.core.interfaces import interface_order
-from backend.plugins import configured_outputs, get_device_definition
+from backend.plugins import configured_outputs, get_device_definition, reload_packages
 from backend.plugins import v2
 from backend.plugins.base import SAMPLED_READING, VALUE_CHANGED
 from backend.plugins.sdk import PUBLISHED_READING, script_output
@@ -33,6 +34,7 @@ from backend.automation.timed_triggers import TimedTriggers
 from backend.automation.state_machines import StateMachines
 from backend.automation.models import STATE_MACHINE_EVENT
 from backend.storage.sensor_history import RECORD, SensorHistory
+from backend.storage.factory_reset import clear_instance_data
 from backend.runtime.mqtt_bridge import MQTT_PUBLISH, MqttBridge
 from backend.runtime.mqtt_settings import SETTING as MQTT_SETTING, host_settings, stored_settings
 from cryptography.fernet import InvalidToken
@@ -52,6 +54,37 @@ gpio_sessions: dict[str, dict[str, Any]] = {}
 action_queues: dict[str, asyncio.Lock] = {}
 action_counts: dict[str, int] = {}
 pending_events = 0
+scheduled_dispatches: set[asyncio.Task] = set()
+resetting = False
+active_requests: set[asyncio.Future] = set()
+FACTORY_RESET_PATH = "/api/settings/factory-reset"
+
+
+@contextmanager
+def track_request():
+    finished = asyncio.get_running_loop().create_future()
+    active_requests.add(finished)
+    try:
+        yield
+    finally:
+        active_requests.discard(finished)
+        finished.set_result(None)
+
+
+class ResetRequestGate:
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] != "http" or not scope["path"].startswith("/api/"):
+            await self.app(scope, receive, send)
+        elif resetting:
+            await JSONResponse({"detail": "PinPilot is resetting."}, status_code=503)(scope, receive, send)
+        elif scope["path"] == FACTORY_RESET_PATH and scope["method"] == "POST":
+            await self.app(scope, receive, send)
+        else:
+            with track_request():
+                await self.app(scope, receive, send)
 
 
 def stored_devices() -> list[dict[str, Any]]:
@@ -138,6 +171,8 @@ def button_callback(device_id: str, event: str):
 
 
 def record_published_reading(device_id, readings, at):
+    if resetting:
+        return
     try:
         sensor_history.publish(device_id, readings, at)
     except sqlite3.Error:
@@ -199,6 +234,8 @@ def log_activity(
 
 def enqueue_event(device_id, event, payload, chain=None, path=(), received_at=None):
     global pending_events
+    if resetting:
+        return
     if pending_events >= 256:
         log_activity("event", "Event queue full", level="error", device_id=device_id)
         return
@@ -321,7 +358,7 @@ async def telemetry_loop(stopping: asyncio.Event) -> None:
                 [device for device in devices if device["id"] not in failures], now
             ):
                 if row["id"] not in workflows.event_runs:
-                    asyncio.create_task(workflows.dispatch([row], payload, str(uuid4()), ()))
+                    schedule_dispatch(row, payload)
             for device in devices:
                 ident = device["id"]
                 fingerprint = (device.get("reading_at"), device.get("sensor_error"), device.get("available"))
@@ -342,12 +379,18 @@ async def schedule_loop(stopping: asyncio.Event) -> None:
         state_machines.deadlines()
         for row, payload in triggers.scheduled(time.time()):
             if row["id"] not in workflows.event_runs:
-                asyncio.create_task(workflows.dispatch([row], payload, str(uuid4()), ()))
+                schedule_dispatch(row, payload)
         await asyncio.sleep(0.5)
 
 
+def schedule_dispatch(row, payload):
+    task = asyncio.create_task(workflows.dispatch([row], payload, str(uuid4()), ()))
+    scheduled_dispatches.add(task)
+    task.add_done_callback(scheduled_dispatches.discard)
+
+
 @asynccontextmanager
-async def lifespan(_: FastAPI):
+async def running_runtime():
     initialize_database()
     workflows.recover()
     state_machines.recover()
@@ -395,11 +438,67 @@ async def lifespan(_: FastAPI):
         finally:
             try:
                 await mqtt.close()
+                if resetting:
+                    await asyncio.gather(*scheduled_dispatches)
+                    while pending_events or mqtt.pending:
+                        await asyncio.sleep(0.01)
                 await asyncio.to_thread(manager.close)
                 for package in set(v2.KINDS.values()):
                     await asyncio.to_thread(package.close)
             finally:
                 await asyncio.to_thread(flush_logs)
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    async with AsyncExitStack() as runtime:
+        await runtime.enter_async_context(running_runtime())
+        app.state.runtime = runtime
+        app.state.reset_task = None
+        try:
+            yield
+        finally:
+            if app.state.reset_task:
+                await asyncio.gather(app.state.reset_task, return_exceptions=True)
+
+
+async def factory_reset(app: FastAPI):
+    global resetting
+    if resetting:
+        raise HTTPException(409, "PinPilot is already resetting.")
+    runtime = app.state.runtime
+    resetting = True
+    workflows.interrupt_for_reset()
+    # Finish the reset even if the initiating browser disconnects.
+    app.state.reset_task = asyncio.create_task(reset_runtime(runtime))
+    await asyncio.shield(app.state.reset_task)
+
+
+async def reset_runtime(runtime: AsyncExitStack):
+    global resetting
+    try:
+        await asyncio.gather(*active_requests)
+        try:
+            await runtime.aclose()
+            await asyncio.to_thread(clear_instance_data)
+        finally:
+            restore_errors.clear()
+            manager.set_board(None)
+            workflows.captures.clear()
+            workflows.trigger_samples.clear()
+            workflows.pending_cleanup.clear()
+            state_machines.epochs.clear()
+            state_machines.locks.clear()
+            state_machines.pending.clear()
+            sensor_history.last_cleanup_minute = None
+            activity.clear()
+            reset_log_stream()
+            await asyncio.to_thread(reload_packages)
+            await runtime.enter_async_context(running_runtime())
+            await disconnect_revoked_sessions()
+    finally:
+        workflows.resetting = False
+        resetting = False
 
 
 def require_disconnected(device_id, *, on_upgrade=False):
@@ -491,9 +590,10 @@ def action_output(state, result, spec):
 
 @sio.on("connect")
 async def socket_connect(sid: str, environ: dict[str, Any], auth: Any = None) -> bool:
-    if not socket_is_authenticated(environ):
+    if resetting or not socket_is_authenticated(environ):
         return False
-    await sio.emit("device_snapshot", {"devices": await asyncio.to_thread(device_listing)}, to=sid)
+    with track_request():
+        await sio.emit("device_snapshot", {"devices": await asyncio.to_thread(device_listing)}, to=sid)
     return True
 
 

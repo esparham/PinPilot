@@ -95,6 +95,8 @@ async def execute_run(self, draft, trigger, steps, payload, *, mode, selected, p
         statuses[step.id] = status
         try:
             await report_step(step.id, True)
+            if self.resetting:
+                raise ValueError("PinPilot is resetting")
             if event_run:
                 event_run.check_cancelled()
             budget[0] += 1
@@ -245,7 +247,7 @@ async def execute_run(self, draft, trigger, steps, payload, *, mode, selected, p
                     }}})
                 elif step.kind == "wait":
                     previous_output = resolve(step.after, [])
-                    await asyncio.sleep(inputs["seconds"])
+                    await self.delay(inputs["seconds"])
                     data[step.id] = previous_output
                     parent_output = statuses.get(step.after, {}).get("output")
                     status["output"] = recorded(previous_output) if parent_output is None else parent_output

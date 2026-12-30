@@ -322,7 +322,7 @@ onBeforeUnmount(() => {
         <h2 class="section-title !mt-0 text-rose-300">
           {{ $t('problemCount', issueCount) }}
         </h2>
-        <NuxtLink to="/diagnostics" class="device-action">
+        <NuxtLink v-if="deviceProblems.length" to="/diagnostics" class="device-action">
           {{ $t('diagnostics') }}
         </NuxtLink>
       </div>
@@ -343,9 +343,13 @@ onBeforeUnmount(() => {
             }}
           </span>
         </NuxtLink>
-        <p v-if="store.pluginErrors.length" class="text-xs text-rose-300">
-          {{ $t('home.pluginErrors', { count: store.pluginErrors.length }) }}
-        </p>
+        <NuxtLink
+          v-if="store.pluginErrors.length"
+          to="/plugins#plugin-loading-errors"
+          class="inline-block text-xs text-rose-300 underline hover:text-rose-200"
+        >
+          {{ $t('home.pluginErrors', store.pluginErrors.length) }}
+        </NuxtLink>
         <p v-if="deviceProblems.length > 5" class="text-xs text-slate-400">
           {{ $t('home.moreProblems', { count: deviceProblems.length - 5 }) }}
         </p>

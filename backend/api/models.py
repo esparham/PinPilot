@@ -1,7 +1,7 @@
 """REST request payloads."""
 
 from __future__ import annotations
-from typing import Any
+from typing import Any, Literal
 from pydantic import BaseModel, Field
 from backend.security.auth import MAX_PASSWORD_LENGTH, MIN_PASSWORD_LENGTH, USERNAME_PATTERN
 from backend.devices.board_data import BOARD_MODELS
@@ -21,6 +21,10 @@ class LoginPayload(BaseModel):
 class TwoFactorPayload(BaseModel):
     password: str = Field(max_length=MAX_PASSWORD_LENGTH)
     code: str = Field(default="", max_length=64)
+
+
+class FactoryResetPayload(TwoFactorPayload):
+    confirmation: Literal["RESET"]
 
 
 class DeviceConfig(BaseModel):
