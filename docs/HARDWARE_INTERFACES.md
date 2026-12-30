@@ -25,7 +25,9 @@ For a **ULN2003 stepper motor driver** board, map IN1–IN4 to four free GPIOs, 
 
 Choose **Raspberry Pi Pico (RP2040)** for USB serial or GPIO UART. **Raspberry Pi Pico W (RP2040)** also supports MQTT over Wi-Fi. Existing Pico interfaces appear as Pico W and retain their settings and bindings.
 
-See the [Pico installation and connection instructions](../backend/plugins/hardware_interfaces/pico_interface/downloads/README.md) for the updated firmware.
+For a **Pico W** or **Pico 2 W** connected over Wi-Fi, follow the [Pico MQTT setup guide](PICO_MQTT.md). After the first USB setup, **Install PinPilot firmware and connect** can update a compatible Pico over MQTT. The wizard shows when USB is needed.
+
+For USB serial or GPIO UART, follow the [Pico firmware installation instructions](../backend/plugins/hardware_interfaces/pico_interface/downloads/README.md).
 
 ## Interface workflow triggers
 
