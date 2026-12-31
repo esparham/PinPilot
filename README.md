@@ -1,5 +1,7 @@
 <p align="center">
-  <img src="frontend/public/pinpilot.svg" alt="" width="68">
+  <a href="https://www.youtube.com/watch?v=jZUrm-jqIeo">
+    <img src="https://img.youtube.com/vi/jZUrm-jqIeo/maxresdefault.jpg" width="800" alt="Watch the PinPilot demo">
+  </a>
 </p>
 
 <h1 align="center">PinPilot</h1>
