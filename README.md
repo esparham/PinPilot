@@ -1,27 +1,30 @@
 <p align="center">
-  <a href="https://www.youtube.com/watch?v=jZUrm-jqIeo">
-    <img src="https://img.youtube.com/vi/jZUrm-jqIeo/maxresdefault.jpg" width="800" alt="Watch the PinPilot demo">
-  </a>
+  <img src="frontend/public/pinpilot.svg" width="68" alt="PinPilot logo">
 </p>
 
 <h1 align="center">PinPilot</h1>
 
-<p align="center"><strong>Self-hosted hardware automation for Raspberry Pi and Linux</strong></p>
-
 <p align="center">
-  <a href="https://github.com/esparham/PinPilot/releases/latest">Download</a> ·
-  <a href="frontend/app/help/en/README.md">User guide</a> ·
-  <a href="https://github.com/esparham/PinPilot-Plugins">Official plugins</a> ·
-  <a href="docs/DEVELOPMENT.md">Develop</a>
+  <strong>Self-hosted hardware automation for Raspberry Pi and Linux</strong>
 </p>
 
-![PinPilot Hardware workspace showing a Raspberry Pi 4 and MQTT-connected Pico, with their pinouts and attached devices](docs/images/Readme.png)
+<p align="center">
+  <a href="https://github.com/esparham/PinPilot/releases">Download</a> ·
+  <a href="frontend/app/help/en/README.md">User Guide</a> ·
+  <a href="https://github.com/esparham/PinPilot-Plugins">Plugins</a>
+</p>
+
+<p align="center">
+  <a href="https://www.youtube.com/watch?v=jZUrm-jqIeo">
+    <img src="docs/images/PinPilot-demo-thumbnail.png" width="800" alt="Watch the PinPilot demo">
+  </a>
+</p>
 
 PinPilot brings your pins, sensors, data sources, and workflows into one browser workspace. Map a device to a pin, test its output, and use that output to drive an automation. Run everything on your own host, with simulated GPIO available for trying out workflows.
 
 ## What you can do
 
-| | |
+| Feature | Description |
 | --- | --- |
 | **Wire and inspect hardware** | See connections and live pin states for the host GPIO header, a 74HC595, or a Raspberry Pi Pico. [Hardware guide](frontend/app/help/en/hardware.md) |
 | **Build and test automations** | Trigger visual workflows from device events, schedules, thresholds, MQTT, or webhooks. Inspect runs, reuse subworkflows, and model persistent state. [Automations](frontend/app/help/en/automations.md) · [State machines](frontend/app/help/en/state-machines.md) |
