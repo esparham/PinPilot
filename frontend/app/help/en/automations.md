@@ -97,9 +97,17 @@ Use **Save draft** in the step footer to save workflow edits, including input va
 
 Use **Go to next step** in the footer to open a connected step or choose among its branches. Open the **…** actions menu and select **Remove step** to remove the current step. Select **Done** to return to the canvas.
 
-In **Show result**, drag a field from an earlier step onto **Output to show** or the **Output** pane. You can also click the field or choose it from **Output to show**.
-
 Pin a sample to reuse an output in draft tests. Publish the draft to make its changes live. Published runs use fresh outputs. Use **Stop** to suspend live triggers and **Start** to resume the published revision. When a binding fails after editing a device, rerun the source step, inspect its current result, and select the field again.
+
+## Show selected results
+
+1. Use **+** where you want to capture a value, then select **Logic & data → Show result**.
+2. Select an earlier step’s output under **Output to show**. You can also click a field under **Input data** or drag it onto **Output to show** or the **Output** pane.
+3. Select **Test whole workflow** and look under **Results** below the canvas. For a published run, open **Run history**, select the run, and look under **Results** above the step details.
+
+Give each **Show result** step a descriptive name so you can find its value in **Result to view**. Inside **For each**, the same picker lists one entry per item that reaches the step.
+
+![Run history showing a captured greenhouse reading from the second loop item](../../../public/help-images/workflow-results.png)
 
 ## Inspect runs and restore a revision
 

@@ -66,7 +66,7 @@ Other names in `FieldOptions` are context-specific. `bind_entries` and `entry_la
 
 - An action's `parameters` describes its input fields and `result` describes its output fields. An event's `payload` describes the data exposed to the trigger.
 - `dynamic_result` permits additional keys in a declared action result. `publish_result` also updates an installed device's live state from the action's result. Declare the expected outputs in the device contract.
-- `inspection_only` marks inspection actions, such as the built-in result viewer action, and suppresses completion dispatch. `edit_source` lets the Automations editor expose the source's setup from an action step. Use the basic `parameters` and `result` contract for ordinary plugin actions.
+- `inspection_only` marks plugin actions that inspect output and suppresses completion dispatch. `edit_source` lets the Automations editor expose the source's setup from an action step. Use the basic `parameters` and `result` contract for ordinary plugin actions.
 
 PinPilot generates `value_changed` for devices with outputs and `completed_<action>` for declared action results. Use separate names for custom events so they do not collide with generated declarations. See [Plugin fields, actions, and events](plugin-capabilities.md#trigger-a-workflow-from-the-plugin) for an example.
 

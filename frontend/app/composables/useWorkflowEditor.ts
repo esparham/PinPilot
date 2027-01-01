@@ -140,12 +140,14 @@ export function useWorkflowEditor() {
   const runLogOpen = ref(false);
   const logStep = ref('');
   const liveRun = ref<WorkflowRun>();
+  const latestTestRun = ref<WorkflowRun>();
   const activeRun = ref<ActiveWorkflowRun | null>(null);
   const clockSeconds = ref(Date.now() / 1000);
   const showingLiveRun = ref(false);
   const displayedResults = computed(() =>
     showingLiveRun.value && liveRun.value ? liveRun.value.steps : results.value,
   );
+  const displayedRun = computed(() => showingLiveRun.value ? liveRun.value : latestTestRun.value);
   const inspectionPreviewId = ref('');
   const logEntries = computed(() => draft.value?.steps ?? []);
   const loggedStep = computed(
@@ -1142,10 +1144,6 @@ export function useWorkflowEditor() {
         source: usesDataSourcesPage(device, store.board),
         workflowOnly: device.workflow_only,
         options: deviceActions(device)
-          .filter(
-            (action) =>
-              device.kind !== 'result_viewer' || action.name !== 'show_result',
-          )
           .filter((action) =>
             matchesPicker(
               action.label,
@@ -1624,6 +1622,7 @@ export function useWorkflowEditor() {
     outputs.value = {};
     results.value = {};
     liveRun.value = undefined;
+    latestTestRun.value = undefined;
     showingLiveRun.value = false;
     runLogOpen.value = false;
     inspectionPreviewId.value = '';
@@ -2763,6 +2762,7 @@ export function useWorkflowEditor() {
         },
       });
       showingLiveRun.value = false;
+      latestTestRun.value = result;
       if (result.steps[inspectionPreviewId.value])
         inspectionPreviewId.value = '';
       if (mode === 'workflow') {
@@ -3064,6 +3064,7 @@ export function useWorkflowEditor() {
     openStep,
     selectedId,
     displayedResults,
+    displayedRun,
     stepProgress,
     stepIcon,
     showingLiveRun,

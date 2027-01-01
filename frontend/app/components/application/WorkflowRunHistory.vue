@@ -87,6 +87,7 @@ const {
             · {{ selectedRun.duration_ms }} ms
           </template>
         </AppText>
+        <WorkflowRunResults :key="selectedRun.id" :steps="selectedRun.steps" />
         <WorkflowStepRunDetails
           v-for="[id, item] in Object.entries(selectedRun.steps)"
           :key="id"

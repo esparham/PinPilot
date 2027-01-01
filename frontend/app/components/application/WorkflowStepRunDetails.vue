@@ -75,6 +75,7 @@ async function showChild() {
       {{ childError }}
     </AppText>
     <div v-if="child" class="mt-2 space-y-2 pl-3">
+      <WorkflowRunResults :steps="child.steps" />
       <WorkflowStepRunDetails
         v-for="(entry, id) in child.steps"
         :key="id"

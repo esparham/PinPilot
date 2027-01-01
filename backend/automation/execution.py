@@ -92,6 +92,10 @@ async def execute_run(self, draft, trigger, steps, payload, *, mode, selected, p
         inputs = {}
         case_condition = step.kind == "if" and step.condition_mode == "cases"
         shared_value = step.uses_shared_value()
+        if step.kind in {"show", "foreach"}:
+            status["kind"] = step.kind
+        if step.kind == "show":
+            inspection_steps.add(step.id)
         statuses[step.id] = status
         try:
             await report_step(step.id, True)
@@ -290,7 +294,7 @@ async def execute_run(self, draft, trigger, steps, payload, *, mode, selected, p
                                         break
                             await run_merges(step.id)
                             iteration = {
-                                body_id: {key: entry[key] for key in ("name", "status", "output", "error", "subworkflow_run") if key in entry}
+                                body_id: {key: entry[key] for key in ("name", "status", "kind", "output", "error", "subworkflow_run") if key in entry}
                                 for body_id in body if (entry := statuses.get(body_id)) is not None
                                 and loop_scopes[body_id][0] == step.id
                             }
@@ -373,11 +377,23 @@ def save_run(run, inspection_steps=()):
         summaries = {key: {k: v for k, v in item.items() if k not in {"inputs", "output"}}
                      for key, item in run["steps"].items()}
         displays = {key: item for key, item in run["steps"].items() if key in inspection_steps}
+        snapshot = {**run, "steps": summaries}
         try:
-            encoded = dump({**run, "steps": {**summaries, **displays}})
+            encoded = dump(snapshot)
         except ValueError:
-            retry = {key: {"name": item["name"], "status": item["status"]} for key, item in summaries.items()}
-            encoded = dump({**run, "steps": retry})
+            summaries = {key: {k: v for k, v in item.items() if k in {"name", "status", "kind"}}
+                         for key, item in summaries.items()}
+            snapshot["steps"] = summaries
+            encoded = dump(snapshot)
+        for key, item in displays.items():
+            summary = summaries[key]
+            if "output" not in item:
+                continue
+            summaries[key] = {**summary, "output": item["output"]}
+            try:
+                encoded = dump(snapshot)
+            except ValueError:
+                summaries[key] = summary
     workflow_id = run["workflow_id"]
     with closing(connect()) as db, db:
         inserted = db.execute(statement("workflow_execution.execute_run_insert"), (run["id"], encoded, workflow_id))

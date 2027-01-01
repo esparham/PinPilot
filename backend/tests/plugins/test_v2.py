@@ -148,31 +148,34 @@ class PluginV2Tests(unittest.TestCase):
 
     def test_draft_and_live_workflows_use_samples_from_the_declared_event(self):
         source = self.device("fixture_readings")
-        viewer = self.device("result_viewer")
-        workflow = self.publish_workflow(source, "sample", viewer, "show_result", {
-            "value": self.event_value("label"),
-        })
+        workflow = self.request("POST", "workflows", json={"name": "Show sample", "steps": [
+            {"id": "trigger", "kind": "trigger", "device_id": source, "capability": "sample"},
+            {"id": "action", "kind": "show", "after": "trigger",
+             "inputs": {"value": self.event_value("label")}},
+        ]})
+        path = f"workflows/{workflow['id']}"
+        workflow = self.request("POST", f"{path}/publish", json={"revision": workflow["revision"]})
         draft = {"draft": workflow["draft"], "mode": "through", "step_id": "action"}
         missing = self.request("POST", "workflows/test", json=draft)
         self.assertIn("Capture an event or enter a sample", missing["steps"]["action"]["error"])
         fallback = {**draft, "fallback_sample": {"label": "fallback"}}
         result = self.request("POST", "workflows/test", json=fallback)
-        self.assertEqual(result["steps"]["action"]["output"]["result"], {"value": "fallback"})
+        self.assertEqual(result["steps"]["action"]["output"]["result"], "fallback")
 
         self.action(source, "send", event="sample", label="live")
-        self.wait_for(lambda: main.manager.describe(viewer)["ports"].get("value") == "live")
-        runs = self.request("GET", f"workflows/{workflow['id']}/runs")
-        self.assertEqual(runs[0]["steps"]["action"]["output"]["result"], {"value": "live"})
+        self.wait_for(lambda: bool(self.request("GET", f"{path}/runs")))
+        runs = self.request("GET", f"{path}/runs")
+        self.assertEqual(runs[0]["steps"]["action"]["output"]["result"], "live")
         self.action(source, "send", event="cleared", label="unrelated")
         self.wait_for(lambda: (source, "cleared") in main.workflows.trigger_samples)
         self.client.portal.call(main.dispatch_event, source, "sample", {})
-        runs = self.request("GET", f"workflows/{workflow['id']}/runs")
+        runs = self.request("GET", f"{path}/runs")
         self.assertEqual(runs[0]["status"], "failed")
 
         captured = self.request("POST", "workflows/test", json=fallback)
-        self.assertEqual(captured["steps"]["action"]["output"]["result"], {"value": "live"})
+        self.assertEqual(captured["steps"]["action"]["output"]["result"], "live")
         explicit = self.request("POST", "workflows/test", json={**draft, "sample": {"label": "explicit"}})
-        self.assertEqual(explicit["steps"]["action"]["output"]["result"], {"value": "explicit"})
+        self.assertEqual(explicit["steps"]["action"]["output"]["result"], "explicit")
 
     def test_setup_help_links_to_declared_package_download(self):
         downloads = self.folder / "downloads"
