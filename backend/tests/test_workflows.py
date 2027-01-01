@@ -293,6 +293,8 @@ class WorkflowControlsTests(unittest.TestCase):
              "inputs": {"items": ref("transform", "value", "items")}},
             {"id": "each", "kind": "action", "after": "loop", "route": "each", "device_id": "device",
              "capability": "use", "inputs": {"value": ref("loop", "item")}},
+            {"id": "display", "kind": "show", "after": "each",
+             "inputs": {"value": ref("each", "used")}},
             {"id": "done", "kind": "fields", "after": "loop", "inputs": {"count": ref("loop", "count")}},
             {"id": "duplicate", "kind": "fields", "after": "switch", "route": "case_2", "inputs": {"ok": False}},
             {"id": "fallback", "kind": "fields", "after": "switch", "route": "default", "inputs": {"ok": False}},
@@ -315,6 +317,9 @@ class WorkflowControlsTests(unittest.TestCase):
             self.assertEqual(steps["done"]["output"]["result"], {"count": 2})
             iterations = steps["loop"]["output"]["result"]["iterations"]
             self.assertEqual([entry["steps"]["each"]["output"]["result"]["used"] for entry in iterations], [4, 9])
+            self.assertEqual([entry["steps"]["display"]["output"]["result"] for entry in iterations], [4, 9])
+            self.assertTrue(all(entry["steps"]["display"]["kind"] == "show" for entry in iterations))
+            self.assertEqual(steps["loop"]["kind"], "foreach")
             self.assertEqual([call.args[2]["value"] for call in invoke.await_args_list], [4, 9])
 
             draft["steps"][3]["inputs"]["value"] = 404
@@ -545,6 +550,7 @@ class WorkflowControlsTests(unittest.TestCase):
             self.assertEqual(client.post(f"{path}/run").status_code, 200)
             invoke.assert_awaited_once()
             steps = client.get(f"{path}/runs").json()[0]["steps"]
+            self.assertEqual(steps["display"]["kind"], "show")
             self.assertEqual(steps["display"]["output"], {"result": {**response, "token": "[redacted]"}})
             self.assertEqual(steps["display-token"]["output"], {"result": "[redacted]"})
             self.assertEqual(client.delete(path).status_code, 200)

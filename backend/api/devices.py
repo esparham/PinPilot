@@ -85,15 +85,6 @@ async def create_device(payload: DeviceCreate) -> dict[str, Any]:
     return state
 
 
-@router.post("/api/devices/result-viewer", dependencies=[Depends(require_user), Depends(service.device_mutation)])
-async def ensure_result_viewer() -> dict[str, Any]:
-    devices = await asyncio.to_thread(service.device_listing)
-    viewer = next((device for device in devices if device["kind"] == "result_viewer" and device["available"]), None)
-    if viewer is not None:
-        return viewer
-    return await create_device(DeviceCreate(name="Result Viewer", kind="result_viewer", workflow_only=True))
-
-
 @router.put("/api/devices/{device_id}", dependencies=[Depends(require_user), Depends(service.device_mutation)])
 async def update_device(device_id: str, payload: DeviceConfig, refresh_firmware: bool = False) -> dict[str, Any]:
     catalog = {device["kind"]: device for device in device_catalog()}

@@ -281,6 +281,7 @@ const {
               {{ stepInputErrors.value }}
             </AppText>
           </div>
+          <p class="text-xs text-slate-400">{{ $t('inspectPreviousStepOutput') }}</p>
         </template>
         <section
           v-if="comparisonEditor && !javascriptCondition"

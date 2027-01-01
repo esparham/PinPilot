@@ -98,4 +98,5 @@ The AI result includes `text`, `json`, and `model`. The `json` field contains th
 
 - **System clock** publishes time, date, and timestamp fields. Use it for time values in an action or to try [Output history](history.md).
 - **CPU temperature** reads the host's available temperature sensor. Check sensor availability on the host if no value appears.
-- **Result Viewer** appears as **Show result** in Automations. Use it to display an earlier output, an HTTP response body, or a built object in a draft test or published run.
+
+To highlight a source output in a workflow run, use the built-in [Show result step](automations.md#show-selected-results).

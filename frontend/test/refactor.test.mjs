@@ -970,3 +970,47 @@ test('state machine canvas shows workflow-style controls, current state, and sel
   assert.ok(marker)
   assert.deepEqual([...html.matchAll(/marker-end="url\(#([^"]+)\)"/g)].map(match => match[1]), [marker, marker])
 })
+
+test('workflow Results lists captured loop items and renders false and null in both locales', async () => {
+  const RunResults = (await import('../app/components/application/WorkflowRunResults.vue')).default
+  const ResultValue = (await import('../app/components/application/ResultValue.vue')).default
+  const { renderToString } = await import('vue/server-renderer')
+  const steps = {
+    hidden: { name: 'Ordinary step', status: 'succeeded', output: { result: 'ordinary' } },
+    skipped: { name: 'Skipped viewer', status: 'skipped', kind: 'show' },
+    loop: {
+      name: 'Readings', kind: 'foreach', status: 'succeeded', output: { result: { iterations: [
+        { index: 0, steps: { show: { name: 'Reading', status: 'succeeded', kind: 'show', output: { result: false } } } },
+        { index: 1, steps: { show: { name: 'Reading', status: 'succeeded', kind: 'show', output: { result: null } } } },
+      ] } },
+    },
+  }
+  const useI18n = globalThis.useI18n
+  try {
+    for (const [locale, heading, item] of [['en', 'Results', 'Loop item'], ['de', 'Ergebnisse', 'Schleifenelement']]) {
+      const messages = JSON.parse(readFileSync(new URL(`../i18n/locales/${locale}.json`, import.meta.url)))
+      const i18n = createI18n({ legacy: false, locale, messages: { [locale]: messages } })
+      globalThis.useI18n = () => i18n.global
+      const app = Vue.createSSRApp({ render: () => Vue.h(RunResults, { steps }) })
+      app.use(i18n)
+      app.component('ResultValue', ResultValue)
+      app.component('AppSelect', {
+        props: ['options'],
+        render() { return Vue.h('select', this.options.map(option => Vue.h('option', option.label))) },
+      })
+      const html = await renderToString(app)
+      assert.match(html, new RegExp(`<h3[^>]*>${heading}</h3>`))
+      for (const index of [1, 2]) assert.ok(html.includes(`<option>Readings · ${item} ${index} · Reading</option>`))
+      assert.match(html, /<pre[^>]*>false<\/pre>/)
+      assert.doesNotMatch(html, /Ordinary step|Skipped viewer/)
+
+      const onlyNull = { show: steps.loop.output.result.iterations[1].steps.show }
+      const nullApp = Vue.createSSRApp({ render: () => Vue.h(RunResults, { steps: onlyNull }) })
+      nullApp.use(i18n)
+      nullApp.component('ResultValue', ResultValue)
+      assert.match(await renderToString(nullApp), /<pre[^>]*>null<\/pre>/)
+    }
+  } finally {
+    globalThis.useI18n = useI18n
+  }
+})

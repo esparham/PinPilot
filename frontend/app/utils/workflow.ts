@@ -127,6 +127,7 @@ export function usesSharedValue(step?: WorkflowStep) {
   );
 }
 export interface StepRun {
+  kind?: 'foreach' | 'show';
   status: 'succeeded' | 'failed' | 'pinned' | 'skipped' | 'waiting' | 'cancelled' | 'interrupted';
   inputs?: Record<string, any>;
   output?: Record<string, any>;

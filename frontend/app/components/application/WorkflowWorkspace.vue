@@ -19,6 +19,7 @@ const {
   showHistory,
   selectedId,
   displayedResults,
+  displayedRun,
   stepProgress,
   label,
   stepIcon,
@@ -143,6 +144,12 @@ const canvasLocked = computed(
         >
           <template #inspector><WorkflowStepDialog /></template>
         </WorkflowCanvas>
+        <WorkflowRunResults
+          v-if="displayedRun"
+          :key="displayedRun.id"
+          :steps="displayedRun.steps"
+          class="workflow-log"
+        />
         <details
           class="workflow-log"
           :open="runLogOpen"
