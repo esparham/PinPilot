@@ -50,6 +50,7 @@ function handleKey(event: KeyboardEvent) {
   if (
     !overlay.value ||
     overlay.value.inert ||
+    document.querySelector('dialog:modal') ||
     event.defaultPrevented ||
     event.isComposing
   )

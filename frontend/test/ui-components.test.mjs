@@ -12,7 +12,7 @@ const publicRoot = new URL('../public/', import.meta.url)
 const server = createServer(async (req, res) => {
   try {
     const path = new URL(req.url, 'http://localhost').pathname
-    const host = path === '/hardware' || path === '/settings' || path.startsWith('/_nuxt/') || path.startsWith('/help-images/')
+    const host = ['/hardware', '/plugins', '/settings'].includes(path) || path.startsWith('/_nuxt/') || path.startsWith('/help-images/')
     const file = path === '/' ? new URL('./fixtures/ui-components.html', import.meta.url) : host ? new URL('.' + path + (path.includes('.') ? '' : '/index.html'), hostRoot) : new URL('.' + path, publicRoot)
     if (path !== '/' && !file.href.startsWith(publicRoot.href) && !file.href.startsWith(hostRoot.href)) { res.writeHead(403).end(); return }
     const content = await readFile(file)
@@ -170,6 +170,53 @@ try {
     await page.locator('[data-app-modal]').waitFor({ state: 'detached' })
     assert.equal(await page.locator('#__nuxt').evaluate(el => el.inert), false)
     assert.deepEqual(errors, [])
+    await page.close()
+  })
+
+  await test('plugin uninstall confirmation opens above its details drawer', async () => {
+    const page = await browser.newPage({ viewport: { width: 1000, height: 800 } })
+    const plugin = { plugin_id: 'test-plugin', name: 'Test plugin', version: '1.0.0', group: 'hardware', builtin: false, devices: [] }
+    let uninstallRequests = 0
+    await page.route('**/api/**', route => {
+      const request = route.request()
+      const path = new URL(request.url()).pathname
+      if (path === '/api/plugins/test-plugin' && request.method() === 'DELETE') {
+        uninstallRequests++
+        return route.fulfill({ json: { status: 'ok' } })
+      }
+      const body = path === '/api/auth/session' ? { authenticated: true, setup_required: false, user: { id: 'admin', username: 'admin' } }
+        : path === '/api/board' ? { model: 'mock', name: 'Mock board', gpio_mode: 'mock', devices: [], pins: [], models: [] }
+        : path === '/api/plugins' ? { plugins: uninstallRequests ? [] : [plugin], errors: [], retired_timers: [] }
+        : path === '/api/settings' ? {} : []
+      return route.fulfill({ json: body })
+    })
+    await page.route('**/socket.io/**', route => route.abort())
+    await page.goto(`http://127.0.0.1:${server.address().port}/plugins`)
+    const card = page.getByRole('button', { name: /Test plugin v1\.0\.0/ })
+    await card.click()
+    const drawer = page.getByRole('dialog', { name: 'Test plugin', exact: true })
+    const uninstall = drawer.getByRole('button', { name: 'Uninstall plugin', exact: true })
+    const confirmation = page.getByRole('dialog', { name: 'Uninstall Test plugin?', exact: true })
+    const cancel = confirmation.getByRole('button', { name: 'Cancel', exact: true })
+
+    await uninstall.click()
+    await cancel.waitFor()
+    assert.equal(await cancel.evaluate(button => button === document.activeElement), true)
+    await page.keyboard.press('Escape')
+    await confirmation.waitFor({ state: 'hidden' })
+    assert.equal(await uninstall.evaluate(button => button === document.activeElement), true)
+    assert.equal(uninstallRequests, 0)
+
+    await uninstall.click()
+    await cancel.click()
+    await confirmation.waitFor({ state: 'hidden' })
+    assert.equal(uninstallRequests, 0)
+
+    await uninstall.click()
+    await confirmation.getByRole('button', { name: 'Uninstall plugin', exact: true }).click()
+    await card.waitFor({ state: 'hidden' })
+    await drawer.waitFor({ state: 'hidden' })
+    assert.equal(uninstallRequests, 1)
     await page.close()
   })
 
