@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import WorkflowEventTestSettings from './WorkflowEventTestSettings.vue';
-import { maxEventWaitSeconds } from '~/utils/workflow';
 
 const {
   draft,
@@ -11,8 +10,13 @@ const {
   parentBranches,
   actionOptions,
   waitDeviceOptions,
+  allowFormWait,
+  setWaitSource,
   setWaitDevice,
   setWaitEvent,
+  updateWaitForm,
+  activeRun,
+  waitFormLink,
   changeBranch,
   setCapability,
   usesPluginForm,
@@ -73,6 +77,17 @@ const {
   fieldName,
   addField,
 } = useWorkflowEditorContext();
+
+const previousTimeout = ref<number>();
+watch(() => selected.value?.id, () => { previousTimeout.value = undefined; });
+
+function toggleWaitTimeout(noTimeout: boolean) {
+  if (noTimeout) {
+    const seconds = selected.value?.inputs.seconds;
+    previousTimeout.value = Number.isFinite(seconds) && seconds >= 1 ? seconds : undefined;
+  }
+  setInput('seconds', noTimeout ? null : previousTimeout.value ?? 30);
+}
 </script>
 
 <template>
@@ -206,44 +221,77 @@ const {
         class="min-w-0 space-y-4"
         :disabled="!!busy || sourceBuilder?.saving"
       >
-        <template v-if="selected.kind === 'wait_event'">
+        <template v-if="selected.kind === 'wait_event' || selected.kind === 'wait_form'">
           <div class="field-label">
-            {{ $t('device') }}
+            {{ $t('workflowWaitSource') }}
             <AppSelect
-              :label="$t('device')"
-              :placeholder="$t('workflowChooseEventDevice')"
-              :model-value="selected.device_id || ''"
-              :options="waitDeviceOptions"
+              :label="$t('workflowWaitSource')"
+              :model-value="selected.kind"
+              :options="[
+                { value: 'wait_event', label: $t('deviceEvent') },
+                { value: 'wait_form', label: $t('forms.waitSource'), disabled: !allowFormWait },
+              ]"
               :disabled="!!busy"
-              required
-              @update:model-value="setWaitDevice"
+              @update:model-value="setWaitSource"
             />
+            <p v-if="!allowFormWait" class="mt-1 text-xs text-slate-400">
+              {{ $t('forms.waitWorkflowOnly') }}
+            </p>
           </div>
-          <div class="field-label">
-            {{ $t('event') }}
-            <AppSelect
-              :label="$t('event')"
-              :placeholder="$t('chooseAnEvent')"
-              :model-value="selected.capability || ''"
-              :options="actionOptions"
-              :disabled="!!busy || !selected.device_id"
-              required
-              @update:model-value="setWaitEvent"
+          <WorkflowFormLink
+            v-if="waitFormLink && activeRun?.waiting?.step_id === selected.id"
+            :path="waitFormLink"
+            :label="$t('forms.inviteLink')"
+          />
+          <p v-else-if="selected.kind === 'wait_form'" class="text-sm text-slate-400">
+            {{ $t('forms.waitLinkHint') }}
+          </p>
+          <template v-if="selected.kind === 'wait_event'">
+            <div class="field-label">
+              {{ $t('device') }}
+              <AppSelect
+                :label="$t('device')"
+                :placeholder="$t('workflowChooseEventDevice')"
+                :model-value="selected.device_id || ''"
+                :options="waitDeviceOptions"
+                :disabled="!!busy"
+                required
+                @update:model-value="setWaitDevice"
+              />
+            </div>
+            <div class="field-label">
+              {{ $t('event') }}
+              <AppSelect
+                :label="$t('event')"
+                :placeholder="$t('chooseAnEvent')"
+                :model-value="selected.capability || ''"
+                :options="actionOptions"
+                :disabled="!!busy || !selected.device_id"
+                required
+                @update:model-value="setWaitEvent"
+              />
+            </div>
+          </template>
+          <WorkflowFormPicker v-else :model-value="selected.inputs.form_id" @update:model-value="updateWaitForm" />
+          <label class="flex items-center gap-2 text-sm">
+            <AppCheckbox
+              :model-value="selected.inputs.seconds === null"
+              @update:model-value="toggleWaitTimeout($event === true)"
             />
-          </div>
-          <div class="space-y-1">
+            {{ $t('workflowNoTimeout') }}
+          </label>
+          <div v-if="selected.inputs.seconds !== null" class="space-y-1">
             <AppInput
               :label="$t('workflowEventTimeoutSeconds')"
               type="number"
               :value="selected.inputs.seconds ?? ''"
               :min="1"
-              :max="maxEventWaitSeconds"
               step="any"
               required
               @input="setInput('seconds', ($event.target as HTMLInputElement).valueAsNumber || undefined)"
             />
             <p class="text-xs text-slate-400">
-              {{ $t('workflowEventTimeoutRange', [maxEventWaitSeconds]) }}
+              {{ $t('workflowEventTimeoutMinimum') }}
             </p>
           </div>
           <WorkflowEventTestSettings :step="selected" />
@@ -365,7 +413,7 @@ const {
           </div>
         </section>
         <section
-          v-else-if="inputFields.length && !usesPluginForm && selected.kind !== 'wait_event'"
+          v-else-if="inputFields.length && !usesPluginForm && !['wait_event', 'wait_form'].includes(selected.kind)"
           class="space-y-2"
           :aria-label="$t('inputs')"
         >

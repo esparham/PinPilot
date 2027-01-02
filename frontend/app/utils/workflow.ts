@@ -9,6 +9,7 @@ export type StepKind =
   | 'foreach'
   | 'wait'
   | 'wait_event'
+  | 'wait_form'
   | 'merge'
   | 'gap'
   | 'call'
@@ -25,6 +26,7 @@ const stepIcons: Record<StepKind, string> = {
   foreach: '↻',
   wait: '◷',
   wait_event: '◷',
+  wait_form: '◷',
   merge: '⋈',
   gap: '+',
   call: '↳',
@@ -39,6 +41,7 @@ const capabilityIcons = new Map([
   ['__mqtt_publish', '⇄'],
   ['__state_machine_event', '⇢'],
   ['__webhook_received', '↙'],
+  ['__form_submission', '▤'],
   ['__webhook_send', '↗'],
   ['__record_reading', '▥'],
 ]);
@@ -54,7 +57,6 @@ export function workflowIcon(
 export type Route =
   'next' | 'true' | 'false' | 'each' | 'default' | 'received' | 'timeout' | `case_${number}`;
 
-export const maxEventWaitSeconds = 300;
 export type ConditionMode =
   'comparison' | 'javascript' | 'all' | 'any' | 'cases' | 'match';
 export interface SwitchCase {
@@ -110,6 +112,7 @@ export interface Workflow {
   enabled: boolean;
   manual_trigger: boolean;
   webhook_trigger: boolean;
+  form_trigger?: string | null;
   next_run?: number | null;
   schedule_timezone?: string | null;
   schedule_interval_seconds?: number | null;
@@ -154,12 +157,14 @@ export interface WorkflowRun {
   trigger_id?: string;
   waiting?: {
     step_id: string;
-    device_id: string;
-    event: string;
-    deadline: number;
+    device_id?: string;
+    event?: string;
+    deadline: number | null;
   };
+  form_invite?: string;
+  form_origin?: string;
 }
-export type ActiveWorkflowRun = Pick<WorkflowRun, 'id' | 'status' | 'waiting'>;
+export type ActiveWorkflowRun = Pick<WorkflowRun, 'id' | 'status' | 'waiting' | 'form_invite' | 'form_origin'>;
 export interface FieldChoice {
   value: string;
   label: string;
@@ -181,6 +186,7 @@ export function useWorkflowLabels() {
       foreach: 'forEach',
       wait: 'workflowWait',
       wait_event: 'workflowWaitEvent',
+      wait_form: 'workflowWaitEvent',
       merge: 'mergeBranches',
       gap: 'emptyWorkflowStep',
       call: 'callSubworkflow',
@@ -214,7 +220,7 @@ export function useWorkflowLabels() {
         { value: 'each', label: t('forEveryItem') },
         { value: 'next', label: t('afterTheLoop') },
       ];
-    if (step?.kind === 'wait_event')
+    if (step?.kind === 'wait_event' || step?.kind === 'wait_form')
       return [
         { value: 'received', label: t('workflowEventReceived') },
         { value: 'timeout', label: t('workflowEventTimedOut') },

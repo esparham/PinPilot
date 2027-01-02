@@ -1,7 +1,10 @@
 """Workflow graph connections and logic validation."""
 
 from __future__ import annotations
-from backend.automation.models import MAX_EVENT_WAIT_SECONDS, Step, SUBWORKFLOW_TRIGGER
+
+from sys import float_info
+
+from backend.automation.models import Step, SUBWORKFLOW_TRIGGER
 from backend.automation.values import map_values, reference
 
 
@@ -71,6 +74,8 @@ def graph(draft, *, check_bindings=True):
         raise ValueError("Return outputs requires a subworkflow trigger")
     for step in draft.steps:
         chain = ancestors(step, steps)
+        if check_bindings and step.kind == "wait_form" and trigger.capability == SUBWORKFLOW_TRIGGER:
+            raise ValueError("Form waits belong in the calling workflow.")
         if step.kind == "return" and tuple(iteration_owners(step, steps)):
             raise ValueError("Return outputs must be outside loops")
         if step.merge_from and step.kind != "merge":
@@ -105,7 +110,7 @@ def graph(draft, *, check_bindings=True):
             while origin.kind == "wait":
                 origin = steps[origin.after]
             available = {"trigger": {"payload"}, "action": {"result", "state"},
-                         "wait_event": {"payload", "result"}}.get(origin.kind, {"result"})
+                         "wait_event": {"payload", "result"}, "wait_form": {"payload", "result"}}.get(origin.kind, {"result"})
             if path and path[0] not in available:
                 raise ValueError(f"Step '{step.name or step.id}' references an unknown output section")
 
@@ -118,6 +123,8 @@ def graph(draft, *, check_bindings=True):
 def step_name(step: Step):
     if step.kind == "wait_event":
         return step.name or "Wait for event"
+    if step.kind == "wait_form":
+        return step.name or "Wait for form submission"
     return step.name or step.capability or {"show": "Show result", "foreach": "For each", "wait": "Wait",
                                           "merge": "Merge branches"}.get(step.kind, step.kind)
 
@@ -151,7 +158,13 @@ def validate_logic(step, inputs):
         seconds = inputs.get("seconds")
         if keys != {"seconds"} or type(seconds) not in (int, float) or not 0 <= seconds <= 300:
             raise ValueError("Wait duration must be a number from 0 to 300 seconds")
-    elif step.kind == "wait_event":
-        seconds = inputs.get("seconds")
-        if keys != {"seconds"} or type(seconds) not in (int, float) or not 1 <= seconds <= MAX_EVENT_WAIT_SECONDS:
-            raise ValueError(f"Event timeout must be a number from 1 to {MAX_EVENT_WAIT_SECONDS} seconds")
+    elif step.kind in {"wait_event", "wait_form"}:
+        if step.kind == "wait_form":
+            if not isinstance(inputs.get("form_id"), str):
+                raise ValueError("Select a published form.")
+            keys -= {"form_id"}
+        if keys != {"seconds"}:
+            raise ValueError("Set a timeout or choose No timeout.")
+        seconds = inputs["seconds"]
+        if seconds is not None and (type(seconds) not in (int, float) or not 1 <= seconds <= float_info.max):
+            raise ValueError("Timeout must be a finite number of at least 1 second, or null for no timeout.")

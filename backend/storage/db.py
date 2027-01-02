@@ -35,6 +35,7 @@ def initialize_database() -> None:
     with connect() as connection:
         connection.executescript(statement("db.schema"))
         connection.executescript(statement("state_machines.schema"))
+        connection.executescript(statement("forms.schema"))
         connection.execute(statement("db.begin_upgrade"))
         connection.execute(SENSOR_SAMPLES_TABLE)
         if "trigger_armed_at" not in {row["name"] for row in connection.execute(statement("db.workflow_columns"))}:

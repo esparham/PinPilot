@@ -65,6 +65,7 @@ export default defineNuxtConfig({
     prerender: {
       routes: [
         '/overview',
+        '/respond',
         '/hardware',
         '/sources',
         '/sources/detail',

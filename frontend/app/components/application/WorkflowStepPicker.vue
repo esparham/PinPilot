@@ -44,6 +44,8 @@ const {
   thresholdInterface,
   continuousThresholdInterval,
   webhookTrigger,
+  formTrigger,
+  triggerFormLink,
   webhookDetailsOpen,
   chosenTriggerSource,
   isSharedSource,
@@ -71,12 +73,21 @@ const {
   openEdit: editThresholdInterface,
   deviceModalOpen: hardwareDialogOpen,
 } = useHardwareEditor();
+const expanded = ref(false);
+watch(pickerOpen, (open) => {
+  if (!open) expanded.value = false;
+});
+watch(stage, (next, previous) => {
+  if (next === 'sample' || (next === 'trigger' && previous === 'sample'))
+    pickerHeading.value?.focus({ preventScroll: true });
+}, { flush: 'post' });
 </script>
 
 <template>
   <template v-if="draft && current">
     <AutomationPicker
       :open="pickerOpen"
+      :expanded="expanded"
       labelledby="workflow-picker-title"
       :inert="!!triggerSourceToCreate || hardwareDialogOpen"
       @dismiss="
@@ -93,6 +104,7 @@ const {
             id="workflow-picker-title"
             ref="pickerHeading"
             tabindex="-1"
+            data-modal-focus
             class="text-base font-semibold"
           >
             {{
@@ -105,9 +117,11 @@ const {
                         ? 'insertStep'
                         : 'addStep',
                   )
-                : choosingTrigger
-                  ? $t('chooseATrigger')
-                  : triggerChoiceLabel
+                : stage === 'sample'
+                  ? $t('getASample')
+                  : choosingTrigger
+                    ? $t('chooseATrigger')
+                    : triggerChoiceLabel
             }}
           </AppText>
           <AppText
@@ -118,19 +132,27 @@ const {
             {{ $t('runsAfter') }} {{ label(stepMap.get(addAt!.parent)!) }}
           </AppText>
         </div>
-        <AppButton
-          variant="plain"
-          type="button"
-          class="workflow-secondary px-2 text-xl leading-none"
-          :aria-label="$t('close')"
-          :disabled="!!busy"
-          @click="review"
-        >
-          ×
-        </AppButton>
+        <div class="flex shrink-0 items-center gap-2">
+          <AutomationResizeButton
+            :label="$t(expanded ? 'dockStepSettings' : 'expandStepSettings')"
+            :docked="!expanded"
+            @resize="expanded = !expanded"
+          />
+          <AppButton
+            variant="plain"
+            type="button"
+            class="workflow-panel-icon"
+            :aria-label="$t('close')"
+            :disabled="!!busy"
+            @click="review"
+          >
+            ×
+          </AppButton>
+        </div>
       </template>
-      <template v-if="stage === 'trigger' && trigger">
+      <template v-if="(stage === 'trigger' || stage === 'sample') && trigger">
         <div
+          v-show="stage === 'trigger'"
           :key="choosingTrigger ? 'trigger-list' : 'trigger-settings'"
           class="workflow-picker-content"
         >
@@ -550,6 +572,17 @@ const {
                 {{ $t('mqttRetained') }}
               </AppText>
             </template>
+            <template v-else-if="triggerChoice === formTrigger">
+              <WorkflowFormLink
+                v-if="triggerFormLink && current.form_trigger === triggerSettings.form_id"
+                :path="triggerFormLink"
+                :label="$t('forms.shareLink')"
+              />
+              <p v-else-if="triggerSettings.form_id" class="text-sm text-slate-400">
+                {{ $t('forms.triggerLinkHint') }}
+              </p>
+              <WorkflowFormPicker v-model="triggerSettings.form_id" />
+            </template>
             <AppButton
               variant="plain"
               v-else-if="triggerChoice === webhookTrigger"
@@ -597,7 +630,7 @@ const {
           </fieldset>
         </div>
         <div
-          v-if="choosingTrigger && triggerChoiceLabel"
+          v-if="stage === 'trigger' && choosingTrigger && triggerChoiceLabel"
           class="workflow-stage-footer workflow-picker-footer"
         >
           <AppButton
@@ -611,7 +644,7 @@ const {
           </AppButton>
         </div>
         <div
-          v-else-if="!choosingTrigger"
+          v-else-if="stage === 'trigger' && !choosingTrigger"
           class="workflow-stage-footer workflow-picker-footer"
         >
           <AppButton
@@ -657,6 +690,7 @@ const {
             }}
           </AppButton>
         </div>
+        <WorkflowTriggerSample v-if="stage === 'sample'" />
       </template>
 
       <div

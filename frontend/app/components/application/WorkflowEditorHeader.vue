@@ -94,8 +94,11 @@ const {
           <p role="status" class="text-sm font-medium">
             {{ waitingMessage || $t('runStatus.running') }}
           </p>
-          <p v-if="activeRun.waiting" class="text-xs text-slate-400">
+          <p v-if="waitSecondsRemaining !== null" class="text-xs text-slate-400">
             {{ $t('workflowWaitTimeRemaining', [waitSecondsRemaining]) }}
+          </p>
+          <p v-else-if="activeRun.waiting" class="text-xs text-slate-400">
+            {{ $t('workflowNoTimeout') }}
           </p>
         </div>
         <AppButton

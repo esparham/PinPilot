@@ -82,6 +82,20 @@ class EventWaitTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.workflows.runs(ident, 30), [completed])
         self.assertFalse(self.workflows.event_waits)
 
+    async def test_device_wait_accepts_long_and_indefinite_timeouts(self):
+        for seconds in (None, 31_536_000):
+            with self.subTest(seconds=seconds):
+                ident = self.publish(event_workflow(seconds=seconds))
+                await self.workflows.run_manual(ident)
+                active = await self.parked(ident)
+                wait = self.workflows.event_waits[active.run["id"]]
+                self.assertEqual(wait.deadline, None if seconds is None else wait.started + seconds)
+                self.assertEqual(self.workflows.running, 0)
+                self.workflows.capture_event("confirm", "pressed", {"pressure": 5}, wait.started + 86_400)
+                run = await asyncio.wait_for(active.task, 2)
+                self.assertEqual(run["steps"]["confirmed"]["output"]["result"]["pressure"], 5)
+                self.assertEqual(run["steps"]["no_response"]["status"], "skipped")
+
     async def test_timeout_ignores_later_events_and_releases_subscription(self):
         ident = self.publish(event_workflow(seconds=1))
         await self.workflows.run_manual(ident)
@@ -177,7 +191,7 @@ class EventWaitTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual((await asyncio.wait_for(active.task, 2))["status"], "succeeded")
             self.assertEqual(self.workflows.running, 0)
 
-    async def test_draft_simulation_and_bounded_timeout(self):
+    async def test_draft_simulation_and_invalid_timeouts(self):
         draft = event_workflow()
         received = await self.workflows.test(TestRun(
             draft=draft, mode="workflow", event_samples={"wait": {"pressure": 7}},
@@ -186,7 +200,7 @@ class EventWaitTests(unittest.IsolatedAsyncioTestCase):
         expired = await self.workflows.test(TestRun(draft=draft, mode="workflow"))
         self.assertEqual(expired["steps"]["no_response"]["status"], "succeeded")
         self.assertFalse(self.workflows.event_waits)
-        for seconds in (None, 0, 301, True, "30"):
+        for seconds in (0, -1, True, "30", float("inf")):
             with self.subTest(seconds=seconds):
                 with self.assertRaises(HTTPException) as error:
                     await self.workflows.test(TestRun(draft=event_workflow(seconds=seconds), mode="workflow"))

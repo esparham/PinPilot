@@ -59,9 +59,9 @@ Open **Credentials**, create a named credential for the intended service, and fi
 
 ## Project transfer
 
-1. Open **Project import & export** and choose **Export project** to download device, workflow, and state machine configuration as JSON. Review the file before sharing it because inline scripts and free-form text can contain sensitive values.
+1. Open **Project import & export** and choose **Export project** to download device, workflow, form, and state machine configuration as JSON. Review the file before sharing it because inline scripts and free-form text can contain sensitive values.
 2. On the destination, choose the export file and preview the import. Resolve device, name, or pin conflicts and choose the desired mappings.
-3. Install any required plugins on the destination, then import the project and re-enter or remap credentials as needed. Published workflows and state machines arrive paused. Verify the target hardware and test drafts before starting them.
+3. Install any required plugins on the destination, then import the project and re-enter or remap credentials as needed. Published workflows and state machines arrive paused. Copy new form links from the destination after starting the workflows that use them. Verify the target hardware and test drafts before starting them.
 
 Project transfer handles configuration, including references between workflows and their [subworkflows](automations.md#reuse-a-workflow), and [state machines](state-machines.md). After importing, start published subworkflows before starting the workflows that call them. Configure [Workflow MQTT](#workflow-mqtt) on the destination if imported workflows use MQTT. Keep a separate host-level backup if you also need runtime state such as history or installed packages.
 

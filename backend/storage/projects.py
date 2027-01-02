@@ -3,6 +3,7 @@
 from backend.sql import statement
 
 import json
+import secrets
 from contextlib import closing
 from functools import cache
 from typing import Any, Literal
@@ -19,6 +20,7 @@ from backend.plugins.core.contracts import credential_id
 from backend.plugins.core.interfaces import InterfaceBinding, connected_definition, interface_order, resolve_binding
 from backend.plugins.v2 import KINDS, configuration_options, public_options
 from backend.automation.workflows import Draft, SENSITIVE_KEYS, dump
+from backend.automation.forms import FORM_TRIGGER, FormDesign
 from backend.automation.graph import check_reference_cycles
 from backend.automation.models import STATE_MACHINE_EVENT, WEBHOOK_SEND
 from backend.automation.state_machines import Machine, StateMachines, calls, sql as machine_sql, validate_definition
@@ -47,12 +49,28 @@ class ProjectMachine(BaseModel):
     published: Machine | None = None
 
 
+class ProjectForm(BaseModel):
+    id: str
+    draft: FormDesign
+    published: FormDesign | None = None
+
+
+def form_reference(step):
+    return step.kind == "wait_form" or (step.kind == "trigger" and step.capability == FORM_TRIGGER)
+
+
+def require_project_form(form_id, known):
+    if not isinstance(form_id, str) or form_id not in known:
+        raise ValueError("References a form missing from this project")
+
+
 class Project(BaseModel):
     version: Literal[1]
     devices: list[ProjectDevice]
     workflows: list[ProjectWorkflow]
     plugins: list[str] = Field(default_factory=list)
     state_machines: list[ProjectMachine] = Field(default_factory=list)
+    forms: list[ProjectForm] = Field(default_factory=list)
 
 
 class ImportRequest(BaseModel):
@@ -120,7 +138,7 @@ def export_machine(raw):
 
 
 def export_project():
-    devices, workflows, machines = [], [], []
+    devices, workflows, machines, forms = [], [], [], []
     with closing(connect()) as db, db:
         for row in db.execute(statement("projects.export_project_select")):
             config = json.loads(row["config_json"])
@@ -142,10 +160,14 @@ def export_project():
         for row in db.execute(machine_sql('list')):
             machines.append(ProjectMachine(id=row['id'], draft=export_machine(row['draft_json']),
                                            published=export_machine(row['published_json']) if row['published_json'] else None))
+        for row in db.execute(statement("forms.list")):
+            forms.append(ProjectForm(id=row["id"], draft=FormDesign.model_validate_json(row["draft_json"]),
+                                     published=FormDesign.model_validate_json(row["published_json"])
+                                     if row["published_json"] else None))
     kinds = {item.kind for item in devices}
     dependencies = [f"{plugin['plugin_id']}@{plugin['version']}" for plugin in plugin_summaries()
                     if any(device["kind"] in kinds for device in plugin["devices"])]
-    return Project(version=1, devices=devices, workflows=workflows, plugins=sorted(set(dependencies)), state_machines=machines)
+    return Project(version=1, devices=devices, workflows=workflows, plugins=sorted(set(dependencies)), state_machines=machines, forms=forms)
 
 
 def preview_project(request, manager, workflows):
@@ -166,6 +188,15 @@ def preview_project(request, manager, workflows):
         errors.append("Project device IDs must be unique")
     if request.mapping.keys() - exported_ids:
         errors.append("Mappings must refer to devices in this project")
+    form_ids = {item.id for item in request.project.forms}
+    if len(form_ids) != len(request.project.forms):
+        errors.append("Duplicate form IDs")
+    for item in request.project.forms:
+        if item.published:
+            try:
+                item.published.validate_publication()
+            except ValueError as exc:
+                errors.append(f"{item.draft.title}: {exc}")
     workflow_ids = [item.id for item in request.project.workflows if item.id]
     if len(set(workflow_ids)) != len(workflow_ids):
         errors.append("Project workflow IDs must be unique")
@@ -215,6 +246,13 @@ def preview_project(request, manager, workflows):
             errors.append(str(exc))
     for item in request.project.workflows:
         for draft in (item.draft, item.published):
+            if draft:
+                for step in draft.steps:
+                    if form_reference(step) and "form_id" in step.inputs:
+                        try:
+                            require_project_form(step.inputs["form_id"], form_ids)
+                        except ValueError as exc:
+                            errors.append(f"{draft.name}: {exc}")
             if draft and any(step.capability == STATE_MACHINE_EVENT and (not isinstance(step.inputs.get("machine_id"), str) or step.inputs["machine_id"] not in machine_ids)
                              for step in draft.steps):
                 errors.append(f"{draft.name}: References a state machine missing from this project")
@@ -225,7 +263,8 @@ def preview_project(request, manager, workflows):
                 if any(step.device_id and step.device_id not in exported_ids for step in item.published.steps):
                     raise ValueError("References a device that is missing from this project")
                 workflows.validate(item.published, item.id, published_workflows, check_callers=False,
-                                   definition_for=workflow_definition)
+                                   definition_for=workflow_definition,
+                                   form_available=lambda ident: require_project_form(ident, form_ids))
             except (ValueError, OSError, ImportError, RuntimeError, KeyError, TypeError) as exc:
                 errors.append(f"{item.published.name}: {exc}")
     try:
@@ -342,6 +381,7 @@ def import_project(request, manager, workflows, callback):
 
         workflow_mapping = {item.id: uuid4().hex for item in request.project.workflows if item.id}
         machine_mapping = {item.id: uuid4().hex for item in request.project.state_machines}
+        form_mapping = {item.id: uuid4().hex for item in request.project.forms}
 
         def remap_machine(machine):
             machine = machine.model_copy(deep=True)
@@ -357,6 +397,8 @@ def import_project(request, manager, workflows, callback):
             for step in draft.steps:
                 if step.kind == "call":
                     step.capability = workflow_mapping[step.capability]
+                if form_reference(step) and "form_id" in step.inputs:
+                    step.inputs["form_id"] = form_mapping[step.inputs["form_id"]]
                 if step.capability == STATE_MACHINE_EVENT:
                     step.inputs["machine_id"] = machine_mapping[step.inputs["machine_id"]]
                 if step.device_id:
@@ -373,9 +415,17 @@ def import_project(request, manager, workflows, callback):
             ident = workflow_mapping[item.id] if item.id else str(uuid4())
             prepared.append((ident, draft, published))
         snapshots = {ident: published for ident, _, published in prepared if published}
-        validated = [(ident, draft, published, workflows.validate(published, ident, snapshots)[0] if published else None)
-                     for ident, draft, published in prepared]
+        imported_forms = set(form_mapping.values())
+        validated = [(ident, draft, published, workflows.validate(
+            published, ident, snapshots, form_available=lambda form_id: require_project_form(form_id, imported_forms)
+        )[0] if published else None) for ident, draft, published in prepared]
         with closing(connect()) as db, db:
+            for item in request.project.forms:
+                db.execute(statement("forms.import"), (
+                    form_mapping[item.id], item.draft.model_dump_json(),
+                    item.published.model_dump_json() if item.published else None,
+                    secrets.token_urlsafe(24) if item.published else None,
+                ))
             for ident, item, config, state in allocated:
                 db.execute(statement("projects.import_project_insert"),
                            (ident, item.name.strip(), item.kind, json.dumps(config), json.dumps(state)))

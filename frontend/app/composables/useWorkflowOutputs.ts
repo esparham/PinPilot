@@ -1,3 +1,4 @@
+import { formTrigger } from '~/utils/forms';
 import {
   bindingFor,
   bindingKey,
@@ -160,7 +161,7 @@ export function useWorkflowOutputs({
         payload: skeleton(spec?.payload ?? device?.configured_outputs ?? []),
       };
     }
-    if (step.kind === 'wait_event')
+    if (step.kind === 'wait_event' || step.kind === 'wait_form')
       return { payload: skeleton(spec?.payload ?? []), result: { received: null } };
     if (step.kind === 'call') return { result: skeleton(spec?.result || []) };
     if (step.kind === 'action') {
@@ -233,7 +234,14 @@ export function useWorkflowOutputs({
       : stepLabel;
   }
   function outputLabel(step: WorkflowStep, path: OutputPath) {
-    return `${inputSourceLabel(step)} · ${pathLabel(path) || t('wholeOutput')}`;
+    const origin = outputOrigin(step);
+    const field = (origin.kind === 'wait_form' || origin.capability === formTrigger) && path[0] === 'payload'
+      ? capability(origin)?.payload?.find((port) => port.name === path[1])
+      : undefined;
+    const name = field?.label
+      ? [field.label, pathLabel(path.slice(2))].filter(Boolean).join(' · ')
+      : pathLabel(path) || t('wholeOutput');
+    return `${inputSourceLabel(step)} · ${name}`;
   }
   function bindingLabel(binding: Binding) {
     const source = availableInputSteps.value.find(
@@ -253,7 +261,7 @@ export function useWorkflowOutputs({
   }
   const bindingChoices = computed<FieldChoice[]>(() =>
     inputSources.value.flatMap(({ step, output: sample }) => {
-      const output = outputOrigin(step).kind === 'wait_event' && sample?.payload === null
+      const output = ['wait_event', 'wait_form'].includes(outputOrigin(step).kind) && sample?.payload === null
         ? { ...sample, payload: declaredOutput(step).payload }
         : sample ?? declaredOutput(step);
       const choices: FieldChoice[] = [];

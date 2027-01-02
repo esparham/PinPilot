@@ -127,6 +127,7 @@ const emit = defineEmits<{
 .workflow-node[data-kind='switch'],
 .workflow-node[data-kind='wait'],
 .workflow-node[data-kind='wait_event'],
+.workflow-node[data-kind='wait_form'],
 .workflow-node[data-kind='foreach'] {
   --node-accent: var(--color-amber-300);
 }

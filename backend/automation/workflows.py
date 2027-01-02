@@ -6,6 +6,8 @@ from backend.sql import statement
 
 import asyncio
 import json
+import logging
+import secrets
 import time
 from collections import Counter, OrderedDict
 from contextlib import closing, contextmanager
@@ -30,6 +32,9 @@ from backend.automation.values import (
 )
 from backend.automation.graph import ancestors, check_reference_cycles, graph, iteration_owners, step_name, validate_logic
 from backend.automation.execution import execute_run, save_run
+from backend.automation.forms import FORM_TRIGGER, FormDesign, delete_checkpoint, public_form_origin, published_form, save_checkpoint
+from backend.security.credentials import cipher
+from cryptography.fernet import InvalidToken
 from backend.security.auth import require_user
 from backend.storage.db import connect, device_name_keys
 from backend.plugins.base import SAMPLED_READING
@@ -93,6 +98,9 @@ def _public(row):
             "published_revision": row["published_revision"], "enabled": bool(row["enabled"]),
             "published_device_ids": sorted(device_ids(row["published_json"])),
             "subworkflow": subworkflow_signature(Draft.model_validate_json(row["published_json"])) if row["published_json"] else None,
+            "form_trigger": (next((step.inputs.get("form_id") for step in Draft.model_validate_json(
+                row["published_json"]).steps if step.kind == "trigger"), None)
+                if row["trigger_event"] == FORM_TRIGGER else None),
             "webhook_trigger": row["trigger_event"] == WEBHOOK_TRIGGER,
             "manual_trigger": is_manual_trigger(row["trigger_device_id"], row["trigger_event"])}
 
@@ -107,6 +115,7 @@ class EventRun:
     task: asyncio.Task | None = None
     has_slot: bool = True
     cancel_status: str | None = None
+    form_context: dict | None = None
 
     def check_cancelled(self):
         if self.cancel_status:
@@ -118,8 +127,21 @@ class EventWait:
     device_id: str
     event: str
     started: float
-    deadline: float
+    deadline: float | None
     future: asyncio.Future
+
+
+async def wait_for_payload(future, deadline, clock):
+    if deadline is None:
+        return await future
+    while not future.done():
+        remaining = deadline - clock()
+        if remaining <= 0:
+            future.set_result(None)
+            break
+        # Avoid passing multi-year delays to the event loop's timer backend.
+        await asyncio.wait((future,), timeout=min(remaining, 86400))
+    return future.result()
 
 
 class Workflows:
@@ -138,6 +160,7 @@ class Workflows:
         self.live_counts = Counter()
         self.event_runs: dict[str, EventRun] = {}
         self.event_waits: dict[str, EventWait] = {}
+        self.form_invites: dict[str, tuple[EventRun, asyncio.Future]] = {}
         self.stopping = False
         self.resetting = False
         self.delays: set[asyncio.Task] = set()
@@ -210,7 +233,8 @@ class Workflows:
                 future.set_result(payload)
         for wait in self.event_waits.values():
             if ((device_id, event) == (wait.device_id, wait.event)
-                    and wait.started <= received_at < wait.deadline and not wait.future.done()):
+                    and wait.started <= received_at and (wait.deadline is None or received_at < wait.deadline)
+                    and not wait.future.done()):
                 wait.future.set_result(payload)
 
     def sampled_devices(self):
@@ -220,9 +244,14 @@ class Workflows:
                if wait.event == SAMPLED_READING and not wait.future.done()}
         )
 
-    def capability(self, step, *, definition_for=None):
+    def capability(self, step, *, definition_for=None, form_available=None):
         if definition_for is None:
             definition_for = self.definition
+        if step.kind == "trigger" and step.capability == FORM_TRIGGER and step.device_id is None:
+            if set(step.inputs) != {"form_id"}:
+                raise ValueError("Select a published form.")
+            (form_available or published_form)(step.inputs["form_id"])
+            return {"name": FORM_TRIGGER}
         if step.kind == "trigger" and step.capability == WEBHOOK_TRIGGER and step.device_id is None:
             return {"name": WEBHOOK_TRIGGER}
         if step.kind == "action" and step.capability == STATE_MACHINE_EVENT and step.device_id is None:
@@ -321,7 +350,8 @@ class Workflows:
                 if ident != workflow_id:
                     walk(current, (ident,))
 
-    def validate(self, draft, workflow_id=None, snapshots=None, *, check_callers=True, definition_for=None):
+    def validate(self, draft, workflow_id=None, snapshots=None, *, check_callers=True, definition_for=None,
+                 form_available=None):
         trigger, steps = graph(draft)
         manual = is_manual_trigger(trigger.device_id, trigger.capability)
         if trigger.capability == SUBWORKFLOW_TRIGGER:
@@ -329,7 +359,7 @@ class Workflows:
                 raise ValueError("Subworkflow input defaults must be literal JSON values")
             map_values(trigger.inputs, reject_binding)
         elif not manual:
-            self.capability(trigger, definition_for=definition_for)
+            self.capability(trigger, definition_for=definition_for, form_available=form_available)
         self.validate_references(draft, workflow_id, snapshots, check_callers=check_callers)
         for step in draft.steps:
             if manual and step.id != trigger.id:
@@ -371,6 +401,8 @@ class Workflows:
                     if step.kind == "wait_event":
                         self.capability(step, definition_for=definition_for)
                     validate_logic(step, step.active_inputs())
+                    if step.kind == "wait_form":
+                        (form_available or published_form)(step.inputs["form_id"])
                 except ValueError as exc:
                     raise ValueError(f"'{step_name(step)}': {exc}") from exc
         return trigger, steps
@@ -425,7 +457,8 @@ class Workflows:
                         if archived == unused:
                             break
                 unreferenced = unused - archived
-                deferred = unreferenced if self.running or self.event_runs else set()
+                parked = unreferenced and db.execute(statement("forms.has_checkpoint")).fetchone()
+                deferred = unreferenced if self.running or self.event_runs or parked else set()
                 removed = []
                 for ident in unreferenced - deferred:
                     row = db.execute(statement("workflows.cleanup_devices_delete"), (ident,)).fetchone()
@@ -599,7 +632,13 @@ class Workflows:
     async def active_run(self, workflow_id: str):
         active = self.event_runs.get(workflow_id)
         if active and active.run["workflow_id"] == workflow_id:
-            return {key: active.run[key] for key in ("id", "status", "waiting") if key in active.run}
+            result = {key: active.run[key] for key in ("id", "status", "waiting") if key in active.run}
+            if active.form_context and (waiting := active.form_context.get("wait")):
+                if waiting["token"] in self.form_invites and not self.form_invites[waiting["token"]][1].done():
+                    snapshot = active.form_context["forms"][waiting["form_id"]]["design"]
+                    result.update(form_invite=waiting["token"],
+                                  form_origin=public_form_origin() if snapshot["access"] == "link" else "")
+            return result
         return None
 
     async def cancel_run(self, workflow_id: str, run_id: str):
@@ -661,6 +700,8 @@ class Workflows:
         options = dict(mode="live", selected=None, previous=None, workflow_id=ident,
                        revision=row["published_revision"], chain=chain, path=(*path, ident),
                        replay=False, progress_id=None)
+        if any(step.kind == "wait_form" for step in draft.steps):
+            return self.start_form_run(ident, row["published_revision"], draft, payload, chain, path).run.copy()
         if self.waits_for_events(draft):
             if self.live_counts[ident]:
                 return {"status": "skipped"}
@@ -874,29 +915,60 @@ class Workflows:
                 return walk(draft, db)
         return any(step.kind == "wait_event" for step in draft.steps)
 
-    def start_event_run(self, row, draft, execute):
+    def start_form_run(self, workflow_id, revision, draft, payload, chain, path, *, context=None):
+        if workflow_id in self.event_runs or self.live_counts[workflow_id]:
+            raise ValueError("This workflow already has an active run.")
+        if context is None:
+            forms = {}
+            for step in draft.steps:
+                if step.kind == "wait_form":
+                    form_id = step.inputs["form_id"]
+                    try:
+                        design, key = published_form(form_id)
+                    except ValueError:
+                        continue
+                    forms[form_id] = {"design": design.model_dump(), "key": key}
+            context = {"journal": {}, "forms": forms, "draft": draft.model_dump(), "payload": payload,
+                       "chain": chain, "path": path}
+        trigger, steps = graph(draft)
+        return self.start_event_run({"id": workflow_id, "published_revision": revision}, draft,
+                                    lambda active: execute_run(
+                                        self, draft, trigger, steps, payload, mode="live", selected=None,
+                                        previous=None, workflow_id=workflow_id, revision=revision, chain=chain,
+                                        path=(*path, workflow_id), replay=False, progress_id=None, event_run=active),
+                                    form_context=context)
+
+    def start_event_run(self, row, draft, execute, *, form_context=None):
         if self.stopping:
             raise ValueError("PinPilot is stopping")
         if sum(ident == active.run["workflow_id"] for ident, active in self.event_runs.items()) >= MAX_EVENT_RUNS:
             raise ValueError("Too many workflows are waiting to finish")
-        self.take_slot()
+        restored = form_context is not None and "run" in form_context
+        if not restored:
+            self.take_slot()
         workflow_id = row["id"]
         run = {"id": uuid4().hex, "workflow_id": workflow_id, "revision": row["published_revision"],
                "started_at": time.time(), "mode": "live", "status": "running", "steps": {}}
-        active = EventRun(run)
+        if restored:
+            run = form_context.pop("run")
+        active = EventRun(run, has_slot=not restored, form_context=form_context)
 
         async def deliver():
             try:
                 try:
+                    if restored:
+                        await self.acquire_wait_slot(active)
                     active.check_cancelled()
                     return await execute(active)
                 except asyncio.CancelledError:
+                    if active.cancel_status == "suspended":
+                        return run
                     run["status"] = active.cancel_status or "interrupted"
                 except Exception as exc:
                     run.update(status="failed", error=str(exc)[:1000])
                 run.pop("waiting", None)
                 run["duration_ms"] = round((time.time() - run["started_at"]) * 1000)
-                save_run(run)
+                save_run(run, clear_form_wait=active.form_context is not None)
                 self.activity("workflow", f"'{draft.name}' {run['status']}",
                               level="error" if run["status"] == "failed" else "info",
                               detail={"workflow_id": workflow_id, "run_id": run["id"]})
@@ -908,7 +980,8 @@ class Workflows:
                 await self.finish_cleanup()
 
         try:
-            save_run(run)
+            if not restored:
+                save_run(run)
         except Exception:
             self.release_slot()
             raise
@@ -924,33 +997,99 @@ class Workflows:
         loop = asyncio.get_running_loop()
         future = loop.create_future()
         started = time.monotonic()
-        deadline = started + seconds
+        deadline = started + seconds if seconds is not None else None
         wait = EventWait(step.device_id, step.capability, started, deadline, future)
         self.event_waits[ident] = wait
         run.update(status="waiting", waiting={"step_id": step.id, "device_id": step.device_id,
-                                              "event": step.capability, "deadline": time.time() + seconds})
-
-        def expire():
-            if not future.done():
-                future.set_result(None)
-
-        timer = loop.call_later(max(0, deadline - time.monotonic()), expire)
+                                              "event": step.capability,
+                                              "deadline": time.time() + seconds if seconds is not None else None})
         try:
             save_run(run)
             self.release_slot()
             active.has_slot = False
-            payload = await future
+            payload = await wait_for_payload(future, deadline, time.monotonic)
         finally:
-            timer.cancel()
             del self.event_waits[ident]
             future.cancel()
             run.pop("waiting", None)
         run["status"] = "running"
+        await self.acquire_wait_slot(active)
+        return payload
+
+    async def acquire_wait_slot(self, active):
         while self.running >= MAX_EXECUTING_RUNS:
             await self.capacity.wait()
         self.take_slot()
         active.has_slot = True
+
+    async def wait_for_form(self, active, step, visit):
+        context = active.form_context
+        form_id = step.inputs["form_id"]
+        if form_id not in context["forms"]:
+            raise ValueError("This form is unpublished.")
+        run = active.run
+        wait = context.get("wait")
+        if wait is None:
+            seconds = step.inputs["seconds"]
+            wait = {"token": secrets.token_urlsafe(24),
+                    "deadline": time.time() + seconds if seconds is not None else None,
+                    "form_id": form_id, "visit": visit}
+            context["wait"] = wait
+        if wait["visit"] != visit:
+            raise ValueError("Could not restore the form wait.")
+        run.update(status="waiting", waiting={"step_id": step.id, "deadline": wait["deadline"]})
+        token = wait["token"]
+        loop = asyncio.get_running_loop()
+        future = loop.create_future()
+        self.form_invites[token] = (active, future)
+        try:
+            save_checkpoint(run["workflow_id"], {**context, "run": run})
+            save_run(run)
+            self.release_slot()
+            active.has_slot = False
+            if "response" in wait:
+                payload = wait["response"]
+            else:
+                payload = await wait_for_payload(future, wait["deadline"], time.time)
+            await self.acquire_wait_slot(active)
+            delete_checkpoint(run["workflow_id"])
+            context.pop("wait")
+        finally:
+            self.form_invites.pop(token, None)
+            future.cancel()
+            run.pop("waiting", None)
+        run["status"] = "running"
         return payload
+
+    def form_invite(self, token):
+        pending = self.form_invites.get(token)
+        if pending is None:
+            raise ValueError("This form invitation is unavailable.")
+        active, future = pending
+        context = active.form_context
+        wait = context["wait"]
+        deadline = wait["deadline"]
+        if future.done() or (deadline is not None and deadline <= time.time()) or "response" in wait:
+            raise ValueError("This form invitation is unavailable.")
+        snapshot = context["forms"][wait["form_id"]]
+        published, key = published_form(wait["form_id"])
+        if key != snapshot["key"]:
+            raise ValueError("This form invitation is unavailable.")
+        design = FormDesign.model_validate(snapshot["design"])
+        if published.access == "admin":
+            design.access = "admin"
+        return design, active, future
+
+    def submit_form_invite(self, active, future, payload):
+        context = active.form_context
+        wait = context["wait"]
+        wait["response"] = payload
+        try:
+            save_checkpoint(active.run["workflow_id"], {**context, "run": active.run})
+        except Exception:
+            wait.pop("response")
+            raise
+        future.set_result(payload)
 
     async def stop_event_run(self, active, status):
         if active.task.done():
@@ -963,22 +1102,42 @@ class Workflows:
                 active.task.cancel()
         return await asyncio.shield(active.task)
 
-    def recover(self):
+    def recover(self, *, preserve_forms=False):
         self.stopping = False
         self.capacity = asyncio.Event()
         self.capacity.set()
+        self.interrupt_unfinished_runs(preserve_forms=preserve_forms)
+
+    def recover_form_waits(self):
+        with closing(connect()) as db:
+            rows = db.execute(statement("forms.checkpoints")).fetchall()
+        for row in rows:
+            workflow_id = row["workflow_id"]
+            try:
+                context = json.loads(cipher().decrypt(row["checkpoint"]))
+                self.start_form_run(workflow_id, context["run"]["revision"], Draft.model_validate(context["draft"]),
+                                    context["payload"], context["chain"], tuple(context["path"]), context=context)
+            except (InvalidToken, KeyError, ValueError):
+                logging.getLogger(__name__).exception("Could not restore a form wait for workflow %s", workflow_id)
+                delete_checkpoint(workflow_id)
+        self.interrupt_unfinished_runs()
+
+    def interrupt_unfinished_runs(self, *, preserve_forms=False):
         with closing(connect()) as db, db:
-            rows = db.execute(statement("workflow_execution.unfinished_runs")).fetchall()
-            for row in rows:
+            durable = {row["workflow_id"] for row in db.execute(statement("forms.checkpoints"))} if preserve_forms else set()
+            for row in db.execute(statement("workflow_execution.unfinished_runs")).fetchall():
                 run = json.loads(row["run_json"])
-                run.pop("waiting", None)
-                run.update(status="interrupted", duration_ms=round((time.time() - run["started_at"]) * 1000))
-                for step in run["steps"].values():
-                    if step["status"] == "waiting":
-                        step["status"] = "interrupted"
-                db.execute(statement("workflow_execution.update_run"), (dump(run), run["id"]))
+                if run["workflow_id"] not in self.event_runs and run["workflow_id"] not in durable:
+                    run.pop("waiting", None)
+                    run.update(status="interrupted", duration_ms=round((time.time() - run["started_at"]) * 1000))
+                    for step in run["steps"].values():
+                        if step["status"] == "waiting":
+                            step["status"] = "interrupted"
+                    db.execute(statement("workflow_execution.update_run"), (dump(run), run["id"]))
 
     async def stop(self):
         self.stopping = True
         roots = [active for ident, active in self.event_runs.items() if active.run["workflow_id"] == ident]
-        await asyncio.gather(*(self.stop_event_run(active, "interrupted") for active in roots))
+        await asyncio.gather(*(self.stop_event_run(
+            active, "suspended" if not self.resetting and active.form_context and active.form_context.get("wait")
+            else "interrupted") for active in roots))

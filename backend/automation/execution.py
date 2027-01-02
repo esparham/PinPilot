@@ -22,6 +22,8 @@ async def execute_run(self, draft, trigger, steps, payload, *, mode, selected, p
                    budget=None, parent_run=None, returned=None, event_run=None, event_samples=None):
     root = event_run.run if event_run and parent_run is None else None
     ident = root["id"] if root is not None else uuid4().hex
+    journal = event_run.form_context["journal"] if root is not None and event_run.form_context else None
+    visit_number = 0
     started = root["started_at"] if root is not None else time.time()
     live = mode == "live"
     pins = {} if live else draft.pins
@@ -80,10 +82,33 @@ async def execute_run(self, draft, trigger, steps, payload, *, mode, selected, p
                 "step_id": step_id, "running": running,
             })
 
+    async def follow(step, route):
+        if mode != "step":
+            completed_routes[step.id] = route
+            for child in children.get(step.id, ()):
+                if child.route == route:
+                    await visit(child)
+
     async def visit(step):
-        nonlocal payload_bytes
+        nonlocal payload_bytes, visit_number
         if step.id not in needed:
             return
+        visit_number += 1
+        visit_key = str(visit_number)
+        if journal is not None and visit_key in journal:
+            saved = journal[visit_key]
+            if saved["step"] != step.id:
+                raise ValueError("Could not restore the workflow checkpoint.")
+            budget[0] += saved["count"]
+            statuses[step.id] = saved["status"]
+            if saved["status"].get("kind") == "show" or step.kind == "action":
+                inspection_steps.add(step.id)
+            if saved["route"] is not None:
+                data[step.id] = saved["data"]
+                payload_bytes += len(dump(saved["data"]).encode())
+                await follow(step, saved["route"])
+            return
+        before_budget = budget[0]
         stamp = time.monotonic()
         ready = False
         selected_route = "next"
@@ -154,7 +179,7 @@ async def execute_run(self, draft, trigger, steps, payload, *, mode, selected, p
                         resolve_input(field_name)
                 if not inspecting and not scripted_condition and step.kind not in {"foreach", "transform"}:
                     status["inputs"] = inputs
-                validate_logic(step, active_inputs if case_condition or step.kind == "wait_event" else inputs)
+                validate_logic(step, active_inputs if case_condition or step.kind in {"wait_event", "wait_form"} else inputs)
                 if step.kind == "action":
                     values = {**inputs}
                     fields = action.get("parameters", [])
@@ -255,8 +280,9 @@ async def execute_run(self, draft, trigger, steps, payload, *, mode, selected, p
                     data[step.id] = previous_output
                     parent_output = statuses.get(step.after, {}).get("output")
                     status["output"] = recorded(previous_output) if parent_output is None else parent_output
-                elif step.kind == "wait_event":
-                    self.capability(step)
+                elif step.kind in {"wait_event", "wait_form"}:
+                    if step.kind == "wait_event":
+                        self.capability(step)
                     if replay:
                         if step.id not in (previous or {}):
                             raise ValueError("Replay requires a recorded event wait output")
@@ -264,10 +290,14 @@ async def execute_run(self, draft, trigger, steps, payload, *, mode, selected, p
                     else:
                         if live:
                             status["status"] = "waiting"
-                            event_payload = await self.wait_for_event(event_run, step, inputs["seconds"])
+                            if step.kind == "wait_form":
+                                event_payload = await self.wait_for_form(event_run, step, visit_key)
+                            else:
+                                event_payload = await self.wait_for_event(event_run, step, inputs["seconds"])
                             status["status"] = "succeeded"
                         else:
-                            event_payload = (event_samples or {}).get(step.id)
+                            default_sample = {} if inputs["seconds"] is None else None
+                            event_payload = (event_samples or {}).get(step.id, default_sample)
                         data[step.id] = {"payload": event_payload, "result": {"received": event_payload is not None}}
                 elif step.kind == "foreach":
                     items = inputs["items"]
@@ -313,7 +343,7 @@ async def execute_run(self, draft, trigger, steps, payload, *, mode, selected, p
                 selected_route = lookup(data[step.id], ["result", "branch"])
             elif step.kind == "if":
                 selected_route = "true" if lookup(data[step.id], ["result", "matched"]) else "false"
-            elif step.kind == "wait_event":
+            elif step.kind in {"wait_event", "wait_form"}:
                 selected_route = "received" if lookup(data[step.id], ["result", "received"]) else "timeout"
             payload_bytes += len(dump(data[step.id]).encode())
             if payload_bytes > MAX_RUN_BYTES:
@@ -338,11 +368,15 @@ async def execute_run(self, draft, trigger, steps, payload, *, mode, selected, p
                 status["inputs"] = recorded(redact_options(fields, inputs, status["inputs"]))
             status["duration_ms"] = round((time.monotonic() - stamp) * 1000)
             await report_step(step.id, False)
-        if ready and mode != "step":
-            completed_routes[step.id] = selected_route
-            for child in children.get(step.id, ()):
-                if child.route == selected_route:
-                    await visit(child)
+        # On recovery, traverse the same graph with completed outputs. A loop
+        # rebuilds its iteration state from the journaled visits in its body.
+        if journal is not None and step.kind != "foreach":
+            journal[visit_key] = {
+                "step": step.id, "status": status, "route": selected_route if ready else None,
+                "data": data.get(step.id), "count": budget[0] - before_budget,
+            }
+        if ready:
+            await follow(step, selected_route)
 
     await visit(steps[selected] if mode == "step" else trigger)
     if mode != "step":
@@ -362,14 +396,14 @@ async def execute_run(self, draft, trigger, steps, payload, *, mode, selected, p
             returned.update(data[return_step.id]["result"])
     run["duration_ms"] = round((time.time() - started) * 1000)
     if live:
-        save_run(run, inspection_steps)
+        save_run(run, inspection_steps, clear_form_wait=journal is not None)
         self.activity("workflow", f"'{draft.name}' {run['status']}",
                       level="error" if run["status"] == "failed" else "info",
                       detail={"workflow_id": workflow_id, "run_id": ident})
     return run
 
 
-def save_run(run, inspection_steps=()):
+def save_run(run, inspection_steps=(), *, clear_form_wait=False):
     try:
         encoded = dump(run)
     except ValueError:
@@ -396,6 +430,8 @@ def save_run(run, inspection_steps=()):
                 summaries[key] = summary
     workflow_id = run["workflow_id"]
     with closing(connect()) as db, db:
+        if clear_form_wait:
+            db.execute(statement("forms.checkpoint_delete"), (workflow_id,))
         inserted = db.execute(statement("workflow_execution.execute_run_insert"), (run["id"], encoded, workflow_id))
         if inserted.rowcount:
             db.execute(statement("workflow_execution.execute_run_delete"), (workflow_id, workflow_id))

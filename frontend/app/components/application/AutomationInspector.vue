@@ -1,13 +1,14 @@
 <script setup lang="ts">
-defineProps<{
+withDefaults(defineProps<{
   open: boolean;
   docked: boolean;
   title: string;
   modalClass: string;
   closeLabel: string;
   resizeLabel?: string;
+  expanded?: boolean;
   busy?: boolean;
-}>();
+}>(), { expanded: undefined });
 const emit = defineEmits<{ dismiss: []; resize: [] }>();
 const titleId = useId();
 const heading = ref<HTMLElement>();
@@ -47,30 +48,12 @@ defineExpose({
           </div>
           <div class="flex shrink-0 items-center gap-2">
             <slot name="header-actions" />
-            <AppButton
+            <AutomationResizeButton
               v-if="resizeLabel"
-              variant="plain"
-              class="workflow-panel-icon"
-              :aria-label="resizeLabel"
-              :title="resizeLabel"
-              @click="emit('resize')"
-            >
-              <svg
-                viewBox="0 0 20 20"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="1.5"
-                aria-hidden="true"
-              >
-                <path
-                  :d="
-                    docked
-                      ? 'M7 3H3v4m10-4h4v4M3 13v4h4m10-4v4h-4'
-                      : 'M3 7h4V3m10 4h-4V3M7 17v-4H3m10 4v-4h4'
-                  "
-                />
-              </svg>
-            </AppButton>
+              :label="resizeLabel"
+              :docked="expanded === undefined ? docked : !expanded"
+              @resize="emit('resize')"
+            />
             <AppButton
               variant="plain"
               class="workflow-panel-icon"

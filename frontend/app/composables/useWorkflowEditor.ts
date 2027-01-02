@@ -1,3 +1,4 @@
+import { formSample, formTrigger, isFormLayout, respondentPath } from '~/utils/forms';
 import { canvasLayout, canvasPosition } from '~/utils/workflowCanvas';
 import { automationQuery } from '~/utils/automationLocation';
 import {
@@ -15,7 +16,6 @@ import {
   bindingKey,
   bindingValue,
   isManualTrigger,
-  maxEventWaitSeconds,
   pathLabel,
   readDraggedOutput,
   usesSharedValue,
@@ -55,6 +55,17 @@ export function useWorkflowEditor() {
     useWorkflowLabels();
 
   const store = usePinpilot();
+  const { forms, refresh: refreshForms } = useWorkflowForms();
+  function workflowForm(id: string) {
+    return forms.value.find((form) => form.id === id);
+  }
+  function formDesign(id: string) {
+    const form = workflowForm(id);
+    return form?.published ?? form?.draft;
+  }
+  function isEventOrFormWait(step: WorkflowStep) {
+    return step.kind === 'wait_event' || step.kind === 'wait_form';
+  }
   const workflows = toRef(store, 'workflows');
   const workflowSearch = ref('');
   const visibleWorkflows = computed(() => {
@@ -127,7 +138,7 @@ export function useWorkflowEditor() {
   const stageHeading = ref<Focusable | null>(null);
   const dialogHeading = ref<{ focus: (options?: FocusOptions) => void } | null>(null);
   const pickerOpen = computed(
-    () => stage.value === 'trigger' || stage.value === 'pick',
+    () => ['trigger', 'sample', 'pick'].includes(stage.value),
   );
   const workflowDialogOpen = computed(
     () =>
@@ -204,7 +215,7 @@ export function useWorkflowEditor() {
   const eventTestRoutes = ref<Record<string, string>>({});
   const eventSampleText = ref<Record<string, string>>({});
   const eventWaitSteps = computed(
-    () => draft.value?.steps.filter((step) => step.kind === 'wait_event') ?? [],
+    () => draft.value?.steps.filter(isEventOrFormWait) ?? [],
   );
   const fieldName = ref('');
   const outputs = ref<Record<string, Record<string, any>>>({});
@@ -311,6 +322,7 @@ export function useWorkflowEditor() {
     '__threshold',
     '__mqtt_message',
     webhookTrigger,
+    formTrigger,
   ];
   const specialLabels: Record<string, string> = {
     __subworkflow: 'subworkflowTrigger',
@@ -318,6 +330,7 @@ export function useWorkflowEditor() {
     __threshold: 'thresholdTrigger',
     __mqtt_message: 'mqttTrigger',
     [webhookTrigger]: 'webhookReceived',
+    [formTrigger]: 'forms.trigger',
   };
   const scheduleUnits = { seconds: 604800, minutes: 10080, hours: 168 };
   const scheduleUnit = computed(
@@ -457,6 +470,16 @@ export function useWorkflowEditor() {
           ]
         : [];
     }
+    if (step.kind === 'wait_form' || (step.kind === 'trigger' && step.capability === formTrigger)) {
+      const form = formDesign(step.inputs.form_id);
+      return form ? [{
+        name: step.capability,
+        label: t(step.kind === 'wait_form' ? 'forms.waitSource' : 'forms.trigger'),
+        payload: form.fields.filter((field) => !isFormLayout(field)).map((field) => ({
+          name: field.key, label: field.label,
+        })),
+      }] : [];
+    }
     if (step.kind !== 'trigger' && step.kind !== 'wait_event') {
       if (pendingSource.value?.stepId === step.id)
         return sourceActions(pendingSource.value.definition);
@@ -511,7 +534,9 @@ export function useWorkflowEditor() {
   }
   function label(step: WorkflowStep) {
     if (isManualTrigger(step)) return step.name || t('manual');
-    if (step.kind === 'wait_event') return step.name || stepLabel(step.kind);
+    if (isEventOrFormWait(step)) return step.name || stepLabel(step.kind);
+    if (step.kind === 'trigger' && step.capability === formTrigger)
+      return step.name || t('forms.trigger');
     const sourceName =
       step.kind === 'trigger' && step.capability === sampledReading
         ? store.devices.find((device) => device.id === step.device_id)?.name
@@ -779,17 +804,40 @@ export function useWorkflowEditor() {
       label: device.name,
     })),
   );
+  const allowFormWait = computed(() => trigger.value?.capability !== '__subworkflow');
   function eventWaitReady(step: WorkflowStep) {
     const seconds = step.inputs.seconds;
-    return !!capability(step) && Number.isFinite(seconds) &&
-      seconds >= 1 && seconds <= maxEventWaitSeconds;
+    const form = step.kind === 'wait_form';
+    return (!form || allowFormWait.value) && !!capability(step) &&
+      (seconds === null || (Number.isFinite(seconds) && seconds >= 1));
   }
   const incompleteEventWait = computed(() =>
     eventWaitSteps.value.some((step) => !eventWaitReady(step)),
   );
-  const draftTestBlocked = computed(() =>
-    graphTestBlocked.value || incompleteEventWait.value,
+  const formPublicationRequired = computed(() =>
+    draft.value?.steps.some((step) =>
+      (step.kind === 'wait_form' || step.capability === formTrigger) &&
+      step.inputs.form_id && !workflowForm(step.inputs.form_id)?.published,
+    ) ?? false,
   );
+  const draftTestBlocked = computed(() =>
+    graphTestBlocked.value || incompleteEventWait.value || formPublicationRequired.value,
+  );
+  function setWaitSource(kind: string) {
+    const step = selected.value;
+    if (!step || !isEventOrFormWait(step) || step.kind === kind) return;
+    if (kind !== 'wait_event' && kind !== 'wait_form') return;
+    if (kind === 'wait_form' && !allowFormWait.value) return;
+    const { seconds } = step.inputs;
+    step.kind = kind;
+    step.device_id = null;
+    step.capability = null;
+    step.inputs = seconds === undefined ? {} : { seconds };
+    delete eventSampleText.value[step.id];
+    delete eventTestRoutes.value[step.id];
+    delete draft.value?.pins[step.id];
+    invalidate(step.id);
+  }
   function setWaitDevice(id: string) {
     const step = selected.value;
     if (step?.kind !== 'wait_event' || step.device_id === id) return;
@@ -808,6 +856,7 @@ export function useWorkflowEditor() {
   const waitingMessage = computed(() => {
     const waiting = activeRun.value?.waiting;
     if (!waiting) return '';
+    if (!waiting.event) return t('forms.waiting');
     const device = store.devices.find((item) => item.id === waiting.device_id);
     const event = definitionFor(store.board, device)?.events?.find(
       (item) => item.name === waiting.event,
@@ -819,9 +868,30 @@ export function useWorkflowEditor() {
         : event?.label || waiting.event,
     });
   });
-  const waitSecondsRemaining = computed(() =>
-    Math.max(0, Math.ceil((activeRun.value?.waiting?.deadline ?? 0) - clockSeconds.value)),
-  );
+  const triggerFormLink = computed(() => {
+    const row = current.value;
+    const form = row?.form_trigger ? workflowForm(row.form_trigger) : undefined;
+    return row?.enabled && form?.key
+      ? respondentPath({ workflow: row.id, key: form.key }, form.origin)
+      : '';
+  });
+  const waitFormLink = computed(() => activeRun.value?.form_invite
+    ? respondentPath({ invite: activeRun.value.form_invite }, activeRun.value.form_origin)
+    : '');
+  function updateWaitForm(id: string) {
+    if (selected.value?.kind !== 'wait_form') return;
+    const step = selected.value;
+    setInput('form_id', id);
+    eventSampleText.value[step.id] = JSON.stringify(formSample(formDesign(id)), null, 2);
+    delete draft.value?.pins[step.id];
+  }
+  function waitFormSample(step: WorkflowStep) {
+    return JSON.stringify(formSample(formDesign(step.inputs.form_id)), null, 2);
+  }
+  const waitSecondsRemaining = computed(() => {
+    const deadline = activeRun.value?.waiting?.deadline;
+    return deadline == null ? null : Math.max(0, Math.ceil(deadline - clockSeconds.value));
+  });
   const chosenTriggerSource = computed(() =>
     workflowDevices.value.find(
       (device) =>
@@ -908,7 +978,7 @@ export function useWorkflowEditor() {
       },
       {
         title: t('integrations'),
-        options: ['__mqtt_message', webhookTrigger].map((value) => ({
+        options: ['__mqtt_message', webhookTrigger, formTrigger].map((value) => ({
           value,
           label: t(specialLabels[value]!),
           detail: '',
@@ -1338,6 +1408,7 @@ export function useWorkflowEditor() {
           : settings.reset > settings.value)
       );
     if (triggerChoice.value === webhookTrigger) return true;
+    if (triggerChoice.value === formTrigger) return !!workflowForm(settings.form_id);
     if (triggerChoice.value === '__mqtt_message')
       return Boolean(settings.topic?.trim()) && !/[#+]/.test(settings.topic);
     return (
@@ -1481,14 +1552,14 @@ export function useWorkflowEditor() {
       ];
     if (step.kind === 'foreach')
       return [{ name: 'items', label: t('arrayToProcess'), type: 'array' }];
-    if (step.kind === 'wait' || step.kind === 'wait_event')
+    if (step.kind === 'wait' || isEventOrFormWait(step))
       return [
         {
           name: 'seconds',
           label: t(step.kind === 'wait' ? 'workflowWaitSeconds' : 'workflowEventTimeoutSeconds'),
           type: 'number',
           min: step.kind === 'wait' ? 0 : 1,
-          max: step.kind === 'wait' ? 300 : maxEventWaitSeconds,
+          max: step.kind === 'wait' ? 300 : undefined,
           literalOnly: true,
         },
       ];
@@ -1565,7 +1636,7 @@ export function useWorkflowEditor() {
         (node) =>
           invalidMerges.value.has(node.id) ||
           invalidBindings.value.has(node.id) ||
-          (node.kind === 'wait_event' && !eventWaitReady(node)),
+          (isEventOrFormWait(node) && !eventWaitReady(node)),
       ) &&
       (item.kind !== 'fields' || !!inputFields.value.length) &&
       (!['action', 'call'].includes(item.kind) || !!capability(item)) &&
@@ -1742,6 +1813,8 @@ export function useWorkflowEditor() {
   }
   function triggerExample() {
     const settings = trigger.value?.inputs || {};
+    if (trigger.value?.capability === formTrigger)
+      return JSON.stringify(formSample(formDesign(settings.form_id)), null, 2);
     const example =
       trigger.value?.capability === '__subworkflow'
         ? settings
@@ -2509,7 +2582,7 @@ export function useWorkflowEditor() {
     if (node.kind === 'wait') node.inputs.seconds = 1;
     if (node.kind === 'wait_event') node.inputs.seconds = 30;
     const defaultChildRoute = node.kind === 'if' ? 'true' :
-      node.kind === 'wait_event' ? 'received' : 'next';
+      isEventOrFormWait(node) ? 'received' : 'next';
     if (gap) {
       draft.value.steps = draft.value.steps.map((item) =>
         item.id === gap.id ? node : item,
@@ -2727,9 +2800,10 @@ export function useWorkflowEditor() {
       const eventTestSteps = mode === 'workflow' ? eventWaitSteps.value :
         mode === 'through' && selectedStep ? stepsThrough(selectedStep) : [];
       for (const step of eventTestSteps) {
-        if (step.kind !== 'wait_event' || eventTestRoutes.value[step.id] !== 'received') continue;
+        if (!isEventOrFormWait(step)) continue;
+        if (step.inputs.seconds !== null && eventTestRoutes.value[step.id] !== 'received') continue;
         try {
-          const sample = JSON.parse(eventSampleText.value[step.id] || '{}');
+          const sample = JSON.parse(eventSampleText.value[step.id] ?? (step.kind === 'wait_form' ? waitFormSample(step) : '{}'));
           if (!sample || typeof sample !== 'object' || Array.isArray(sample)) throw new Error();
           event_samples[step.id] = sample;
         } catch {
@@ -2973,6 +3047,10 @@ export function useWorkflowEditor() {
 
   onMounted(async () => {
     webhookOrigin.value = window.location.origin;
+    void refreshForms().then(() => {
+      if (trigger.value?.capability === formTrigger && sampleText.value === '{}')
+        sampleText.value = triggerExample();
+    }).catch(() => undefined);
     await requestWork(t('loading'), async () => {
       await store.load();
       loadWorkflowFromRoute();
@@ -3023,9 +3101,12 @@ export function useWorkflowEditor() {
     cancelRun,
     eventWaitSteps,
     incompleteEventWait,
+    formPublicationRequired,
     eventTestRoutes,
     eventSampleText,
     waitDeviceOptions,
+    allowFormWait,
+    setWaitSource,
     setWaitDevice,
     setWaitEvent,
     toggleWorkflow,
@@ -3118,6 +3199,11 @@ export function useWorkflowEditor() {
     thresholdInterface,
     continuousThresholdInterval,
     webhookTrigger,
+    formTrigger,
+    triggerFormLink,
+    waitFormLink,
+    updateWaitForm,
+    waitFormSample,
     webhookDetailsOpen,
     chosenTriggerSource,
     isSharedSource,

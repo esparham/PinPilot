@@ -392,7 +392,7 @@ def schedule_dispatch(row, payload):
 @asynccontextmanager
 async def running_runtime():
     initialize_database()
-    workflows.recover()
+    workflows.recover(preserve_forms=True)
     state_machines.recover()
     await workflows.cleanup_devices()
     board_model = get_setting("board_model")
@@ -414,6 +414,7 @@ async def running_runtime():
             restore_errors[row["id"]] = error_message(exc)
             logger.exception("Could not restore device %s (%s)", row["name"], row["id"])
     stopping = asyncio.Event()
+    workflows.recover_form_waits()
     start_workflow_mqtt()
     poller = asyncio.create_task(telemetry_loop(stopping))
     scheduler = asyncio.create_task(schedule_loop(stopping))

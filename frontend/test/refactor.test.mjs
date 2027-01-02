@@ -26,6 +26,7 @@ registerHooks({
 })
 
 let state
+const nuxtStates = new Map()
 let requests
 let socket
 let route
@@ -42,6 +43,7 @@ const fixtures = {
 function reset() {
   testLocale.value = 'en'
   state = undefined
+  nuxtStates.clear()
   requests = []
   route = Vue.reactive({ path: '/automations', query: { workflow: 'workflow' }, hash: '' })
 }
@@ -49,7 +51,12 @@ class Document { activeElement = null }
 Object.assign(globalThis, Vue, {
   Document,
   useI18n: () => ({ t: key => key, te: () => false, locale: testLocale }),
-  useState: (_key, initial) => state ??= Vue.ref(initial()),
+  useState: (key, initial) => {
+    if (!nuxtStates.has(key)) nuxtStates.set(key, Vue.ref(initial()))
+    const value = nuxtStates.get(key)
+    if (key === 'pinpilot-state') state = value
+    return value
+  },
   useRoute: () => route,
   useRouter: () => ({ push: async () => {}, replace: async () => {} }),
   useAppConfirm: () => ({ ask: async () => true }),
@@ -67,11 +74,11 @@ Object.assign(globalThis, Vue, {
     if (url === '/api/plugins') return { plugins: [], errors: [], retired_timers: [] }
     if (url === '/api/activity?limit=120' || url === '/api/sensors/recordings' || url.endsWith('/runs')) return []
     if (url === '/api/workflows') return structuredClone(fixtures.workflows)
-    if (url === '/api/state-machines') return []
+    if (url === '/api/state-machines' || url === '/api/forms') return []
     return {}
   },
 })
-for (const name of ['usePinpilot', 'usePluginSearch', 'usePluginPagination', 'useWorkflowGraph', 'useWorkflowOutputs', 'useWorkflowHistory']) {
+for (const name of ['usePinpilot', 'usePluginSearch', 'usePluginPagination', 'useWorkflowGraph', 'useWorkflowOutputs', 'useWorkflowHistory', 'useWorkflowForms', 'useAutomationDesktop']) {
   globalThis[name] = (await import(new URL(`composables/${name}.ts`, appRoot)))[name]
 }
 
@@ -346,6 +353,93 @@ test('extracted editor modules initialize together and retain workflow selection
   } finally { hardware.app.unmount() }
 })
 
+test('a saved form draft can be attached before publishing the form', async () => {
+  reset()
+  const { useWorkflowEditor } = await import('../app/composables/useWorkflowEditor.ts')
+  let editor
+  const { app } = mount(() => { editor = useWorkflowEditor(); return () => null })
+  try {
+    await settle()
+    editor.draft.value.steps[0].capability = null
+    const form = {
+      id: 'form-draft',
+      draft: { title: 'Request', description: '', access: 'link', fields: [
+        { key: 'room', kind: 'text', label: 'Room', help: '', required: false, options: [] },
+      ] },
+      published: null,
+    }
+    const forms = nuxtStates.get('workflow-forms')
+    forms.value = [form]
+    editor.openStep('trigger')
+    editor.selectTriggerDevice('__form_submission')
+    assert.equal(editor.triggerChoiceReady.value, false)
+    editor.triggerSettings.value.form_id = form.id
+    assert.equal(editor.triggerChoiceReady.value, true)
+    editor.applyTrigger()
+    assert.equal(editor.triggerReady.value, true)
+    assert.equal(editor.draft.value.steps[0].inputs.form_id, form.id)
+    assert.equal(editor.formPublicationRequired.value, true)
+    assert.equal(editor.draftTestBlocked.value, true)
+    forms.value = [{ ...form, published: form.draft }]
+    assert.equal(editor.formPublicationRequired.value, false)
+  } finally { app.unmount() }
+})
+
+test('Wait for action switches sources while preserving its graph connections and timeout', async () => {
+  reset()
+  const { useWorkflowEditor } = await import('../app/composables/useWorkflowEditor.ts')
+  let editor
+  const { app } = mount(() => { editor = useWorkflowEditor(); return () => null })
+  try {
+    await settle()
+    editor.chooseAdd('trigger')
+    editor.openPickerCategory('logic')
+    const options = editor.visiblePickerSections.value.flatMap((section) =>
+      section.groups.flatMap((group) => group.options))
+    assert.ok(options.some((option) => option.kind === 'wait_event'))
+    assert.ok(!options.some((option) => option.kind === 'wait_form'))
+
+    editor.insertStep({ kind: 'wait_event' })
+    const wait = editor.selected.value
+    const next = editor.draft.value.steps.find((step) => step.id === 'show')
+    next.after = wait.id
+    next.route = 'received'
+    const binding = { $ref: { step: wait.id, path: ['payload'] } }
+    next.inputs.value = binding
+    const timeout = { ...next, id: 'timeout', route: 'timeout' }
+    editor.draft.value.steps.push(timeout)
+
+    wait.device_id = 'sensor'
+    wait.capability = 'reading'
+    wait.inputs.seconds = 90
+    editor.eventTestRoutes.value[wait.id] = 'received'
+    editor.eventSampleText.value[wait.id] = '{"value":1}'
+    editor.draft.value.pins[wait.id] = { payload: { value: 1 } }
+    editor.setWaitSource('wait_form')
+    assert.equal(wait.kind, 'wait_form')
+    assert.equal(wait.after, 'trigger')
+    assert.equal(wait.device_id, null)
+    assert.equal(wait.capability, null)
+    assert.deepEqual(wait.inputs, { seconds: 90 })
+    assert.equal(next.after, wait.id)
+    assert.equal(next.route, 'received')
+    assert.equal(timeout.after, wait.id)
+    assert.equal(timeout.route, 'timeout')
+    assert.deepEqual(next.inputs.value, binding)
+    assert.equal(editor.eventSampleText.value[wait.id], undefined)
+    assert.equal(editor.eventTestRoutes.value[wait.id], undefined)
+    assert.equal(editor.draft.value.pins[wait.id], undefined)
+
+    editor.updateWaitForm('form-id')
+    assert.equal(wait.inputs.form_id, 'form-id')
+    editor.setWaitSource('wait_event')
+    assert.equal(wait.kind, 'wait_event')
+    assert.deepEqual(wait.inputs, { seconds: 90 })
+    wait.inputs.seconds = null
+    editor.setWaitSource('wait_form')
+    assert.deepEqual(wait.inputs, { seconds: null })
+  } finally { app.unmount() }
+})
 
 test('threshold picker supports configuring an analog interface before choosing its port', async () => {
   reset()
@@ -413,6 +507,7 @@ test('threshold picker renders analog setup before it renders threshold fields',
   const { useWorkflowEditor, useWorkflowEditorContext } = await import('../app/composables/useWorkflowEditor.ts')
   const { useHardwareEditor } = await import('../app/composables/useHardwareEditor.ts')
   const Picker = (await import('../app/components/application/WorkflowStepPicker.vue')).default
+  const AppModal = (await import('../app/components/application/AppModal.vue')).default
   const { renderToString } = await import('vue/server-renderer')
   const definition = { kind: 'pico_interface', name: 'Raspberry Pi Pico', direction: 'bus', pins: 0,
     hardware_interface: { pins: [], endpoints: [{ id: 'GP26', pin: 'GP26', capabilities: ['analog_read'] }] },
@@ -447,15 +542,16 @@ test('threshold picker renders analog setup before it renders threshold fields',
       app.component('AppInput', { props: ['modelValue', 'value'], render() {
         return Vue.h('input', { value: this.value ?? this.modelValue })
       } })
-      for (const component of ['HardwareDeviceDialog', 'WorkflowTriggerGroup', 'WorkflowStepPickerGroup', 'AppCheckbox', 'AppTextarea', 'NuxtLink']) {
+      for (const component of ['HardwareDeviceDialog', 'WorkflowTriggerGroup', 'WorkflowStepPickerGroup', 'AutomationResizeButton', 'WorkflowTriggerSample', 'WorkflowFormPicker', 'WorkflowFormLink', 'AppCheckbox', 'AppTextarea', 'NuxtLink']) {
         app.component(component, { render: () => null })
       }
       app.component('AppSelect', { props: ['options', 'label'], render() {
         return Vue.h('select', { 'aria-label': this.label }, this.options.map(option => Vue.h('option', option.label)))
       } })
+      app.component('AppModal', AppModal)
       const context = {}
       await renderToString(app, context)
-      return context.teleports.body
+      return context.teleports['#teleports']
     }
     const pending = await render(false, 'en')
     assert.match(pending, /<option>Pico<\/option>/)
@@ -809,7 +905,7 @@ test('workflow configuration renders settings for the selected step', async () =
     app.component('AppInput', { template: '<input />' })
     app.component('AppSelect', { template: '<select />' })
     app.component('AppButton', { template: '<button><slot /></button>' })
-    for (const name of ['SourceBuilder', 'WorkflowValue', 'WorkflowComparisonRow', 'WorkflowInputRow', 'JsCodeEditor', 'i18n-t']) {
+    for (const name of ['SourceBuilder', 'WorkflowFormPicker', 'WorkflowFormLink', 'WorkflowValue', 'WorkflowComparisonRow', 'WorkflowInputRow', 'JsCodeEditor', 'AppCheckbox', 'i18n-t']) {
       app.component(name, { render: () => null })
     }
     const html = await renderToString(app)

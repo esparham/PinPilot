@@ -20,18 +20,6 @@ const {
   stepProgress,
   selectedId,
   error,
-  sampleReady,
-  trigger,
-  sampleOutput,
-  webhookReceipt,
-  canUseWebhookSample,
-  useWebhookSample,
-  showSampleEditor,
-  sampleText,
-  samplePlaceholder,
-  invalidate,
-  run,
-  review,
   instanceSettingsPending,
   removeStep,
   openDefaultInputs,
@@ -52,9 +40,8 @@ const panes = [
 const pane = ref<(typeof panes)[number]['id']>('settings');
 const expanded = ref(false);
 const wide = useAutomationDesktop();
-const docked = computed(
-  () => stage.value === 'configure' && wide.value && !expanded.value,
-);
+const inspectorOpen = computed(() => workflowDialogOpen.value && stage.value !== 'sample');
+const docked = computed(() => inspectorOpen.value && wide.value && !expanded.value);
 const split = computed(
   () => stage.value === 'configure' && wide.value && expanded.value,
 );
@@ -65,9 +52,9 @@ const canNavigate = computed(
     !instanceSettingsPending.value &&
     !selectedSource.value,
 );
-watch([stage, selectedId], () => {
-  pane.value = 'settings';
-  if (stage.value !== 'configure') expanded.value = false;
+watch([stage, selectedId], () => { pane.value = 'settings'; });
+watch(inspectorOpen, (open) => {
+  if (!open) expanded.value = false;
 });
 watch(docked, () =>
   nextTick(() => dialogHeading.value?.focus({ preventScroll: true })),
@@ -80,19 +67,18 @@ async function testStep() {
 <template>
   <AutomationInspector
     ref="dialogHeading"
-    :open="!!(draft && current && workflowDialogOpen)"
+    :open="!!(draft && current && inspectorOpen)"
     :docked="docked"
-    :title="selected && stage !== 'sample' ? label(selected) : $t('getASample')"
+    :expanded="expanded"
+    :title="selected ? label(selected) : ''"
     :modal-class="
-      stage === 'configure'
+      expanded
         ? 'workflow-config-modal h-[min(68rem,calc(100dvh-1.5rem))] max-w-[110rem]'
         : 'h-[min(52rem,calc(100dvh-1.5rem))] max-w-[44rem]'
     "
     :close-label="$t('closeWorkflowStep')"
     :resize-label="
-      stage === 'configure' && wide
-        ? $t(docked ? 'expandStepSettings' : 'dockStepSettings')
-        : undefined
+      $t(expanded ? (wide ? 'dockStepSettings' : 'collapseStepSettings') : 'expandStepSettings')
     "
     :busy="!!busy"
     @resize="expanded = !expanded"
@@ -100,7 +86,7 @@ async function testStep() {
   >
     <template #description>
       <div
-        v-if="stage !== 'sample' && (dirty || needsSourceSave)"
+        v-if="dirty || needsSourceSave"
         class="workflow-unsaved"
       >
         {{ $t('unsavedChanges') }}
@@ -124,7 +110,6 @@ async function testStep() {
     <template #header-actions>
       <AppButton
         variant="plain"
-        v-if="stage !== 'sample'"
         type="button"
         class="workflow-primary"
         :disabled="
@@ -160,102 +145,7 @@ async function testStep() {
       }}
     </div>
 
-    <template v-if="stage === 'sample'">
-      <div class="workflow-dialog-body space-y-4">
-        <AppText variant="plain" class="text-sm text-slate-300">
-          {{ $t('aSampleShowsWhichValuesYouCan') }}
-        </AppText>
-        <div v-if="sampleReady" class="space-y-3">
-          <AppText variant="plain" class="text-sm text-emerald-200">
-            {{ $t('sampleReady') }}
-          </AppText>
-          <details v-if="trigger" class="workflow-detail">
-            <summary>{{ $t('viewSample') }}</summary>
-            <WorkflowOutput
-              class="mt-2"
-              :key="trigger.id"
-              :step="trigger.id"
-              :value="sampleOutput(trigger)"
-            />
-          </details>
-        </div>
-        <div class="flex flex-wrap items-center gap-3">
-          <WorkflowOutputPin
-            v-if="trigger"
-            :step-id="trigger.id"
-            :output="sampleOutput(trigger)"
-            sample
-          />
-          <AppButton
-            variant="plain"
-            v-if="webhookReceipt && canUseWebhookSample"
-            type="button"
-            class="device-action"
-            :disabled="!!busy"
-            @click="useWebhookSample(webhookReceipt.payload)"
-          >
-            {{ $t('useLatestWebhookRequest') }}
-          </AppButton>
-          <AppButton
-            variant="plain"
-            type="button"
-            class="workflow-secondary"
-            :disabled="!!busy"
-            @click="showSampleEditor = !showSampleEditor"
-          >
-            {{
-              showSampleEditor ? $t('hideJsonEditor') : $t('enterSampleJson')
-            }}
-          </AppButton>
-        </div>
-        <div v-if="showSampleEditor" class="space-y-2">
-          <AppText variant="plain" as="label" class="field-label">
-            {{ $t('eventPayload') }}
-            <AppTextarea
-              variant="plain"
-              v-model="sampleText"
-              :placeholder="samplePlaceholder"
-              rows="5"
-              class="field-control font-mono text-xs"
-              spellcheck="false"
-              :disabled="!!busy"
-              @input="trigger && invalidate(trigger.id)"
-            />
-          </AppText>
-          <AppButton
-            variant="plain"
-            type="button"
-            class="device-action"
-            :disabled="!!busy"
-            @click="run('step')"
-          >
-            {{ $t('useSample') }}
-          </AppButton>
-        </div>
-      </div>
-      <div class="workflow-stage-footer workflow-dialog-footer">
-        <AppButton
-          variant="plain"
-          type="button"
-          class="workflow-secondary"
-          :disabled="!!busy"
-          @click="stage = 'trigger'"
-        >
-          {{ $t('back') }}
-        </AppButton>
-        <AppButton
-          variant="plain"
-          type="button"
-          class="workflow-primary"
-          :disabled="!!busy"
-          @click="review"
-        >
-          {{ sampleReady ? $t('done') : $t('continueWithoutSample') }}
-        </AppButton>
-      </div>
-    </template>
-
-    <template v-else-if="selected">
+    <template v-if="selected">
       <div
         v-if="stage === 'configure' && !split"
         class="workflow-pane-links"
@@ -286,7 +176,7 @@ async function testStep() {
       </div>
     </template>
 
-    <template v-if="selected && stage !== 'sample'" #footer-start>
+    <template v-if="selected" #footer-start>
       <AppMenu
         v-if="selected.after && !selectedSource?.copyFrom"
         :label="$t('workflowStepActions', [label(selected)])"
@@ -321,7 +211,7 @@ async function testStep() {
         @update:model-value="openStep"
       />
     </template>
-    <template v-if="selected && draft && stage !== 'sample'" #footer-end>
+    <template v-if="selected && draft" #footer-end>
       <AppButton
         v-if="stage === 'test'"
         :disabled="!!busy"

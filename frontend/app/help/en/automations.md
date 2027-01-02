@@ -33,8 +33,21 @@ Select **Edit trigger** above the canvas to rename the first step or update its 
 - **Sensor threshold** watches a numeric output. Choose a condition and tune the minimum duration and reset threshold to avoid rapid retriggering near the limit. An active threshold trigger requests measurements from read-based sensors according to its sampling interval.
 - **MQTT message received** uses an exact topic and exposes text and parsed JSON when available. Choose whether to receive retained messages. Configure the broker in [Settings → Workflow MQTT](settings.md#workflow-mqtt).
 - **Webhook received** accepts a JSON object in an HTTP POST. Publish and start the workflow, open **Webhook connection**, and use the URL and **Show token** value. Send the token as `X-PinPilot-Token`. A successful run returns HTTP 204. You can reuse the latest request as a draft sample. Keep its token private.
+- **On form submission** starts a live run with answers from a shared form. See [Publish a workflow form](#publish-a-workflow-form).
 
 For device triggers, capture an event, enter sample JSON, or continue without a sample. Later steps can bind only to values declared by earlier steps or available from a sample or test.
+
+## Publish a workflow form
+
+1. Choose **Integrations → On form submission** in the trigger editor, then select **New form** or choose a saved form. The same form can also be selected in a **Wait for action** step.
+2. Enter a title and add fields. Set labels, required answers, and choices as needed. Expand the editor to see the live preview alongside the design. In the compact editor, use **Design** and **Live preview** to switch views. **Edit trigger sample** lets you try payload values in the workflow, and **Back** returns to the form design.
+3. Choose **Anyone with the link** or **Signed-in PinPilot administrator** under **Respondent access**. Use **Save form draft** to finish the trigger configuration before publishing, or choose **Publish form** when the form is ready.
+4. Publish the form, apply the trigger settings, and publish and start the workflow. Open **Edit trigger** and use **Copy link** beside **Published form link**. Each accepted submission starts a run.
+5. In later steps, bind answers from the trigger's `payload`. PinPilot keeps the field's output key when you rename its label.
+
+![Expanded form designer with field settings on the left and a live respondent preview on the right](../../../public/help-images/workflow-form-designer.png)
+
+Use **Unpublish and revoke links** in the form designer to stop sharing the form. A shared link needs a PinPilot address the recipient can reach. For public forms, set the server's optional `PINPILOT_FORM_ORIGIN` to use a separate HTTPS origin.
 
 ## Pass values between steps
 
@@ -79,13 +92,21 @@ For a published run, open the caller's **Run history**, expand the call step, an
 - **Transform** runs `function transform(data)` and exposes the JSON result as `result.value`.
 - **For each** accepts up to 100 items. **For every item** exposes `result.item` and the zero-based `result.index`. **After the loop** runs after successful completion and can use `result.count` and `result.iterations`. A failed item stops the loop. Use **Run to here** for tests inside it.
 
-## Wait for a device event
+## Wait for action
 
-Add **Wait for event** after the step that starts the operation. Select a device and event, then enter a **Timeout in seconds** from 1 to 300. Connect the next steps to **Event received** or **Timed out**. The wait listens for events that arrive after the step starts. Steps on the received path can bind fields under the wait step's `payload`, such as `payload.value` from a button press.
+Add **Logic & data → Wait for action** and use **Wait for** to choose a **Device event** or **Form submission**. Set **Timeout in seconds** to at least 1 second, or select **No timeout**. Connect later steps to **Event received** or **Timed out**. Steps on the received path can bind fields from the wait step's `payload`.
 
-When a published run reaches the wait, the editor shows the event it is waiting for and the time remaining. You can leave the editor and return while it waits. Use **Cancel run** to end it early. A workflow with an event wait runs one live instance at a time and skips overlapping triggers.
+When a published run reaches the wait, the editor shows what it is waiting for and any time remaining. You can leave the editor and return while it waits. Use **Cancel run** to end it early. A workflow with a wait for action runs one live instance at a time and skips overlapping triggers.
 
-To test a branch, open **Event wait test settings**. Choose **Supply a sample event** and enter a JSON object such as `{"value": true}`, or choose **Simulate timeout**. Then run the draft test. The wait resolves immediately, and the other steps in the test still execute.
+To test a branch, open **Event wait test settings** and supply a sample event or form response as a JSON object. With a timeout configured, you can also choose **Simulate timeout**. The wait resolves immediately during the draft test, and the other steps in the test still execute.
+
+### Wait for a device event
+
+Select the device and event after the step that starts the operation. The wait listens for events that arrive after the step starts. A device-event wait is interrupted if PinPilot restarts.
+
+### Wait for a form submission
+
+Select a published form in the wait step of a top-level workflow. When the run reaches the wait, open its step editor and copy the **Single-use form link**. One accepted submission resumes that run. Pending form waits and their links survive a PinPilot restart.
 
 ## Test, publish, and pause
 

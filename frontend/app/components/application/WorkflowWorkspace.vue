@@ -7,6 +7,7 @@ const {
   invalidBindings,
   invalidMerges,
   incompleteEventWait,
+  formPublicationRequired,
   hasEffects,
   trigger,
   busy,
@@ -83,6 +84,13 @@ const canvasLocked = computed(
           class="mt-1 text-xs text-amber-200"
         >
           {{ $t('workflowCompleteEventWait') }}
+        </AppText>
+        <AppText
+          variant="plain"
+          v-if="formPublicationRequired"
+          class="mt-1 text-xs text-amber-200"
+        >
+          {{ $t('forms.publishBeforeWorkflow') }}
         </AppText>
         <AppText
           variant="plain"
